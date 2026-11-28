@@ -1,0 +1,265 @@
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { asMock, authReq } from '../../../common/__tests__/test-utils';
+import { Node, NodeStatus, NodeType, RepeatMode } from '../../node/node.entity';
+import { KanbanBucket } from '../../kanban-bucket/kanban-bucket.entity';
+import { TaskLabel } from '../../task-label/task-label.entity';
+import { Label } from '../../label/label.entity';
+import { TaskRelation, RelationKind } from '../../task-relation/task-relation.entity';
+import { TaskReminder } from '../../task-reminder/task-reminder.entity';
+import { TaskAssignee } from '../../task-assignee/task-assignee.entity';
+import { TemplateService } from '../template.service';
+import { TemplateController } from '../template.controller';
+import { Template } from '../template.entity';
+import { BUILTIN_TEMPLATES } from '../template.builtins';
+import { MAX_TEMPLATES_PER_USER, TEMPLATE_WRONG_PARENT, type TemplateTree } from '../template.types';
+
+type Row = Record<string, unknown>;
+
+/** An in-memory stand-in for the repositories `instantiate` writes through. */
+function fakeDb(existingLabels: Row[] = []) {
+  let nextId = 100;
+  const rows = new Map<unknown, Row[]>([[Label, [...existingLabels]]]);
+  const table = (entity: unknown) => {
+    if (!rows.has(entity)) rows.set(entity, []);
+    return rows.get(entity) as Row[];
+  };
+  const repo = (entity: unknown) => ({
+    create: (x: Row) => ({ ...x }),
+    save: jest.fn(async (x: Row | Row[]) => {
+      const list = Array.isArray(x) ? x : [x];
+      const saved = list.map((r) => ({ id: nextId++, ...r }));
+      table(entity).push(...saved);
+      return Array.isArray(x) ? saved : saved[0];
+    }),
+    insert: jest.fn(async (x: Row[]) => {
+      table(entity).push(...x);
+    }),
+    find: jest.fn(async ({ where }: { where: Row }) => table(entity).filter((r) => r.createdBy === where.createdBy)),
+  });
+  const repos = new Map<unknown, ReturnType<typeof repo>>();
+  const manager = {
+    getRepository: (entity: unknown) => {
+      if (!repos.has(entity)) repos.set(entity, repo(entity));
+      return repos.get(entity);
+    },
+  };
+  const ds = {
+    query: jest.fn(async () => [{ language: 'cs', timezone: 'Europe/Prague' }]),
+    transaction: jest.fn(async (fn: (m: object) => unknown) => fn(manager)),
+    manager,
+  };
+  return { ds, rows: (entity: unknown) => table(entity) };
+}
+
+function build(existingLabels: Row[] = []) {
+  const db = fakeDb(existingLabels);
+  const nodes = { announceCreated: jest.fn(), findTree: jest.fn(), findById: jest.fn() };
+  const translator = { t: jest.fn((lang: string, key: string) => `${lang}:${key}`) };
+  const templateRepo = {
+    countBy: jest.fn(async () => 0),
+    findOneBy: jest.fn(async (): Promise<Template | null> => null),
+    find: jest.fn(async () => []),
+    create: jest.fn((x) => x),
+    save: jest.fn(async (x) => ({ id: 1, ...x })),
+    delete: jest.fn(),
+  };
+  const svc = new TemplateService(asMock(templateRepo), asMock(db.ds), asMock(nodes), asMock(translator));
+  return { svc, db, nodes, templateRepo };
+}
+
+const projectTree: TemplateTree = {
+  version: 1,
+  kind: 'project',
+  root: {
+    type: 'project',
+    title: 'Launch',
+    description: null,
+    priority: null,
+    buckets: [
+      { title: 'Backlog', status: NodeStatus.OPEN, limit: null },
+      { title: 'Next', status: NodeStatus.OPEN, limit: null },
+      { title: 'Doing', status: NodeStatus.IN_PROGRESS, limit: 2 },
+      { title: 'Done', status: NodeStatus.DONE, limit: null },
+    ],
+    labels: [],
+    reminders: [],
+    children: [
+      {
+        type: 'task',
+        title: 'Design',
+        description: 'd',
+        priority: 2,
+        bucket: 1,
+        due: { day: 3, time: '17:00' },
+        labels: [
+          { title: 'ux', color: '#f00' },
+          { title: 'new', color: null },
+        ],
+        reminders: [{ daysBefore: 1, atTime: '08:00' }],
+        children: [
+          {
+            type: 'task',
+            title: 'Sketch',
+            description: null,
+            priority: null,
+            labels: [{ title: 'ux', color: '#f00' }],
+            reminders: [],
+            children: [],
+          },
+        ],
+      },
+      {
+        type: 'task',
+        title: 'Ship',
+        description: null,
+        priority: null,
+        due: { day: 0, time: '09:00' },
+        repeatMode: RepeatMode.DEFAULT,
+        repeatAfter: 1,
+        labels: [],
+        reminders: [],
+        children: [],
+      },
+    ],
+  },
+  relations: [{ from: 1, to: 3, kind: RelationKind.BLOCKS }],
+};
+
+describe('TemplateService.instantiate', () => {
+  it('creates the whole subtree in one transaction and announces only its root', async () => {
+    const { svc, db, nodes } = build([{ id: 7, title: 'ux', createdBy: 5 }]);
+    const root = await svc.instantiate(projectTree, 5, { name: 'My launch', startDate: '2027-01-04' });
+
+    expect(db.ds.transaction).toHaveBeenCalledTimes(1);
+    const created = db.rows(Node);
+    expect(created.map((n) => [n.type, n.name ?? n.title])).toEqual([
+      [NodeType.PROJECT, 'My launch'],
+      [NodeType.TASK, 'Design'],
+      [NodeType.TASK, 'Sketch'],
+      [NodeType.TASK, 'Ship'],
+    ]);
+    const [project, design, sketch, ship] = created;
+    expect(project).toMatchObject({ ownerId: 5, parentId: null });
+    expect(design).toMatchObject({ parentId: project.id, status: NodeStatus.OPEN, createdBy: 5, priority: 2 });
+    expect(sketch.parentId).toBe(design.id);
+    // Day 3 after 2027-01-04 at 17:00 Prague (UTC+1).
+    expect((design.dueDate as Date).toISOString()).toBe('2027-01-07T16:00:00.000Z');
+    expect(ship).toMatchObject({ repeatMode: RepeatMode.DEFAULT, repeatAfter: 1 });
+
+    // The template's columns, and the task in the second open one.
+    const buckets = db.rows(KanbanBucket);
+    expect(buckets.map((b) => b.title)).toEqual(['Backlog', 'Next', 'Doing', 'Done']);
+    expect(design.bucketId).toBe(buckets[1].id);
+
+    // Every task is assigned to its creator.
+    expect(db.rows(TaskAssignee)).toHaveLength(3);
+
+    // The user's existing "ux" label is reused, "new" is created for them.
+    const labels = db.rows(Label);
+    expect(labels.map((l) => l.title).sort()).toEqual(['new', 'ux']);
+    expect(labels.find((l) => l.title === 'new')).toMatchObject({ createdBy: 5 });
+    const links = db.rows(TaskLabel) as { node: { id: number }; label: { id: number } }[];
+    expect(links.filter((l) => l.label.id === 7).map((l) => l.node.id)).toEqual([design.id, sketch.id]);
+
+    expect(db.rows(TaskRelation)).toEqual([
+      { node: { id: design.id }, relatedNode: { id: ship.id }, kind: RelationKind.BLOCKS },
+    ]);
+    const [reminder] = db.rows(TaskReminder);
+    expect(reminder).toMatchObject({ node: { id: design.id }, daysBefore: 1, atTime: '08:00', createdBy: 5 });
+    expect((reminder.reminderDate as Date).toISOString()).toBe('2027-01-06T07:00:00.000Z');
+
+    expect(nodes.announceCreated).toHaveBeenCalledTimes(1);
+    expect(nodes.announceCreated).toHaveBeenCalledWith(root, 5);
+    expect(root).toBe(project);
+  });
+
+  it('a project without the template columns gets the default ones, in the user’s language', async () => {
+    const { svc, db } = build();
+    const tree = BUILTIN_TEMPLATES.find((b) => b.key === 'simple-project')?.tree as TemplateTree;
+    await svc.instantiate(tree, 5, {});
+    expect(db.rows(KanbanBucket).map((b) => b.title)).toEqual([
+      'cs:kanban.default.open',
+      'cs:kanban.default.in_progress',
+      'cs:kanban.default.done',
+    ]);
+  });
+
+  it('a task template goes under the chosen parent', async () => {
+    const { svc, db } = build();
+    const tree: TemplateTree = { ...projectTree, kind: 'task', root: projectTree.root.children[0], relations: [] };
+    await svc.instantiate(tree, 5, { parentId: 42 });
+    expect(db.rows(Node)[0]).toMatchObject({ type: NodeType.TASK, parentId: 42, title: 'Design' });
+  });
+
+  it('every built-in can be used', async () => {
+    for (const b of BUILTIN_TEMPLATES) {
+      const { svc, db } = build();
+      await svc.instantiate(svc.builtinTree(b.key, 'en'), 5, { startDate: '2027-01-04' });
+      expect(db.rows(Node).length).toBeGreaterThan(1);
+    }
+  });
+});
+
+describe('TemplateService ownership', () => {
+  it('another user’s template is not found', async () => {
+    const { svc, templateRepo } = build();
+    await expect(svc.detail(1, 5)).rejects.toThrow(NotFoundException);
+    expect(templateRepo.findOneBy).toHaveBeenCalledWith({ id: 1, userId: 5 });
+    await expect(svc.remove(1, 5)).rejects.toThrow(NotFoundException);
+    expect(templateRepo.delete).not.toHaveBeenCalled();
+  });
+
+  it('refuses a template beyond the per-user limit', async () => {
+    const { svc, templateRepo } = build();
+    templateRepo.countBy.mockResolvedValue(MAX_TEMPLATES_PER_USER);
+    await expect(svc.create(5, 1, 'x')).rejects.toThrow(BadRequestException);
+  });
+
+  it('an unknown built-in is not found', () => {
+    const { svc } = build();
+    expect(() => svc.builtinTree('nope', 'en')).toThrow(NotFoundException);
+  });
+});
+
+describe('TemplateController', () => {
+  function controller() {
+    const templates = {
+      findOwn: jest.fn(async () => ({ data: projectTree })),
+      instantiate: jest.fn(async () => ({ id: 1 })),
+      create: jest.fn(async () => ({ id: 3 })),
+      detail: jest.fn(async () => ({ id: 3 })),
+    };
+    const access = { assertRead: jest.fn(), assertCanUseAsParent: jest.fn() };
+    const nodes = { findById: jest.fn() };
+    const ctl = new TemplateController(asMock(templates), asMock(access), asMock(nodes));
+    const req = authReq(5);
+    return { ctl, templates, access, nodes, req };
+  }
+
+  it('saving needs read access to the source', async () => {
+    const { ctl, access, templates, req } = controller();
+    access.assertRead.mockRejectedValue(new NotFoundException());
+    await expect(ctl.create({ nodeId: 9, name: 'T' }, req)).rejects.toThrow(NotFoundException);
+    expect(templates.create).not.toHaveBeenCalled();
+  });
+
+  it('using one under a parent needs write access there', async () => {
+    const { ctl, access, templates, req } = controller();
+    access.assertCanUseAsParent.mockRejectedValue(new NotFoundException());
+    await expect(ctl.useOwn(1, { parentId: 9 }, req)).rejects.toThrow(NotFoundException);
+    expect(templates.instantiate).not.toHaveBeenCalled();
+  });
+
+  it('a project template only goes under a project', async () => {
+    const { ctl, nodes, templates, req } = controller();
+    nodes.findById.mockResolvedValue({ id: 9, type: NodeType.TASK });
+    await expect(ctl.useOwn(1, { parentId: 9 }, req)).rejects.toThrow(TEMPLATE_WRONG_PARENT);
+    nodes.findById.mockResolvedValue({ id: 9, type: NodeType.PROJECT });
+    await ctl.useOwn(1, { parentId: 9 }, req);
+    expect(templates.instantiate).toHaveBeenCalledWith(projectTree, 5, {
+      name: undefined,
+      parentId: 9,
+      startDate: undefined,
+    });
+  });
+});

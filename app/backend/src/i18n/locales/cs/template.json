@@ -1,0 +1,37 @@
+{
+  "simple": {
+    "name": "Jednoduchý projekt",
+    "description": "Obyčejný projekt s Kanban tabulí a několika úvodními úkoly.",
+    "plan": "Naplánovat práci",
+    "do": "Udělat práci",
+    "review": "Zkontrolovat a uzavřít"
+  },
+  "book": {
+    "name": "Kniha",
+    "description": "Napsat knihu: od nápadu přes koncepty a úpravy až po vydání, zhruba na sedm měsíců.",
+    "idea": "Ujasnit si nápad a čtenáře",
+    "outline": "Osnova",
+    "chapters": "Sepsat seznam kapitol",
+    "keyPoints": "Poznamenat klíčové scény nebo argumenty",
+    "research": "Rešerše",
+    "draft": "První verze",
+    "chapter1": "Napsat 1. kapitolu",
+    "chapter2": "Napsat 2. kapitolu",
+    "chapter3": "Napsat 3. kapitolu",
+    "revise": "Přepracovat první verzi",
+    "betaReaders": "Získat zpětnou vazbu od testovacích čtenářů",
+    "edit": "Redakce a korektura",
+    "cover": "Obálka a sazba",
+    "publish": "Vydat"
+  },
+  "daily": {
+    "name": "Denní rozvrh",
+    "description": "Plán dne z úkolů, které se opakují každý den ve stanovený čas.",
+    "morning": "Ranní rutina",
+    "plan": "Naplánovat den",
+    "focus": "Soustředěná práce",
+    "lunch": "Polední pauza",
+    "exercise": "Cvičení",
+    "tomorrow": "Naplánovat zítřek"
+  }
+}

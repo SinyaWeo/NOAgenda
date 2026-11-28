@@ -1,7 +1,12 @@
 <script lang="ts">
 	import { t } from '#lib/i18n/index.js';
 	import { Dropdown, DropdownItem } from 'flowbite-svelte';
-	import { CheckCircleOutline, FolderOutline, PlusOutline } from 'flowbite-svelte-icons';
+	import {
+		CheckCircleOutline,
+		ClipboardListOutline,
+		FolderOutline,
+		PlusOutline
+	} from 'flowbite-svelte-icons';
 </script>
 
 <button
@@ -19,5 +24,8 @@
 	</DropdownItem>
 	<DropdownItem href="/projects/new">
 		<FolderOutline class="w-4 h-4 mr-2" />{t('layout.quickAdd.project')}
+	</DropdownItem>
+	<DropdownItem href="/templates">
+		<ClipboardListOutline class="w-4 h-4 mr-2" />{t('layout.quickAdd.template')}
 	</DropdownItem>
 </Dropdown>

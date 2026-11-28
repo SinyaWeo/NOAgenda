@@ -1,5 +1,7 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import UseTemplateDialog from '#lib/components/UseTemplateDialog.svelte';
+	import type { TemplateSummary } from '#lib/types-misc.js';
 	import { errMessage } from '#lib/errors.js';
 	import { apiGetAuth, apiPostAuth } from '#lib/api.js';
 	import { singleUserMode } from '#lib/appConfig.svelte.js';
@@ -24,8 +26,16 @@
 	let parents = $state<Project[]>([]);
 	let parentId = $state(page.url.searchParams.get('parentId') ?? '');
 	const parentOptions = $derived(projectOptions(parents));
+	/** Project templates (own and built-in) to start from instead of an empty project. */
+	let templates = $state<TemplateSummary[]>([]);
+	let using = $state<TemplateSummary | null>(null);
 
 	onMount(async () => {
+		try {
+			templates = (await apiGetAuth<TemplateSummary[]>('/templates')).filter((x) => x.kind === 'project');
+		} catch {
+			// no templates offered: an empty project can still be created
+		}
 		try {
 			const all = await apiGetAuth<Project[]>('/nodes?type=project');
 			parents = all.filter((p) => p.access === 'write' || p.access === 'admin');
@@ -66,6 +76,19 @@
 <PageHeader title={t('projects.create.title')} back={{ href: '/projects', label: t('common.back') }} />
 
 {#if error}<Alert color="red" class="mb-4">{error}</Alert>{/if}
+
+{#if templates.length}
+	<Card class="max-w-xl mb-4">
+		<h2 class="text-base font-semibold text-gray-900 dark:text-white m-0">{t('templates.fromTemplate')}</h2>
+		<p class="text-sm text-gray-500 dark:text-gray-400 mt-1 mb-3">{t('templates.fromTemplateHint')}</p>
+		<div class="flex flex-wrap gap-2">
+			{#each templates as tpl (tpl.builtIn ? `b:${tpl.key}` : `m:${tpl.id}`)}
+				<Button size="xs" color="light" onclick={() => (using = tpl)}>{tpl.name}</Button>
+			{/each}
+			<Button size="xs" color="alternative" href="/templates">{t('templates.all')}</Button>
+		</div>
+	</Card>
+{/if}
 
 <Card class="max-w-xl">
 	<form onsubmit={handleSubmit} class="flex flex-col gap-4">
@@ -125,3 +148,9 @@
 		</div>
 	</form>
 </Card>
+
+<UseTemplateDialog
+	template={using}
+	parentId={parentId ? Number(parentId) : null}
+	onclose={() => (using = null)}
+/>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import SaveTemplateDialog from '#lib/components/SaveTemplateDialog.svelte';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { apiGetAuth, apiPutAuth, apiDeleteAuth } from '#lib/api.js';
@@ -16,6 +17,8 @@
 	let name = $state('');
 	let description = $state('');
 	let saving = $state(false);
+	/** Set while the "Save as template" dialog is open. */
+	let templateSource = $state<{ id: number; name: string } | null>(null);
 	/** The parent as loaded ('' = top level) and as picked now. */
 	let loadedParentId = $state('');
 	let parentId = $state('');
@@ -172,6 +175,19 @@
 					{t('projects.edit.duplicate')}
 				</Button>
 			</div>
+			<div class="flex items-center justify-between border-t border-gray-100 dark:border-gray-700 pt-3">
+				<div>
+					<p class="font-medium text-gray-900 dark:text-white m-0">{t('templates.save.action')}</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400 m-0">{t('templates.save.projectDesc')}</p>
+				</div>
+				<Button
+					size="sm"
+					color="light"
+					onclick={() => (templateSource = { id: Number(page.params.id), name })}
+				>
+					{t('templates.save.action')}
+				</Button>
+			</div>
 			{#if canRemove}
 				<div class="flex items-center justify-between border-t border-gray-100 dark:border-gray-700 pt-3">
 					<div>
@@ -188,3 +204,5 @@
 		</div>
 	</div>
 {/if}
+
+<SaveTemplateDialog source={templateSource} onclose={() => (templateSource = null)} />

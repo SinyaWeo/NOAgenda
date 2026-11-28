@@ -216,6 +216,7 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
       for (const table of [
         'notifications',
         'saved_filters',
+        'templates',
         'api_tokens',
         'user_sessions',
         'subscriptions',
@@ -276,6 +277,9 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
       ]),
       labels: await q('SELECT id, title, color, createdAt FROM labels WHERE createdBy = ?', [userId]),
       savedFilters: filters,
+      templates: (
+        await q('SELECT id, name, description, kind, data, createdAt FROM templates WHERE userId = ?', [userId])
+      ).map((t) => ({ ...t, data: parseJson(t.data) })),
       teamsOwned,
       teamMemberships: memberships,
       sharedProjectsWithMe: await q('SELECT projectId, permission FROM project_users WHERE userId = ?', [userId]),

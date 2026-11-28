@@ -1,0 +1,77 @@
+import type { NodeStatus, RepeatMode } from '../node/node.entity';
+import type { RelationKind } from '../task-relation/task-relation.entity';
+
+export const TEMPLATE_KINDS = ['project', 'task'] as const;
+export type TemplateKind = (typeof TEMPLATE_KINDS)[number];
+
+/** A date in a template: whole days after the anchor day, at "HH:MM" on the wall clock. */
+export interface DayTime {
+  day: number;
+  time: string;
+}
+
+/** A Kanban column of a project in a template. */
+export interface TemplateBucket {
+  title: string;
+  status: NodeStatus;
+  limit: number | null;
+}
+
+/**
+ * One project or task of a template. Dates are stored relative to the template's anchor day (the
+ * earliest start or due date in it), with the time of day as "HH:MM" on the author's wall clock, so
+ * creating from the template can move the whole plan to any start day.
+ */
+export interface TemplateNode {
+  type: 'project' | 'task';
+  title: string;
+  description: string | null;
+  priority: number | null;
+  /** Project only: its Kanban columns. */
+  buckets?: TemplateBucket[];
+  /** Task only: index into the `buckets` of the nearest project above it in the template. */
+  bucket?: number;
+  start?: DayTime;
+  due?: DayTime;
+  repeatMode?: RepeatMode | null;
+  repeatAfter?: number | null;
+  repeatWeekdays?: string | null;
+  /** The last day of the series. */
+  repeatUntil?: DayTime;
+  repeatCount?: number | null;
+  repeatResetSubtasks?: boolean;
+  labels: { title: string; color: string | null }[];
+  /** Reminders relative to the due date (fixed-date reminders are not kept). */
+  reminders: { daysBefore: number; atTime: string }[];
+  children: TemplateNode[];
+}
+
+/** What a template stores. Nodes are referred to by their index in a pre-order walk (`walk`). */
+export interface TemplateTree {
+  version: 1;
+  kind: TemplateKind;
+  root: TemplateNode;
+  relations: { from: number; to: number; kind: RelationKind }[];
+}
+
+/** Summary row of `GET /templates`. */
+export interface TemplateSummary {
+  id: number | null;
+  key: string | null;
+  builtIn: boolean;
+  kind: TemplateKind;
+  name: string;
+  description: string | null;
+  taskCount: number;
+  hasDates: boolean;
+  createdAt: Date | null;
+}
+
+export const MAX_TEMPLATE_NODES = 500;
+export const MAX_TEMPLATE_DEPTH = 20;
+export const MAX_TEMPLATE_BYTES = 2_000_000;
+export const MAX_TEMPLATES_PER_USER = 100;
+
+export const TEMPLATE_TOO_LARGE = 'This is too large to save as a template';
+export const TEMPLATE_LIMIT_REACHED = 'You have reached the maximum number of templates';
+export const TEMPLATE_WRONG_PARENT = 'A template cannot be placed there';

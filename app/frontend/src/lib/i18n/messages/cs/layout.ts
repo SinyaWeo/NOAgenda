@@ -13,6 +13,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'layout.title.teams': 'Týmy',
 	'layout.title.activity': 'Moje aktivita',
 	'layout.title.labels': 'Štítky',
+	'layout.title.templates': 'Šablony',
 	'layout.title.filters': 'Filtry',
 	'layout.title.mindmap': 'Myšlenková mapa',
 	'layout.title.about': 'O aplikaci',
@@ -44,6 +45,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'layout.nav.labels': 'Štítky',
 	'layout.nav.filters': 'Uložené filtry',
 	'layout.nav.activity': 'Aktivita',
+	'layout.nav.templates': 'Šablony',
 	'layout.nav.trash': 'Koš',
 	'layout.nav.auditLog': 'Auditní záznam',
 	'layout.nav.admin': 'Správa',
@@ -62,6 +64,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'layout.quickAdd.label': 'Vytvořit nový úkol nebo projekt',
 	'layout.quickAdd.task': 'Nový úkol',
 	'layout.quickAdd.project': 'Nový projekt',
+	'layout.quickAdd.template': 'Ze šablony…',
 
 	'layout.notifications.title': 'Oznámení',
 	'layout.notifications.withUnread': 'Oznámení, nepřečtených: {count}',

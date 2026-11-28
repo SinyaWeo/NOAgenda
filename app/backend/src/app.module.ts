@@ -33,6 +33,7 @@ import { ProjectTeamModule } from './modules/project-team/project-team.module';
 import { TaskReminderModule } from './modules/task-reminder/task-reminder.module';
 import { TaskCompletionModule } from './modules/task-completion/task-completion.module';
 import { SavedFilterModule } from './modules/saved-filter/saved-filter.module';
+import { TemplateModule } from './modules/template/template.module';
 import { NoteModule } from './modules/note/note.module';
 import { SubscriptionModule } from './modules/subscription/subscription.module';
 import { ReactionModule } from './modules/reaction/reaction.module';
@@ -103,6 +104,7 @@ import { MailModule } from './modules/mail/mail.module';
     TaskReminderModule,
     TaskCompletionModule,
     SavedFilterModule,
+    TemplateModule,
     NoteModule,
     SubscriptionModule,
     ReactionModule,

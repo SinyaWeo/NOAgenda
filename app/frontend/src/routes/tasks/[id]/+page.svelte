@@ -35,9 +35,12 @@
 	import TaskComments from '#lib/components/task/TaskComments.svelte';
 	import type { NewReminder } from '#lib/components/task/TaskReminderEditor.svelte';
 	import InlineText from '#lib/components/InlineText.svelte';
+	import SaveTemplateDialog from '#lib/components/SaveTemplateDialog.svelte';
 	import { Alert, Button } from 'flowbite-svelte';
 
 	let task = $state<Task | null>(null);
+	/** Set while the "Save as template" dialog is open. */
+	let templateSource = $state<{ id: number; name: string } | null>(null);
 	let comments = $state<Comment[]>([]);
 	let assignees = $state<TaskAssignee[]>([]);
 	/** People the creator may assign this task to (themselves + members of teams they own); the backend enforces who may actually assign. */
@@ -362,6 +365,14 @@
 				<Button color="light" size="sm" disabled={acting} onclick={duplicateTask}>
 					{t('tasks.detail.duplicate')}
 				</Button>
+				<Button
+					color="light"
+					size="sm"
+					disabled={acting}
+					onclick={() => (templateSource = { id: current.id, name: current.title ?? '' })}
+				>
+					{t('templates.save.action')}
+				</Button>
 				<Button color="light" size="sm" disabled={acting} onclick={toggleArchive}>
 					{current.isArchived ? t('tasks.detail.restore') : t('tasks.detail.archive')}
 				</Button>
@@ -446,3 +457,5 @@
 {:else}
 	<p class="text-gray-500 dark:text-gray-400">{t('tasks.detail.notFound')}</p>
 {/if}
+
+<SaveTemplateDialog source={templateSource} onclose={() => (templateSource = null)} />

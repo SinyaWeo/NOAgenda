@@ -162,6 +162,27 @@ s, _ = call('POST', '/tasks/schedule', SCHED, Bt); check('bob cannot reschedule 
 s, _ = call('POST', '/tasks/schedule', {'changes': [{'id': gid, 'startDate': '2026-03-09T11:00:00.000Z', 'dueDate': '2026-03-07T11:00:00.000Z'}]}, A); check('a start after the due date is refused', s, 400)
 s, r = call('POST', '/tasks/schedule', SCHED, A); check('alice reschedules', (s, r[0]['dueDate'][:10], r[0].get('projectId')), (200, '2026-03-07', pid))
 
+# --- 3d. templates are personal; saving needs read access, using one needs write access at the target
+s, _ = call('POST', '/templates', {'nodeId': pid, 'name': 'stolen'}, Bt); check('bob cannot save alice project as template', s, [403, 404])
+s, _ = call('POST', '/templates', {'nodeId': tid, 'name': 'stolen'}, Bt); check('bob cannot save alice task as template', s, [403, 404])
+s, _ = call('POST', '/templates', {'nodeId': pid, 'name': 'x', 'data': {'kind': 'project'}}, A); check('a client-made template tree is rejected', s, 400)
+s, atpl = call('POST', '/templates', {'nodeId': pid, 'name': 'Alice template'}, A); check('alice saves her project as template', s, 201)
+for name, m, path, body in [
+    ('bob GET alice template', 'GET', f'/templates/{atpl["id"]}', None),
+    ('bob rename alice template', 'PATCH', f'/templates/{atpl["id"]}', {'name': 'pwned'}),
+    ('bob use alice template', 'POST', f'/templates/{atpl["id"]}/use', {}),
+    ('bob delete alice template', 'DELETE', f'/templates/{atpl["id"]}', None),
+    ('bob use a starter in alice project', 'POST', '/templates/builtin/simple-project/use', {'parentId': pid}),
+]:
+    s, _ = call(m, path, body, Bt); check(name + ' denied', s, [403, 404])
+s, lst = call('GET', '/templates', None, Bt); check('alice template not listed for bob', any(x['id'] == atpl['id'] for x in lst), False)
+s, btpl = call('POST', '/templates', {'nodeId': bt['id'], 'name': 'Bob task template'}, Bt); check('bob saves his task as template', s, 201)
+s, _ = call('POST', f'/templates/{btpl["id"]}/use', {'parentId': tid}, Bt); check('bob cannot use his template inside alice task', s, [403, 404])
+s, made = call('POST', f'/templates/{atpl["id"]}/use', {'name': 'From template', 'startDate': '2027-01-04'}, A); check('alice uses her template', s, 201)
+s, _ = call('GET', f'/projects/{made["id"]}', None, Bt); check('bob cannot read the project made from it', s, [403, 404])
+s, got = call('GET', f'/projects/{made["id"]}', None, A); check('the new project is alice own', got['ownerId'], aid)
+s, _ = call('DELETE', f'/templates/{btpl["id"]}', None, Bt); check('bob deletes his template', s, 200)
+
 # --- 4. sharing works & respects permission levels
 s, _ = call('POST', f'/projects/{pid}/users', {'userId': bid, 'permission': 'read'}, A); check('alice shares read with bob', s, [200, 201])
 s, _ = call('GET', f'/tasks/{tid}', None, Bt); check('bob(read) can read task', s, 200)

@@ -203,6 +203,14 @@ export class NodeService {
     });
   }
 
+  /**
+   * Announce a node created outside `create` (a subtree built from a template in one transaction):
+   * one event for its root, so activity and webhooks see one new project or task, not every node below it.
+   */
+  announceCreated(node: Node, actorId: number): void {
+    this.announce('created', node, undefined, { actorId });
+  }
+
   /** The project a node belongs to (the node itself for a project), or null for a personal task. */
   async projectIdOf(node: Pick<Node, 'id' | 'type' | 'parentId'>): Promise<number | null> {
     let cur: Pick<Node, 'id' | 'type' | 'parentId'> | null = node;

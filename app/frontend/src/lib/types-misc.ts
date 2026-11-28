@@ -123,3 +123,41 @@ export interface UserPlugin {
 	lastDeliveryAt: string | null;
 	lastError: string | null;
 }
+
+/** A date in a template: whole days after its first day, at "HH:MM". */
+export interface TemplateDayTime {
+	day: number;
+	time: string;
+}
+
+/** One project or task of a template (see the backend's `template.types.ts`). */
+export interface TemplateNode {
+	type: 'project' | 'task';
+	title: string;
+	description: string | null;
+	priority: number | null;
+	start?: TemplateDayTime;
+	due?: TemplateDayTime;
+	repeatAfter?: number | null;
+	labels: { title: string; color: string | null }[];
+	children: TemplateNode[];
+}
+
+/** GET /templates items: the user's own templates (`id`) and the built-in starters (`key`). */
+export interface TemplateSummary {
+	id: number | null;
+	key: string | null;
+	builtIn: boolean;
+	kind: 'project' | 'task';
+	name: string;
+	description: string | null;
+	taskCount: number;
+	/** Whether it has dates, i.e. whether a start day makes a difference. */
+	hasDates: boolean;
+	createdAt: string | null;
+}
+
+/** GET /templates/:id and /templates/builtin/:key. */
+export interface TemplateDetail extends TemplateSummary {
+	tree: { version: number; kind: 'project' | 'task'; root: TemplateNode };
+}

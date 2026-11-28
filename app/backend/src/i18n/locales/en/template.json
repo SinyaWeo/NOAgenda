@@ -1,0 +1,37 @@
+{
+  "simple": {
+    "name": "Simple project",
+    "description": "A plain project with a Kanban board and a few starter tasks.",
+    "plan": "Plan the work",
+    "do": "Do the work",
+    "review": "Review and wrap up"
+  },
+  "book": {
+    "name": "Book",
+    "description": "Write a book: from the idea through drafts and edits to publishing, spread over about seven months.",
+    "idea": "Define the idea and the readers",
+    "outline": "Outline",
+    "chapters": "List the chapters",
+    "keyPoints": "Note the key scenes or arguments",
+    "research": "Research",
+    "draft": "First draft",
+    "chapter1": "Draft chapter 1",
+    "chapter2": "Draft chapter 2",
+    "chapter3": "Draft chapter 3",
+    "revise": "Revise the draft",
+    "betaReaders": "Get feedback from beta readers",
+    "edit": "Edit and proofread",
+    "cover": "Cover and formatting",
+    "publish": "Publish"
+  },
+  "daily": {
+    "name": "Daily schedule",
+    "description": "A day plan of tasks that repeat every day at set times.",
+    "morning": "Morning routine",
+    "plan": "Plan the day",
+    "focus": "Focus block",
+    "lunch": "Lunch break",
+    "exercise": "Exercise",
+    "tomorrow": "Plan tomorrow"
+  }
+}

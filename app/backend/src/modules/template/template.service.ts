@@ -1,0 +1,367 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, In, Repository, type EntityManager } from 'typeorm';
+import { Node, NodeStatus, NodeType } from '../node/node.entity';
+import { BUCKET_STATUSES, NodeService } from '../node/node.service';
+import { KanbanBucket } from '../kanban-bucket/kanban-bucket.entity';
+import { TaskLabel } from '../task-label/task-label.entity';
+import { Label } from '../label/label.entity';
+import { TaskRelation, type RelationKind } from '../task-relation/task-relation.entity';
+import { TaskReminder } from '../task-reminder/task-reminder.entity';
+import { TaskAssignee } from '../task-assignee/task-assignee.entity';
+import { Translator } from '../../i18n/translator.service';
+import { daysBeforeAt, safeTimeZone, toZoned } from '../../common/zoned-time';
+import { Template } from './template.entity';
+import { BUILTIN_TEMPLATES, builtinTemplate } from './template.builtins';
+import {
+  assertSize,
+  buildTree,
+  countTasks,
+  hasDates,
+  mapTexts,
+  parseDay,
+  plan,
+  type SourceNode,
+} from './template-tree';
+import {
+  MAX_TEMPLATES_PER_USER,
+  TEMPLATE_LIMIT_REACHED,
+  type TemplateBucket,
+  type TemplateSummary,
+  type TemplateTree,
+} from './template.types';
+
+export interface UseOptions {
+  /** Name of the new project, or title of the new task (default: the template's). */
+  name?: string;
+  parentId?: number | null;
+  /** "YYYY-MM-DD": the day the template's earliest date lands on (default: today). */
+  startDate?: string;
+}
+
+/** A template as `GET /templates/:id` returns it. */
+export type TemplateDetail = TemplateSummary & { tree: TemplateTree };
+
+@Injectable()
+export class TemplateService {
+  constructor(
+    @InjectRepository(Template) private readonly repo: Repository<Template>,
+    private readonly ds: DataSource,
+    private readonly nodes: NodeService,
+    private readonly translator: Translator,
+  ) {}
+
+  /** The user's own templates, then the built-ins, in the user's language. */
+  async list(userId: number): Promise<TemplateSummary[]> {
+    const { language } = await this.userSettings(userId);
+    const own = await this.repo.find({ where: { userId }, order: { name: 'ASC', id: 'ASC' } });
+    return [...BUILTIN_TEMPLATES.map((b) => this.builtinSummary(b.key, language)), ...own.map((t) => summary(t))];
+  }
+
+  async findOwn(id: number, userId: number): Promise<Template> {
+    const template = await this.repo.findOneBy({ id, userId });
+    if (!template) throw new NotFoundException();
+    return template;
+  }
+
+  async detail(id: number, userId: number): Promise<TemplateDetail> {
+    const t = await this.findOwn(id, userId);
+    return { ...summary(t), tree: t.data };
+  }
+
+  async builtinDetail(key: string, userId: number): Promise<TemplateDetail> {
+    const { language } = await this.userSettings(userId);
+    return { ...this.builtinSummary(key, language), tree: this.builtinTree(key, language) };
+  }
+
+  /** Save a live project or task (with everything below it) as a new template of the user's. */
+  async create(userId: number, nodeId: number, name: string, description?: string | null): Promise<Template> {
+    if ((await this.repo.countBy({ userId })) >= MAX_TEMPLATES_PER_USER)
+      throw new BadRequestException(TEMPLATE_LIMIT_REACHED);
+    const tree = await this.snapshot(nodeId, userId);
+    return this.repo.save(
+      this.repo.create({ userId, name, description: description || null, kind: tree.kind, data: tree }),
+    );
+  }
+
+  async update(id: number, userId: number, data: { name?: string; description?: string | null }): Promise<Template> {
+    const t = await this.findOwn(id, userId);
+    if (data.name !== undefined) t.name = data.name;
+    if (data.description !== undefined) t.description = data.description || null;
+    return this.repo.save(t);
+  }
+
+  async remove(id: number, userId: number): Promise<void> {
+    await this.findOwn(id, userId);
+    await this.repo.delete({ id, userId });
+  }
+
+  /** The template tree of a live subtree. The caller checks read access to `nodeId`. */
+  async snapshot(nodeId: number, userId: number): Promise<TemplateTree> {
+    const root = await this.nodes.findTree(nodeId);
+    if (!root || (root.type !== NodeType.PROJECT && root.type !== NodeType.TASK)) throw new NotFoundException();
+    const all: SourceNode[] = [];
+    const collect = (n: SourceNode) => {
+      all.push(n);
+      for (const c of n.children ?? []) collect(c);
+    };
+    collect(root);
+    const ids = all.map((n) => n.id);
+    const projectIds = all.filter((n) => n.type === NodeType.PROJECT).map((n) => n.id);
+    const m = this.ds.manager;
+
+    const labels = new Map<number, { title: string; color: string | null }[]>();
+    const labelRows: { nodeId: number; title: string; color: string | null }[] = await m
+      .getRepository(TaskLabel)
+      .createQueryBuilder('tl')
+      .innerJoin('tl.label', 'l')
+      .select('tl.nodeId', 'nodeId')
+      .addSelect('l.title', 'title')
+      .addSelect('l.color', 'color')
+      .where('tl.nodeId IN (:...ids)', { ids })
+      .orderBy('l.title', 'ASC')
+      .getRawMany();
+    for (const r of labelRows) {
+      const list = labels.get(Number(r.nodeId)) ?? [];
+      if (!list.some((l) => l.title === r.title)) list.push({ title: r.title, color: r.color ?? null });
+      labels.set(Number(r.nodeId), list);
+    }
+
+    const reminders = new Map<number, { daysBefore: number; atTime: string }[]>();
+    const reminderRows: { nodeId: number; daysBefore: number; atTime: string }[] = await m
+      .getRepository(TaskReminder)
+      .createQueryBuilder('r')
+      .select('r.nodeId', 'nodeId')
+      .addSelect('r.daysBefore', 'daysBefore')
+      .addSelect('r.atTime', 'atTime')
+      .where('r.nodeId IN (:...ids)', { ids })
+      .andWhere('r.daysBefore IS NOT NULL')
+      .andWhere('r.atTime IS NOT NULL')
+      .getRawMany();
+    for (const r of reminderRows) {
+      const list = reminders.get(Number(r.nodeId)) ?? [];
+      if (!list.some((x) => x.daysBefore === Number(r.daysBefore) && x.atTime === r.atTime))
+        list.push({ daysBefore: Number(r.daysBefore), atTime: r.atTime });
+      reminders.set(Number(r.nodeId), list);
+    }
+
+    const relations: { nodeId: number; relatedId: number; kind: RelationKind }[] = (
+      await m
+        .getRepository(TaskRelation)
+        .createQueryBuilder('r')
+        .select('r.nodeId', 'nodeId')
+        .addSelect('r.relatedNodeId', 'relatedId')
+        .addSelect('r.kind', 'kind')
+        .where('r.nodeId IN (:...ids)', { ids })
+        .andWhere('r.relatedNodeId IN (:...ids)', { ids })
+        .getRawMany<{ nodeId: number; relatedId: number; kind: RelationKind }>()
+    ).map((r) => ({ nodeId: Number(r.nodeId), relatedId: Number(r.relatedId), kind: r.kind }));
+
+    const buckets = new Map<number, (TemplateBucket & { id: number })[]>();
+    if (projectIds.length) {
+      const rows = await m.getRepository(KanbanBucket).find({
+        where: { projectId: In(projectIds) },
+        order: { position: 'ASC', id: 'ASC' },
+      });
+      for (const b of rows) {
+        const list = buckets.get(b.projectId) ?? [];
+        list.push({ id: b.id, title: b.title, status: b.status, limit: b.limit ?? null });
+        buckets.set(b.projectId, list);
+      }
+    }
+
+    const { timeZone } = await this.userSettings(userId);
+    return buildTree({ root, labels, reminders, relations, buckets, timeZone });
+  }
+
+  /** The tree of a built-in, its texts in `language`. */
+  builtinTree(key: string, language: string | null): TemplateTree {
+    const b = builtinTemplate(key);
+    if (!b) throw new NotFoundException();
+    return mapTexts(b.tree, (k) => this.translator.t(language, k));
+  }
+
+  async userSettings(userId: number): Promise<{ language: string | null; timeZone: string }> {
+    const rows: { language?: string | null; timezone?: string | null }[] = await this.ds.query(
+      'SELECT language, timezone FROM users WHERE id = ?',
+      [userId],
+    );
+    return { language: rows[0]?.language ?? null, timeZone: safeTimeZone(rows[0]?.timezone) };
+  }
+
+  /**
+   * Create real nodes from a template, all in one transaction. Access to the target was checked by the
+   * caller. Every task is assigned to the user, as with `POST /tasks`; labels are the user's own (found by
+   * title or created). Only the new root is announced, so activity and webhooks get one entry.
+   */
+  async instantiate(tree: TemplateTree, userId: number, opts: UseOptions): Promise<Node> {
+    assertSize(tree);
+    const { language, timeZone } = await this.userSettings(userId);
+    const startDay = opts.startDate ? parseDay(opts.startDate) : toZoned(new Date(), timeZone);
+    const planned = plan(tree, startDay, timeZone);
+    const name = opts.name?.trim();
+
+    const root = await this.ds.transaction(async (m) => {
+      const nodeRepo = m.getRepository(Node);
+      const created: Node[] = [];
+      const columns = new Map<number, KanbanBucket[]>();
+      const siblings = new Map<number, number>();
+      for (const p of planned) {
+        const n = p.node;
+        const isProject = n.type === 'project';
+        const parentId = p.parent === null ? (opts.parentId ?? null) : created[p.parent].id;
+        const position = p.parent === null ? undefined : (siblings.get(p.parent) ?? 0);
+        if (p.parent !== null) siblings.set(p.parent, (position ?? 0) + 1);
+        const title = p.parent === null && name ? name : n.title;
+        const bucket =
+          !isProject && n.bucket !== undefined && p.project !== null ? columns.get(p.project)?.[n.bucket] : undefined;
+        const repeats = !isProject && !!n.repeatAfter;
+        const saved = await nodeRepo.save(
+          nodeRepo.create({
+            type: isProject ? NodeType.PROJECT : NodeType.TASK,
+            ...(isProject ? { name: title, ownerId: userId } : { title, status: NodeStatus.OPEN, createdBy: userId }),
+            description: n.description ?? undefined,
+            priority: n.priority ?? undefined,
+            position,
+            parentId,
+            startDate: p.startDate ?? undefined,
+            dueDate: p.dueDate ?? undefined,
+            ...(repeats
+              ? {
+                  repeatMode: n.repeatMode ?? undefined,
+                  repeatAfter: n.repeatAfter ?? undefined,
+                  repeatWeekdays: n.repeatWeekdays ?? null,
+                  repeatUntil: p.repeatUntil,
+                  repeatCount: n.repeatCount ?? null,
+                }
+              : {}),
+            repeatResetSubtasks: n.repeatResetSubtasks !== false,
+            bucketId: bucket?.id ?? null,
+          }),
+        );
+        created.push(saved);
+        if (isProject) columns.set(p.index, await this.createBuckets(m, saved.id, n.buckets, language));
+      }
+
+      const tasks = created.filter((n) => n.type === NodeType.TASK);
+      if (tasks.length)
+        await m.getRepository(TaskAssignee).insert(tasks.map((t) => ({ node: { id: t.id }, user: { id: userId } })));
+
+      await this.attachLabels(m, userId, planned, created);
+
+      const relations = tree.relations.filter((r) => created[r.from] && created[r.to] && r.from !== r.to);
+      if (relations.length)
+        await m.getRepository(TaskRelation).insert(
+          relations.map((r) => ({
+            node: { id: created[r.from].id },
+            relatedNode: { id: created[r.to].id },
+            kind: r.kind,
+          })),
+        );
+
+      const now = new Date();
+      const reminders = planned.flatMap((p) =>
+        p.dueDate && p.node.type === 'task'
+          ? p.node.reminders.map((r) => {
+              const at = daysBeforeAt(p.dueDate as Date, r.daysBefore, r.atTime, timeZone);
+              return {
+                node: { id: created[p.index].id },
+                reminderDate: at,
+                createdBy: userId,
+                daysBefore: r.daysBefore,
+                atTime: r.atTime,
+                // A reminder already in the past would fire at once: it counts as sent.
+                sentAt: at.getTime() > now.getTime() ? null : now,
+              };
+            })
+          : [],
+      );
+      if (reminders.length) await m.getRepository(TaskReminder).insert(reminders);
+
+      return created[0];
+    });
+
+    this.nodes.announceCreated(root, userId);
+    return root;
+  }
+
+  /** A new project's Kanban columns: the template's, or the defaults when it has none for some status. */
+  private async createBuckets(
+    m: EntityManager,
+    projectId: number,
+    buckets: TemplateBucket[] | undefined,
+    language: string | null,
+  ): Promise<KanbanBucket[]> {
+    const complete = !!buckets && BUCKET_STATUSES.every((s) => buckets.some((b) => b.status === s));
+    const rows = complete
+      ? buckets.map((b, position) => ({ projectId, title: b.title, status: b.status, limit: b.limit, position }))
+      : BUCKET_STATUSES.map((status, position) => ({
+          projectId,
+          status,
+          position,
+          title: this.translator.t(language, `kanban.default.${status}`),
+          limit: null,
+        }));
+    const repo = m.getRepository(KanbanBucket);
+    const saved = await repo.save(rows.map((r) => repo.create(r)));
+    // Without the template's columns a task's column index means nothing.
+    return complete ? saved : [];
+  }
+
+  private async attachLabels(
+    m: EntityManager,
+    userId: number,
+    planned: ReturnType<typeof plan>,
+    created: Node[],
+  ): Promise<void> {
+    const wanted = new Map<string, string | null>();
+    for (const p of planned)
+      for (const l of p.node.labels) if (l.title && !wanted.has(l.title)) wanted.set(l.title, l.color);
+    if (!wanted.size) return;
+    const repo = m.getRepository(Label);
+    const mine = await repo.find({ where: { createdBy: userId, title: In([...wanted.keys()]) } });
+    const byTitle = new Map(mine.map((l) => [l.title, l]));
+    for (const [title, color] of wanted) {
+      if (byTitle.has(title)) continue;
+      byTitle.set(title, await repo.save(repo.create({ title, color: color ?? undefined, createdBy: userId })));
+    }
+    const links = planned.flatMap((p) =>
+      p.node.labels
+        .filter((l, i, all) => all.findIndex((x) => x.title === l.title) === i)
+        .map((l) => byTitle.get(l.title))
+        .filter((l): l is Label => !!l)
+        .map((l) => ({ node: { id: created[p.index].id }, label: { id: l.id } })),
+    );
+    if (links.length) await m.getRepository(TaskLabel).insert(links);
+  }
+
+  private builtinSummary(key: string, language: string | null): TemplateSummary {
+    const b = builtinTemplate(key);
+    if (!b) throw new NotFoundException();
+    return {
+      id: null,
+      key: b.key,
+      builtIn: true,
+      kind: b.tree.kind,
+      name: this.translator.t(language, b.tree.root.title),
+      description: this.translator.t(language, b.description),
+      taskCount: countTasks(b.tree),
+      hasDates: hasDates(b.tree),
+      createdAt: null,
+    };
+  }
+}
+
+function summary(t: Template): TemplateSummary {
+  return {
+    id: t.id,
+    key: null,
+    builtIn: false,
+    kind: t.kind,
+    name: t.name,
+    description: t.description ?? null,
+    taskCount: countTasks(t.data),
+    hasDates: hasDates(t.data),
+    createdAt: t.createdAt,
+  };
+}

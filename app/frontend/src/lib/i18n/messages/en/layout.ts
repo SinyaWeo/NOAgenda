@@ -11,6 +11,7 @@ export const messages = {
 	'layout.title.teams': 'Teams',
 	'layout.title.activity': 'My activity',
 	'layout.title.labels': 'Labels',
+	'layout.title.templates': 'Templates',
 	'layout.title.filters': 'Filters',
 	'layout.title.mindmap': 'Mind map',
 	'layout.title.about': 'About',
@@ -44,6 +45,7 @@ export const messages = {
 	'layout.nav.labels': 'Labels',
 	'layout.nav.filters': 'Saved Filters',
 	'layout.nav.activity': 'Activity',
+	'layout.nav.templates': 'Templates',
 	'layout.nav.trash': 'Trash',
 	'layout.nav.auditLog': 'Audit log',
 	'layout.nav.admin': 'Admin',
@@ -64,6 +66,7 @@ export const messages = {
 	'layout.quickAdd.label': 'Create new task or project',
 	'layout.quickAdd.task': 'New Task',
 	'layout.quickAdd.project': 'New Project',
+	'layout.quickAdd.template': 'From template…',
 
 	// Notifications (message text itself comes from the server and is not translated)
 	'layout.notifications.title': 'Notifications',

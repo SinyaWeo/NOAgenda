@@ -16,6 +16,7 @@
 		UsersGroupOutline,
 		TagOutline,
 		TrashBinOutline,
+		ClipboardListOutline,
 		FilterOutline,
 		InfoCircleOutline,
 		ChevronRightOutline,
@@ -58,6 +59,7 @@
 		{ href: '/labels', label: 'layout.nav.labels', icon: TagOutline },
 		{ href: '/filters', label: 'layout.nav.filters', icon: FilterOutline },
 		{ href: '/activity', label: 'layout.nav.activity' },
+		{ href: '/templates', label: 'layout.nav.templates', icon: ClipboardListOutline },
 		{ href: '/trash', label: 'layout.nav.trash', icon: TrashBinOutline }
 	];
 	// No teams in single-user mode.

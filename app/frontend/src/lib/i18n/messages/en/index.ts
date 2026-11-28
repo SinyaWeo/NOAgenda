@@ -14,6 +14,7 @@ import { messages as projects } from './projects';
 import { messages as settings } from './settings';
 import { messages as tasks } from './tasks';
 import { messages as teams } from './teams';
+import { messages as templates } from './templates';
 import { messages as trash } from './trash';
 import { messages as views } from './views';
 
@@ -35,6 +36,7 @@ export const en = {
 	...settings,
 	...tasks,
 	...teams,
+	...templates,
 	...trash,
 	...views
 } as const;

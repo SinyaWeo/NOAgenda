@@ -52,6 +52,7 @@
 		['/teams', 'layout.title.teams'],
 		['/activity', 'layout.title.activity'],
 		['/labels', 'layout.title.labels'],
+		['/templates', 'layout.title.templates'],
 		['/filters', 'layout.title.filters'],
 		['/mindmap', 'layout.title.mindmap'],
 		['/about', 'layout.title.about'],
