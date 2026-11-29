@@ -277,6 +277,12 @@ a.text-gray-900 {
 .calendar-task-chip:hover {
 	text-decoration: underline;
 }
+/* The time of a timed task, before its title. */
+.calendar-task-time {
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
+	margin-right: 0.25rem;
+}
 /* The project under a chip (task page): small, muted, its own link. */
 .calendar-task-project {
 	display: block;

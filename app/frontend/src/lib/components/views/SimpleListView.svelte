@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { t, fmt, type MessageKey } from '#lib/i18n/index.js';
+	import { t, type MessageKey } from '#lib/i18n/index.js';
+	import { formatTaskDate } from '#lib/dates.js';
 	import type { Task } from '#lib/types.js';
 	import { Card } from 'flowbite-svelte';
 	import { CheckCircleOutline } from 'flowbite-svelte-icons';
@@ -31,7 +32,7 @@
 				{#if task.dueDate}<span
 						class="text-xs shrink-0 {isOverdue(task) ? 'text-red-500' : 'text-gray-500 dark:text-gray-400'}"
 					>
-						{fmt.date(task.dueDate)}
+						{formatTaskDate(task.dueDate, task.dueHasTime)}
 					</span>{/if}
 				{#if task.priority}<span class="text-xs shrink-0" data-priority={task.priority ?? 0}>
 						{t(`common.priorityShort.${task.priority}` as MessageKey)}

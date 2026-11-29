@@ -108,6 +108,17 @@ export function noonOn(key: DayKey, timeZone: string): Date {
 	return instantAt({ ...keyParts(key), hour: 12, minute: 0, second: 0 }, timeZone);
 }
 
+/** The instant a calendar day reads `hour:minute` on the wall clock in `timeZone`. */
+export function timeOn(key: DayKey, hour: number, minute: number, timeZone: string): Date {
+	return instantAt({ ...keyParts(key), hour, minute, second: 0 }, timeZone);
+}
+
+/** The wall-clock time of an instant in `timeZone`. */
+export function timeOfDay(value: string | Date, timeZone: string): { hour: number; minute: number } {
+	const w = wallClock(new Date(value).getTime(), timeZone);
+	return { hour: w.hour, minute: w.minute };
+}
+
 /** `value` moved to another calendar day, keeping its time of day in `timeZone`. */
 export function moveToDay(value: string | Date, target: DayKey, timeZone: string): Date {
 	const w = wallClock(new Date(value).getTime(), timeZone);
@@ -152,6 +163,17 @@ export function bucketByDay<T>(items: T[], dateOf: (item: T) => string, timeZone
 		else out.set(key, [item]);
 	}
 	return out;
+}
+
+/** One day's items in calendar order: whole-day ones first (in their given order), then timed ones by time. */
+export function sortDay<T>(items: T[], timed: (item: T) => boolean, at: (item: T) => string): T[] {
+	return items
+		.map((item, index) => ({ item, index, timed: timed(item), ms: new Date(at(item)).getTime() }))
+		.sort((a, b) => {
+			if (a.timed !== b.timed) return a.timed ? 1 : -1;
+			return (a.timed ? a.ms - b.ms : 0) || a.index - b.index;
+		})
+		.map((x) => x.item);
 }
 
 /** The new dates when a task is dropped on `target`: the due date moves there and the start date by the same number of days. */

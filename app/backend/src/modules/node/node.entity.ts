@@ -67,6 +67,13 @@ export class Node extends BaseEntity {
   @Column({ nullable: true, type: 'datetime' })
   dueDate?: Date;
 
+  /**
+   * Whether `dueDate` carries a time of day. Without one it is a whole day, stored as noon of that day in
+   * the user's zone (safe across zone and clock changes) and due until the day ends.
+   */
+  @Column({ default: false })
+  dueHasTime!: boolean;
+
   @Column({ nullable: true, type: 'int' })
   priority?: number;
 
@@ -97,6 +104,10 @@ export class Node extends BaseEntity {
 
   @Column({ nullable: true, type: 'datetime' })
   startDate?: Date;
+
+  /** Whether `startDate` carries a time of day (see `dueHasTime`). */
+  @Column({ default: false })
+  startHasTime!: boolean;
 
   @Column({ nullable: true, type: 'int', default: 0 })
   percentDone?: number;

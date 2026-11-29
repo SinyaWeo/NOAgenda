@@ -97,6 +97,8 @@ export function buildTree(input: SnapshotInput): TemplateTree {
     const due = rel(n.dueDate);
     if (start) out.start = start;
     if (due) out.due = due;
+    if (start && n.startHasTime) out.startTimed = true;
+    if (due && n.dueHasTime) out.dueTimed = true;
     if (n.repeatAfter) {
       out.repeatMode = n.repeatMode ?? null;
       out.repeatAfter = n.repeatAfter;

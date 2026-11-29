@@ -96,15 +96,17 @@ export function nextOccurrence(task: Repeating, now: Date, timeZone = 'UTC'): Ne
   if (!isRecurring(task)) return null;
   const tz = safeTimeZone(timeZone);
   const n = task.repeatAfter as number;
-  const base = task.dueDate ? new Date(task.dueDate) : now;
-  const bz = toZoned(base, tz);
   const nz = toZoned(now, tz);
+  // Without a due date the series counts from today, as a whole day (noon), not from the moment of completion.
+  const base = task.dueDate ? new Date(task.dueDate) : fromZoned({ ...nz, hour: 12, minute: 0, second: 0, ms: 0 }, tz);
+  const bz = toZoned(base, tz);
   const at = (z: Zoned) => fromZoned(z, tz);
   let next: Date;
 
   switch (task.repeatMode) {
     case RepeatMode.FROM_CURRENT_DATE:
-      next = at(addDaysZoned(nz, n));
+      // N days after completion, at the due date's time of day (noon for a whole-day task).
+      next = at({ ...addDaysZoned(nz, n), hour: bz.hour, minute: bz.minute, second: bz.second, ms: bz.ms });
       break;
     case RepeatMode.MONTHLY:
       // Always count from the original date: stepping from an already clamped one would drift (Jan 31 -> Feb 28 -> Mar 28).

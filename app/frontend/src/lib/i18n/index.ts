@@ -29,6 +29,7 @@ function current(): Formatters {
 export const fmt: Formatters = {
 	date: (v) => current().date(v),
 	dateTime: (v) => current().dateTime(v),
+	time: (v) => current().time(v),
 	dateLong: (v) => current().dateLong(v),
 	number: (v) => current().number(v),
 	weekdayShort: (day) => current().weekdayShort(day),

@@ -5,6 +5,7 @@
 	import {
 		addDaysKey,
 		bucketByDay,
+		sortDay,
 		dayBounds,
 		dayKey,
 		dayKeyOf,
@@ -128,8 +129,19 @@
 				occurrence
 			}))
 		];
-		return bucketByDay(entries, (e) => e.date, zone);
+		const days = bucketByDay(entries, (e) => e.date, zone);
+		for (const [key, list] of days)
+			days.set(
+				key,
+				sortDay(list, timed, (e) => e.date)
+			);
+		return days;
 	});
+
+	/** Does the entry's due date have a time of day (shown before its title, and sorted after whole-day ones)? */
+	function timed(entry: Entry): boolean {
+		return entry.kind === 'task' ? !!entry.task.dueHasTime : !!entry.occurrence.dueHasTime;
+	}
 
 	function step(direction: -1 | 1) {
 		if (mode === 'week') {
@@ -254,6 +266,7 @@
 						ondragstart={(e) => onDragStart(e, entry.task)}
 						ondragend={onDragEnd}
 					>
+						{#if timed(entry)}<span class="calendar-task-time">{fmt.time(entry.date)}</span>{/if}
 						{name(entry.task)}
 					</a>
 				{:else}
@@ -264,6 +277,7 @@
 						title="{entry.occurrence.title ?? ''} — {t('views.calendar.repeats')}"
 					>
 						<span aria-hidden="true">↻</span>
+						{#if timed(entry)}<span class="calendar-task-time">{fmt.time(entry.date)}</span>{/if}
 						{entry.occurrence.title ?? ''}
 					</a>
 				{/if}

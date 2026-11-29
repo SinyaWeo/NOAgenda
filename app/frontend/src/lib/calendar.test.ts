@@ -10,7 +10,8 @@ import {
 	moveToDay,
 	noonOn,
 	rescheduled,
-	weekRow
+	weekRow,
+	sortDay
 } from './calendar';
 
 describe('day keys', () => {
@@ -97,5 +98,23 @@ describe('bounds and buckets', () => {
 		);
 		expect(m.get('2026-11-17')).toHaveLength(1);
 		expect(m.get('2026-11-16')).toHaveLength(1);
+	});
+});
+
+describe('sortDay', () => {
+	it('puts whole-day items first in their order, then timed ones by time', () => {
+		const items = [
+			{ id: 'b', timed: true, at: '2026-12-05T15:00:00Z' },
+			{ id: 'x', timed: false, at: '2026-12-05T11:00:00Z' },
+			{ id: 'a', timed: true, at: '2026-12-05T08:00:00Z' },
+			{ id: 'y', timed: false, at: '2026-12-05T11:00:00Z' }
+		];
+		expect(
+			sortDay(
+				items,
+				(i) => i.timed,
+				(i) => i.at
+			).map((i) => i.id)
+		).toEqual(['x', 'y', 'a', 'b']);
 	});
 });

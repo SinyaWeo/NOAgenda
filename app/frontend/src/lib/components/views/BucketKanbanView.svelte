@@ -5,7 +5,8 @@
 	import type { BucketMoveHandler } from '#lib/types-views.js';
 	import { Button, Dropdown, DropdownItem, Input, Select } from 'flowbite-svelte';
 	import { CheckOutline, DotsHorizontalOutline } from 'flowbite-svelte-icons';
-	import { t, fmt, type MessageKey } from '#lib/i18n/index.js';
+	import { t, type MessageKey } from '#lib/i18n/index.js';
+	import { formatTaskDate } from '#lib/dates.js';
 
 	interface Props {
 		tasks: Task[];
@@ -137,7 +138,7 @@
 			{task.title}
 		</a>
 		{#if task.dueDate}<div class="text-xs text-gray-500 dark:text-gray-400">
-				{fmt.date(task.dueDate)}
+				{formatTaskDate(task.dueDate, task.dueHasTime)}
 			</div>{/if}
 		<div class="flex justify-end -mb-1">
 			<button

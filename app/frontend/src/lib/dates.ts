@@ -1,4 +1,6 @@
-import { dayKey, dayKeyOf, noonOn } from '#lib/calendar.js';
+import { dayKey, dayKeyOf, noonOn, timeOfDay, timeOn } from '#lib/calendar.js';
+import { fmt } from '#lib/i18n/index.js';
+import type { Task } from '#lib/types.js';
 
 /**
  * Date-only form fields ("2026-11-16") <-> the ISO timestamps the API stores.
@@ -39,4 +41,48 @@ export function diffDays(a: Date, b: Date): number {
 			Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) /
 			86400000
 	);
+}
+
+/** A picked day plus an optional "HH:MM": that wall-clock time, or the day's noon (a whole day) without one. */
+export function dateTimeToIso(
+	day: string | null | undefined,
+	time: string | null | undefined,
+	timeZone: string
+): { iso: string | null; hasTime: boolean } {
+	const iso = dateInputToIso(day, timeZone);
+	const m = /^(\d{1,2}):(\d{2})$/.exec(time ?? '');
+	if (!iso || !m || Number(m[1]) > 23 || Number(m[2]) > 59) return { iso, hasTime: false };
+	return {
+		iso: timeOn(dayKeyOf(iso, timeZone), Number(m[1]), Number(m[2]), timeZone).toISOString(),
+		hasTime: true
+	};
+}
+
+/** The "HH:MM" an `<input type="time">` shows for an instant, in `timeZone`. */
+export function isoToTimeInput(iso: string | null | undefined, timeZone: string): string {
+	if (!iso) return '';
+	const d = new Date(iso);
+	if (Number.isNaN(d.getTime())) return '';
+	const { hour, minute } = timeOfDay(d, timeZone);
+	return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+/** A task's date as text: with its time when it has one, otherwise just the day. */
+export function formatTaskDate(value: string | null | undefined, hasTime: boolean | undefined): string {
+	return hasTime ? fmt.dateTime(value) : fmt.date(value);
+}
+
+/**
+ * Past due and not done. A timed task is overdue once its time has passed; a whole-day task only once its
+ * day has ended in `timeZone` (the same rule as the API's `overdue` filter).
+ */
+export function isOverdue(
+	task: Pick<Task, 'dueDate' | 'dueHasTime' | 'status'>,
+	timeZone: string,
+	now: Date = new Date()
+): boolean {
+	if (!task.dueDate || task.status === 'done') return false;
+	const due = new Date(task.dueDate);
+	if (task.dueHasTime) return due.getTime() < now.getTime();
+	return dayKeyOf(due, timeZone) < dayKeyOf(now, timeZone);
 }

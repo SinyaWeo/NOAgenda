@@ -82,6 +82,9 @@ export interface Node {
 	percentDone?: number | null;
 	dueDate?: string | null;
 	startDate?: string | null;
+	/** The date has a time of day; otherwise it is a whole day (stored as its noon). */
+	dueHasTime?: boolean;
+	startHasTime?: boolean;
 	repeatAfter?: number | null;
 	repeatMode?: string | null;
 	/** Weekly rule: ISO weekdays, comma-separated ("1,3,5"; 1 = Monday). */

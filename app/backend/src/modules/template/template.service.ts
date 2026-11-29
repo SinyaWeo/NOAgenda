@@ -226,6 +226,8 @@ export class TemplateService {
             parentId,
             startDate: p.startDate ?? undefined,
             dueDate: p.dueDate ?? undefined,
+            startHasTime: !!p.startDate && n.startTimed === true,
+            dueHasTime: !!p.dueDate && n.dueTimed === true,
             ...(repeats
               ? {
                   repeatMode: n.repeatMode ?? undefined,

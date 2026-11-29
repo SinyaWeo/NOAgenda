@@ -31,7 +31,8 @@ export function criteriaToQuery(criteria: FilterCriteria, now: Date = new Date()
 	if (criteria.hideDone) q.set('excludeDone', 'true');
 	switch (criteria.due) {
 		case 'overdue':
-			q.set('dueBefore', now.toISOString());
+			// The API applies the day rule: a whole-day task is overdue only once its day has ended.
+			q.set('overdue', 'true');
 			q.set('excludeDone', 'true');
 			break;
 		case 'today':

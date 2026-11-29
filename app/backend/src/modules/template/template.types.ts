@@ -33,6 +33,9 @@ export interface TemplateNode {
   bucket?: number;
   start?: DayTime;
   due?: DayTime;
+  /** The date has a time of day (otherwise `time` is the noon a whole day is stored at). Absent = whole day. */
+  startTimed?: boolean;
+  dueTimed?: boolean;
   repeatMode?: RepeatMode | null;
   repeatAfter?: number | null;
   repeatWeekdays?: string | null;

@@ -21,7 +21,7 @@ import {
   VISIBLE_TO_USER_SQL,
 } from './node-sql';
 import { isRecurring, recurrenceOnCompletion } from './node-recurrence';
-import { daysBeforeAt, safeTimeZone } from '../../common/zoned-time';
+import { daysBeforeAt, fromZoned, safeTimeZone, toZoned } from '../../common/zoned-time';
 import { KanbanBucket } from '../kanban-bucket/kanban-bucket.entity';
 import { Translator } from '../../i18n/translator.service';
 
@@ -49,6 +49,8 @@ export interface NodeFilter {
   excludeDone?: boolean;
   /** Only tasks that repeat. */
   recurringOnly?: boolean;
+  /** Only tasks past due at `now`; whole-day ones count from `dayStart`, the start of today (`overdueBounds`). */
+  overdue?: { now: Date; dayStart: Date };
 }
 
 const UPLOADS_DIR = resolve(process.cwd(), 'uploads');
@@ -106,6 +108,12 @@ export class NodeService {
       );
     }
     if (filter.dueAfter) qb.andWhere('node.dueDate >= :dueAfter', { dueAfter: filter.dueAfter });
+    if (filter.overdue) {
+      qb.andWhere('(node.dueDate < :odNow AND (node.dueHasTime = true OR node.dueDate < :odDayStart))', {
+        odNow: filter.overdue.now,
+        odDayStart: filter.overdue.dayStart,
+      });
+    }
 
     if (filter.search) {
       qb.andWhere('(node.name LIKE :s OR node.title LIKE :s OR node.description LIKE :s)', {
@@ -231,7 +239,7 @@ export class NodeService {
   }
 
   async create(data: Partial<Node>, actorId?: number): Promise<Node> {
-    const node = this.nodeRepository.create(await this.applyBucketRules(null, data));
+    const node = this.nodeRepository.create(this.applyTimeFlags(null, await this.applyBucketRules(null, data)));
     const saved = await this.nodeRepository.save(node);
     if (saved.type === NodeType.PROJECT) await this.seedBuckets(saved.id, actorId ?? saved.ownerId);
     this.announce('created', saved, undefined, { actorId: actorId ?? null });
@@ -342,7 +350,7 @@ export class NodeService {
     const m = this.nodeRepository.manager;
     const existing = await this.nodeRepository.findOne({ where: { id } });
     // Dropping a task into a bucket sets its status first, so a "done" bucket completes a repeating task too.
-    const data = await this.applyBucketRules(existing, input);
+    const data = this.applyTimeFlags(existing, await this.applyBucketRules(existing, input));
     let change = data;
     let shiftMs: number | null = null;
     let completed: Node | null = null;
@@ -387,6 +395,28 @@ export class NodeService {
   private resetsSubtasks(existing: Node, change: Partial<Node>): boolean {
     const value = change.repeatResetSubtasks !== undefined ? change.repeatResetSubtasks : existing.repeatResetSubtasks;
     return value !== false;
+  }
+
+  /** What "overdue" means right now for this user: past `now`, or for a whole-day task, before today began in their zone. */
+  async overdueBounds(userId?: number, now = new Date()): Promise<{ now: Date; dayStart: Date }> {
+    const tz = await this.userTimeZone(userId);
+    return { now, dayStart: fromZoned({ ...toZoned(now, tz), hour: 0, minute: 0, second: 0, ms: 0 }, tz) };
+  }
+
+  /**
+   * The time-of-day flags follow their dates: a date that is cleared loses its time, and a flag cannot be
+   * set on a date that is not there. A flag left out stays as it was, so moving a date keeps its time.
+   */
+  private applyTimeFlags(existing: Node | null, data: Partial<Node>): Partial<Node> {
+    const out = { ...data };
+    for (const [date, flag] of [
+      ['dueDate', 'dueHasTime'],
+      ['startDate', 'startHasTime'],
+    ] as const) {
+      const value = out[date] !== undefined ? out[date] : existing?.[date];
+      if (!value && (out[flag] === true || (out[date] === null && existing?.[flag]))) out[flag] = false;
+    }
+    return out;
   }
 
   /** The time zone a user's calendar dates are counted in. */
@@ -458,6 +488,11 @@ export class NodeService {
     // Bulk edits never place tasks in a bucket; moving them elsewhere takes them out of theirs.
     const data: Partial<Node> = { ...input };
     delete data.bucketId;
+    // A cleared date loses its time of day (a flag on its own is ignored: the dates differ per node).
+    if (data.dueDate === null) data.dueHasTime = false;
+    else if (data.dueDate === undefined) delete data.dueHasTime;
+    if (data.startDate === null) data.startHasTime = false;
+    else if (data.startDate === undefined) delete data.startHasTime;
     if (data.parentId !== undefined) data.bucketId = null;
     const existing = await this.nodeRepository.find({ where: { id: In(ids) } });
     await this.nodeRepository.manager.transaction(async (m) => {

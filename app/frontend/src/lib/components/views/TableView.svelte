@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { t, fmt, type MessageKey } from '#lib/i18n/index.js';
+	import { formatTaskDate } from '#lib/dates.js';
 	import type { Task } from '#lib/types.js';
 	import { Table, TableBody, TableBodyCell, TableBodyRow, TableHead, TableHeadCell } from 'flowbite-svelte';
 	import { CheckCircleOutline } from 'flowbite-svelte-icons';
@@ -49,7 +50,7 @@
 						</span>
 					</TableBodyCell>
 					<TableBodyCell class={isOverdue(task) ? 'text-red-500' : 'text-gray-500 dark:text-gray-400'}>
-						{task.dueDate ? fmt.date(task.dueDate) : '—'}
+						{task.dueDate ? formatTaskDate(task.dueDate, task.dueHasTime) : '—'}
 					</TableBodyCell>
 					<TableBodyCell class="text-gray-500 dark:text-gray-400">
 						{task.createdAt ? fmt.date(task.createdAt) : '—'}

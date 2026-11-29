@@ -26,6 +26,7 @@ export interface TaskFilter {
   dueAfter?: Date;
   includeUndated?: boolean;
   excludeDone?: boolean;
+  overdue?: boolean;
 }
 
 /** A future cycle of a repeating task (read-only: the task itself holds only its current cycle). */
@@ -33,6 +34,8 @@ export interface TaskOccurrence {
   taskId: number;
   title: string | null;
   dueDate: Date;
+  /** Each cycle keeps the task's time of day. */
+  dueHasTime: boolean;
   startDate: Date | null;
   status: NodeStatus | null;
   priority: number | null;
@@ -70,6 +73,7 @@ export class TaskService {
     if (filter?.dueAfter) nodeFilter.dueAfter = filter.dueAfter;
     if (filter?.includeUndated) nodeFilter.includeUndated = true;
     if (filter?.excludeDone) nodeFilter.excludeDone = true;
+    if (filter?.overdue) nodeFilter.overdue = await this.nodeService.overdueBounds(filter.userId);
     const tasks = await this.nodeService.findAll(nodeFilter);
     const projects = await this.nodeService.projectIdsOf(tasks.map((t) => t.id));
     return tasks.map((t) => Object.assign(t, { projectId: projects.get(t.id) ?? null }));
@@ -92,6 +96,7 @@ export class TaskService {
         taskId: t.id,
         title: t.title ?? null,
         dueDate: o.dueDate,
+        dueHasTime: !!t.dueHasTime,
         startDate: o.startDate ?? null,
         status: t.status ?? null,
         priority: t.priority ?? null,

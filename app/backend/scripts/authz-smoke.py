@@ -183,6 +183,22 @@ s, _ = call('GET', f'/projects/{made["id"]}', None, Bt); check('bob cannot read 
 s, got = call('GET', f'/projects/{made["id"]}', None, A); check('the new project is alice own', got['ownerId'], aid)
 s, _ = call('DELETE', f'/templates/{btpl["id"]}', None, Bt); check('bob deletes his template', s, 200)
 
+# --- 3e. time of day: only writers set it, and "overdue" follows the day rule for whole-day tasks
+s, _ = call('PUT', f'/tasks/{tid}', {'dueDate': '2027-06-01T07:30:00Z', 'dueHasTime': True}, Bt); check('bob cannot set a time on alice task', s, [403, 404])
+s, got = call('PUT', f'/tasks/{tid}', {'dueDate': '2027-06-01T07:30:00Z', 'dueHasTime': True}, A); check('alice gives her task a time', (s, got.get('dueHasTime')), (200, True))
+s, got = call('PUT', f'/tasks/{tid}', {'dueDate': '2027-06-02T07:30:00Z'}, A); check('moving the date keeps the time', got.get('dueHasTime'), True)
+s, got = call('PUT', f'/tasks/{tid}', {'dueDate': None}, A); check('clearing the date drops the time', (s, got.get('dueHasTime')), (200, False))
+s, _ = call('PUT', f'/tasks/{tid}', {'dueHasTime': 'yes'}, A); check('the flag must be a boolean', s, 400)
+noon_today = time.strftime('%Y-%m-%dT12:00:00Z', time.gmtime())
+past_hour = time.strftime('%Y-%m-%dT%H:%M:00Z', time.gmtime(time.time() - 3600))
+s, wd = call('POST', '/tasks', {'title': 'whole day today', 'dueDate': noon_today}, A)
+s, tm = call('POST', '/tasks', {'title': 'timed an hour ago', 'dueDate': past_hour, 'dueHasTime': True}, A)
+s, od = call('GET', '/tasks?overdue=true&excludeDone=true', None, A)
+ids = [x['id'] for x in od]
+check('a whole-day task due today is not overdue yet', wd['id'] in ids, False)
+check('a timed task an hour ago is overdue', tm['id'] in ids, True)
+for x in (wd, tm): call('DELETE', f'/tasks/{x["id"]}', None, A)
+
 # --- 4. sharing works & respects permission levels
 s, _ = call('POST', f'/projects/{pid}/users', {'userId': bid, 'permission': 'read'}, A); check('alice shares read with bob', s, [200, 201])
 s, _ = call('GET', f'/tasks/{tid}', None, Bt); check('bob(read) can read task', s, 200)

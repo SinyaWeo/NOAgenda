@@ -23,8 +23,8 @@ describe('criteriaToQuery', () => {
 		expect(q({ priority: 0 })).toEqual({ priority: '0' });
 	});
 
-	it('overdue: before now, finished tasks excluded', () => {
-		expect(q({ due: 'overdue' })).toEqual({ dueBefore: NOW.toISOString(), excludeDone: 'true' });
+	it('overdue: the API’s overdue rule, finished tasks excluded', () => {
+		expect(q({ due: 'overdue' })).toEqual({ overdue: 'true', excludeDone: 'true' });
 	});
 
 	it('today: from local midnight to the last millisecond of today', () => {

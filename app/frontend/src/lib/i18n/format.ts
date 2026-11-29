@@ -10,6 +10,8 @@ export interface Formatters {
 	date(value: string | Date | null | undefined): string;
 	/** Date and time. */
 	dateTime(value: string | Date | null | undefined): string;
+	/** Time of day only, e.g. "14:30" / "2:30 PM". */
+	time(value: string | Date | null | undefined): string;
 	/** Long date with weekday, e.g. "Monday, November 16, 2026". */
 	dateLong(value?: string | Date | null): string;
 	number(value: number | null | undefined): string;
@@ -45,6 +47,7 @@ export function makeFormatters(locale: Locale, timeZone?: string): Formatters {
 	const tz = safeZone(timeZone);
 	const date = new Intl.DateTimeFormat(locale, { timeZone: tz, dateStyle: 'medium' });
 	const dateTime = new Intl.DateTimeFormat(locale, { timeZone: tz, dateStyle: 'medium', timeStyle: 'short' });
+	const time = new Intl.DateTimeFormat(locale, { timeZone: tz, timeStyle: 'short' });
 	const dateLong = new Intl.DateTimeFormat(locale, {
 		timeZone: tz,
 		weekday: 'long',
@@ -64,6 +67,10 @@ export function makeFormatters(locale: Locale, timeZone?: string): Formatters {
 		dateTime: (v) => {
 			const d = toDate(v);
 			return d ? dateTime.format(d) : '';
+		},
+		time: (v) => {
+			const d = toDate(v);
+			return d ? time.format(d) : '';
 		},
 		dateLong: (v) => dateLong.format(toDate(v) ?? new Date()),
 		number: (v) => (v === null || v === undefined ? '' : num.format(v)),

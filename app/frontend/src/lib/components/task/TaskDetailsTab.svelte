@@ -12,7 +12,7 @@
 		UserSummary
 	} from '#lib/types.js';
 	import { describeRepeat, emptyRepeat, formFromTask, repeatPayload, type RepeatForm } from '#lib/repeat.js';
-	import { dateInputToIso, isoToDateInput } from '#lib/dates.js';
+	import { dateTimeToIso, formatTaskDate, isOverdue, isoToDateInput, isoToTimeInput } from '#lib/dates.js';
 	import { userTimeZone } from '#lib/auth.svelte.js';
 	import { apiGetAuth } from '#lib/api.js';
 	import { showToast } from '#lib/toast.svelte.js';
@@ -145,9 +145,15 @@
 		}
 	}
 
-	/** A date was picked (or cleared): save it as that day's noon and close the editor. */
-	async function saveDate(field: 'startDate' | 'dueDate', value: string) {
-		if (await onUpdate({ [field]: dateInputToIso(value, userTimeZone()) })) editing = null;
+	const TIME_FLAG = { startDate: 'startHasTime', dueDate: 'dueHasTime' } as const;
+
+	/**
+	 * Save a day with an optional "HH:MM" (none: a whole day, stored as its noon). The editor stays open so a
+	 * time can follow the day; clearing the date closes it.
+	 */
+	async function saveDate(field: 'startDate' | 'dueDate', day: string, time: string) {
+		const { iso, hasTime } = dateTimeToIso(day, time, userTimeZone());
+		if ((await onUpdate({ [field]: iso, [TIME_FLAG[field]]: hasTime })) && !iso) editing = null;
 	}
 
 	function defer(days: number) {
@@ -170,7 +176,7 @@
 		'mt-2 p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40';
 	const PANEL = `${PANEL_BOX} flex flex-col gap-2`;
 
-	const overdue = $derived(!!task.dueDate && new Date(task.dueDate) < new Date() && task.status !== 'done');
+	const overdue = $derived(isOverdue(task, userTimeZone()));
 
 	/** Live value while dragging the slider; null once the change is committed. */
 	let dragValue = $state<number | null>(null);
@@ -389,6 +395,7 @@
 			</div>
 			{#each [{ field: 'startDate', label: 'tasks.details.startDate' }, { field: 'dueDate', label: 'tasks.details.dueDate' }] as const as d (d.field)}
 				{@const value = task[d.field]}
+				{@const hasTime = !!task[TIME_FLAG[d.field]]}
 				{@const late = d.field === 'dueDate' && overdue}
 				<div>
 					<dt class={LABEL}>{t(d.label)}</dt>
@@ -404,21 +411,43 @@
 							aria-expanded={editing === d.field}
 							onclick={() => (editing = editing === d.field ? null : d.field)}
 						>
-							{value ? fmt.date(value) : t('views.notSet')}
+							{value ? formatTaskDate(value, hasTime) : t('views.notSet')}
 							{#if late}· {t('tasks.details.overdue')}{/if}
 						</EditableValue>
 						{#if editing === d.field}
 							<div
 								class="mt-2 p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 flex flex-col gap-2"
 							>
-								<Input
-									type="date"
-									size="sm"
-									value={isoToDateInput(value, userTimeZone())}
-									aria-label={t(d.label)}
-									onchange={(e) => saveDate(d.field, (e.target as HTMLInputElement).value)}
-									{@attach showPicker}
-								/>
+								<div class="flex gap-2">
+									<Input
+										type="date"
+										size="sm"
+										value={isoToDateInput(value, userTimeZone())}
+										aria-label={t(d.label)}
+										onchange={(e) =>
+											saveDate(
+												d.field,
+												(e.target as HTMLInputElement).value,
+												hasTime ? isoToTimeInput(value, userTimeZone()) : ''
+											)}
+										{@attach showPicker}
+									/>
+									<Input
+										type="time"
+										size="sm"
+										class="w-32 shrink-0"
+										value={hasTime ? isoToTimeInput(value, userTimeZone()) : ''}
+										disabled={!value}
+										aria-label={t('tasks.details.time')}
+										title={value ? t('tasks.details.timeHint') : t('tasks.details.timeNeedsDate')}
+										onchange={(e) =>
+											saveDate(
+												d.field,
+												isoToDateInput(value, userTimeZone()),
+												(e.target as HTMLInputElement).value
+											)}
+									/>
+								</div>
 								{#if d.field === 'dueDate' && value}
 									<div class="flex items-center gap-1 flex-wrap">
 										<span class="text-xs text-gray-500 dark:text-gray-400">
@@ -436,13 +465,22 @@
 									</div>
 								{/if}
 								<div class="flex gap-2">
+									{#if hasTime}
+										<Button
+											size="xs"
+											color="light"
+											onclick={() => saveDate(d.field, isoToDateInput(value, userTimeZone()), '')}
+										>
+											{t('tasks.details.removeTime')}
+										</Button>
+									{/if}
 									{#if value}
-										<Button size="xs" color="light" onclick={() => saveDate(d.field, '')}>
+										<Button size="xs" color="light" onclick={() => saveDate(d.field, '', '')}>
 											{t('common.clear')}
 										</Button>
 									{/if}
 									<Button size="xs" color="light" onclick={() => (editing = null)}>
-										{t('common.cancel')}
+										{t('common.close')}
 									</Button>
 								</div>
 							</div>

@@ -4,7 +4,8 @@
 	import { Card, Progressbar } from 'flowbite-svelte';
 	import { ExclamationCircleOutline } from 'flowbite-svelte-icons';
 	import { isOverdue } from './util';
-	import { t, fmt, type MessageKey } from '#lib/i18n/index.js';
+	import { t, type MessageKey } from '#lib/i18n/index.js';
+	import { formatTaskDate } from '#lib/dates.js';
 	import { groupByProject } from '#lib/project-groups.js';
 
 	interface Props {
@@ -69,7 +70,7 @@
 								title={t('common.field.dueDate')}
 							>
 								{#if overdue}<ExclamationCircleOutline class="w-3.5 h-3.5 shrink-0" />{/if}
-								{due !== null ? fmt.date(due) : t('views.notSet')}
+								{due !== null ? formatTaskDate(task.dueDate, task.dueHasTime) : t('views.notSet')}
 							</span>
 							<span class="text-xs w-16" data-priority={task.priority} title={t('common.field.priority')}>
 								{task.priority && task.priority > 0

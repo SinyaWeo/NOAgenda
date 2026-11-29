@@ -56,9 +56,14 @@ describe('nextOccurrence', () => {
     expect(nextOccurrence(t, NOW)!.dueDate).toEqual(d('2026-03-31T09:00:00Z'));
   });
 
-  it('from_current_date: N days after completion, whatever the due date', () => {
-    const t = task({ repeatMode: RepeatMode.FROM_CURRENT_DATE, repeatAfter: 3, dueDate: d('2025-01-01T00:00:00Z') });
-    expect(nextOccurrence(t, NOW)!.dueDate).toEqual(d('2026-03-13T12:00:00Z'));
+  it('from_current_date: N days after completion, at the due date’s time of day', () => {
+    const t = task({ repeatMode: RepeatMode.FROM_CURRENT_DATE, repeatAfter: 3, dueDate: d('2025-01-01T09:30:00Z') });
+    expect(nextOccurrence(t, NOW)!.dueDate).toEqual(d('2026-03-13T09:30:00Z'));
+  });
+
+  it('from_current_date: a whole-day task stays at noon, whenever it is completed', () => {
+    const t = task({ repeatMode: RepeatMode.FROM_CURRENT_DATE, repeatAfter: 3, dueDate: d('2025-01-01T12:00:00Z') });
+    expect(nextOccurrence(t, d('2026-03-10T21:47:00Z'))!.dueDate).toEqual(d('2026-03-13T12:00:00Z'));
   });
 
   it('without a due date it counts from now and has nothing to shift reminders by', () => {

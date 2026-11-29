@@ -2,7 +2,9 @@
 	import type { Task } from '#lib/types.js';
 	import type { KanbanColumn, StatusChangeHandler } from '#lib/types-views.js';
 	import { taskProjectId } from '#lib/project-groups.js';
-	import { t, fmt, type MessageKey } from '#lib/i18n/index.js';
+	import { t, type MessageKey } from '#lib/i18n/index.js';
+	import { formatTaskDate } from '#lib/dates.js';
+	import { isOverdue } from './util';
 
 	interface Props {
 		tasks: Task[];
@@ -88,9 +90,9 @@
 								{projectNames[pid]}
 							</a>{/if}
 						{#if task.dueDate}
-							{@const overdue = new Date(task.dueDate) < new Date() && task.status !== 'done'}
+							{@const overdue = isOverdue(task)}
 							<div class="text-xs {overdue ? 'text-red-500' : 'text-gray-500 dark:text-gray-400'} mt-1">
-								{fmt.date(task.dueDate)}
+								{formatTaskDate(task.dueDate, task.dueHasTime)}
 							</div>
 						{/if}
 						{#if task.priority && task.priority > 0}<div class="text-xs mt-0.5" data-priority={task.priority}>

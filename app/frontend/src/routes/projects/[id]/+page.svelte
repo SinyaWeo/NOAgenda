@@ -21,7 +21,9 @@
 	import { ancestors } from '#lib/project-tree.js';
 	import { announceRecurrence } from '#lib/recurrence.js';
 	import { errMessage } from '#lib/errors.js';
-	import { t, fmt, type MessageKey } from '#lib/i18n/index.js';
+	import { t, type MessageKey } from '#lib/i18n/index.js';
+	import { formatTaskDate, isOverdue } from '#lib/dates.js';
+	import { userTimeZone } from '#lib/auth.svelte.js';
 	import type { KanbanBucket, NodeStatus, Project, Task } from '#lib/types.js';
 
 	type ProjectViewMode = 'list' | 'kanban' | 'table' | 'gantt' | 'calendar' | 'mindmap';
@@ -354,14 +356,14 @@
 								{t(`common.priority.${task.priority}` as MessageKey)}
 							</span>{/if}
 						{#if task.dueDate}
-							{@const overdue = new Date(task.dueDate) < new Date() && task.status !== 'done'}
+							{@const overdue = isOverdue(task, userTimeZone())}
 							<span
 								class="text-xs shrink-0 flex items-center gap-0.5 {overdue
 									? 'text-red-500'
 									: 'text-gray-500 dark:text-gray-400'}"
 							>
 								{#if overdue}<ExclamationCircleOutline class="w-3.5 h-3.5 shrink-0" />{/if}
-								{fmt.date(task.dueDate)}
+								{formatTaskDate(task.dueDate, task.dueHasTime)}
 							</span>
 						{/if}
 						<select

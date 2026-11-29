@@ -1,6 +1,8 @@
+import { userTimeZone } from '#lib/auth.svelte.js';
+import { isOverdue as overdueIn } from '#lib/dates.js';
 import type { Task } from '#lib/types.js';
 
-/** Due in the past and not done. */
+/** Past due and not done, in the signed-in user's zone (see `isOverdue` in lib/dates.ts). */
 export function isOverdue(task: Task): boolean {
-	return !!task.dueDate && new Date(task.dueDate) < new Date() && task.status !== 'done';
+	return overdueIn(task, userTimeZone());
 }

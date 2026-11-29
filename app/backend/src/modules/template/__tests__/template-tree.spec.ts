@@ -145,6 +145,34 @@ describe('plan', () => {
     expect(planned[1].parent).toBe(0);
   });
 
+  it('remembers which dates have a time of day', () => {
+    const tree = buildTree(
+      input(
+        n({
+          id: 1,
+          type: NodeType.PROJECT,
+          name: 'P',
+          children: [
+            n({
+              id: 2,
+              type: NodeType.TASK,
+              title: 'Timed',
+              dueDate: new Date('2026-03-12T16:00:00Z'),
+              dueHasTime: true,
+              startDate: new Date('2026-03-10T11:00:00Z'),
+              startHasTime: false,
+            }),
+            n({ id: 3, type: NodeType.TASK, title: 'No date', dueHasTime: true }),
+          ],
+        }),
+      ),
+    );
+    const [timed, undated] = tree.root.children;
+    expect(timed.dueTimed).toBe(true);
+    expect(timed.startTimed).toBeUndefined();
+    expect(undated.dueTimed).toBeUndefined();
+  });
+
   it('parseDay rejects invalid days', () => {
     expect(parseDay('2026-02-28')).toEqual({ year: 2026, month: 2, day: 28 });
     expect(() => parseDay('2026-02-30')).toThrow(BadRequestException);

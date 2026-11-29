@@ -1,7 +1,7 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { t } from '#lib/i18n/index.js';
-	import { dateInputToIso } from '#lib/dates.js';
+	import { dateTimeToIso } from '#lib/dates.js';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { apiPostAuth, apiGetAuth } from '#lib/api.js';
@@ -17,6 +17,7 @@
 	let description = $state('');
 	let projectId = $state<number | undefined>(undefined);
 	let dueDate = $state('');
+	let dueTime = $state('');
 	let priority = $state(0);
 	let error = $state('');
 	let loading = $state(false);
@@ -65,6 +66,12 @@
 		}
 	});
 
+	/** The due date with its optional time (none: a whole day). */
+	function dueFields(): { dueDate?: string; dueHasTime?: boolean } {
+		const { iso, hasTime } = dateTimeToIso(dueDate, dueTime, userTimeZone());
+		return iso ? { dueDate: iso, dueHasTime: hasTime } : {};
+	}
+
 	async function handleCreate(event: Event) {
 		event.preventDefault();
 		loading = true;
@@ -75,7 +82,7 @@
 				title,
 				description,
 				...(pid ? { project: { id: pid } } : {}),
-				dueDate: dateInputToIso(dueDate, userTimeZone()) ?? undefined,
+				...dueFields(),
 				priority: Number(priority),
 				assigneeId
 			});
@@ -110,7 +117,17 @@
 		<div class="grid grid-cols-2 gap-4">
 			<div>
 				<Label for="task-due" class="mb-1">{t('tasks.details.dueDate')}</Label>
-				<Input id="task-due" type="date" bind:value={dueDate} />
+				<div class="flex gap-2">
+					<Input id="task-due" type="date" bind:value={dueDate} />
+					<Input
+						type="time"
+						class="w-32 shrink-0"
+						bind:value={dueTime}
+						disabled={!dueDate}
+						aria-label={t('tasks.details.time')}
+						title={dueDate ? t('tasks.details.timeHint') : t('tasks.details.timeNeedsDate')}
+					/>
+				</div>
 			</div>
 			<div>
 				<Label for="task-priority" class="mb-1">{t('common.field.priority')}</Label>

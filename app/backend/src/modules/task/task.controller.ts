@@ -71,6 +71,7 @@ export class TaskController {
     if (q.dueAfter) filter.dueAfter = new Date(q.dueAfter);
     if (q.includeUndated === 'true') filter.includeUndated = true;
     if (q.excludeDone === 'true') filter.excludeDone = true;
+    if (q.overdue === 'true') filter.overdue = true;
     return this.taskService.findAll(filter);
   }
 

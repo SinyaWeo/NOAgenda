@@ -52,6 +52,16 @@ export class NodeCommonDto {
   @IsDateString()
   startDate?: string;
 
+  /** Whether `dueDate` has a time of day; left out = unchanged (a new task has none). */
+  @IsOptional()
+  @IsBoolean()
+  dueHasTime?: boolean;
+
+  /** Whether `startDate` has a time of day; left out = unchanged. */
+  @IsOptional()
+  @IsBoolean()
+  startHasTime?: boolean;
+
   @IsOptional()
   @IsInt()
   @Min(0)
@@ -340,6 +350,14 @@ export class TaskListQueryDto extends PagedQueryDto {
   @IsOptional()
   @IsIn(['true', 'false'])
   excludeDone?: string;
+
+  /**
+   * Only tasks past their due date: a timed one once its time has passed, a whole-day one once its day has
+   * ended in the user's time zone.
+   */
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  overdue?: string;
 
   @IsOptional()
   @Type(() => Number)

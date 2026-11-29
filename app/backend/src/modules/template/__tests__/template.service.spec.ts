@@ -191,6 +191,25 @@ describe('TemplateService.instantiate', () => {
     expect(db.rows(Node)[0]).toMatchObject({ type: NodeType.TASK, parentId: 42, title: 'Design' });
   });
 
+  it('a timed date stays timed, a whole day stays a whole day', async () => {
+    const { svc, db } = build();
+    const tree: TemplateTree = {
+      ...projectTree,
+      relations: [],
+      root: {
+        ...projectTree.root,
+        children: [{ ...projectTree.root.children[1], dueTimed: true }, { ...projectTree.root.children[1] }],
+      },
+    };
+    await svc.instantiate(tree, 5, { startDate: '2027-01-04' });
+    expect(
+      db
+        .rows(Node)
+        .slice(1)
+        .map((r) => r.dueHasTime),
+    ).toEqual([true, false]);
+  });
+
   it('every built-in can be used', async () => {
     for (const b of BUILTIN_TEMPLATES) {
       const { svc, db } = build();

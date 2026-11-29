@@ -10,6 +10,7 @@
 	import { showToast } from '#lib/toast.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t, fmt } from '#lib/i18n/index.js';
+	import { formatTaskDate } from '#lib/dates.js';
 	import { MAX_TASK_TITLE, needsTextarea, taskTitles } from '#lib/quick-add.js';
 	import type { Project, Quote, Task } from '#lib/types.js';
 
@@ -73,11 +74,10 @@
 
 	async function refresh() {
 		try {
-			const now = new Date();
 			// The server does the filtering and sorting: only the few rows the page shows are fetched.
 			const overdueQuery = new URLSearchParams({
 				excludeDone: 'true',
-				dueBefore: now.toISOString(),
+				overdue: 'true',
 				sort: 'dueDate',
 				order: 'ASC',
 				limit: '5'
@@ -303,7 +303,9 @@
 								class="text-sm truncate text-gray-800 dark:text-gray-200 hover:underline"
 							>
 								{task.title}
-								<span class="text-xs text-red-500 shrink-0 ml-2">{fmt.date(task.dueDate)}</span>
+								<span class="text-xs text-red-500 shrink-0 ml-2">
+									{formatTaskDate(task.dueDate, task.dueHasTime)}
+								</span>
 							</a>
 						</div>
 					{/each}
