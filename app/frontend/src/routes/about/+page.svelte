@@ -7,10 +7,8 @@
 	import { TIMELINE } from '#lib/timeline.js';
 	import { Alert, Card } from 'flowbite-svelte';
 	import type { AppInfo } from '#lib/types-misc.js';
-
 	// AGPL-3.0 section 13: users of a network service must be offered the source of the running version.
-	const SOURCE_URL = 'https://github.com/SinyaWeo/NOAgenda';
-	const LICENSE_URL = `${SOURCE_URL}/blob/main/LICENSE`;
+	import { LICENSE_URL, SOURCE_URL } from '#lib/project-links.js';
 
 	let info = $state<AppInfo | null>(null);
 	let error = $state('');

@@ -31,6 +31,11 @@
 			and IP address); standard server logs. This is used only to keep accounts secure and the service running.
 		</li>
 		<li>
+			<strong>Linked sign-in accounts</strong> (only if you use single sign-on): for each account at an identity
+			provider (such as Google or Microsoft) linked to yours, the provider's identifier for that account, the email
+			address it reported and when you last signed in with it. You can remove them under Settings.
+		</li>
+		<li>
 			<strong>Consent record:</strong> the time you accepted the Terms and this policy when registering.
 		</li>
 	</ul>
@@ -67,6 +72,11 @@
 		<li>
 			<strong>Service providers (processors):</strong> hosting [hosting provider, location] and email delivery [email
 			provider], solely to run the service. [Operator: list your actual providers.]
+		</li>
+		<li>
+			<strong>Identity providers</strong> (only if you sign in through one): when you choose to sign in with a provider
+			such as Google or Microsoft, that provider learns that you are signing in to this service and sends us your
+			account identifier and email address. Its own privacy policy covers what it does.
 		</li>
 		<li>We disclose data to authorities only where legally required.</li>
 	</ul>

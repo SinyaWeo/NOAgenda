@@ -244,13 +244,18 @@
 								Two-factor authentication with an authenticator app and one-time recovery codes; admins and
 								teams can require it
 							</li>
+							<li>
+								Single sign-on with Google, Microsoft Entra ID, Keycloak or any OpenID Connect provider; it signs
+								in to existing accounts only
+							</li>
 							<li>Admin changes need the password (or a 2FA code) re-entered</li>
 							<li>
 								Email verification, email changes confirmed from the new address, and account deletion with a
 								grace period
 							</li>
 							<li>
-								Webhook and plugin secrets and 2FA keys encrypted at rest, never shown again once saved
+								Webhook, plugin and sign-in provider secrets and 2FA keys encrypted at rest, never shown again
+								once saved
 							</li>
 							<li>Hardened containers behind Caddy with automatic HTTPS</li>
 							<li>

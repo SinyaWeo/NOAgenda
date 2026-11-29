@@ -22,6 +22,10 @@ export const messages = {
 	'auth.demo.role.admin': 'App admin',
 	'auth.demo.role.manager': 'Team manager',
 	'auth.demo.role.member': 'Team member',
+	'auth.demo.wipTitle': 'Work in progress',
+	'auth.demo.wipText':
+		'NOAgenda is still being developed. We test every change as thoroughly as we can, but you may still run into rough edges.',
+	'auth.demo.wipReport': 'Report a problem',
 	'auth.demo.role.user': 'User',
 	'auth.noAccount': "Don't have an account?",
 	'auth.register': 'Register',

@@ -245,12 +245,17 @@
 								Dvoufázové ověření přes ověřovací aplikaci a jednorázové záložní kódy; správci i týmy ho mohou
 								vyžadovat
 							</li>
+							<li>
+								Jednotné přihlášení (SSO) přes Google, Microsoft Entra ID, Keycloak nebo jiného poskytovatele
+								OpenID Connect; přihlašuje jen do existujících účtů
+							</li>
 							<li>Změny v administraci vyžadují znovu zadat heslo (nebo kód 2FA)</li>
 							<li>
 								Ověření e-mailu, změna e-mailu až po potvrzení z nové adresy a smazání účtu s ochrannou lhůtou
 							</li>
 							<li>
-								Tajné klíče webhooků, pluginů a 2FA šifrované v databázi, po uložení se už nezobrazí
+								Tajné klíče webhooků, pluginů, poskytovatelů přihlášení a 2FA šifrované v databázi, po uložení
+								se už nezobrazí
 							</li>
 							<li>Zabezpečené kontejnery za Caddy s automatickým HTTPS</li>
 							<li>

@@ -25,6 +25,10 @@ export const messages: Record<keyof typeof en, Message> = {
 	'auth.demo.role.admin': 'Admin aplikace',
 	'auth.demo.role.manager': 'Manažer týmu',
 	'auth.demo.role.member': 'Člen týmu',
+	'auth.demo.wipTitle': 'Ve vývoji',
+	'auth.demo.wipText':
+		'NOAgenda se stále vyvíjí. Každou změnu testujeme tak důkladně, jak jen umíme, přesto můžete narazit na nedostatky.',
+	'auth.demo.wipReport': 'Nahlásit problém',
 	'auth.demo.role.user': 'Uživatel',
 	'auth.noAccount': 'Nemáte účet?',
 	'auth.register': 'Zaregistrovat se',

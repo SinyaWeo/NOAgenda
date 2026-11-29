@@ -11,7 +11,8 @@
 	import { t } from '#lib/i18n/index.js';
 	import LanguageSwitcher from '#lib/components/LanguageSwitcher.svelte';
 	import LoginCodeForm from '#lib/components/mfa/LoginCodeForm.svelte';
-	import { ssoProviders } from '#lib/appConfig.svelte.js';
+	import { demoMode, ssoProviders } from '#lib/appConfig.svelte.js';
+	import { ISSUES_URL } from '#lib/project-links.js';
 	import { safeRedirect } from '#lib/redirect.js';
 	import { startSso } from '#lib/sso.js';
 	import { EyeOutline, EyeSlashOutline } from 'flowbite-svelte-icons';
@@ -141,6 +142,17 @@
 			</p>
 		</div>
 
+		{#if demoMode.current}
+			<Alert color="yellow" class="mb-4" data-testid="demo-wip">
+				<p class="font-medium m-0">{t('auth.demo.wipTitle')}</p>
+				<p class="text-sm mt-1 mb-0">
+					{t('auth.demo.wipText')}
+					<a href={ISSUES_URL} target="_blank" rel="noopener noreferrer" class="underline">
+						{t('auth.demo.wipReport')}
+					</a>
+				</p>
+			</Alert>
+		{/if}
 		{#if expired && !error}
 			<Alert color="yellow" class="mb-4">{t('auth.sessionExpired')}</Alert>
 		{/if}
