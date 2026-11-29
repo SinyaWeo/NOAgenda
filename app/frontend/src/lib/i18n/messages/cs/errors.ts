@@ -41,6 +41,11 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.server.templateTooLarge': 'Tohle je na šablonu příliš velké.',
 	'errors.server.templateLimit': 'Dosáhli jste maximálního počtu šablon.',
 	'errors.server.templateWrongParent': 'Šablonu sem nelze umístit.',
+	'errors.server.importUnreadable':
+		'Soubor není podporovaný export. Zkontrolujte, že jste vybrali správný zdroj.',
+	'errors.server.importTooLarge': 'Soubor obsahuje příliš mnoho položek pro jeden import.',
+	'errors.server.importEmpty': 'V souboru není nic k importu.',
+	'errors.server.importWrongParent': 'Import lze umístit jen do projektu.',
 	'errors.server.noPendingInvite': 'Tento uživatel nemá žádnou čekající pozvánku',
 	'errors.server.sessionInvalid': 'Vaše přihlášení už neplatí. Přihlaste se prosím znovu.',
 	'errors.server.sessionExpired': 'Platnost přihlášení vypršela',

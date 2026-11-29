@@ -15,6 +15,8 @@ const HASHED: Record<string, string> = {
   'modules/auth/email-verification-token.entity.ts tokenHash': 'SHA-256 of the verification token',
   'modules/api-token/api-token.entity.ts token': 'SHA-256 of the API token',
   'modules/api-token/api-token.entity.ts tokenPrefix': 'first characters, shown to tell tokens apart',
+  'modules/calendar-feed/calendar-feed.entity.ts tokenHash': 'SHA-256 of the calendar feed token',
+  'modules/calendar-feed/calendar-feed.entity.ts tokenPrefix': 'first characters, shown to tell feeds apart',
 };
 const SENSITIVE = /secret|token|password|passwd|apikey|api_key|credential|privatekey/i;
 const SRC = join(__dirname, '..', '..');

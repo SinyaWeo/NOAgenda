@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import { apiGetAuth, apiPostAuth, apiGet } from '#lib/api.js';
-	import { authSession, initializeAuth } from '#lib/auth.svelte.js';
+	import { authSession, initializeAuth, userTimeZone } from '#lib/auth.svelte.js';
 	import { goto } from '$app/navigation';
 	import { Alert, Button, Card, Input, Select, Textarea } from 'flowbite-svelte';
 	import { ExclamationCircleOutline, CaretRightSolid } from 'flowbite-svelte-icons';
@@ -11,11 +11,19 @@
 	import { errMessage } from '#lib/errors.js';
 	import { t, fmt } from '#lib/i18n/index.js';
 	import { formatTaskDate } from '#lib/dates.js';
-	import { MAX_TASK_TITLE, needsTextarea, taskTitles } from '#lib/quick-add.js';
-	import type { Project, Quote, Task } from '#lib/types.js';
+	import {
+		MAX_TASK_TITLE,
+		needsTextarea,
+		parseQuickAdd,
+		taskTitles,
+		type QuickAddResult
+	} from '#lib/quick-add.js';
+	import { describeRepeat } from '#lib/repeat.js';
+	import type { Label, Project, Quote, Task } from '#lib/types.js';
 
 	const user = $derived(authSession.user);
 	let allProjects = $state<Project[]>([]); // every project, for the quick-add choice
+	let labels = $state<Label[]>([]); // the user's labels, for "#label" in quick add
 	let projectCount = $state(0); // total, not just the few shown below
 	let error = $state('');
 	let upcomingTasks = $state<Task[]>([]);
@@ -29,6 +37,21 @@
 	// A single-line input until the text needs more room; then a text area, which stays until the text is cleared.
 	let multiline = $state(false);
 	let quickArea = $state<HTMLTextAreaElement | undefined>();
+
+	/** Each line as it will be created: "tomorrow !3 #label +Project every week" become fields. */
+	const parsedLines = $derived.by(() => {
+		const ctx = {
+			now: new Date(),
+			timeZone: userTimeZone(),
+			labels,
+			projects: allProjects.map((p) => ({ id: p.id, name: p.name ?? '' }))
+		};
+		return taskTitles(quickText).map((line) => parseQuickAdd(line, ctx));
+	});
+	const hasTokens = (r: QuickAddResult) =>
+		!!(r.dueDate || r.priority || r.labelIds.length || r.projectId || r.repeat);
+	const labelTitle = (id: number) => labels.find((l) => l.id === id)?.title ?? '';
+	const projectName = (id: number) => allProjects.find((p) => p.id === id)?.name ?? '';
 
 	$effect(() => {
 		if (!quickText) multiline = false;
@@ -88,11 +111,13 @@
 				order: 'ASC',
 				limit: '8'
 			});
-			const [p, overdue, upcoming] = await Promise.all([
+			const [p, overdue, upcoming, l] = await Promise.all([
 				apiGetAuth<Project[]>('/projects'),
 				apiGetAuth<Task[]>(`/tasks?${overdueQuery}`),
-				apiGetAuth<Task[]>(`/tasks?${upcomingQuery}`)
+				apiGetAuth<Task[]>(`/tasks?${upcomingQuery}`),
+				apiGetAuth<Label[]>('/labels')
 			]);
+			labels = l;
 			projectCount = p.length;
 			allProjects = p;
 			error = '';
@@ -109,20 +134,32 @@
 	/** One task per line, in order. Lines already added are removed from the box if a later one fails. */
 	async function quickAddTasks() {
 		const titles = taskTitles(quickText);
-		if (!titles.length) return;
-		if (titles.some((l) => l.length > MAX_TASK_TITLE)) {
+		const lines = parsedLines;
+		if (!lines.length) return;
+		if (lines.some((l) => l.title.length > MAX_TASK_TITLE)) {
 			showToast(t('dashboard.quickAdd.lineTooLong', { max: MAX_TASK_TITLE }), 'error');
 			return;
 		}
 		adding = true;
 		let done = 0;
 		try {
-			for (const title of titles) {
-				await apiPostAuth('/tasks', {
-					title,
-					...(quickProjectId ? { project: { id: Number(quickProjectId) } } : {})
+			for (const line of lines) {
+				const projectId = line.projectId ?? (quickProjectId ? Number(quickProjectId) : null);
+				const created = await apiPostAuth<Task>('/tasks', {
+					title: line.title,
+					...(projectId ? { project: { id: projectId } } : {}),
+					...(line.dueDate ? { dueDate: line.dueDate, dueHasTime: line.dueHasTime } : {}),
+					...(line.priority ? { priority: line.priority } : {}),
+					...(line.repeat
+						? {
+								repeatMode: line.repeat.repeatMode,
+								repeatAfter: line.repeat.repeatAfter,
+								...(line.repeat.repeatWeekdays ? { repeatWeekdays: line.repeat.repeatWeekdays } : {})
+							}
+						: {})
 				});
 				done++;
+				for (const labelId of line.labelIds) await apiPostAuth(`/tasks/${created.id}/labels`, { labelId });
 			}
 			quickText = '';
 		} catch (e: unknown) {
@@ -247,6 +284,26 @@
 							class="w-full"
 						/>
 					{/if}
+					{#if parsedLines.some(hasTokens)}
+						<ul class="list-none p-0 m-0 flex flex-col gap-1 text-xs" aria-live="polite">
+							{#each parsedLines as line, i (i)}
+								{#if hasTokens(line)}
+									<li class="flex flex-wrap gap-x-3 gap-y-0.5 text-gray-600 dark:text-gray-300">
+										<span class="font-medium text-gray-900 dark:text-white">{line.title}</span>
+										{#if line.dueDate}<span>
+												{formatTaskDate(line.dueDate, line.dueHasTime)}
+											</span>{/if}
+										{#if line.priority}<span data-priority={line.priority}>
+												{t(`common.priority.${line.priority as 1 | 2 | 3 | 4 | 5}`)}
+											</span>{/if}
+										{#if line.repeat}<span>{describeRepeat(line.repeat)}</span>{/if}
+										{#if line.projectId}<span>{projectName(line.projectId)}</span>{/if}
+										{#each line.labelIds as id (id)}<span>#{labelTitle(id)}</span>{/each}
+									</li>
+								{/if}
+							{/each}
+						</ul>
+					{/if}
 					<Select
 						placeholder=""
 						bind:value={quickProjectId}
@@ -264,6 +321,10 @@
 							{t('dashboard.quickAdd.addIdea')}
 						</Button>
 					</div>
+					<details class="text-xs text-gray-500 dark:text-gray-400">
+						<summary class="cursor-pointer">{t('dashboard.quickAdd.syntaxTitle')}</summary>
+						<p class="whitespace-pre-line mt-1 mb-0">{t('dashboard.quickAdd.syntax')}</p>
+					</details>
 				</form>
 			</Card>
 

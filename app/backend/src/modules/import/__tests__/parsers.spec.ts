@@ -1,0 +1,310 @@
+import { BadRequestException } from '@nestjs/common';
+import { NodeStatus, RepeatMode } from '../../node/node.entity';
+import { parseTrello } from '../parsers/trello';
+import { parseTodoist } from '../parsers/todoist';
+import { parseVikunja } from '../parsers/vikunja';
+import { parseGenericCsv } from '../parsers/csv-generic';
+import { parseExportDate } from '../parsers/dates';
+import type { ImportParser } from '../import.types';
+
+const TZ = 'Europe/Prague';
+const noSkip = () => undefined;
+/** Run a parser and collect what it reports as left out. */
+function withSkips(parser: ImportParser, content: string) {
+  const skipped: Record<string, number> = {};
+  const root = parser(content, TZ, (reason, count = 1) => {
+    skipped[reason] = (skipped[reason] ?? 0) + count;
+  });
+  return { root, skipped };
+}
+
+describe('parseExportDate', () => {
+  it('reads timestamps as is and bare days as noon in the user zone', () => {
+    expect(parseExportDate('2026-12-05T09:00:00.000Z', TZ)?.toISOString()).toBe('2026-12-05T09:00:00.000Z');
+    expect(parseExportDate('2026-12-05', TZ)?.toISOString()).toBe('2026-12-05T11:00:00.000Z');
+    expect(parseExportDate('5. 12. 2026', TZ)?.toISOString()).toBe('2026-12-05T11:00:00.000Z');
+    expect(parseExportDate('12/05/2026', TZ)?.toISOString()).toBe('2026-12-05T11:00:00.000Z');
+  });
+  it('rejects nonsense and Vikunja’s empty date', () => {
+    for (const v of ['', 'tomorrow', '2026-02-31', '0001-01-01T00:00:00Z', null, 5])
+      expect(parseExportDate(v, TZ)).toBeNull();
+  });
+});
+
+describe('parseTrello', () => {
+  const board = {
+    name: 'Website',
+    desc: 'Relaunch',
+    lists: [
+      { id: 'l2', name: 'Doing', pos: 2 },
+      { id: 'l1', name: 'To Do', pos: 1 },
+      { id: 'l3', name: 'Done', pos: 3 },
+      { id: 'lx', name: 'Old', pos: 4, closed: true },
+    ],
+    labels: [
+      { id: 'g', name: 'Design', color: 'green_light' },
+      { id: 'r', name: '', color: 'red' },
+    ],
+    cards: [
+      { id: 'c2', name: 'Build', idList: 'l2', pos: 1, idLabels: ['r'], due: '2026-12-05T17:00:00.000Z' },
+      { id: 'c1', name: 'Sketch', desc: 'paper', idList: 'l1', pos: 2, idLabels: ['g'], dueComplete: true },
+      { id: 'c0', name: 'Brief', idList: 'l1', pos: 1 },
+      { id: 'c3', name: 'Archived', idList: 'l1', closed: true },
+      { id: 'c4', name: 'In closed list', idList: 'lx' },
+    ],
+    checklists: [
+      {
+        id: 'k',
+        idCard: 'c2',
+        checkItems: [
+          { name: 'Footer', state: 'incomplete', pos: 2 },
+          { name: 'Header', state: 'complete', pos: 1 },
+        ],
+      },
+    ],
+    actions: [
+      {
+        type: 'commentCard',
+        date: '2026-11-02T10:00:00Z',
+        data: { text: 'second', card: { id: 'c2' } },
+        memberCreator: { fullName: 'Eva' },
+      },
+      { type: 'commentCard', date: '2026-11-01T10:00:00Z', data: { text: 'first', card: { id: 'c2' } } },
+      { type: 'updateCard', data: { card: { id: 'c2' } } },
+    ],
+  };
+
+  it('maps lists to columns, cards to tasks, checklists to subtasks and comments in order', () => {
+    const root = parseTrello(JSON.stringify(board), TZ, noSkip);
+    expect(root).toMatchObject({ type: 'project', title: 'Website', description: 'Relaunch' });
+    expect(root.buckets).toEqual([
+      { title: 'To Do', status: NodeStatus.OPEN, limit: null },
+      { title: 'Doing', status: NodeStatus.IN_PROGRESS, limit: null },
+      { title: 'Done', status: NodeStatus.DONE, limit: null },
+    ]);
+    expect(root.children.map((c) => c.title)).toEqual(['Brief', 'Sketch', 'Build']);
+    const [, sketch, build] = root.children;
+    expect(sketch).toMatchObject({ status: NodeStatus.DONE, bucket: 0, description: 'paper' });
+    expect(sketch.labels).toEqual([{ title: 'Design', color: '#4bce97' }]);
+    expect(build).toMatchObject({ status: NodeStatus.IN_PROGRESS, bucket: 1 });
+    expect(build.due?.toISOString()).toBe('2026-12-05T17:00:00.000Z');
+    expect(build.dueTimed).toBe(true);
+    expect(root.children[0].dueTimed).toBe(false);
+    expect(build.labels).toEqual([{ title: 'red', color: '#f87168' }]);
+    expect(build.children.map((c) => [c.title, c.status])).toEqual([
+      ['Header', NodeStatus.DONE],
+      ['Footer', NodeStatus.OPEN],
+    ]);
+    expect(build.comments).toEqual(['2026-11-01\nfirst', 'Eva · 2026-11-02\nsecond']);
+  });
+
+  it('rejects something that is not a board', () => {
+    expect(() => parseTrello('{"foo":1}', TZ, noSkip)).toThrow(BadRequestException);
+    expect(() => parseTrello('not json', TZ, noSkip)).toThrow(BadRequestException);
+  });
+});
+
+describe('parseTodoist', () => {
+  const csv = [
+    'TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,AUTHOR,RESPONSIBLE,DATE,DATE_LANG,TIMEZONE',
+    'task,Inbox zero @email,,1,1,,,2026-12-05,en,',
+    'note,Remember the archive,,,,,,,,',
+    'section,Next week,,,,,,,,',
+    'task,Plan trip @travel @family,Book early,4,1,,,every 2 weeks,en,',
+    'task,Flights,,3,2,,,,en,',
+    'task,Seats,,2,3,,,next friday,en,',
+    'task,Hotel,,1,2,,,,en,',
+    'task,"Pack, finally",,1,1,,,,en,',
+  ].join('\n');
+
+  it('nests by indent, puts tasks in sections, reads labels, priorities, notes and dates', () => {
+    const root = parseTodoist(csv, TZ, noSkip);
+    expect(root.buckets).toEqual([{ title: 'Next week', status: NodeStatus.OPEN, limit: null }]);
+    const [inbox, trip, pack] = root.children;
+    expect(inbox).toMatchObject({ title: 'Inbox zero', priority: null, comments: ['Remember the archive'] });
+    expect(inbox.bucket).toBeUndefined();
+    expect(inbox.labels).toEqual([{ title: 'email' }]);
+    expect(inbox.due?.toISOString()).toBe('2026-12-05T11:00:00.000Z');
+    expect(inbox.dueTimed).toBeUndefined();
+    expect(trip).toMatchObject({ title: 'Plan trip', priority: 4, bucket: 0, description: 'Book early' });
+    expect(trip.repeat).toEqual({ mode: RepeatMode.WEEKLY, after: 2 });
+    expect(trip.labels).toEqual([{ title: 'travel' }, { title: 'family' }]);
+    expect(trip.children.map((c) => c.title)).toEqual(['Flights', 'Hotel']);
+    expect(trip.children[0].children[0]).toMatchObject({
+      title: 'Seats',
+      priority: 2,
+      description: 'Todoist: next friday',
+      due: null,
+    });
+    expect(pack).toMatchObject({ title: 'Pack, finally', bucket: 0 });
+  });
+
+  it('rejects a CSV without Todoist columns', () => {
+    expect(() => parseTodoist('a,b\n1,2', TZ, noSkip)).toThrow(BadRequestException);
+  });
+});
+
+describe('parseVikunja', () => {
+  const data = [
+    {
+      id: 1,
+      title: 'Home',
+      description: '',
+      parent_project_id: 0,
+      tasks: [
+        {
+          id: 10,
+          title: 'Paint',
+          done: false,
+          priority: 3,
+          percent_done: 0.5,
+          due_date: '2026-12-05T10:00:00Z',
+          start_date: '0001-01-01T00:00:00Z',
+          repeat_after: 604800,
+          repeat_mode: 0,
+          labels: [{ title: 'diy', hex_color: 'e8e8e8' }],
+        },
+        { id: 11, title: 'Buy paint', done: true, related_tasks: { parenttask: [{ id: 10 }] } },
+      ],
+    },
+    { id: 2, title: 'Garden', parent_project_id: 1, tasks: [{ id: 20, title: 'Mow', repeat_mode: 1 }] },
+    { id: 3, title: 'Work', parent_project_id: 0, tasks: [] },
+    { id: 4, title: 'Old', parent_project_id: 0, is_archived: true, tasks: [{ id: 40, title: 'x' }] },
+  ];
+
+  it('keeps project nesting and subtasks; several top projects get a common root', () => {
+    const root = parseVikunja(JSON.stringify(data), TZ, noSkip);
+    expect(root.title).toBe('');
+    expect(root.children.map((c) => c.title)).toEqual(['Home', 'Work']);
+    const home = root.children[0];
+    expect(home.children.map((c) => [c.type, c.title])).toEqual([
+      ['project', 'Garden'],
+      ['task', 'Paint'],
+    ]);
+    const paint = home.children[1];
+    expect(paint).toMatchObject({
+      priority: 3,
+      percentDone: 50,
+      start: null,
+      startTimed: false,
+      dueTimed: true,
+      status: NodeStatus.OPEN,
+    });
+    expect(paint.repeat).toEqual({ mode: RepeatMode.DEFAULT, after: 7 });
+    expect(paint.labels).toEqual([{ title: 'diy', color: '#e8e8e8' }]);
+    expect(paint.children).toMatchObject([{ title: 'Buy paint', status: NodeStatus.DONE }]);
+    expect(home.children[0].children[0].repeat).toEqual({ mode: RepeatMode.MONTHLY, after: 1 });
+  });
+
+  it('uses a single top project as the root, and survives a parent cycle', () => {
+    const one = parseVikunja(JSON.stringify({ projects: [data[0]] }), TZ, noSkip);
+    expect(one.title).toBe('Home');
+    const cyclic = [
+      { id: 1, title: 'A', parent_project_id: 2, tasks: [] },
+      { id: 2, title: 'B', parent_project_id: 1, tasks: [] },
+    ];
+    expect(() => parseVikunja(JSON.stringify(cyclic), TZ, noSkip)).not.toThrow();
+  });
+
+  it('rejects something that is not an export', () => {
+    expect(() => parseVikunja('{"a":1}', TZ, noSkip)).toThrow(BadRequestException);
+  });
+});
+
+describe('parseGenericCsv', () => {
+  it('reads English or Czech columns in any order', () => {
+    const root = parseGenericCsv(
+      [
+        'Stav;Název;Termín;Priorita;Štítky;Sloupec',
+        'hotovo;Uklidit;5.12.2026;vysoká;doma, rychlé;Hotovo',
+        ';Vynést koš;;2;;K řešení',
+        'ne;;;;;',
+      ].join('\n'),
+      TZ,
+      noSkip,
+    );
+    expect(root.children.map((c) => c.title)).toEqual(['Uklidit', 'Vynést koš']);
+    const [a, b] = root.children;
+    expect(a).toMatchObject({ status: NodeStatus.DONE, priority: 3, bucket: 0 });
+    expect(a.labels).toEqual([{ title: 'doma' }, { title: 'rychlé' }]);
+    expect(a.due?.toISOString()).toBe('2026-12-05T11:00:00.000Z');
+    expect(a.dueTimed).toBe(false);
+    expect(b).toMatchObject({ status: NodeStatus.OPEN, priority: 2, bucket: 1 });
+    expect(root.buckets).toEqual([
+      { title: 'Hotovo', status: NodeStatus.DONE, limit: null },
+      { title: 'K řešení', status: NodeStatus.OPEN, limit: null },
+    ]);
+  });
+
+  it('a full timestamp is a timed date', () => {
+    const root = parseGenericCsv('title,due\nCall,2026-12-05T13:00:00Z', TZ, noSkip);
+    expect(root.children[0]).toMatchObject({ dueTimed: true });
+    expect(root.children[0].due?.toISOString()).toBe('2026-12-05T13:00:00.000Z');
+  });
+
+  it('needs a title column', () => {
+    expect(() => parseGenericCsv('foo,bar\n1,2', TZ, noSkip)).toThrow(BadRequestException);
+  });
+});
+
+describe('what the parsers report as left out', () => {
+  it('Trello: archived cards and cards in archived lists, unreadable dates', () => {
+    const board = {
+      lists: [
+        { id: 'a', name: 'Open' },
+        { id: 'z', name: 'Old', closed: true },
+      ],
+      cards: [
+        { name: 'kept', idList: 'a', due: 'soon-ish' },
+        { name: 'archived', idList: 'a', closed: true },
+        { name: 'in archived list', idList: 'z' },
+      ],
+    };
+    const { root, skipped } = withSkips(parseTrello, JSON.stringify(board));
+    expect(root.children.map((c) => c.title)).toEqual(['kept']);
+    expect(root.children[0].due).toBeNull();
+    expect(skipped).toEqual({ archived: 2, invalidDate: 1 });
+  });
+
+  it('Todoist: tasks without text and rows of an unknown kind', () => {
+    const csv = [
+      'TYPE,CONTENT,PRIORITY,INDENT,DATE',
+      'task,Real,1,1,',
+      'task,@onlylabel,1,1,',
+      'meta,whatever,,,',
+      ',,,,',
+    ].join('\n');
+    const { root, skipped } = withSkips(parseTodoist, csv);
+    expect(root.children.map((c) => c.title)).toEqual(['Real']);
+    expect(skipped).toEqual({ untitled: 1, unknownRow: 1 });
+  });
+
+  it('Vikunja: an archived project counts with its tasks', () => {
+    const data = [
+      { id: 1, title: 'Live', tasks: [{ id: 1, title: 't' }] },
+      {
+        id: 2,
+        title: 'Old',
+        is_archived: true,
+        tasks: [
+          { id: 2, title: 'a' },
+          { id: 3, title: 'b' },
+        ],
+      },
+    ];
+    expect(withSkips(parseVikunja, JSON.stringify(data)).skipped).toEqual({ archived: 3 });
+  });
+
+  it('spreadsheet: rows without a title and unreadable dates', () => {
+    const { root, skipped } = withSkips(
+      parseGenericCsv,
+      'title,due\nA,next week\n,2026-01-01\nB,2026-02-30\nC,2026-03-01',
+    );
+    expect(root.children.map((c) => [c.title, c.due?.toISOString() ?? null])).toEqual([
+      ['A', null],
+      ['B', null],
+      ['C', '2026-03-01T11:00:00.000Z'],
+    ]);
+    expect(skipped).toEqual({ untitled: 1, invalidDate: 2 });
+  });
+});

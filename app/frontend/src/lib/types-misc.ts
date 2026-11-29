@@ -48,6 +48,10 @@ export interface AppInfo {
 }
 
 /** POST /tokens: the raw token is only returned once. */
+export interface CreatedCalendarFeed {
+	rawToken: string;
+}
+
 export interface CreatedApiToken {
 	rawToken?: string;
 }

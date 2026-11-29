@@ -7,6 +7,9 @@ export const messages = {
 	'dashboard.quickAdd.title': 'Quick Add',
 	'dashboard.quickAdd.hint':
 		'Add as Task(s) makes one task per line, Add as Idea keeps the whole text as one idea.\nPress Shift+Enter for a new line.',
+	'dashboard.quickAdd.syntaxTitle': 'Shortcuts',
+	'dashboard.quickAdd.syntax':
+		'Dates: today, tomorrow, friday, next week, in 3 days, 24.12., 2026-12-24, time 14:00 or 3pm\nPriority: !1 (low) … !5 (do now)\nRepeat: daily, every week, every 2 months, every monday\nLabel: #label, project: +Project (quotes for spaces: #"deep work")\nCzech works too (zítra, v pátek, za týden, každý měsíc). Start a word with \\ to keep it as text.',
 	'dashboard.quickAdd.placeholder': 'Task title or idea… (one task per line)',
 	'dashboard.quickAdd.noProject': 'No project',
 	'dashboard.quickAdd.adding': 'Adding…',

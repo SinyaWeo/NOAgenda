@@ -44,6 +44,10 @@ export interface TemplateNode {
   repeatCount?: number | null;
   repeatResetSubtasks?: boolean;
   labels: { title: string; color: string | null }[];
+  /** Imports only (`UseOptions.imported`); templates always start open with no progress or comments. */
+  status?: NodeStatus;
+  percentDone?: number | null;
+  comments?: string[];
   /** Reminders relative to the due date (fixed-date reminders are not kept). */
   reminders: { daysBefore: number; atTime: string }[];
   children: TemplateNode[];

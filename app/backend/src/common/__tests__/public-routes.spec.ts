@@ -46,6 +46,7 @@ describe('public routes (everything else needs a session or API token)', () => {
     expect(publicRoutes()).toEqual([
       'GET /',
       'GET /auth/config',
+      'GET /calendar/:file',
       'GET /health',
       'GET /info',
       'GET /quotes/random',

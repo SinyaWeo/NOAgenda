@@ -7,11 +7,13 @@
 	import {
 		UserCircleOutline,
 		ApiKeyOutline,
+		CalendarMonthOutline,
 		DesktopPcOutline,
 		ShieldCheckOutline,
 		LinkOutline,
 		BellRingOutline,
 		ArrowDownToBracketOutline,
+		ArrowUpFromBracketOutline,
 		TrashBinOutline,
 		QuoteOutline
 	} from 'flowbite-svelte-icons';
@@ -30,6 +32,12 @@
 			icon: ApiKeyOutline,
 			labelKey: 'settings.section.apiTokens',
 			descKey: 'settings.section.apiTokens.desc'
+		},
+		{
+			href: '/user/settings/calendar',
+			icon: CalendarMonthOutline,
+			labelKey: 'settings.section.calendar',
+			descKey: 'settings.section.calendar.desc'
 		},
 		{
 			href: '/user/settings/security',
@@ -54,6 +62,12 @@
 			icon: BellRingOutline,
 			labelKey: 'settings.section.channels',
 			descKey: 'settings.section.channels.desc'
+		},
+		{
+			href: '/user/settings/import',
+			icon: ArrowUpFromBracketOutline,
+			labelKey: 'settings.section.import',
+			descKey: 'settings.section.import.desc'
 		},
 		{
 			href: '/user/settings/data-export',

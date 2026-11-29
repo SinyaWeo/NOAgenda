@@ -50,6 +50,63 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.password.submit': 'Změnit heslo',
 	'settings.password.done': 'Heslo bylo změněno.',
 
+	'settings.section.calendar': 'Odběr kalendáře',
+	'settings.section.calendar.desc': 'Úkoly v Google Kalendáři, Outlooku nebo kalendáři Apple',
+	'settings.calendar.title': 'Odběr kalendáře',
+	'settings.calendar.created':
+		'Odběr byl vytvořen. Přidejte si adresu do kalendáře hned, už se znovu nezobrazí:',
+	'settings.calendar.copy': 'Kopírovat adresu',
+	'settings.calendar.copied': 'Adresa zkopírována',
+	'settings.calendar.open': 'Otevřít v kalendáři',
+	'settings.calendar.createTitle': 'Nový odběr',
+	'settings.calendar.name': 'Název',
+	'settings.calendar.namePlaceholder': 'např. Pracovní kalendář',
+	'settings.calendar.scope': 'Úkoly',
+	'settings.calendar.allTasks': 'Všechny moje úkoly',
+	'settings.calendar.help':
+		'Otevřené úkoly s termínem se zobrazí jako celodenní události (úkoly po termínu ještě 30 dní, opakované i s dalšími termíny). Kalendář je jen pro čtení a aplikace ho obnovují podle sebe, často jen jednou za několik hodin. Kdo zná adresu, úkoly přečte: pokud unikne, odběr zrušte.',
+	'settings.calendar.meta': '{prefix}… · Vytvořeno {created}',
+	'settings.calendar.metaUsed': '{prefix}… · Vytvořeno {created} · Naposledy načteno {used}',
+	'settings.calendar.revoke': 'Zrušit',
+	'settings.calendar.empty': 'Zatím žádné odběry kalendáře. Vytvořte je výše.',
+
+	'settings.section.import': 'Import',
+	'settings.section.import.desc': 'Přeneste si projekty z Trella, Todoistu, Vikunji nebo tabulky',
+	'settings.import.title': 'Import',
+	'settings.import.source': 'Importovat z',
+	'settings.import.source.trello': 'Trello (JSON nástěnky)',
+	'settings.import.source.todoist': 'Todoist (CSV projektu)',
+	'settings.import.source.vikunja': 'Vikunja (data.json)',
+	'settings.import.source.csv': 'Tabulka (CSV)',
+	'settings.import.help.trello':
+		'V Trellu otevřete nástěnku a zvolte Nabídka → Tisk, export a sdílení → Exportovat jako JSON. Seznamy se stanou sloupci nástěnky, karty úkoly, položky checklistů podúkoly a komentáře komentáři.',
+	'settings.import.help.todoist':
+		'V Todoistu otevřete projekt a v jeho nabídce zvolte Exportovat jako šablonu → Stáhnout CSV. Sekce se stanou sloupci nástěnky, odsazené úkoly podúkoly, @štítky štítky a poznámky komentáři.',
+	'settings.import.help.vikunja':
+		'Ve Vikunji zvolte Nastavení → Exportovat data, stažený soubor rozbalte a vyberte z něj data.json. Projekty si zachovají vnoření; přílohy se neimportují.',
+	'settings.import.help.csv':
+		'CSV se záhlavím, jeden úkol na řádek (oddělené čárkou nebo středníkem). Rozpoznané sloupce: název, popis, termín, začátek, priorita (1–5 nebo nízká/střední/vysoká/urgentní), stav (otevřeno / rozpracováno / hotovo), štítky (oddělené , ; nebo |) a sloupec.',
+	'settings.import.file': 'Soubor',
+	'settings.import.name': 'Název projektu',
+	'settings.import.namePlaceholder': 'Výchozí: název z exportu nebo název souboru',
+	'settings.import.parent': 'Umístit',
+	'settings.import.topLevel': 'Jako nový samostatný projekt',
+	'settings.import.notes':
+		'Vše se uloží do jednoho nového projektu, který vidíte jen vy, dokud ho nenasdílíte. Všechny úkoly se přiřadí vám; štítky se spárují s vašimi podle názvu, nebo se vytvoří. Komentáře se přidají pod vaším jménem.',
+	'settings.import.submit': 'Importovat',
+	'settings.import.importing': 'Importuji…',
+	'settings.import.failed': 'Import se nezdařil',
+	'settings.import.done': 'Importováno {tasks} úkolů do „{name}“.',
+	'settings.import.open': 'Otevřít projekt',
+	'settings.import.detected': 'Soubor je export z: {source}, a tak byl importován.',
+	'settings.import.encoding':
+		'Soubor nebyl uložen v UTF-8 a byl načten jako středoevropské kódování (Windows-1250). Zkontrolujte, že se znaky s diakritikou zobrazují správně.',
+	'settings.import.skipped.title': 'Neimportováno:',
+	'settings.import.skipped.archived': 'archivované položky: {count}',
+	'settings.import.skipped.untitled': 'řádky bez názvu: {count}',
+	'settings.import.skipped.invalidDate': 'nečitelná data (úkoly se uložily bez nich): {count}',
+	'settings.import.skipped.unknownRow': 'řádky neznámého typu: {count}',
+
 	'settings.tokens.title': 'API tokeny',
 	'settings.tokens.created': 'Token byl vytvořen. Zkopírujte si ho hned, už se znovu nezobrazí:',
 	'settings.tokens.createTitle': 'Vytvořit nový token',

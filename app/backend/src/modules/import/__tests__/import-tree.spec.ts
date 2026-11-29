@@ -1,0 +1,139 @@
+import { BadRequestException } from '@nestjs/common';
+import { NodeStatus, RepeatMode } from '../../node/node.entity';
+import { parseDay, plan } from '../../template/template-tree';
+import { toTemplateTree } from '../import-tree';
+import { MAX_IMPORT_NODES, type ImportNode } from '../import.types';
+
+const TZ = 'Europe/Prague';
+const titles = (s: NodeStatus) => `default ${s}`;
+const task = (over: Partial<ImportNode> = {}): ImportNode => ({ type: 'task', title: 'T', children: [], ...over });
+const project = (children: ImportNode[], over: Partial<ImportNode> = {}): ImportNode => ({
+  type: 'project',
+  title: 'P',
+  children,
+  ...over,
+});
+
+describe('toTemplateTree', () => {
+  it('puts every date back where it was when laid out from its start date', () => {
+    const due = new Date('2026-12-05T16:30:00Z');
+    const start = new Date('2026-11-30T08:00:00Z');
+    const late = new Date('2027-03-29T10:00:00Z'); // after the switch to summer time
+    const res = toTemplateTree(
+      project([task({ start, due }), task({ due: late, children: [task({ due: start })] })]),
+      TZ,
+      titles,
+    );
+    expect(res.startDate).toBe('2026-11-30');
+    const laid = plan(res.tree, parseDay(res.startDate as string), TZ);
+    expect(laid.map((p) => [p.startDate?.toISOString() ?? null, p.dueDate?.toISOString() ?? null])).toEqual([
+      [null, null],
+      [start.toISOString(), due.toISOString()],
+      [null, late.toISOString()],
+      [null, start.toISOString()],
+    ]);
+    expect(res).toMatchObject({ projects: 1, tasks: 3 });
+  });
+
+  it('cleans texts, priorities, progress and labels; drops a start after the due date', () => {
+    const res = toTemplateTree(
+      project([
+        task({
+          title: '  ' + 'x'.repeat(300),
+          description: '   ',
+          priority: 9,
+          percentDone: 140,
+          start: new Date('2026-12-10T12:00:00Z'),
+          due: new Date('2026-12-01T12:00:00Z'),
+          labels: [
+            { title: 'Bug', color: 'red' },
+            { title: 'bug', color: '#ff0000' },
+            { title: ' ' },
+            { title: 'UI', color: '#abc' },
+          ],
+          comments: ['  ', 'hello'],
+        }),
+        task({ title: '', priority: 0, percentDone: -5 }),
+      ]),
+      TZ,
+      titles,
+    );
+    const [a, b] = res.tree.root.children;
+    expect(a.title).toHaveLength(255);
+    expect(a.description).toBeNull();
+    expect(a.priority).toBe(5);
+    expect(a.percentDone).toBe(100);
+    expect(a.start).toBeUndefined();
+    expect(a.due).toBeDefined();
+    expect(a.labels).toEqual([
+      { title: 'Bug', color: null },
+      { title: 'UI', color: '#abc' },
+    ]);
+    expect(a.comments).toEqual(['hello']);
+    expect(b.title).toBe('—');
+    expect(b.priority).toBeNull();
+    expect(b.percentDone).toBe(0);
+  });
+
+  it('completes the columns and keeps a placement only when the status matches', () => {
+    const res = toTemplateTree(
+      project(
+        [
+          task({ bucket: 0 }),
+          task({ bucket: 1, status: NodeStatus.DONE }),
+          task({ bucket: 0, status: NodeStatus.DONE }),
+          task({ bucket: 7 }),
+        ],
+        {
+          buckets: [
+            { title: 'Backlog', status: NodeStatus.OPEN, limit: 3 },
+            { title: 'Shipped', status: NodeStatus.DONE, limit: null },
+          ],
+        },
+      ),
+      TZ,
+      titles,
+    );
+    expect(res.tree.root.buckets).toEqual([
+      { title: 'Backlog', status: NodeStatus.OPEN, limit: null },
+      { title: 'Shipped', status: NodeStatus.DONE, limit: null },
+      { title: 'default in_progress', status: NodeStatus.IN_PROGRESS, limit: null },
+    ]);
+    expect(res.tree.root.children.map((c) => c.bucket)).toEqual([0, 1, undefined, undefined]);
+    expect(res.tree.root.children.map((c) => c.status)).toEqual(['open', 'done', 'done', 'open']);
+  });
+
+  it('keeps which dates have a time of day, and only for dates that are there', () => {
+    const res = toTemplateTree(
+      project([
+        task({ due: new Date('2026-12-05T13:00:00Z'), dueTimed: true, startTimed: true }),
+        task({ due: new Date('2026-12-06T11:00:00Z') }),
+      ]),
+      TZ,
+      titles,
+    );
+    const [timed, whole] = res.tree.root.children;
+    expect(timed.dueTimed).toBe(true);
+    expect(timed.startTimed).toBeUndefined();
+    expect(whole.dueTimed).toBeUndefined();
+  });
+
+  it('keeps a sane repeat rule and ignores a broken one', () => {
+    const res = toTemplateTree(
+      project([
+        task({ repeat: { mode: RepeatMode.WEEKLY, after: 2, weekdays: '1,3' } }),
+        task({ repeat: { mode: RepeatMode.DEFAULT, after: 0.5 } }),
+      ]),
+      TZ,
+      titles,
+    );
+    expect(res.tree.root.children[0]).toMatchObject({ repeatMode: 'weekly', repeatAfter: 2, repeatWeekdays: '1,3' });
+    expect(res.tree.root.children[1].repeatAfter).toBeUndefined();
+  });
+
+  it('refuses an empty import and one that is too large', () => {
+    expect(() => toTemplateTree(project([]), TZ, titles)).toThrow(BadRequestException);
+    const many = project(Array.from({ length: MAX_IMPORT_NODES }, () => task()));
+    expect(() => toTemplateTree(many, TZ, titles)).toThrow('too many items');
+  });
+});

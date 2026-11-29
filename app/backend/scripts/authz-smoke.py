@@ -199,6 +199,62 @@ check('a whole-day task due today is not overdue yet', wd['id'] in ids, False)
 check('a timed task an hour ago is overdue', tm['id'] in ids, True)
 for x in (wd, tm): call('DELETE', f'/tasks/{x["id"]}', None, A)
 
+# --- 3f. calendar feeds: the secret URL shows only what its owner can see, and dies when revoked or trashed
+def ics(raw):
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f'{B}/calendar/{raw}.ics'), context=CTX) as r:
+            return r.status, r.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.code, ''
+soon = time.strftime('%Y-%m-%dT12:00:00Z', time.gmtime(time.time() + 3 * 86400))
+s, _ = call('PUT', f'/tasks/{tid}', {'dueDate': soon, 'status': 'open'}, A); check('alice dates her task', s, 200)
+s, tf = call('POST', '/tasks', {'title': 'feed trash probe', 'dueDate': soon}, A); check('alice creates a dated personal task', s, 201)
+s, _ = call('POST', '/calendar-feeds', {'name': 'stolen', 'projectId': pid}, Bt); check('bob cannot make a feed of alice project', s, [403, 404])
+s, af = call('POST', '/calendar-feeds', {'name': 'Alice work', 'projectId': pid}, A); check('alice makes a project feed', s, 201)
+s, bf = call('POST', '/calendar-feeds', {'name': 'Bob all'}, Bt); check('bob makes a personal feed', s, 201)
+s, body = ics(af['rawToken']); check('alice feed answers', s, 200)
+check('alice feed lists her task', 'secret task' in body, True)
+s, body = ics(bf['rawToken']); check('bob feed does not leak alice task', 'secret task' in body, False)
+s, lst = call('GET', '/calendar-feeds', None, Bt); check('alice feed not listed for bob', any(x['id'] == af['id'] for x in lst), False)
+check('feed list never returns the hash', any('tokenHash' in x for x in lst), False)
+s, _ = call('DELETE', f'/calendar-feeds/{af["id"]}', None, Bt); check('bob cannot revoke alice feed', s, 404)
+check('unknown feed token', ics('noc_' + '0' * 48)[0], 404)
+check('malformed feed token', ics('../../health')[0], 404)
+s, apf = call('POST', '/calendar-feeds', {'name': 'Alice all'}, A); check('alice makes a personal feed', s, 201)
+check('her personal feed lists the personal task', 'feed trash probe' in ics(apf['rawToken'])[1], True)
+check('a project feed leaves out tasks outside the project', 'feed trash probe' in ics(af['rawToken'])[1], False)
+s, _ = call('DELETE', f'/tasks/{tf["id"]}', None, A); check('alice trashes the probe task', s, [200, 204])
+check('trashed task leaves the feed', 'feed trash probe' in ics(apf['rawToken'])[1], False)
+s, _ = call('DELETE', f'/calendar-feeds/{af["id"]}', None, A); check('alice revokes her feed', s, 204)
+check('revoked feed is gone', ics(af['rawToken'])[0], 404)
+
+# --- 3g. imports create a new project owned by the importer, only where they may create one
+def upload(path, filename, content, token, fields=None):
+    boundary = 'smoke' + str(time.time_ns())
+    parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n' for k, v in (fields or {}).items()]
+    parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+                 f'Content-Type: text/csv\r\n\r\n{content}\r\n--{boundary}--\r\n')
+    req = urllib.request.Request(B + path, data=''.join(parts).encode(), method='POST')
+    req.add_header('Content-Type', f'multipart/form-data; boundary={boundary}')
+    req.add_header('Authorization', 'Bearer ' + token)
+    try:
+        with urllib.request.urlopen(req, context=CTX) as r:
+            return r.status, json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        t = e.read().decode()
+        try: return e.code, json.loads(t)
+        except Exception: return e.code, t
+CSV_IMPORT = 'title,due,status\nImported one,2027-01-04,done\nImported two,,\n'
+s, _ = upload('/import/csv', 'x.csv', CSV_IMPORT, Bt, {'parentId': pid}); check('bob cannot import into alice project', s, [403, 404])
+s, _ = upload('/import/csv', 'x.csv', CSV_IMPORT, Bt, {'parentId': tid}); check('an import does not go under a task', s, [400, 403, 404])
+s, _ = upload('/import/nope', 'x.csv', CSV_IMPORT, A); check('an unknown import source is refused', s, 400)
+s, _ = upload('/import/trello', 'x.json', 'not json', A); check('a broken export is refused', s, 400)
+s, imp = upload('/import/csv', 'Groceries.csv', CSV_IMPORT, A); check('alice imports a CSV', (s, imp.get('tasks') if isinstance(imp, dict) else None), (201, 2))
+s, got = call('GET', f'/projects/{imp["id"]}', None, A); check('the imported project is alice own', (s, got.get('ownerId'), got.get('name')), (200, aid, 'Groceries'))
+s, _ = call('GET', f'/projects/{imp["id"]}', None, Bt); check('bob cannot read the imported project', s, [403, 404])
+s, sub = upload('/import/csv', 'Sub.csv', CSV_IMPORT, A, {'parentId': pid, 'name': 'Below'}); check('alice imports under her project', s, 201)
+s, got = call('GET', f'/projects/{sub["id"]}', None, A); check('the import sits under the chosen project', got.get('parentId'), pid)
+
 # --- 4. sharing works & respects permission levels
 s, _ = call('POST', f'/projects/{pid}/users', {'userId': bid, 'permission': 'read'}, A); check('alice shares read with bob', s, [200, 201])
 s, _ = call('GET', f'/tasks/{tid}', None, Bt); check('bob(read) can read task', s, 200)

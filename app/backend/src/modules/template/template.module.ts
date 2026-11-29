@@ -9,5 +9,6 @@ import { TemplateController } from './template.controller';
   imports: [TypeOrmModule.forFeature([Template]), NodeModule],
   providers: [TemplateService],
   controllers: [TemplateController],
+  exports: [TemplateService],
 })
 export class TemplateModule {}

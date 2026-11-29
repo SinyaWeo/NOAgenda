@@ -33,5 +33,8 @@
     "lunch": "Polední pauza",
     "exercise": "Cvičení",
     "tomorrow": "Naplánovat zítřek"
+  },
+  "import": {
+    "defaultName": "Importovaný projekt"
   }
 }

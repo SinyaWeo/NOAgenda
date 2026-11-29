@@ -37,6 +37,11 @@ export const messages = {
 	'errors.server.templateTooLarge': 'This is too large to save as a template.',
 	'errors.server.templateLimit': 'You have reached the maximum number of templates.',
 	'errors.server.templateWrongParent': 'A template cannot be placed there.',
+	'errors.server.importUnreadable':
+		'The file is not a supported export. Check that you picked the right source.',
+	'errors.server.importTooLarge': 'The file has too many items to import at once.',
+	'errors.server.importEmpty': 'The file has nothing to import.',
+	'errors.server.importWrongParent': 'An import can only be placed in a project.',
 	'errors.server.noPendingInvite': 'This user has no pending invitation',
 	'errors.server.sessionInvalid': 'Your sign-in is no longer valid. Please sign in again.',
 	'errors.server.sessionExpired': 'Your session has expired',

@@ -48,6 +48,64 @@ export const messages = {
 	'settings.password.submit': 'Update Password',
 	'settings.password.done': 'Password updated.',
 
+	'settings.section.calendar': 'Calendar subscriptions',
+	'settings.section.calendar.desc': 'See your tasks in Google Calendar, Outlook or Apple Calendar',
+	'settings.calendar.title': 'Calendar subscriptions',
+	'settings.calendar.created':
+		"Subscription created. Add this address to your calendar app now, it won't be shown again:",
+	'settings.calendar.copy': 'Copy address',
+	'settings.calendar.copied': 'Address copied',
+	'settings.calendar.open': 'Open in calendar app',
+	'settings.calendar.createTitle': 'New subscription',
+	'settings.calendar.name': 'Name',
+	'settings.calendar.namePlaceholder': 'e.g. Work calendar',
+	'settings.calendar.scope': 'Tasks',
+	'settings.calendar.allTasks': 'All my tasks',
+	'settings.calendar.help':
+		'Open tasks with a due date appear as all-day events (overdue ones for 30 days, repeating ones with their next cycles). The calendar is read-only and calendar apps refresh it on their own schedule, often only every few hours. Anyone with the address can read these tasks: revoke it if it leaks.',
+	'settings.calendar.meta': '{prefix}… · Created {created}',
+	'settings.calendar.metaUsed': '{prefix}… · Created {created} · Last read {used}',
+	'settings.calendar.revoke': 'Revoke',
+	'settings.calendar.empty': 'No calendar subscriptions yet. Create one above.',
+
+	'settings.section.import': 'Import',
+	'settings.section.import.desc': 'Bring your projects over from Trello, Todoist, Vikunja or a spreadsheet',
+	'settings.import.title': 'Import',
+	'settings.import.source': 'Import from',
+	'settings.import.source.trello': 'Trello (board JSON)',
+	'settings.import.source.todoist': 'Todoist (project CSV)',
+	'settings.import.source.vikunja': 'Vikunja (data.json)',
+	'settings.import.source.csv': 'Spreadsheet (CSV)',
+	'settings.import.help.trello':
+		'In Trello open the board, then Menu → Print, export and share → Export as JSON. Lists become board columns, cards tasks, checklist items subtasks, and card comments comments.',
+	'settings.import.help.todoist':
+		'In Todoist open the project, then the project menu → Export as a template → Download CSV. Sections become board columns, indented tasks subtasks, @labels labels and notes comments.',
+	'settings.import.help.vikunja':
+		'In Vikunja go to Settings → Export your data, unzip the downloaded file and pick data.json from it. Projects keep their nesting; attachments are not imported.',
+	'settings.import.help.csv':
+		'A CSV with a header row, one task per row (comma or semicolon separated). Recognized columns: title, description, due, start, priority (1-5 or low/medium/high/urgent), status (open / in progress / done), labels (separated by , ; or |) and column.',
+	'settings.import.file': 'File',
+	'settings.import.name': 'Project name',
+	'settings.import.namePlaceholder': 'Default: the name in the export or the file name',
+	'settings.import.parent': 'Place it',
+	'settings.import.topLevel': 'As a new top-level project',
+	'settings.import.notes':
+		'Everything goes into one new project that only you can see until you share it. Every task is assigned to you; labels are matched to yours by name or created. Comments are added under your name.',
+	'settings.import.submit': 'Import',
+	'settings.import.importing': 'Importing…',
+	'settings.import.failed': 'The import failed',
+	'settings.import.done': 'Imported {tasks} tasks into “{name}”.',
+	'settings.import.open': 'Open the project',
+	'settings.import.detected': 'The file is a {source} export, so it was imported as one.',
+	'settings.import.encoding':
+		'The file was not saved as UTF-8 and was read as Central European (Windows-1250). Check that accented letters look right.',
+	'settings.import.skipped.title': 'Not imported:',
+	'settings.import.skipped.archived': 'archived items: {count}',
+	'settings.import.skipped.untitled': 'rows without a title: {count}',
+	'settings.import.skipped.invalidDate':
+		'dates that could not be read (the tasks were kept without them): {count}',
+	'settings.import.skipped.unknownRow': 'rows of an unknown kind: {count}',
+
 	'settings.tokens.title': 'API Tokens',
 	'settings.tokens.created': "Token created — copy it now, it won't be shown again:",
 	'settings.tokens.createTitle': 'Create New Token',

@@ -9,6 +9,7 @@ import { Label } from '../label/label.entity';
 import { TaskRelation, type RelationKind } from '../task-relation/task-relation.entity';
 import { TaskReminder } from '../task-reminder/task-reminder.entity';
 import { TaskAssignee } from '../task-assignee/task-assignee.entity';
+import { Comment } from '../comment/comment.entity';
 import { Translator } from '../../i18n/translator.service';
 import { daysBeforeAt, safeTimeZone, toZoned } from '../../common/zoned-time';
 import { Template } from './template.entity';
@@ -37,6 +38,11 @@ export interface UseOptions {
   parentId?: number | null;
   /** "YYYY-MM-DD": the day the template's earliest date lands on (default: today). */
   startDate?: string;
+  /**
+   * An import, not a template: keep each node's status, progress and comments, and skip the template size
+   * cap (the importer applies its own limits).
+   */
+  imported?: boolean;
 }
 
 /** A template as `GET /templates/:id` returns it. */
@@ -195,7 +201,7 @@ export class TemplateService {
    * title or created). Only the new root is announced, so activity and webhooks get one entry.
    */
   async instantiate(tree: TemplateTree, userId: number, opts: UseOptions): Promise<Node> {
-    assertSize(tree);
+    if (!opts.imported) assertSize(tree);
     const { language, timeZone } = await this.userSettings(userId);
     const startDay = opts.startDate ? parseDay(opts.startDate) : toZoned(new Date(), timeZone);
     const planned = plan(tree, startDay, timeZone);
@@ -219,7 +225,14 @@ export class TemplateService {
         const saved = await nodeRepo.save(
           nodeRepo.create({
             type: isProject ? NodeType.PROJECT : NodeType.TASK,
-            ...(isProject ? { name: title, ownerId: userId } : { title, status: NodeStatus.OPEN, createdBy: userId }),
+            ...(isProject
+              ? { name: title, ownerId: userId }
+              : {
+                  title,
+                  status: (opts.imported && n.status) || NodeStatus.OPEN,
+                  createdBy: userId,
+                  ...(opts.imported && n.percentDone != null ? { percentDone: n.percentDone } : {}),
+                }),
             description: n.description ?? undefined,
             priority: n.priority ?? undefined,
             position,
@@ -260,6 +273,17 @@ export class TemplateService {
             kind: r.kind,
           })),
         );
+
+      if (opts.imported) {
+        const comments = planned.flatMap((p) =>
+          (p.node.comments ?? []).map((content) => ({
+            content,
+            node: { id: created[p.index].id },
+            author: { id: userId },
+          })),
+        );
+        if (comments.length) await m.getRepository(Comment).insert(comments);
+      }
 
       const now = new Date();
       const reminders = planned.flatMap((p) =>

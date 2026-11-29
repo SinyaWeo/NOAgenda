@@ -1,0 +1,55 @@
+import type { NodeStatus, RepeatMode } from '../node/node.entity';
+import type { TemplateBucket } from '../template/template.types';
+
+export const IMPORT_SOURCES = ['trello', 'todoist', 'vikunja', 'csv'] as const;
+export type ImportSource = (typeof IMPORT_SOURCES)[number];
+
+/** Largest upload accepted (bytes). */
+export const MAX_IMPORT_FILE = 10 * 1024 * 1024;
+/** Most projects and tasks one import may create. */
+export const MAX_IMPORT_NODES = 3000;
+export const MAX_COMMENTS_PER_NODE = 200;
+
+export const IMPORT_UNREADABLE = 'The file is not a supported export';
+export const IMPORT_TOO_LARGE = 'The file has too many items to import';
+export const IMPORT_EMPTY = 'The file has nothing to import';
+export const IMPORT_WRONG_PARENT = 'An import can only be placed in a project';
+
+/**
+ * What a parser produces: a project tree with absolute dates, before any limit is applied.
+ * `toTemplateTree` cleans it up and turns it into a template tree that `TemplateService.instantiate` creates.
+ */
+export interface ImportNode {
+  type: 'project' | 'task';
+  title: string;
+  description?: string | null;
+  priority?: number | null;
+  status?: NodeStatus;
+  percentDone?: number | null;
+  start?: Date | null;
+  due?: Date | null;
+  /** The source gave a real time of day (otherwise the date is a whole day, stored as its noon). */
+  startTimed?: boolean;
+  dueTimed?: boolean;
+  repeat?: { mode: RepeatMode; after: number; weekdays?: string | null } | null;
+  labels?: { title: string; color?: string | null }[];
+  /** Project only: its board columns, in order (missing statuses are added). */
+  buckets?: TemplateBucket[];
+  /** Task only: index into the `buckets` of the nearest project above. */
+  bucket?: number;
+  comments?: string[];
+  children: ImportNode[];
+}
+
+/** Why something in the file was not imported (or imported without a value). */
+export const SKIP_REASONS = ['archived', 'untitled', 'invalidDate', 'unknownRow'] as const;
+export type SkipReason = (typeof SKIP_REASONS)[number];
+/** Count `count` items (default 1) left out for `reason`. */
+export type Skip = (reason: SkipReason, count?: number) => void;
+
+/**
+ * Parsers get the decoded file, the user's zone (for dates written without one), and `skip` to report what
+ * they leave out: archived items, rows without a title, dates they cannot read (the item is kept without
+ * the date) and rows of a kind they do not know.
+ */
+export type ImportParser = (content: string, timeZone: string, skip: Skip) => ImportNode;

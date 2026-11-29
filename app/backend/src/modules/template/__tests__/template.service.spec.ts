@@ -13,6 +13,8 @@ import { Template } from '../template.entity';
 import { BUILTIN_TEMPLATES } from '../template.builtins';
 import { MAX_TEMPLATES_PER_USER, TEMPLATE_WRONG_PARENT, type TemplateTree } from '../template.types';
 
+import { Comment } from '../../comment/comment.entity';
+
 type Row = Record<string, unknown>;
 
 /** An in-memory stand-in for the repositories `instantiate` writes through. */
@@ -208,6 +210,42 @@ describe('TemplateService.instantiate', () => {
         .slice(1)
         .map((r) => r.dueHasTime),
     ).toEqual([true, false]);
+  });
+
+  it('a template resets status and progress and adds no comments; an import keeps them', async () => {
+    const tree: TemplateTree = {
+      ...projectTree,
+      relations: [],
+      root: {
+        ...projectTree.root,
+        children: [
+          {
+            type: 'task',
+            title: 'Done already',
+            description: null,
+            priority: null,
+            labels: [],
+            reminders: [],
+            children: [],
+            status: NodeStatus.DONE,
+            percentDone: 100,
+            comments: ['from trello'],
+          },
+        ],
+      },
+    };
+    const plain = build();
+    await plain.svc.instantiate(tree, 5, {});
+    expect(plain.db.rows(Node)[1]).toMatchObject({ status: NodeStatus.OPEN });
+    expect(plain.db.rows(Node)[1].percentDone).toBeUndefined();
+    expect(plain.db.rows(Comment)).toEqual([]);
+
+    const imported = build();
+    await imported.svc.instantiate(tree, 5, { imported: true });
+    expect(imported.db.rows(Node)[1]).toMatchObject({ status: NodeStatus.DONE, percentDone: 100 });
+    expect(imported.db.rows(Comment)).toEqual([
+      { content: 'from trello', node: { id: imported.db.rows(Node)[1].id }, author: { id: 5 } },
+    ]);
   });
 
   it('every built-in can be used', async () => {

@@ -1,0 +1,123 @@
+import { BadRequestException } from '@nestjs/common';
+import { NodeStatus } from '../../node/node.entity';
+import { IMPORT_UNREADABLE, type ImportNode, type ImportParser } from '../import.types';
+import { arr, isObject, num, parseJson, statusFromName, str } from './common';
+
+/** Trello's label colour names (the `_light`/`_dark` variants map to the same base colour). */
+const COLORS: Record<string, string> = {
+  green: '#4bce97',
+  yellow: '#f5cd47',
+  orange: '#fea362',
+  red: '#f87168',
+  purple: '#9f8fef',
+  blue: '#579dff',
+  sky: '#6cc3e0',
+  lime: '#94c748',
+  pink: '#e774bb',
+  black: '#8590a2',
+};
+
+const byPos = (a: Record<string, unknown>, b: Record<string, unknown>) => (num(a.pos) ?? 0) - (num(b.pos) ?? 0);
+const parseWhen = (v: unknown): Date | null => {
+  const s = str(v);
+  if (!s) return null;
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+/**
+ * A Trello board exported as JSON (board menu → Print, export and share → Export as JSON). Open lists
+ * become the project's board columns (a column named like "Done" or "Doing" gets that status), open
+ * cards its tasks, checklist items their subtasks, and card comments their comments.
+ */
+export const parseTrello: ImportParser = (content, _timeZone, skip) => {
+  const board = parseJson(content);
+  if (!isObject(board) || !Array.isArray(board.lists) || !Array.isArray(board.cards))
+    throw new BadRequestException(IMPORT_UNREADABLE);
+  /** A date, or null; one that is there but unreadable is reported (the card is kept without it). */
+  const when = (v: unknown): Date | null => {
+    const d = parseWhen(v);
+    if (!d && str(v)) skip('invalidDate');
+    return d;
+  };
+
+  const lists = arr(board.lists)
+    .filter(isObject)
+    .filter((l) => !l.closed)
+    .sort(byPos);
+  const columnOf = new Map(lists.map((l, i) => [str(l.id), i]));
+  const buckets = lists.map((l) => ({ title: str(l.name), status: statusFromName(str(l.name)), limit: null }));
+
+  const labels = new Map<string, { title: string; color: string | null }>(
+    arr(board.labels)
+      .filter(isObject)
+      .map((l) => {
+        const color = str(l.color).replace(/_(light|dark)$/, '');
+        return [str(l.id), { title: str(l.name) || color, color: COLORS[color] ?? null }];
+      }),
+  );
+
+  const checklists = new Map<string, Record<string, unknown>[]>();
+  for (const c of arr(board.checklists).filter(isObject)) {
+    const list = checklists.get(str(c.idCard)) ?? [];
+    list.push(c);
+    checklists.set(str(c.idCard), list);
+  }
+
+  // Actions come newest first: put each card's comments back in the order they were written.
+  const comments = new Map<string, string[]>();
+  for (const a of [...arr(board.actions)].reverse().filter(isObject)) {
+    if (a.type !== 'commentCard' || !isObject(a.data) || !isObject(a.data.card)) continue;
+    const author = isObject(a.memberCreator) ? str(a.memberCreator.fullName) : '';
+    const date = str(a.date).slice(0, 10);
+    const head = [author, date].filter(Boolean).join(' · ');
+    const body = str(a.data.text);
+    if (!body.trim()) continue;
+    const list = comments.get(str(a.data.card.id)) ?? [];
+    list.push(head ? `${head}\n${body}` : body);
+    comments.set(str(a.data.card.id), list);
+  }
+
+  const allCards = arr(board.cards).filter(isObject);
+  const cards = allCards
+    .filter((c) => !c.closed && columnOf.has(str(c.idList)))
+    .sort((a, b) => (columnOf.get(str(a.idList)) ?? 0) - (columnOf.get(str(b.idList)) ?? 0) || byPos(a, b));
+
+  // Archived cards, and cards in archived lists, are left out.
+  if (allCards.length > cards.length) skip('archived', allCards.length - cards.length);
+
+  const children: ImportNode[] = cards.map((c) => {
+    const bucket = columnOf.get(str(c.idList)) as number;
+    const status = c.dueComplete === true ? NodeStatus.DONE : buckets[bucket].status;
+    const cardLabels = arr(c.idLabels)
+      .map((id) => labels.get(str(id)))
+      .filter((l): l is { title: string; color: string | null } => !!l);
+    const items = (checklists.get(str(c.id)) ?? [])
+      .sort(byPos)
+      .flatMap((cl) => arr(cl.checkItems).filter(isObject).sort(byPos));
+    return {
+      type: 'task',
+      title: str(c.name),
+      description: str(c.desc) || null,
+      status,
+      bucket,
+      // Trello always stores a time with its dates.
+      start: when(c.start),
+      due: when(c.due),
+      startTimed: !!parseWhen(c.start),
+      dueTimed: !!parseWhen(c.due),
+      labels: cardLabels,
+      comments: comments.get(str(c.id)) ?? [],
+      children: items.map((i) => ({
+        type: 'task',
+        title: str(i.name),
+        status: i.state === 'complete' ? NodeStatus.DONE : NodeStatus.OPEN,
+        due: when(i.due),
+        dueTimed: !!parseWhen(i.due),
+        children: [],
+      })),
+    };
+  });
+
+  return { type: 'project', title: str(board.name), description: str(board.desc) || null, buckets, children };
+};

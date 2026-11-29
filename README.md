@@ -9,6 +9,11 @@ A self-hosted task and project management app: projects, tasks, kanban boards, t
 - **Views**: every project shows as a list, Kanban board (its own buckets, each tied to a status), table, Gantt timeline, calendar or mind map, plus an upcoming-tasks page
 - **Ideas**: private notes, optionally linked to a project and shareable with teams
 - **Quick notes** on the dashboard: one-line notes you can tick off or turn into a task, project or idea
+- **Quick add** that understands dates, times, priorities, labels, projects and repeats typed in the title
+  (`Call the bank tomorrow 9:30 !3 #home +Flat every month`, also in Czech)
+- **Optional time of day** on start and due dates; a task without one is due any time that day
+- **Import** from Trello (board JSON), Todoist (project CSV), Vikunja (`data.json`) or any spreadsheet saved as CSV
+- **Calendar subscriptions**: a secret iCalendar URL per user or project for Google Calendar, Outlook or Apple Calendar
 - **Trash and version history**: deleted projects, tasks and ideas stay in the trash for 30 days
   (`TRASH_RETENTION_DAYS`) and are restored together with everything below them; earlier titles and descriptions can be
   viewed and restored

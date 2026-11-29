@@ -297,6 +297,16 @@ export interface ApiTokenInfo {
 	createdAt: string;
 }
 
+export interface CalendarFeedInfo {
+	id: number;
+	name: string;
+	tokenPrefix: string;
+	/** Only this project (and the projects below it); null = every task the user can see. */
+	projectId: number | null;
+	lastUsedAt?: string | null;
+	createdAt: string;
+}
+
 export interface WebhookInfo {
 	id: number;
 	url: string;
