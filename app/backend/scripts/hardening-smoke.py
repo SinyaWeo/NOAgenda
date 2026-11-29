@@ -119,7 +119,7 @@ s, _ = call('POST', f'/attachments/upload?taskId={tid}', token=A, raw=body, ctyp
 body, ct = multipart({'taskId': tid}, {'file': ('doc2.pdf', 'application/pdf', b'%PDF-1.4\n' + b'0' * 600_000)})
 s, r = call('POST', f'/attachments/upload?taskId={tid}', token=A, raw=body, ctype=ct); check('a second 600 KB file exceeds the quota', s, 413)
 body, ct = multipart({'taskId': tid}, {'file': ('t.txt', 'text/plain', b'hello')})
-s, _ = call('POST', f'/attachments/upload?taskId={tid}', token=Bt, raw=body, ctype=ct); check('another user cannot attach to my task', s, 403)
+s, _ = call('POST', f'/attachments/upload?taskId={tid}', token=Bt, raw=body, ctype=ct); check('another user cannot attach to my task', s, 404)
 
 # ================= webhooks: no internal targets
 for url in ['http://127.0.0.1:3000/x', 'http://localhost/x', 'http://169.254.169.254/latest/meta-data/', 'http://10.0.0.5/x', 'http://[::1]/x', 'https://u:p@8.8.8.8/x', 'ftp://8.8.8.8/x']:

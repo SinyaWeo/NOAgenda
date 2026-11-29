@@ -30,8 +30,9 @@ describe('TeamAccessService', () => {
     expect(members.findOne).not.toHaveBeenCalled();
   });
 
-  it('view: outsider forbidden, member allowed', async () => {
-    await expect(build({ role: null }).svc.assertView(user, 3)).rejects.toBeInstanceOf(ForbiddenException);
+  it('view: an outsider gets 404 (team ids cannot be probed), a member is allowed', async () => {
+    await expect(build({ role: null }).svc.assertView(user, 3)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(build({ role: null }).svc.assertManage(user, 3)).rejects.toBeInstanceOf(NotFoundException);
     await expect(build({ role: TeamRole.MEMBER }).svc.assertView(user, 3)).resolves.toBeUndefined();
   });
 

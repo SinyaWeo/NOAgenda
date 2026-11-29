@@ -1,4 +1,6 @@
+import { NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { authReq } from '../../../common/__tests__/test-utils';
 import { NotificationController } from '../notification.controller';
 import { NotificationService } from '../notification.service';
 
@@ -24,5 +26,10 @@ describe('NotificationController', () => {
     expect(controller).toBeDefined();
   });
 
-  // Add more tests for controller methods here
+  it("someone else's notification is as if it did not exist", async () => {
+    jest.mocked(service.findById).mockResolvedValue({ id: 4, user: { id: 9 } } as never);
+    await expect(controller.findById(4, authReq(2))).rejects.toBeInstanceOf(NotFoundException);
+    await expect(controller.markAsRead(4, authReq(2))).rejects.toBeInstanceOf(NotFoundException);
+    await expect(controller.remove(4, authReq(2))).rejects.toBeInstanceOf(NotFoundException);
+  });
 });

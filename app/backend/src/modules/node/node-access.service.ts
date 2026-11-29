@@ -176,25 +176,32 @@ export class NodeAccessService {
   /** Access to a node in the trash: what the user had before it was deleted (it is still hidden from `assert`). */
   async assertTrashed(userId: number, node: Node): Promise<void> {
     const needed = node.type === NodeType.PROJECT ? Access.ADMIN : Access.WRITE;
-    const level = await this.level(userId, node.id, true);
-    if (level === Access.NONE) throw new NotFoundException();
-    if (level < needed) throw new ForbiddenException();
+    this.check(await this.level(userId, node.id, true), needed);
   }
 
+  /**
+   * 404 when the node does not exist *or* the user cannot see it (so ids cannot be probed),
+   * 403 only when the user can see it but lacks the needed level.
+   */
   async assert(userId: number, nodeId: number, needed: Access): Promise<void> {
     const node = await this.nodeRepository.findOne({ where: { id: nodeId }, select: { id: true } });
     if (!node) throw new NotFoundException();
-    if ((await this.level(userId, nodeId)) < needed) throw new ForbiddenException();
+    this.check(await this.level(userId, nodeId), needed);
   }
 
-  /** Like assert(), but the node must be a *project* (404 for tasks / unknown ids). */
+  /** Like assert(), but the node must be a *project* (404 for tasks / unknown / invisible ids). */
   async assertProject(userId: number, projectId: number, needed: Access): Promise<void> {
     const node = await this.nodeRepository.findOne({
       where: { id: Number(projectId) },
       select: { id: true, type: true },
     });
     if (!node || node.type !== NodeType.PROJECT) throw new NotFoundException();
-    if ((await this.level(userId, node.id)) < needed) throw new ForbiddenException();
+    this.check(await this.level(userId, node.id), needed);
+  }
+
+  private check(level: Access, needed: Access): void {
+    if (level === Access.NONE) throw new NotFoundException();
+    if (level < needed) throw new ForbiddenException();
   }
 
   assertRead(userId: number, nodeId: number) {

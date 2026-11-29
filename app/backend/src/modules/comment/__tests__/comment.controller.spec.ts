@@ -1,6 +1,7 @@
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { asMock, authReq, Mocks } from '../../../common/__tests__/test-utils';
 import { Test, TestingModule } from '@nestjs/testing';
-import { NodeAccessService } from '../../node/node-access.service';
+import { Access, NodeAccessService } from '../../node/node-access.service';
 import { CommentController } from '../comment.controller';
 import { CommentService } from '../comment.service';
 import { TaskService } from '../../task/task.service';
@@ -25,6 +26,7 @@ describe('CommentController', () => {
             assertCanModify: jest.fn(),
             assertCanUseAsParent: jest.fn(),
             sanitize: jest.fn((x) => x),
+            level: jest.fn(async () => Access.NONE),
           },
         },
         {
@@ -79,5 +81,26 @@ describe('CommentController', () => {
         title: 'Ship it',
       }),
     );
+  });
+
+  describe('only the author changes a comment', () => {
+    const comment = { id: 5, content: 'x', node: { id: 7 }, author: { id: 3 } };
+    let access: Mocks;
+    beforeEach(() => {
+      jest.mocked(service.findById).mockResolvedValue(comment as never);
+      access = asMock<{ access: Mocks }>(controller).access;
+    });
+
+    it('someone who cannot see the task gets 404, as for a missing comment', async () => {
+      await expect(controller.findById(5, authReq(2))).rejects.toBeInstanceOf(NotFoundException);
+      await expect(controller.update(5, { content: 'y' }, authReq(2))).rejects.toBeInstanceOf(NotFoundException);
+      await expect(controller.remove(5, authReq(2))).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('a reader of the task who is not the author gets 403', async () => {
+      access.level.mockResolvedValue(Access.WRITE);
+      await expect(controller.update(5, { content: 'y' }, authReq(2))).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(controller.remove(5, authReq(2))).rejects.toBeInstanceOf(ForbiddenException);
+    });
   });
 });

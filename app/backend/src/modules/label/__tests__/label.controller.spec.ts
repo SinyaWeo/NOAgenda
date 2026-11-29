@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { LabelController } from '../label.controller';
 import { LabelService } from '../label.service';
 import { asMock, authReq, type Mocks } from '../../../common/__tests__/test-utils';
@@ -30,9 +30,11 @@ describe('LabelController', () => {
     await expect(controller.findById(1, req)).resolves.toEqual(builtin);
   });
 
-  it("another user's personal label is forbidden", async () => {
+  it("another user's personal label is as if it did not exist", async () => {
     service.findById.mockResolvedValue({ id: 3, title: 'x', createdBy: 99, builtinKey: null });
-    await expect(controller.findById(3, req)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(controller.findById(3, req)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(controller.update(3, { title: 'x' }, req)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(controller.remove(3, req)).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('built-in labels cannot be renamed or deleted', async () => {

@@ -116,10 +116,13 @@ describe('NodeAccessService', () => {
     expect(await svc.level(ME, 12)).toBe(Access.ADMIN);
   });
 
-  it("a stranger has NONE on someone else's project, tasks and subtasks", async () => {
+  it("a stranger has NONE on someone else's project, tasks and subtasks, and gets 404 like for a missing id", async () => {
     const svc = build([project(10, OTHER), task(11, 10, OTHER), task(12, 11, OTHER)]);
     for (const id of [10, 11, 12]) expect(await svc.level(ME, id)).toBe(Access.NONE);
-    await expect(svc.assertRead(ME, 11)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(svc.assertRead(ME, 11)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(svc.assertWrite(ME, 11)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(svc.assertProject(ME, 10, Access.READ)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(svc.assertRead(ME, 999)).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('missing owner/creator never grants access (fail closed)', async () => {
@@ -133,6 +136,7 @@ describe('NodeAccessService', () => {
     const svc = build([project(10, OTHER), task(11, 10, OTHER)], { [10 * 1000 + ME]: ['read'] });
     await expect(svc.assertRead(ME, 11)).resolves.toBeUndefined();
     await expect(svc.assertWrite(ME, 11)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(svc.assertProject(ME, 10, Access.WRITE)).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('write member can write tasks but is not admin of the project', async () => {
@@ -300,7 +304,7 @@ describe('NodeAccessService', () => {
 
   it('cannot use a foreign project as a parent', async () => {
     const svc = build([project(10, OTHER)]);
-    await expect(svc.assertCanUseAsParent(ME, 10)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(svc.assertCanUseAsParent(ME, 10)).rejects.toBeInstanceOf(NotFoundException);
     await expect(svc.assertCanUseAsParent(ME, null)).resolves.toBeUndefined();
   });
 });

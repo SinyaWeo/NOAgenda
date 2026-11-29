@@ -114,7 +114,7 @@ for name, m, path, body in [
     ('bob react', 'POST', '/reactions', {'entityType': 'task', 'entityId': tid, 'reaction': '+1'}),
     ('bob list reactions', 'GET', f'/reactions?entityType=task&entityId={tid}', None),
 ]:
-    s, _ = call(m, path, body, Bt); check(name + ' denied', s, [403, 404])
+    s, _ = call(m, path, body, Bt); check(name + ' denied', s, 404)
 
 s, found = call('GET', '/search?q=secret', None, Bt)
 check('search does not leak to bob', len(found['tasks']) + len(found['projects']), 0)
@@ -145,7 +145,7 @@ s, theirs = call('GET', OCC, None, Bt); check('bob sees no cycles of alice\'s pr
 s, _ = call('GET', '/tasks/occurrences?from=2026-01-01T00:00:00.000Z&to=2027-01-01T00:00:00.000Z', None, A); check('occurrence range is capped', s, 400)
 COMP = f'/tasks/{rt["id"]}/completions'
 s, _ = call('GET', COMP, None, A); check('alice reads completion history', s, 200)
-s, _ = call('GET', COMP, None, Bt); check('bob cannot read completion history of alice\'s task', s, [403, 404])
+s, _ = call('GET', COMP, None, Bt); check('bob cannot read completion history of alice\'s task', s, 404)
 s, _ = call('GET', '/tasks/abc/completions', None, A); check('completion history id is validated', s, 400)
 
 # --- 3c. Dependencies (Gantt, mind map) and rescheduling follow the same rules
@@ -160,7 +160,7 @@ check('alice sees the arrow and may edit both', (s, [(d['fromId'], d['toId']) fo
 s, gd = call('GET', DEPS, None, Bt); check('bob sees no arrows and edits nothing in alice\'s project', (s, gd['dependencies'], gd['editable']), (200, [], []))
 s, _ = call('GET', '/dependencies?taskIds=abc', None, A); check('dependency ids are validated', s, 400)
 SCHED = {'changes': [{'id': gid, 'startDate': '2026-03-05T11:00:00.000Z', 'dueDate': '2026-03-07T11:00:00.000Z'}]}
-s, _ = call('POST', '/tasks/schedule', SCHED, Bt); check('bob cannot reschedule alice\'s task', s, 403)
+s, _ = call('POST', '/tasks/schedule', SCHED, Bt); check('bob cannot reschedule alice\'s task', s, 404)
 s, _ = call('POST', '/tasks/schedule', {'changes': [{'id': gid, 'startDate': '2026-03-09T11:00:00.000Z', 'dueDate': '2026-03-07T11:00:00.000Z'}]}, A); check('a start after the due date is refused', s, 400)
 s, r = call('POST', '/tasks/schedule', SCHED, A); check('alice reschedules', (s, r[0]['dueDate'][:10], r[0].get('projectId')), (200, '2026-03-07', pid))
 
@@ -175,10 +175,10 @@ s, _ = call('POST', PREL, {'relatedProjectId': tid, 'kind': 'related'}, A); chec
 s, _ = call('POST', f'/tasks/{tid}/relations', {'relatedTaskId': ap2id, 'kind': 'related'}, A); check('a task cannot be related to a project', s, 400)
 s, _ = call('GET', f'/tasks/{pid}/relations', None, A); check('a project is not a task for task relations', s, 404)
 s, rels = call('GET', f'/projects/{ap2id}/relations', None, A); check('the relation shows on the other project', (s, len(rels)), (200, 1))
-s, _ = call('GET', PREL, None, Bt); check('bob cannot list alice project relations', s, [403, 404])
-s, _ = call('POST', PREL, {'relatedProjectId': bpid, 'kind': 'related'}, Bt); check('bob cannot link alice project', s, [403, 404])
-s, _ = call('POST', f'/projects/{bpid}/relations', {'relatedProjectId': pid, 'kind': 'related'}, Bt); check('bob cannot link to a project he cannot read', s, [403, 404])
-s, _ = call('DELETE', f'{PREL}/blocks/{ap2id}', None, Bt); check('bob cannot remove alice project relation', s, [403, 404])
+s, _ = call('GET', PREL, None, Bt); check('bob cannot list alice project relations', s, 404)
+s, _ = call('POST', PREL, {'relatedProjectId': bpid, 'kind': 'related'}, Bt); check('bob cannot link alice project', s, 404)
+s, _ = call('POST', f'/projects/{bpid}/relations', {'relatedProjectId': pid, 'kind': 'related'}, Bt); check('bob cannot link to a project he cannot read', s, 404)
+s, _ = call('DELETE', f'{PREL}/blocks/{ap2id}', None, Bt); check('bob cannot remove alice project relation', s, 404)
 s, cp = call('POST', '/projects', {'name': 'Alice shares write'}, A); cpid = cp['id']
 s, _ = call('POST', f'/projects/{cpid}/users', {'userId': cid, 'permission': 'write'}, A); check('alice gives carol write', s, [200, 201])
 s, carolp = call('POST', '/projects', {'name': 'Carol own'}, C)
@@ -195,8 +195,8 @@ s, _ = call('POST', '/projects', {'name': 'Sub', 'parentId': dpid, 'dueDate': '2
 call('DELETE', f'/projects/{dpid}', None, A)
 
 # --- 3d. templates are personal; saving needs read access, using one needs write access at the target
-s, _ = call('POST', '/templates', {'nodeId': pid, 'name': 'stolen'}, Bt); check('bob cannot save alice project as template', s, [403, 404])
-s, _ = call('POST', '/templates', {'nodeId': tid, 'name': 'stolen'}, Bt); check('bob cannot save alice task as template', s, [403, 404])
+s, _ = call('POST', '/templates', {'nodeId': pid, 'name': 'stolen'}, Bt); check('bob cannot save alice project as template', s, 404)
+s, _ = call('POST', '/templates', {'nodeId': tid, 'name': 'stolen'}, Bt); check('bob cannot save alice task as template', s, 404)
 s, _ = call('POST', '/templates', {'nodeId': pid, 'name': 'x', 'data': {'kind': 'project'}}, A); check('a client-made template tree is rejected', s, 400)
 s, atpl = call('POST', '/templates', {'nodeId': pid, 'name': 'Alice template'}, A); check('alice saves her project as template', s, 201)
 for name, m, path, body in [
@@ -206,17 +206,17 @@ for name, m, path, body in [
     ('bob delete alice template', 'DELETE', f'/templates/{atpl["id"]}', None),
     ('bob use a starter in alice project', 'POST', '/templates/builtin/simple-project/use', {'parentId': pid}),
 ]:
-    s, _ = call(m, path, body, Bt); check(name + ' denied', s, [403, 404])
+    s, _ = call(m, path, body, Bt); check(name + ' denied', s, 404)
 s, lst = call('GET', '/templates', None, Bt); check('alice template not listed for bob', any(x['id'] == atpl['id'] for x in lst), False)
 s, btpl = call('POST', '/templates', {'nodeId': bt['id'], 'name': 'Bob task template'}, Bt); check('bob saves his task as template', s, 201)
-s, _ = call('POST', f'/templates/{btpl["id"]}/use', {'parentId': tid}, Bt); check('bob cannot use his template inside alice task', s, [403, 404])
+s, _ = call('POST', f'/templates/{btpl["id"]}/use', {'parentId': tid}, Bt); check('bob cannot use his template inside alice task', s, 404)
 s, made = call('POST', f'/templates/{atpl["id"]}/use', {'name': 'From template', 'startDate': '2027-01-04'}, A); check('alice uses her template', s, 201)
-s, _ = call('GET', f'/projects/{made["id"]}', None, Bt); check('bob cannot read the project made from it', s, [403, 404])
+s, _ = call('GET', f'/projects/{made["id"]}', None, Bt); check('bob cannot read the project made from it', s, 404)
 s, got = call('GET', f'/projects/{made["id"]}', None, A); check('the new project is alice own', got['ownerId'], aid)
 s, _ = call('DELETE', f'/templates/{btpl["id"]}', None, Bt); check('bob deletes his template', s, 200)
 
 # --- 3e. time of day: only writers set it, and "overdue" follows the day rule for whole-day tasks
-s, _ = call('PUT', f'/tasks/{tid}', {'dueDate': '2027-06-01T07:30:00Z', 'dueHasTime': True}, Bt); check('bob cannot set a time on alice task', s, [403, 404])
+s, _ = call('PUT', f'/tasks/{tid}', {'dueDate': '2027-06-01T07:30:00Z', 'dueHasTime': True}, Bt); check('bob cannot set a time on alice task', s, 404)
 s, got = call('PUT', f'/tasks/{tid}', {'dueDate': '2027-06-01T07:30:00Z', 'dueHasTime': True}, A); check('alice gives her task a time', (s, got.get('dueHasTime')), (200, True))
 s, got = call('PUT', f'/tasks/{tid}', {'dueDate': '2027-06-02T07:30:00Z'}, A); check('moving the date keeps the time', got.get('dueHasTime'), True)
 s, got = call('PUT', f'/tasks/{tid}', {'dueDate': None}, A); check('clearing the date drops the time', (s, got.get('dueHasTime')), (200, False))
@@ -241,7 +241,7 @@ def ics(raw):
 soon = time.strftime('%Y-%m-%dT12:00:00Z', time.gmtime(time.time() + 3 * 86400))
 s, _ = call('PUT', f'/tasks/{tid}', {'dueDate': soon, 'status': 'open'}, A); check('alice dates her task', s, 200)
 s, tf = call('POST', '/tasks', {'title': 'feed trash probe', 'dueDate': soon}, A); check('alice creates a dated personal task', s, 201)
-s, _ = call('POST', '/calendar-feeds', {'name': 'stolen', 'projectId': pid}, Bt); check('bob cannot make a feed of alice project', s, [403, 404])
+s, _ = call('POST', '/calendar-feeds', {'name': 'stolen', 'projectId': pid}, Bt); check('bob cannot make a feed of alice project', s, 404)
 s, af = call('POST', '/calendar-feeds', {'name': 'Alice work', 'projectId': pid}, A); check('alice makes a project feed', s, 201)
 s, bf = call('POST', '/calendar-feeds', {'name': 'Bob all'}, Bt); check('bob makes a personal feed', s, 201)
 s, body = ics(af['rawToken']); check('alice feed answers', s, 200)
@@ -277,13 +277,13 @@ def upload(path, filename, content, token, fields=None):
         try: return e.code, json.loads(t)
         except Exception: return e.code, t
 CSV_IMPORT = 'title,due,status\nImported one,2027-01-04,done\nImported two,,\n'
-s, _ = upload('/import/csv', 'x.csv', CSV_IMPORT, Bt, {'parentId': pid}); check('bob cannot import into alice project', s, [403, 404])
+s, _ = upload('/import/csv', 'x.csv', CSV_IMPORT, Bt, {'parentId': pid}); check('bob cannot import into alice project', s, 404)
 s, _ = upload('/import/csv', 'x.csv', CSV_IMPORT, Bt, {'parentId': tid}); check('an import does not go under a task', s, [400, 403, 404])
 s, _ = upload('/import/nope', 'x.csv', CSV_IMPORT, A); check('an unknown import source is refused', s, 400)
 s, _ = upload('/import/trello', 'x.json', 'not json', A); check('a broken export is refused', s, 400)
 s, imp = upload('/import/csv', 'Groceries.csv', CSV_IMPORT, A); check('alice imports a CSV', (s, imp.get('tasks') if isinstance(imp, dict) else None), (201, 2))
 s, got = call('GET', f'/projects/{imp["id"]}', None, A); check('the imported project is alice own', (s, got.get('ownerId'), got.get('name')), (200, aid, 'Groceries'))
-s, _ = call('GET', f'/projects/{imp["id"]}', None, Bt); check('bob cannot read the imported project', s, [403, 404])
+s, _ = call('GET', f'/projects/{imp["id"]}', None, Bt); check('bob cannot read the imported project', s, 404)
 s, sub = upload('/import/csv', 'Sub.csv', CSV_IMPORT, A, {'parentId': pid, 'name': 'Below'}); check('alice imports under her project', s, 201)
 s, got = call('GET', f'/projects/{sub["id"]}', None, A); check('the import sits under the chosen project', got.get('parentId'), pid)
 
@@ -302,7 +302,7 @@ s, _ = call('POST', f'/projects/{pid}/users', {'userId': cid, 'permission': 'rea
 s, bks = call('GET', f'/projects/{pid}/buckets', None, Bt); check('bob(read) can read buckets', s, 200)
 s, _ = call('POST', f'/projects/{pid}/buckets', {'title': 'x', 'status': 'open'}, Bt); check('bob(read) cannot add buckets', s, 403)
 s, _ = call('PUT', f'/projects/{pid}/buckets/{bks[0]["id"]}', {'title': 'x'}, Bt); check('bob(read) cannot rename buckets', s, 403)
-s, _ = call('GET', f'/projects/{pid}/buckets', None, C); check('carol cannot read buckets', s, 403)
+s, _ = call('GET', f'/projects/{pid}/buckets', None, C); check('carol cannot read buckets', s, 404)
 s, _ = call('PUT', f'/projects/{pid}/users/{bid}', {'permission': 'write'}, A); check('alice upgrades bob to write', s, [200, 204])
 s, r = call('PUT', f'/tasks/{tid}', {'title': 'edited by bob'}, Bt); check('bob(write) can edit', s, 200)
 s, gd = call('GET', DEPS, None, Bt); check('bob(write) may edit both bars', (s, sorted(gd['editable'])), (200, sorted([tid, gid])))
@@ -312,9 +312,9 @@ s, r = call('PUT', f'/tasks/{tid}', {'bucketId': bks[0]['id']}, Bt); check('bob(
 s, _ = call('POST', '/comments', {'content': 'hi', 'taskId': tid}, Bt); check('bob(write) can comment', s, 201)
 s, _ = call('PUT', f'/projects/{pid}', {'name': 'hijack'}, Bt); check('bob(write) cannot edit project', s, 403)
 s, _ = call('DELETE', f'/projects/{pid}', None, Bt); check('bob(write) cannot delete project', s, 403)
-s, _ = call('PUT', f'/tasks/{tid}', {'projectId': 999999}, Bt); check('cannot move task to missing project', s, [403, 404])
-s, _ = call('GET', f'/tasks/{tid}', None, C); check('carol still locked out', s, 403)
-s, _ = call('GET', COMP, None, C); check('carol cannot read completion history', s, [403, 404])
+s, _ = call('PUT', f'/tasks/{tid}', {'projectId': 999999}, Bt); check('cannot move task to missing project', s, 404)
+s, _ = call('GET', f'/tasks/{tid}', None, C); check('carol still locked out', s, 404)
+s, _ = call('GET', COMP, None, C); check('carol cannot read completion history', s, 404)
 s, _ = call('POST', '/reactions', {'entityType': 'weird', 'entityId': tid, 'reaction': 'x'}, A); check('reaction bad entityType rejected', s, 400)
 
 # --- 4b. a project Manager (admin grant) edits, archives and shares, but cannot delete, purge or move the
@@ -348,7 +348,7 @@ check('a reader sees who owns a shared project', next((p.get('owner') or {}).get
 s, lst = call('GET', '/projects', None, A); check('no owner label on your own projects', 'owner' in next(p for p in lst if p['id'] == mpid), False)
 s, cp = call('PUT', f'/projects/{mpid}/duplicate', None, C)
 check('a reader\'s copy is theirs: owned and created by them, not shared, no owner label', (s, cp['ownerId'] == cid, cp.get('createdBy') == cid), (200, True, True))
-s, _ = call('GET', f'/projects/{cp["id"]}', None, A); check('the original owner does not get the copy', s, 403)
+s, _ = call('GET', f'/projects/{cp["id"]}', None, A); check('the original owner does not get the copy', s, 404)
 s, _ = call('DELETE', f'/projects/{cp["id"]}', None, C); check('the reader deletes their copy', s, [200, 204])
 s, _ = call('DELETE', f'/projects/{mpid}', None, A); check('the owner deletes the project', s, [200, 204])
 
@@ -361,10 +361,10 @@ s, team = call('POST', '/teams', {'name': 'Smoke team'}, A); check('alice create
 tm = team['id']
 s, ms = call('GET', f'/team-members?teamId={tm}', None, A)
 check('the creator is the first manager', [(m['user']['username'], m['role']) for m in ms], [('alice', 'manager')])
-s, _ = call('GET', f'/teams/{tm}', None, C); check('outsider cannot view the team', s, 403)
-s, _ = call('GET', f'/team-members?teamId={tm}', None, C); check('outsider cannot list its members', s, 403)
+s, _ = call('GET', f'/teams/{tm}', None, C); check('outsider cannot view the team', s, 404)
+s, _ = call('GET', f'/team-members?teamId={tm}', None, C); check('outsider cannot list its members', s, 404)
 s, lst = call('GET', '/teams', None, C); check('team is not in the outsider list', tm in [t['id'] for t in lst], False)
-s, _ = call('POST', '/team-members', {'teamId': tm, 'userId': cid}, C); check('outsider cannot add themselves', s, 403)
+s, _ = call('POST', '/team-members', {'teamId': tm, 'userId': cid}, C); check('outsider cannot add themselves', s, 404)
 s, _ = call('POST', '/team-members', {'teamId': tm, 'userId': bid, 'role': 'manager'}, A)
 check('a manager cannot add someone as manager (role field rejected)', s, 400)
 s, _ = call('POST', '/team-members', {'teamId': tm, 'userId': bid}, A); check('manager adds a member', s, 201)
@@ -378,8 +378,8 @@ s, _ = call('DELETE', f'/teams/{tm}', None, Bt); check('member cannot delete the
 s, au = call('GET', '/teams/assignable-users', None, Bt); check('member can assign to nobody via the team', au, [])
 s, au = call('GET', '/teams/assignable-users', None, A); check('manager can assign to every team member', [u['username'] for u in au], ['bob'])
 s, other = call('POST', '/teams', {'name': 'Carol team'}, C); check('carol creates her own team', s, 201)
-s, _ = call('PUT', f'/teams/{tm}', {'name': 'x'}, C); check("another team's manager cannot edit this team", s, 403)
-s, _ = call('POST', '/team-members', {'teamId': tm, 'userId': cid}, C); check("another team's manager cannot add to this team", s, 403)
+s, _ = call('PUT', f'/teams/{tm}', {'name': 'x'}, C); check("another team's manager cannot edit this team", s, 404)
+s, _ = call('POST', '/team-members', {'teamId': tm, 'userId': cid}, C); check("another team's manager cannot add to this team", s, 404)
 s, _ = call('PUT', f'/teams/{tm}', {'description': 'edited by its manager'}, A); check('manager edits their own team', s, 200)
 
 # --- 5a. a project shared with a team at creation; moving a personal task into a project
@@ -387,7 +387,7 @@ s, _ = call('POST', '/projects', {'name': 'x', 'teamId': tm}, C); check('carol c
 s, tp = call('POST', '/projects', {'name': 'Team project', 'teamId': tm}, A); check('alice creates a project shared with her team', s, 201)
 s, lst = call('GET', '/projects', None, Bt); check('a team member sees the team project', tp['id'] in [p['id'] for p in lst], True)
 s, tps = call('GET', f'/teams/{tm}/projects', None, Bt); check('a team member lists the team projects', (s, [p['permission'] for p in tps if p['id'] == tp['id']]), (200, ['write']))
-s, _ = call('GET', f'/teams/{tm}/projects', None, C); check('an outsider cannot list the team projects', s, 403)
+s, _ = call('GET', f'/teams/{tm}/projects', None, C); check('an outsider cannot list the team projects', s, 404)
 # sharing outside the project's teams is for the owner only, and every change is logged
 s, _ = call('POST', f"/projects/{tp['id']}/users", {'userId': bid, 'permission': 'admin'}, A); check('the owner makes a team member Manager', s, [200, 201])
 s, _ = call('POST', f"/projects/{tp['id']}/users", {'userId': cid, 'permission': 'read'}, Bt); check("a Manager cannot share with someone outside the project's teams", s, 403)
@@ -405,7 +405,7 @@ s, cl = call('POST', '/projects', {'name': 'Closed'}, A)
 s, ct = call('POST', '/tasks', {'title': 'closed task', 'projectId': cl['id']}, A)
 s, au = call('GET', f"/teams/assignable-users?nodeId={ct['id']}", None, A); check('the picker leaves out team members without access to the project', (s, au), (200, []))
 s, _ = call('POST', f"/tasks/{ct['id']}/assignees", {'userId': bid}, A); check('nor can they be assigned a task in it', s, 400)
-s, _ = call('GET', f"/tasks/{ct['id']}", None, Bt); check('and they still cannot open it', s, [403, 404])
+s, _ = call('GET', f"/tasks/{ct['id']}", None, Bt); check('and they still cannot open it', s, 404)
 s, _ = call('DELETE', f"/projects/{cl['id']}", None, A)
 s, mine = call('POST', '/tasks', {'title': 'personal', 'assigneeId': bid}, A); check('alice creates a personal task for bob', s, 201)
 s, _ = call('PUT', f"/tasks/{mine['id']}", {'parentId': tp['id']}, Bt); check("an assignee cannot move the creator's personal task into a project", s, 403)
@@ -414,12 +414,12 @@ s, _ = call('PUT', f"/tasks/{mine['id']}", {'parentId': pid}, A); check('the cre
 s, _ = call('PUT', f"/tasks/{mine['id']}", {'parentId': None}, A); check('and back out of it', s, 200)
 s, sub = call('POST', '/projects', {'name': 'Subproject', 'parentId': tp['id']}, A); check('alice creates a subproject of the team project', s, 201)
 s, sp = call('GET', f"/projects/{sub['id']}", None, Bt); check('a team member opens the subproject (inherited from its parent)', (s, sp.get('access')), (200, 'write'))
-s, _ = call('GET', f"/projects/{sub['id']}", None, C); check('an outsider cannot open the subproject', s, [403, 404])
-s, _ = call('POST', '/projects', {'name': 'x', 'parentId': pid}, C); check("carol cannot create a subproject in alice's project", s, 403)
+s, _ = call('GET', f"/projects/{sub['id']}", None, C); check('an outsider cannot open the subproject', s, 404)
+s, _ = call('POST', '/projects', {'name': 'x', 'parentId': pid}, C); check("carol cannot create a subproject in alice's project", s, 404)
 s, _ = call('POST', '/projects', {'name': 'x', 'parentId': mine['id']}, A); check('a project cannot go under a task', s, 400)
 s, _ = call('PUT', f"/projects/{tp['id']}", {'parentId': sub['id']}, A); check('a project cannot go under its own subproject', s, 400)
 s, _ = call('PUT', f"/projects/{sub['id']}", {'parentId': None}, A); check('the owner moves the subproject to the top level', s, 200)
-s, _ = call('GET', f"/projects/{sub['id']}", None, Bt); check('which ends the inherited access', s, [403, 404])
+s, _ = call('GET', f"/projects/{sub['id']}", None, Bt); check('which ends the inherited access', s, 404)
 s, _ = call('DELETE', f'/team-members/{team_role(A, tm, "alice")["id"]}', None, A); check('a manager cannot remove a manager (not even themselves)', s, 403)
 s, _ = call('PATCH', f'/admin/teams/{tm}/members/{team_role(A, tm, "bob")["id"]}/role', {'role': 'manager'}, A)
 check('a manager cannot appoint managers', s, 403)
@@ -428,7 +428,7 @@ s, _ = call('GET', '/admin/teams', None, A); check('a manager cannot use the adm
 # --- 5b. ideas: private to the creator; a team share is read-only; a project parent grants nothing
 s, idea = call('POST', '/ideas', {'text': 'private idea', 'projectId': pid}, A); check('alice creates an idea under her project', s, 201)
 iid = idea['id']
-s, _ = call('POST', '/ideas', {'text': 'x', 'projectId': pid}, C); check("carol cannot attach an idea to alice's project", s, [403, 404])
+s, _ = call('POST', '/ideas', {'text': 'x', 'projectId': pid}, C); check("carol cannot attach an idea to alice's project", s, 404)
 s, _ = call('POST', '/ideas', {'text': 'x', 'createdBy': aid}, Bt); check('idea createdBy spoof rejected', s, 400)
 ids = lambda rows: [r['id'] for r in rows]
 s, lst = call('GET', '/ideas', None, Bt); check('a project writer does not see the idea in /ideas', (s, iid in ids(lst)), (200, False))
@@ -446,7 +446,7 @@ for name, m, path, body in [
     ('bob DELETE /ideas/:id', 'DELETE', f'/ideas/{iid}', None),
     ('bob share /ideas/:id/teams', 'PUT', f'/ideas/{iid}/teams', {'teamIds': [tm]}),
 ]:
-    s, _ = call(m, path, body, Bt); check(name + ' denied', s, [403, 404])
+    s, _ = call(m, path, body, Bt); check(name + ' denied', s, 404)
 s, _ = call('PUT', f'/ideas/{iid}/teams', {'teamIds': [other['id']]}, A); check("alice cannot share with a team she is not in", s, 403)
 s, sh = call('PUT', f'/ideas/{iid}/teams', {'teamIds': [tm]}, A); check('alice shares the idea with her team', (s, sh['sharedTeamIds']), (200, [tm]))
 s, lst = call('GET', '/ideas', None, Bt); mine = [i for i in lst if i['id'] == iid]
@@ -455,7 +455,7 @@ s, lst = call('GET', '/ideas', None, C); check('a non-member does not see it', (
 s, _ = call('PUT', f'/ideas/{iid}', {'text': 'pwned'}, Bt); check('a team member cannot edit the shared idea', s, 403)
 s, _ = call('DELETE', f'/ideas/{iid}', None, Bt); check('a team member cannot delete the shared idea', s, 403)
 s, _ = call('PUT', f'/ideas/{iid}/teams', {'teamIds': []}, Bt); check('a team member cannot change the sharing', s, 403)
-s, _ = call('GET', f'/nodes/{iid}', None, Bt); check('sharing does not open the generic node endpoint', s, [403, 404])
+s, _ = call('GET', f'/nodes/{iid}', None, Bt); check('sharing does not open the generic node endpoint', s, 404)
 s, _ = call('PUT', f'/ideas/{iid}/teams', {'teamIds': []}, A); check('alice stops sharing', s, 200)
 s, lst = call('GET', '/ideas', None, Bt); check('the team member loses sight of it', (s, iid in ids(lst)), (200, False))
 s, _ = call('DELETE', f'/ideas/{iid}', None, A); check('alice deletes her idea', s, [200, 204])
@@ -468,8 +468,8 @@ def acts(token, qs):
     return s, ([e['action'] for e in r['items']] if s == 200 else r)
 s, got = acts(A, f'nodeId={tid}'); check('alice sees her task history', (s, 'task.created' in got), (200, True))
 s, got = acts(A, f'projectId={pid}'); check('alice sees her project feed', (s, 'project.created' in got and 'task.created' in got), (200, True))
-s, _ = acts(E, f'nodeId={tid}'); check('a stranger cannot read the history of her task', s, [403, 404])
-s, _ = acts(E, f'projectId={pid}'); check('a stranger cannot read the feed of her project', s, [403, 404])
+s, _ = acts(E, f'nodeId={tid}'); check('a stranger cannot read the history of her task', s, 404)
+s, _ = acts(E, f'projectId={pid}'); check('a stranger cannot read the feed of her project', s, 404)
 s, r = call('GET', '/activity?scope=mine', None, E)
 check("a stranger's own feed holds none of alice's items", (s, [e for e in r['items'] if e['nodeId'] in (tid, pid)]), (200, []))
 s, _ = call('GET', '/activity', None, E); check('activity needs exactly one selector', s, 400)
@@ -479,8 +479,8 @@ s, gone = call('POST', '/tasks', {'title': 'short lived', 'projectId': pid}, A)
 s, _ = call('DELETE', f'/tasks/{gone["id"]}', None, A); check('alice deletes a task', s, [200, 204])
 time.sleep(1)
 s, got = acts(A, f'projectId={pid}'); check('a deleted task stays in the project feed', (s, 'task.deleted' in got), (200, True))
-s, _ = acts(A, f'nodeId={gone["id"]}'); check('the deleted task itself is gone (404)', s, [403, 404])
-s, _ = acts(E, f'projectId={pid}'); check('the deletion is still hidden from a stranger', s, [403, 404])
+s, _ = acts(A, f'nodeId={gone["id"]}'); check('the deleted task itself is gone (404)', s, 404)
+s, _ = acts(E, f'projectId={pid}'); check('the deletion is still hidden from a stranger', s, 404)
 
 # --- 7. two-factor authentication (TOTP): setup, two-step sign-in, replay, recovery codes, API tokens
 gid, G = user('gina')

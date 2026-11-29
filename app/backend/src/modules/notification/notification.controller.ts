@@ -1,15 +1,5 @@
 import type { AuthRequest } from '../../common/auth-user';
-import {
-  Controller,
-  Get,
-  Post,
-  Delete,
-  Body,
-  Param,
-  NotFoundException,
-  ForbiddenException,
-  Request,
-} from '@nestjs/common';
+import { Controller, Get, Post, Delete, Body, Param, NotFoundException, Request } from '@nestjs/common';
 import { NotificationService } from './notification.service';
 import { Notification } from './notification.entity';
 import { CreateNotificationDto } from './dto/notification.dto';
@@ -27,7 +17,7 @@ export class NotificationController {
   async findById(@Param('id') id: number, @Request() req: AuthRequest): Promise<Notification> {
     const notification = await this.notificationService.findById(id);
     if (!notification) throw new NotFoundException();
-    if (notification.user?.id !== req.user.userId) throw new ForbiddenException();
+    if (notification.user?.id !== req.user.userId) throw new NotFoundException();
     return notification;
   }
 
@@ -46,7 +36,7 @@ export class NotificationController {
   async markAsRead(@Param('id') id: number, @Request() req: AuthRequest): Promise<Notification> {
     const notification = await this.notificationService.findById(id);
     if (!notification) throw new NotFoundException();
-    if (notification.user?.id !== req.user.userId) throw new ForbiddenException();
+    if (notification.user?.id !== req.user.userId) throw new NotFoundException();
     const updated = await this.notificationService.markAsRead(id);
     if (!updated) throw new NotFoundException();
     return updated;
@@ -56,7 +46,7 @@ export class NotificationController {
   async remove(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
     const notification = await this.notificationService.findById(id);
     if (!notification) throw new NotFoundException();
-    if (notification.user?.id !== req.user.userId) throw new ForbiddenException();
+    if (notification.user?.id !== req.user.userId) throw new NotFoundException();
     return this.notificationService.remove(id);
   }
 }

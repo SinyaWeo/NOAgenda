@@ -11,7 +11,6 @@ import {
   Query,
   Request,
   NotFoundException,
-  ForbiddenException,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
@@ -44,7 +43,7 @@ export class WebhookController {
    */
   private async assertCan(webhook: Webhook, userId: number): Promise<void> {
     if (webhook.projectId != null) return this.access.assertAdmin(userId, webhook.projectId);
-    if (webhook.userId == null || webhook.userId !== userId) throw new ForbiddenException();
+    if (webhook.userId == null || webhook.userId !== userId) throw new NotFoundException();
   }
 
   @Get()

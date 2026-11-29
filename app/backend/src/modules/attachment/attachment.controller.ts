@@ -13,7 +13,6 @@ import {
   Request,
   NotFoundException,
   BadRequestException,
-  ForbiddenException,
   PayloadTooLargeException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -100,7 +99,7 @@ export class AttachmentController {
       return this.access.assertRead(userId, att.node.id);
     }
     if (isUploader) return;
-    throw new ForbiddenException();
+    throw new NotFoundException();
   }
 
   @Get()

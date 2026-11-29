@@ -40,9 +40,12 @@ export class TeamAccessService {
     return row.role === TeamRole.MANAGER ? TeamLevel.MANAGER : TeamLevel.MEMBER;
   }
 
+  /** 404 for an unknown team or one the user is not in (so ids cannot be probed), 403 for a member lacking the level. */
   async assert(user: Pick<AuthUser, 'userId' | 'role'>, teamId: number, needed: TeamLevel): Promise<void> {
     if (!(await this.teamRepository.exists({ where: { id: teamId } }))) throw new NotFoundException();
-    if ((await this.level(user, teamId)) < needed) throw new ForbiddenException();
+    const level = await this.level(user, teamId);
+    if (level === TeamLevel.NONE) throw new NotFoundException();
+    if (level < needed) throw new ForbiddenException();
   }
 
   assertView(user: Pick<AuthUser, 'userId' | 'role'>, teamId: number) {

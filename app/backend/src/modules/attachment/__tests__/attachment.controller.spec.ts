@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { NodeAccessService } from '../../node/node-access.service';
 import { NodeService } from '../../node/node.service';
@@ -77,7 +77,7 @@ describe('AttachmentController', () => {
 
     it('lets the uploader delete the file once its task is gone, and nobody else', async () => {
       jest.mocked(service.findById).mockResolvedValue(att(null));
-      await expect(controller.remove(1, req(OTHER))).rejects.toThrow(ForbiddenException);
+      await expect(controller.remove(1, req(OTHER))).rejects.toThrow(NotFoundException);
       await expect(controller.remove(1, req(UPLOADER))).resolves.toBeUndefined();
       expect(service.remove).toHaveBeenCalledWith(1);
     });

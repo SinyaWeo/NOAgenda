@@ -15,7 +15,7 @@ import {
 } from '@nestjs/common';
 import { CommentService } from './comment.service';
 import { Comment } from './comment.entity';
-import { NodeAccessService } from '../node/node-access.service';
+import { Access, NodeAccessService } from '../node/node-access.service';
 import { TaskService } from '../task/task.service';
 import { TaskAssigneeService } from '../task-assignee/task-assignee.service';
 import { NotificationService } from '../notification/notification.service';
@@ -43,8 +43,8 @@ export class CommentController {
   async findById(@Param('id') id: number, @Request() req: AuthRequest): Promise<Comment> {
     const comment = await this.commentService.findById(id);
     if (!comment) throw new NotFoundException();
-    // Only the comment author may fetch a single comment by ID
-    if (comment.author?.id !== req.user.userId) throw new ForbiddenException();
+    // Only the comment author may fetch a single comment by ID (others: as if it did not exist)
+    if (comment.author?.id !== req.user.userId) throw new NotFoundException();
     return comment;
   }
 
@@ -107,7 +107,7 @@ export class CommentController {
   async update(@Param('id') id: number, @Body() body: Partial<Comment>, @Request() req: AuthRequest): Promise<Comment> {
     const comment = await this.commentService.findById(id);
     if (!comment) throw new NotFoundException();
-    if (comment.author?.id !== req.user.userId) throw new ForbiddenException();
+    await this.assertAuthor(comment, req.user.userId);
     // Only the content field may change
     if (typeof body?.content !== 'string' || !body.content.trim() || body.content.length > 10000) {
       throw new BadRequestException('content is required (max 10000 characters)');
@@ -122,9 +122,16 @@ export class CommentController {
   async remove(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
     const comment = await this.commentService.findById(id);
     if (!comment) throw new NotFoundException();
-    if (comment.author?.id !== req.user.userId) throw new ForbiddenException();
+    await this.assertAuthor(comment, req.user.userId);
     await this.commentService.remove(id);
     await this.audit('comment.deleted', comment, req.user.userId);
+  }
+
+  /** Only the author changes a comment: 403 for others who can read the task, 404 for anyone else. */
+  private async assertAuthor(comment: Comment, userId: number): Promise<void> {
+    if (comment.author?.id === userId) return;
+    const canSee = comment.node?.id != null && (await this.access.level(userId, comment.node.id)) >= Access.READ;
+    throw canSee ? new ForbiddenException() : new NotFoundException();
   }
 
   /** Record a comment edit or removal in the activity log only (webhooks do not get these). Never throws. */

@@ -28,7 +28,7 @@ export class LabelController {
   async findById(@Param('id') id: number, @Request() req: AuthRequest): Promise<Label> {
     const label = await this.labelService.findById(id);
     if (!label) throw new NotFoundException();
-    if (!canUseLabel(label, req.user.userId)) throw new ForbiddenException();
+    if (!canUseLabel(label, req.user.userId)) throw new NotFoundException();
     return label;
   }
 
@@ -41,8 +41,9 @@ export class LabelController {
   async update(@Param('id') id: number, @Body() body: UpdateLabelDto, @Request() req: AuthRequest): Promise<Label> {
     const label = await this.labelService.findById(id);
     if (!label) throw new NotFoundException();
-    // Built-in labels (createdBy null) are read-only for everyone.
-    if (label.builtinKey != null || label.createdBy !== req.user.userId) throw new ForbiddenException();
+    // Built-in labels (createdBy null) are read-only for everyone; someone else's label is as if it did not exist.
+    if (label.builtinKey != null) throw new ForbiddenException();
+    if (label.createdBy !== req.user.userId) throw new NotFoundException();
     const updated = await this.labelService.update(id, { title: body.title, color: body.color });
     if (!updated) throw new NotFoundException();
     return updated;
@@ -52,7 +53,8 @@ export class LabelController {
   async remove(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
     const label = await this.labelService.findById(id);
     if (!label) throw new NotFoundException();
-    if (label.builtinKey != null || label.createdBy !== req.user.userId) throw new ForbiddenException();
+    if (label.builtinKey != null) throw new ForbiddenException();
+    if (label.createdBy !== req.user.userId) throw new NotFoundException();
     return this.labelService.remove(id);
   }
 }
