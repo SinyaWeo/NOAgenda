@@ -81,14 +81,15 @@ export function describeActivity(e: ActivityEntry, t: Translate): string {
 				? say('label.added', { label: text(c.to) })
 				: say('label.removed', { label: text(c?.from) });
 		}
-		case 'task.relation_changed': {
+		case 'task.relation_changed':
+		case 'project.relation_changed': {
 			const c = change(e, 'relation');
 			const added = !!c?.to;
 			const rel = (added ? c?.to : c?.from) as
-				{ kind?: string; taskId?: number; title?: string | null } | undefined;
+				{ kind?: string; taskId?: number; projectId?: number; title?: string | null } | undefined;
 			return say(added ? 'relation.added' : 'relation.removed', {
 				kind: rel?.kind ? t(k(`tasks.relationKind.${rel.kind}`)) : '',
-				other: rel?.title ?? `#${rel?.taskId ?? ''}`
+				other: rel?.title ?? `#${rel?.taskId ?? rel?.projectId ?? ''}`
 			});
 		}
 		case 'task.attachment_changed': {

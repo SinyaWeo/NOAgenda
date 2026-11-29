@@ -1,4 +1,5 @@
-import type { Project } from '#lib/types.js';
+import { earliestDeadline } from '#lib/dates.js';
+import type { Project, ProjectDeadline } from '#lib/types.js';
 
 /** A project with how deep it sits below the top of the list (0: top level or parent not visible). */
 export interface ProjectTreeRow {
@@ -66,4 +67,17 @@ export function projectOptions(projects: Project[]): { id: number; label: string
 		id: project.id,
 		label: `${'   '.repeat(depth)}${project.name ?? project.title ?? ''}`
 	}));
+}
+
+/**
+ * The deadline that applies inside project `id`: the strictest due date of it and the visible projects above it
+ * (the same rule as the API's `projectDeadline` on tasks), or null when none of them has one.
+ */
+export function projectDeadline(projects: Project[], id: number, timeZone: string): ProjectDeadline | null {
+	const self = projects.find((p) => p.id === id);
+	const chain = self ? [self, ...ancestors(projects, id)] : [];
+	return earliestDeadline(
+		chain.flatMap((p) => (p.dueDate ? [{ date: p.dueDate, hasTime: !!p.dueHasTime, projectId: p.id }] : [])),
+		timeZone
+	);
 }

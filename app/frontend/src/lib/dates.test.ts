@@ -4,10 +4,13 @@ import {
 	dateInputToIso,
 	dateTimeToIso,
 	diffDays,
+	exceedsDeadline,
 	formatTaskDate,
 	isOverdue,
 	isoToDateInput,
 	isoToTimeInput,
+	pastProjectDeadline,
+	wholeDayFields,
 	startOfDay
 } from './dates';
 
@@ -107,5 +110,50 @@ describe('time of day', () => {
 		expect(isOverdue(timed, TZ, new Date('2026-12-05T08:31:00Z'))).toBe(true);
 		expect(isOverdue({ ...timed, status: 'done' }, TZ, nextDay)).toBe(false);
 		expect(isOverdue({ dueDate: null, status: 'open' }, TZ, nextDay)).toBe(false);
+	});
+});
+
+describe('project deadline', () => {
+	const Z = 'Europe/Prague';
+	// 10 Jan as a whole day (its noon in Prague).
+	const wholeDay = { date: '2030-01-10T11:00:00Z', hasTime: false };
+
+	it('compares days unless both sides have a time, like the API', () => {
+		expect(exceedsDeadline('2030-01-10T11:00:00Z', false, wholeDay, Z)).toBe(false);
+		expect(exceedsDeadline('2030-01-11T11:00:00Z', false, wholeDay, Z)).toBe(true);
+		expect(exceedsDeadline('2030-01-10T22:30:00Z', true, wholeDay, Z)).toBe(false); // 23:30 local
+		expect(exceedsDeadline('2030-01-10T23:30:00Z', true, wholeDay, Z)).toBe(true); // next day local
+		const timed = { date: '2030-01-10T15:00:00Z', hasTime: true };
+		expect(exceedsDeadline('2030-01-10T15:01:00Z', true, timed, Z)).toBe(true);
+		expect(exceedsDeadline('2030-01-10T11:00:00Z', false, timed, Z)).toBe(false);
+	});
+
+	it('warns only for an open task with a deadline above it', () => {
+		const task = {
+			dueDate: '2030-01-12T11:00:00Z',
+			dueHasTime: false,
+			status: 'open' as const,
+			projectDeadline: { ...wholeDay, projectId: 1 }
+		};
+		expect(pastProjectDeadline(task, Z)).toBe(true);
+		expect(pastProjectDeadline({ ...task, status: 'done' }, Z)).toBe(false);
+		expect(pastProjectDeadline({ ...task, projectDeadline: null }, Z)).toBe(false);
+		expect(pastProjectDeadline({ ...task, dueDate: null }, Z)).toBe(false);
+	});
+});
+
+describe('wholeDayFields', () => {
+	it('sends changed days as noon without a time, cleared ones as null, and leaves the rest out', () => {
+		const out = wholeDayFields(
+			{ startDate: { day: '2030-01-05', loaded: '2030-01-05' }, dueDate: { day: '2030-01-10', loaded: '' } },
+			'UTC'
+		);
+		expect(out).toEqual({ dueDate: '2030-01-10T12:00:00.000Z', dueHasTime: false });
+		expect(
+			wholeDayFields({ startDate: { day: '', loaded: '2030-01-05' }, dueDate: { day: '' } }, 'UTC')
+		).toEqual({
+			startDate: null,
+			startHasTime: false
+		});
 	});
 });

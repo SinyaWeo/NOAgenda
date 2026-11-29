@@ -10,6 +10,7 @@ import {
   toZoned,
   Zoned,
 } from '../../common/zoned-time';
+import { exceedsDeadline, type Deadline } from '../../common/deadline';
 
 const MAX_MONTH_STEPS = 12 * 1000;
 
@@ -24,7 +25,8 @@ type Repeating = Pick<
   | 'repeatWeekdays'
   | 'repeatUntil'
   | 'repeatCount'
->;
+> &
+  Partial<Pick<Node, 'dueHasTime'>>;
 
 export interface NextOccurrence {
   dueDate: Date;
@@ -90,9 +92,14 @@ function monthStep(z: Zoned, months: number): { year: number; month: number } {
  * - WEEKLY: every N weeks on `repeatWeekdays`, weeks counted from the one the due date is in.
  * - FROM_CURRENT_DATE: N days after completion.
  * A task without a due date is counted from `now`. Returns null for a task that does not repeat, whose next
- * date would be out of range, or that would fall after `repeatUntil`.
+ * date would be out of range, or that would fall after `repeatUntil` or after the project `deadline` it lives under.
  */
-export function nextOccurrence(task: Repeating, now: Date, timeZone = 'UTC'): NextOccurrence | null {
+export function nextOccurrence(
+  task: Repeating,
+  now: Date,
+  timeZone = 'UTC',
+  deadline: Deadline | null = null,
+): NextOccurrence | null {
   if (!isRecurring(task)) return null;
   const tz = safeTimeZone(timeZone);
   const n = task.repeatAfter as number;
@@ -161,6 +168,7 @@ export function nextOccurrence(task: Repeating, now: Date, timeZone = 'UTC'): Ne
     const last = toZoned(new Date(task.repeatUntil), tz);
     if (dayDiff(last, toZoned(next, tz)) > 0) return null;
   }
+  if (deadline && exceedsDeadline(next, !!task.dueHasTime, deadline, tz)) return null;
 
   const shiftMs = task.dueDate ? next.getTime() - base.getTime() : null;
   const out: NextOccurrence = { dueDate: next, shiftMs };
@@ -172,7 +180,8 @@ export function nextOccurrence(task: Repeating, now: Date, timeZone = 'UTC'): Ne
  * The future cycles of a repeating task that fall in `[from, to]`, for calendars. The task's own current due date is
  * not included (it is the real task). Each step asks `nextOccurrence` for the first date after the previous one, so
  * every repeat mode, `repeatUntil` and the year limit apply exactly as when completing the task; `repeatCount`
- * (occurrences left, this one included) caps the series. At most `max` dates are returned.
+ * (occurrences left, this one included) caps the series, and so does the project `deadline`. At most `max` dates
+ * are returned.
  */
 export function occurrencesBetween(
   task: Repeating,
@@ -180,13 +189,14 @@ export function occurrencesBetween(
   to: Date,
   timeZone = 'UTC',
   max = 400,
+  deadline: Deadline | null = null,
 ): NextOccurrence[] {
   if (!isRecurring(task) || !task.dueDate) return [];
   const out: NextOccurrence[] = [];
   const left = typeof task.repeatCount === 'number' ? task.repeatCount - 1 : Infinity;
   let cursor = new Date(task.dueDate);
   for (let i = 0; i < left && out.length < max; i++) {
-    const next = nextOccurrence(task, cursor, timeZone);
+    const next = nextOccurrence(task, cursor, timeZone, deadline);
     if (!next || next.dueDate.getTime() <= cursor.getTime() || next.dueDate.getTime() > to.getTime()) break;
     cursor = next.dueDate;
     if (cursor.getTime() >= from.getTime()) out.push(next);
@@ -198,13 +208,14 @@ export function occurrencesBetween(
  * The changes to apply when `change` is saved over `existing`, if that completes a repeating task:
  * the task goes back to open with no progress, its dates move on and its occurrence counter goes down.
  * Null when the task is simply done: it does not repeat, or this was the last occurrence
- * (`repeatCount` used up, or the next date would fall after `repeatUntil`).
+ * (`repeatCount` used up, or the next date would fall after `repeatUntil` or after the project `deadline`).
  */
 export function recurrenceOnCompletion(
   existing: Repeating,
   change: Partial<Node>,
   now: Date = new Date(),
   timeZone = 'UTC',
+  deadline: Deadline | null = null,
 ): (Partial<Node> & { shiftMs: number | null }) | null {
   if (change.status !== NodeStatus.DONE || existing.status === NodeStatus.DONE) return null;
   const pick = <K extends keyof Repeating>(key: K): Repeating[K] =>
@@ -219,9 +230,10 @@ export function recurrenceOnCompletion(
     repeatWeekdays: pick('repeatWeekdays'),
     repeatUntil: pick('repeatUntil'),
     repeatCount: pick('repeatCount'),
+    dueHasTime: pick('dueHasTime'),
   };
   if (typeof merged.repeatCount === 'number' && merged.repeatCount <= 1) return null;
-  const next = nextOccurrence(merged, now, timeZone);
+  const next = nextOccurrence(merged, now, timeZone, deadline);
   if (!next) return null;
   return {
     ...change,

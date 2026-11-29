@@ -3,6 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { TaskRelation, RelationKind } from './task-relation.entity';
 import { orConflict } from '../../common/db-errors';
+import { Access, NodeAccessService } from '../node/node-access.service';
+import type { Node } from '../node/node.entity';
 
 /** The relation kinds that order two tasks in time. */
 export const DEPENDENCY_KINDS = [RelationKind.BLOCKS, RelationKind.BLOCKED_BY];
@@ -18,6 +20,31 @@ export function dependencyEdge(
   if (kind === RelationKind.BLOCKS) return { fromId: taskId, toId: relatedTaskId };
   if (kind === RelationKind.BLOCKED_BY) return { fromId: relatedTaskId, toId: taskId };
   return null;
+}
+
+/** The relations of `nodeId` whose other end the user can read (the rest stay hidden). */
+export async function visibleRelations(
+  access: NodeAccessService,
+  userId: number,
+  nodeId: number,
+  relations: TaskRelation[],
+): Promise<TaskRelation[]> {
+  const visible: TaskRelation[] = [];
+  for (const r of relations) {
+    const otherId = Number(r.node?.id) === Number(nodeId) ? r.relatedNode?.id : r.node?.id;
+    if (otherId != null && (await access.level(userId, otherId)) >= Access.READ) visible.push(r);
+  }
+  return visible;
+}
+
+/** The value an activity entry stores for one relation (`taskId` / `projectId` names the other end). */
+export function relationAuditValue(
+  kind: RelationKind,
+  otherId: number,
+  other: Pick<Node, 'title' | 'name'> | null,
+  idKey: 'taskId' | 'projectId',
+): Record<string, unknown> {
+  return { kind, [idKey]: Number(otherId), title: other?.title ?? other?.name ?? null };
 }
 
 @Injectable()
@@ -40,7 +67,7 @@ export class TaskRelationService {
       relatedNode: { id: relatedTaskId },
       kind,
     });
-    return orConflict(this.repo.save(relation), 'These tasks are already related that way');
+    return orConflict(this.repo.save(relation), 'These items are already related that way');
   }
 
   /** `blocks` / `blocked_by` relations with at least one of their two tasks among `ids`. */

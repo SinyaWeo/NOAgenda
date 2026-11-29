@@ -37,6 +37,42 @@ export function relationLabel(kind: RelationKind, incoming: boolean): MessageKey
 	return (incoming ? INCOMING : OUTGOING)[kind] ?? 'tasks.relation.related';
 }
 
+/** Items a relation can point to, in groups (a group without a label is shown without a heading). */
+export interface RelationCandidateGroup {
+	key: string | number;
+	label: string | null;
+	options: { id: number; label: string }[];
+}
+
+/** The kinds two projects can be related by: no `subtask`, projects nest through their parent. */
+export const PROJECT_RELATION_KINDS: RelationKind[] = [
+	'related',
+	'blocks',
+	'blocked_by',
+	'duplicate_of',
+	'duplicated_by'
+];
+
+const PROJECT_OUTGOING: Partial<Record<RelationKind, MessageKey>> = {
+	related: 'projects.relation.related',
+	blocks: 'projects.relation.blocks',
+	blocked_by: 'projects.relation.blockedBy',
+	duplicate_of: 'projects.relation.duplicateOf',
+	duplicated_by: 'projects.relation.duplicatedBy'
+};
+const PROJECT_INCOMING: Partial<Record<RelationKind, MessageKey>> = {
+	related: 'projects.relation.related',
+	blocks: 'projects.relation.blockedBy',
+	blocked_by: 'projects.relation.blocks',
+	duplicate_of: 'projects.relation.duplicatedBy',
+	duplicated_by: 'projects.relation.duplicateOf'
+};
+
+/** How a relation reads from the point of view of the project being viewed. */
+export function projectRelationLabel(kind: RelationKind, incoming: boolean): MessageKey {
+	return (incoming ? PROJECT_INCOMING : PROJECT_OUTGOING)[kind] ?? 'projects.relation.related';
+}
+
 /** A future cycle of a repeating task, from GET /tasks/occurrences. Read-only: the task row holds only its current cycle. */
 export interface TaskOccurrence {
 	taskId: number;

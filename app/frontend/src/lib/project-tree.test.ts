@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Project } from '#lib/types.js';
-import { ancestors, descendantIds, projectOptions, projectTree } from './project-tree.js';
+import { ancestors, descendantIds, projectDeadline, projectOptions, projectTree } from './project-tree.js';
 
 const p = (id: number, parentId: number | null = null): Project =>
 	({ id, type: 'project', name: `P${id}`, parentId, createdAt: '', updatedAt: '' }) as Project;
@@ -36,5 +36,31 @@ describe('project tree', () => {
 
 	it('indents select options by depth', () => {
 		expect(projectOptions([p(1), p(2, 1)]).map((o) => o.label)).toEqual(['P1', '   P2']);
+	});
+});
+
+describe('projectDeadline', () => {
+	const dated = (id: number, parentId: number | null, dueDate?: string, dueHasTime = false): Project =>
+		({ ...p(id, parentId), dueDate, dueHasTime }) as Project;
+
+	it('is the strictest due date of the project and the ones above it', () => {
+		const list = [
+			dated(1, null, '2030-01-10T12:00:00Z'),
+			dated(2, 1, '2030-01-20T12:00:00Z'),
+			dated(3, 2),
+			dated(4, null)
+		];
+		expect(projectDeadline(list, 3, 'UTC')).toEqual({
+			date: '2030-01-10T12:00:00Z',
+			hasTime: false,
+			projectId: 1
+		});
+		expect(projectDeadline(list, 4, 'UTC')).toBeNull();
+		expect(projectDeadline(list, 99, 'UTC')).toBeNull();
+	});
+
+	it('a timed deadline beats a whole day on the same day', () => {
+		const list = [dated(1, null, '2030-01-10T12:00:00Z'), dated(2, 1, '2030-01-10T15:00:00Z', true)];
+		expect(projectDeadline(list, 2, 'UTC')?.projectId).toBe(2);
 	});
 });

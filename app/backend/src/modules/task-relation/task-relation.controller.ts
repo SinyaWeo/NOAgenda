@@ -11,11 +11,12 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { AddRelationDto } from '../task-assignee/dto/task-links.dto';
-import { Access, NodeAccessService } from '../node/node-access.service';
-import { TaskRelationService, dependencyEdge } from './task-relation.service';
+import { NodeAccessService } from '../node/node-access.service';
+import { TaskRelationService, dependencyEdge, relationAuditValue, visibleRelations } from './task-relation.service';
 import { TaskService } from '../task/task.service';
 import { TaskRelation, RelationKind } from './task-relation.entity';
 import { DomainEvents } from '../../common/domain-events';
+import { NodeType, type Node } from '../node/node.entity';
 
 @Controller('tasks/:taskId/relations')
 export class TaskRelationController {
@@ -26,15 +27,22 @@ export class TaskRelationController {
     private readonly events: DomainEvents,
   ) {}
 
-  private async audit(
-    task: { id: number; title?: string; createdBy?: number },
+  /** The task behind `:taskId`; a project (or anything else) is not one, so 404. */
+  private async task(id: number): Promise<Node> {
+    const task = await this.taskService.findById(id);
+    if (task?.type !== NodeType.TASK) throw new NotFoundException();
+    return task;
+  }
+
+  private audit(
+    task: Node,
     actorId: number,
     relatedTaskId: number,
+    other: Node | null,
     kind: RelationKind,
     added: boolean,
   ) {
-    const other = await this.taskService.findById(Number(relatedTaskId));
-    const value = { kind, taskId: Number(relatedTaskId), title: other?.title ?? null };
+    const value = relationAuditValue(kind, relatedTaskId, other, 'taskId');
     this.events.emit({
       name: 'task.relation_changed',
       data: { taskId: task.id },
@@ -49,16 +57,9 @@ export class TaskRelationController {
 
   @Get()
   async findAll(@Param('taskId') taskId: number, @Request() req: AuthRequest): Promise<TaskRelation[]> {
-    const task = await this.taskService.findById(taskId);
-    if (!task) throw new NotFoundException();
+    await this.task(taskId);
     await this.access.assertRead(req.user.userId, Number(taskId));
-    const relations = await this.taskRelationService.findByTask(taskId);
-    const visible: TaskRelation[] = [];
-    for (const r of relations) {
-      const otherId = Number(r.node?.id) === Number(taskId) ? r.relatedNode?.id : r.node?.id;
-      if (otherId != null && (await this.access.level(req.user.userId, otherId)) >= Access.READ) visible.push(r);
-    }
-    return visible;
+    return visibleRelations(this.access, req.user.userId, taskId, await this.taskRelationService.findByTask(taskId));
   }
 
   @Post()
@@ -69,16 +70,17 @@ export class TaskRelationController {
   ): Promise<TaskRelation> {
     if (Number(body.relatedTaskId) === Number(taskId))
       throw new BadRequestException('A task cannot be related to itself');
-    const task = await this.taskService.findById(taskId);
-    if (!task) throw new NotFoundException();
+    const task = await this.task(taskId);
     await this.access.assertWrite(req.user.userId, Number(taskId));
     await this.access.assertRead(req.user.userId, Number(body.relatedTaskId));
+    const other = await this.taskService.findById(Number(body.relatedTaskId));
+    if (other?.type !== NodeType.TASK) throw new BadRequestException('A task can only be related to another task');
     const edge = dependencyEdge(Number(taskId), Number(body.relatedTaskId), body.kind);
     if (edge && (await this.taskRelationService.wouldCreateCycle(edge.fromId, edge.toId))) {
       throw new BadRequestException('This dependency would create a cycle');
     }
     const created = await this.taskRelationService.create(taskId, body.relatedTaskId, body.kind);
-    await this.audit(task, req.user.userId, body.relatedTaskId, body.kind, true);
+    this.audit(task, req.user.userId, body.relatedTaskId, other, body.kind, true);
     return created;
   }
 
@@ -89,10 +91,10 @@ export class TaskRelationController {
     @Param('kind') kind: RelationKind,
     @Request() req: AuthRequest,
   ): Promise<void> {
-    const task = await this.taskService.findById(taskId);
-    if (!task) throw new NotFoundException();
+    const task = await this.task(taskId);
     await this.access.assertWrite(req.user.userId, Number(taskId));
     await this.taskRelationService.remove(taskId, relatedTaskId, kind);
-    await this.audit(task, req.user.userId, relatedTaskId, kind, false);
+    const other = await this.taskService.findById(Number(relatedTaskId));
+    this.audit(task, req.user.userId, relatedTaskId, other, kind, false);
   }
 }

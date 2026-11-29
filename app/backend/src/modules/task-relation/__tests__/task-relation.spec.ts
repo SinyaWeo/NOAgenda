@@ -6,6 +6,7 @@ import { TaskRelationService } from '../task-relation.service';
 import { RelationKind, TaskRelation } from '../task-relation.entity';
 import { Access, NodeAccessService } from '../../node/node-access.service';
 import { TaskService } from '../../task/task.service';
+import { NodeType } from '../../node/node.entity';
 import { asMock, authReq, invalid, type Mocks } from '../../../common/__tests__/test-utils';
 
 const req = authReq(2);
@@ -23,7 +24,7 @@ describe('TaskRelationController', () => {
       remove: jest.fn(),
       wouldCreateCycle: jest.fn(async () => false),
     };
-    tasks = { findById: jest.fn(async () => ({ id: 7 })) };
+    tasks = { findById: jest.fn(async (id: number) => ({ id, type: NodeType.TASK })) };
     access = { assertRead: jest.fn(), assertWrite: jest.fn(), level: jest.fn(async () => Access.READ) };
     controller = new TaskRelationController(
       asMock<TaskRelationService>(service),
@@ -103,6 +104,23 @@ describe('TaskRelationController', () => {
     await expect(controller.create(7, { relatedTaskId: 8, kind: RelationKind.RELATED }, req)).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  it('a project is not a task: 404 on the task end, 400 on the other end', async () => {
+    tasks.findById.mockImplementation(async (id: number) => ({
+      id,
+      type: id === 9 ? NodeType.PROJECT : NodeType.TASK,
+    }));
+    await expect(controller.findAll(9, req)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(controller.create(9, { relatedTaskId: 8, kind: RelationKind.RELATED }, req)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(controller.create(7, { relatedTaskId: 9, kind: RelationKind.RELATED }, req)).rejects.toThrow(
+      'A task can only be related to another task',
+    );
+    await expect(controller.remove(9, 8, RelationKind.RELATED, req)).rejects.toBeInstanceOf(NotFoundException);
+    expect(service.create).not.toHaveBeenCalled();
+    expect(service.remove).not.toHaveBeenCalled();
   });
 
   it('create refuses a dependency that would close a loop, in either spelling', async () => {

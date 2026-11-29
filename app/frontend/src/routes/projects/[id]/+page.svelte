@@ -18,13 +18,19 @@
 	import MindmapView from '#lib/components/views/MindmapView.svelte';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { singleUserMode } from '#lib/appConfig.svelte.js';
-	import { ancestors } from '#lib/project-tree.js';
+	import { ancestors, projectOptions } from '#lib/project-tree.js';
 	import { announceRecurrence } from '#lib/recurrence.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { formatTaskDate, isOverdue } from '#lib/dates.js';
 	import { userTimeZone } from '#lib/auth.svelte.js';
-	import type { KanbanBucket, NodeStatus, Project, Task } from '#lib/types.js';
+	import type { KanbanBucket, NodeStatus, Project, RelationKind, Task, TaskRelation } from '#lib/types.js';
+	import {
+		PROJECT_RELATION_KINDS,
+		projectRelationLabel,
+		type RelationCandidateGroup
+	} from '#lib/types-task.js';
+	import RelationsEditor from '#lib/components/RelationsEditor.svelte';
 
 	type ProjectViewMode = 'list' | 'kanban' | 'table' | 'gantt' | 'calendar' | 'mindmap';
 	const VIEWS: { id: ProjectViewMode; label: MessageKey }[] = [
@@ -62,6 +68,13 @@
 	const canWrite = $derived(project?.access === 'write' || project?.access === 'admin');
 	/** Project managers arrange the board; everyone else gets it read-only. */
 	const canManageBuckets = $derived(project?.access === 'admin');
+	/** Relations to other projects (blocks / blocked by / related ...); Managers and owners change them. */
+	let relations = $state<TaskRelation[]>([]);
+	const canEditRelations = $derived(project?.access === 'admin');
+	const relationCandidates = $derived<RelationCandidateGroup[]>([
+		{ key: 'projects', label: null, options: projectOptions(allProjects) }
+	]);
+	const projectOverdue = $derived(project ? isOverdue(project, userTimeZone()) : false);
 	let newTaskTitle = $state('');
 	let addingTask = $state(false);
 	let filterStatus = $state('');
@@ -77,17 +90,41 @@
 
 	async function loadProject(id: string, isStale: () => boolean) {
 		newTaskTitle = '';
-		const [p, t, b, all] = await Promise.all([
+		const [p, t, b, all, rels] = await Promise.all([
 			apiGetAuth<Project>(`/projects/${id}`),
 			apiGetAuth<Task[]>(`/tasks?projectId=${id}`),
 			apiGetAuth<KanbanBucket[]>(`/projects/${id}/buckets`).catch((): KanbanBucket[] => []),
-			apiGetAuth<Project[]>('/projects').catch((): Project[] => [])
+			apiGetAuth<Project[]>('/projects').catch((): Project[] => []),
+			apiGetAuth<TaskRelation[]>(`/projects/${id}/relations`).catch((): TaskRelation[] => [])
 		]);
 		if (isStale()) return; // navigated to another project meanwhile
 		project = p;
 		tasks = t;
 		buckets = b;
 		allProjects = all;
+		relations = rels;
+	}
+
+	const relationsUrl = () => `/projects/${page.params.id}/relations`;
+
+	async function addRelation(relatedProjectId: number, kind: RelationKind): Promise<boolean> {
+		try {
+			await apiPostAuth(relationsUrl(), { relatedProjectId, kind });
+			relations = await apiGetAuth<TaskRelation[]>(relationsUrl());
+			return true;
+		} catch (e: unknown) {
+			showToast(errMessage(e), 'error');
+			return false;
+		}
+	}
+
+	async function deleteRelation(kind: RelationKind, relatedProjectId: number) {
+		try {
+			await apiDeleteAuth(`${relationsUrl()}/${kind}/${relatedProjectId}`);
+			relations = await apiGetAuth<TaskRelation[]>(relationsUrl());
+		} catch (e: unknown) {
+			showToast(errMessage(e), 'error');
+		}
 	}
 
 	/** Tasks saved elsewhere on the page (the Gantt chart): put the new versions in place. */
@@ -219,10 +256,49 @@
 			{#if project.owner}<p class="text-sm text-gray-500 dark:text-gray-400 mt-1 mb-0">
 					{t('projects.ownedBy', { name: project.owner.name || project.owner.username })}
 				</p>{/if}
+			{#if project.startDate || project.dueDate}
+				<p class="text-sm text-gray-500 dark:text-gray-400 mt-1 mb-0">
+					{#if project.startDate}
+						{t('projects.dates.start', { date: formatTaskDate(project.startDate, project.startHasTime) })}
+					{/if}
+					{#if project.startDate && project.dueDate}·{/if}
+					{#if project.dueDate}
+						<span
+							class={projectOverdue ? 'font-semibold' : ''}
+							data-status={projectOverdue ? 'overdue' : undefined}
+						>
+							{t('projects.dates.due', { date: formatTaskDate(project.dueDate, project.dueHasTime) })}
+						</span>
+					{/if}
+				</p>
+			{/if}
 			{#if project.description}<p class="text-gray-500 dark:text-gray-400 mt-1 mb-0">
 					{project.description}
 				</p>{/if}
 		</div>
+
+		{#if relations.length || canEditRelations}
+			<div class="mb-6 max-w-2xl">
+				<RelationsEditor
+					nodeId={project.id}
+					{relations}
+					kinds={PROJECT_RELATION_KINDS}
+					candidates={relationCandidates}
+					labelOf={projectRelationLabel}
+					hrefOf={(id) => `/projects/${id}`}
+					fallbackOf={(id) => t('projects.relations.fallback', { id })}
+					texts={{
+						title: 'projects.relations.title',
+						empty: 'projects.relations.empty',
+						remove: 'projects.relations.remove',
+						selectPlaceholder: 'projects.relations.selectPlaceholder'
+					}}
+					canEdit={canEditRelations}
+					onAdd={addRelation}
+					onDelete={deleteRelation}
+				/>
+			</div>
+		{/if}
 
 		{#if subprojects.length || canWrite}
 			<div class="flex flex-wrap items-center gap-2 mb-6 text-sm">

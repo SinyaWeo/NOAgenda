@@ -31,9 +31,9 @@ export const messages = {
 	'errors.server.chatHostNotAllowed': 'This chat host is not allowed on this server.',
 	'errors.server.allowedHostsInvalid': 'Allowed hosts must be host names separated by commas.',
 	'errors.server.pluginSaveFirst': 'Save your settings first.',
-	'errors.server.dependencyCycle': 'That would make the tasks wait for each other in a loop.',
+	'errors.server.dependencyCycle': 'That would make them wait for each other in a loop.',
 	'errors.server.startAfterDue': 'A task cannot start after it is due.',
-	'errors.server.relationExists': 'These tasks are already linked that way.',
+	'errors.server.relationExists': 'These are already linked that way.',
 	'errors.server.templateTooLarge': 'This is too large to save as a template.',
 	'errors.server.templateLimit': 'You have reached the maximum number of templates.',
 	'errors.server.templateWrongParent': 'A template cannot be placed there.',
@@ -111,5 +111,11 @@ export const messages = {
 	'errors.server.mfaRequired': 'Two-factor authentication is required for your account',
 	'errors.server.mfaOwnFirst': 'Turn on two-factor authentication for your own account first',
 	'errors.server.mfaOwnReset': 'Change your own two-factor authentication in your account settings',
-	'errors.server.demoDisabled': 'This action is disabled on the demo'
+	'errors.server.demoDisabled': 'This action is disabled on the demo',
+	'errors.server.relatedToItself': 'An item cannot be related to itself.',
+	'errors.server.taskRelationType': 'A task can only be related to another task.',
+	'errors.server.projectRelationType': 'A project can only be related to another project.',
+	'errors.server.subprojectAfterParent': 'A subproject cannot be due after a project above it.',
+	'errors.server.dueAfterDeadline':
+		'Some items are due after this deadline: {tasks} tasks, {subprojects} subprojects. Move them first.'
 } as const;

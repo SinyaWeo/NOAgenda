@@ -102,6 +102,11 @@ export interface Node {
 	parentId?: number | null;
 	/** Tasks from GET /tasks: the project they belong to, also for subtasks (null: a personal task). */
 	projectId?: number | null;
+	/**
+	 * Tasks from GET /tasks and /tasks/:id: the deadline they live under (the strictest due date of their project
+	 * and the projects above it; null: none). A task due after it is allowed, the UI warns.
+	 */
+	projectDeadline?: ProjectDeadline | null;
 	bucketId?: number | null;
 	/** Projects from GET /nodes and GET /nodes/:id: the current user's own permission on them. */
 	access?: Permission;
@@ -116,6 +121,13 @@ export interface Node {
 	updatedAt: string;
 }
 export type Task = Node;
+
+/** A project's due date as a deadline; `projectId` says which project it comes from. */
+export interface ProjectDeadline {
+	date: string;
+	hasTime: boolean;
+	projectId: number;
+}
 
 /** A project a user owns, as the admin sees it before deleting that user (GET /admin/users/:id/projects). */
 export interface OwnedProject {

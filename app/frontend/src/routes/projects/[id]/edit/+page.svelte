@@ -1,6 +1,9 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import SaveTemplateDialog from '#lib/components/SaveTemplateDialog.svelte';
+	import ProjectDateFields from '#lib/components/ProjectDateFields.svelte';
+	import { isoToDateInput, wholeDayFields } from '#lib/dates.js';
+	import { userTimeZone } from '#lib/auth.svelte.js';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { apiGetAuth, apiPutAuth, apiDeleteAuth } from '#lib/api.js';
@@ -16,6 +19,11 @@
 
 	let name = $state('');
 	let description = $state('');
+	/** The start and due day as loaded and as edited now ('' = none). */
+	let loadedStart = $state('');
+	let loadedDue = $state('');
+	let startDay = $state('');
+	let dueDay = $state('');
 	let saving = $state(false);
 	/** Set while the "Save as template" dialog is open. */
 	let templateSource = $state<{ id: number; name: string } | null>(null);
@@ -51,6 +59,8 @@
 			if (isStale()) return;
 			name = p.name ?? '';
 			description = p.description ?? '';
+			loadedStart = startDay = isoToDateInput(p.startDate, userTimeZone());
+			loadedDue = dueDay = isoToDateInput(p.dueDate, userTimeZone());
 			loadedParentId = p.parentId != null ? String(p.parentId) : '';
 			parentId = loadedParentId;
 			canRemove = p.canRemove === true;
@@ -61,12 +71,23 @@
 
 	async function handleSave(e: SubmitEvent) {
 		e.preventDefault();
+		if (startDay && dueDay && startDay > dueDay) {
+			pageLoad.error = t('projects.dates.startAfterDue');
+			return;
+		}
 		saving = true;
 		pageLoad.error = '';
 		try {
 			await apiPutAuth(`/projects/${page.params.id}`, {
 				name,
 				description,
+				...wholeDayFields(
+					{
+						startDate: { day: startDay, loaded: loadedStart },
+						dueDate: { day: dueDay, loaded: loadedDue }
+					},
+					userTimeZone()
+				),
 				...(parentId !== loadedParentId ? { parentId: parentId ? Number(parentId) : null } : {})
 			});
 			showToast(t('projects.edit.saved'), 'success');
@@ -111,6 +132,7 @@
 				<Label for="proj-desc" class="mb-1">{t('common.field.description')}</Label>
 				<Textarea id="proj-desc" bind:value={description} rows={4} />
 			</div>
+			<ProjectDateFields bind:start={startDay} bind:due={dueDay} />
 			{#if canRemove && (parentOptions.length || parentId)}
 				<div>
 					<Label for="proj-parent" class="mb-1">{t('projects.parent.label')}</Label>

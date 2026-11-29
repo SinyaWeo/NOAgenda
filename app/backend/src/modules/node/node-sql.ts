@@ -132,6 +132,81 @@ export async function projectAncestors(
   return out;
 }
 
+/** One project's own due date in a deadline walk. */
+export interface DeadlineRow {
+  /** The project the walk started at. */
+  start: number;
+  /** This project (`start` itself or one above it). */
+  id: number;
+  dueDate: Date;
+  dueHasTime: boolean;
+}
+
+/**
+ * The due dates of each given project and of every project above it (live rows only; projects without a due
+ * date are left out). The strictest of them is the project's effective deadline (`earliestDeadline`).
+ */
+export async function projectDeadlineChain(q: SqlRunner, projectIds: number[]): Promise<DeadlineRow[]> {
+  const out: DeadlineRow[] = [];
+  for (const part of chunks(projectIds)) {
+    const rows = await q<{ start: number; id: number; dueDate: Date | string | null; dueHasTime: number | boolean }>(
+      `WITH RECURSIVE up (start, id, parentId, dueDate, dueHasTime, depth) AS (
+         SELECT n.id, n.id, n.parentId, n.dueDate, n.dueHasTime, 0 FROM nodes n
+          WHERE n.type = 'project' AND n.deletedAt IS NULL AND n.id IN (${marks(part.length)})
+         UNION ALL
+         SELECT u.start, p.id, p.parentId, p.dueDate, p.dueHasTime, u.depth + 1 FROM up u JOIN nodes p ON p.id = u.parentId
+          WHERE p.type = 'project' AND p.deletedAt IS NULL AND u.depth < ${MAX_TREE_DEPTH}
+       )
+       SELECT start, id, dueDate, dueHasTime FROM up WHERE dueDate IS NOT NULL`,
+      part,
+    );
+    for (const r of rows) {
+      if (r.dueDate == null) continue;
+      out.push({
+        start: Number(r.start),
+        id: Number(r.id),
+        dueDate: new Date(r.dueDate),
+        dueHasTime: !!Number(r.dueHasTime),
+      });
+    }
+  }
+  return out;
+}
+
+/** A dated node below a project, for checking it against the project's deadline. */
+export interface DatedRow {
+  id: number;
+  type: 'task' | 'project';
+  dueDate: Date;
+  dueHasTime: boolean;
+}
+
+/**
+ * The due dates of everything at any depth below `rootId` (not the root itself) that a deadline applies to:
+ * open tasks (done ones are finished) and subprojects. Live rows only.
+ */
+export async function datedNodesBelow(q: SqlRunner, rootId: number): Promise<DatedRow[]> {
+  const ids = (await subtreeIds(q, [rootId], 'live')).filter((id) => id !== rootId);
+  const out: DatedRow[] = [];
+  for (const part of chunks(ids)) {
+    const rows = await q<{
+      id: number;
+      type: 'task' | 'project';
+      dueDate: Date | string;
+      dueHasTime: number | boolean;
+    }>(
+      `SELECT id, type, dueDate, dueHasTime FROM nodes
+        WHERE id IN (${marks(part.length)}) AND deletedAt IS NULL AND dueDate IS NOT NULL
+          AND (type = 'project' OR (type = 'task' AND (status IS NULL OR status <> 'done')))`,
+      part,
+    );
+    for (const r of rows) {
+      out.push({ id: Number(r.id), type: r.type, dueDate: new Date(r.dueDate), dueHasTime: !!Number(r.dueHasTime) });
+    }
+  }
+  return out;
+}
+
 export interface RelativeReminderRow {
   id: number;
   daysBefore: number;

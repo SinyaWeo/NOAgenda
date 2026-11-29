@@ -27,6 +27,12 @@ describe('localizeServerMessage', () => {
 		);
 	});
 
+	it('translates the project deadline refusal with its counts (not split at the comma)', () => {
+		expect(localizeServerMessage('Due after the project deadline: 2 tasks, 1 subprojects')).toBe(
+			'Po tomto termínu jsou splatné další položky: úkoly 2, podprojekty 1. Nejdřív je přesuňte.'
+		);
+	});
+
 	it('translates several joined messages one by one', () => {
 		expect(localizeServerMessage('name should not be empty, email must be an email')).toBe(
 			'name: nesmí být prázdné, email: zadejte platnou e‑mailovou adresu'

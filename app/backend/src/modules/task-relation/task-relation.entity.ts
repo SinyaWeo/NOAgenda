@@ -11,6 +11,15 @@ export enum RelationKind {
   DUPLICATED_BY = 'duplicated_by',
 }
 
+/** The relation kinds between two projects: `subtask` is left out, projects nest through `parentId`. */
+export const PROJECT_RELATION_KINDS = [
+  RelationKind.RELATED,
+  RelationKind.BLOCKS,
+  RelationKind.BLOCKED_BY,
+  RelationKind.DUPLICATE_OF,
+  RelationKind.DUPLICATED_BY,
+];
+
 @Index('UQ_task_relations_pair_kind', ['node', 'relatedNode', 'kind'], { unique: true })
 @Entity('task_relations')
 export class TaskRelation extends BaseEntity {

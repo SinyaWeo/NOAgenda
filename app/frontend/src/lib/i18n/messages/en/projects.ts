@@ -109,5 +109,21 @@ export const messages = {
 	'projects.userPicker.failed': 'Search failed. Try again.',
 	'projects.userPicker.noMatches': 'No matches.',
 	'projects.userPicker.pick': 'Pick a user from the list.',
-	'projects.userPicker.results': '{label} results'
+	'projects.userPicker.results': '{label} results',
+	'projects.field.startDate': 'Start Date',
+	'projects.field.dueDate': 'Due Date',
+	'projects.dates.dueHint': 'Tasks due later get a warning, and repeating tasks stop at it.',
+	'projects.dates.start': 'Starts {date}',
+	'projects.dates.due': 'Due {date}',
+	'projects.dates.startAfterDue': 'The start date cannot be after the due date.',
+	'projects.relations.title': 'Related Projects',
+	'projects.relations.empty': 'No related projects.',
+	'projects.relations.remove': 'Remove relation',
+	'projects.relations.selectPlaceholder': 'Choose a project',
+	'projects.relations.fallback': 'Project #{id}',
+	'projects.relation.related': 'related to',
+	'projects.relation.blocks': 'blocks',
+	'projects.relation.blockedBy': 'blocked by',
+	'projects.relation.duplicateOf': 'duplicate of',
+	'projects.relation.duplicatedBy': 'duplicated by'
 } as const;

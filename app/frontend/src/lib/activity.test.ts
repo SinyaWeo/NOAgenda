@@ -99,6 +99,22 @@ describe('describeActivity', () => {
 		).toBe('alice removed attachment a.pdf from “Write docs”');
 	});
 
+	it('reads project relation changes like task ones', () => {
+		const rel = (to: unknown, from: unknown = null) =>
+			entry({
+				action: 'project.relation_changed',
+				nodeType: 'project',
+				nodeTitle: 'Home',
+				changes: { relation: { from, to } }
+			});
+		expect(describeActivity(rel({ kind: 'blocked_by', projectId: 4, title: 'Garden' }), en)).toBe(
+			'alice added to “Home” the relation: blocked by “Garden”'
+		);
+		expect(describeActivity(rel(null, { kind: 'related', projectId: 4, title: null }), en)).toBe(
+			'alice removed from “Home” the relation: related “#4”'
+		);
+	});
+
 	it('reads project sharing changes for people and teams, in both languages', () => {
 		const share = (changes: Record<string, unknown>) =>
 			entry({ action: 'project.share_changed', nodeType: 'project', nodeTitle: 'Home', changes });

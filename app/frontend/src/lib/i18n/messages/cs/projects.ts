@@ -113,5 +113,22 @@ export const messages: Record<keyof typeof en, Message> = {
 	'projects.userPicker.failed': 'Hledání se nezdařilo. Zkuste to znovu.',
 	'projects.userPicker.noMatches': 'Nic nenalezeno.',
 	'projects.userPicker.pick': 'Vyberte uživatele ze seznamu.',
-	'projects.userPicker.results': 'Výsledky: {label}'
+	'projects.userPicker.results': 'Výsledky: {label}',
+	'projects.field.startDate': 'Datum zahájení',
+	'projects.field.dueDate': 'Termín',
+	'projects.dates.dueHint':
+		'Úkoly s pozdějším termínem dostanou upozornění a opakované úkoly se u něj zastaví.',
+	'projects.dates.start': 'Začíná {date}',
+	'projects.dates.due': 'Termín {date}',
+	'projects.dates.startAfterDue': 'Datum zahájení nemůže být po termínu.',
+	'projects.relations.title': 'Související projekty',
+	'projects.relations.empty': 'Žádné související projekty.',
+	'projects.relations.remove': 'Odebrat vazbu',
+	'projects.relations.selectPlaceholder': 'Vyberte projekt',
+	'projects.relations.fallback': 'Projekt č. {id}',
+	'projects.relation.related': 'související s',
+	'projects.relation.blocks': 'blokuje',
+	'projects.relation.blockedBy': 'blokováno projektem',
+	'projects.relation.duplicateOf': 'duplikát projektu',
+	'projects.relation.duplicatedBy': 'má duplikát'
 };

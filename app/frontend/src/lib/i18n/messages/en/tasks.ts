@@ -171,5 +171,7 @@ export const messages = {
 	'tasks.repeat.history.onTime': 'on time',
 	'tasks.repeat.history.late': 'late',
 	'tasks.repeat.history.dueFor': 'due {date}',
-	'tasks.repeat.history.loadFailed': 'Could not load the history.'
+	'tasks.repeat.history.loadFailed': 'Could not load the history.',
+	'tasks.details.afterProjectDeadline': 'After the project deadline ({date})',
+	'tasks.repeat.untilProjectDeadline': 'Repeats until the project deadline ({date})'
 } as const;

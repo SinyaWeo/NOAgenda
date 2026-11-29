@@ -35,9 +35,9 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.server.chatHostNotAllowed': 'Tento server chatu není na tomto serveru povolen.',
 	'errors.server.allowedHostsInvalid': 'Povolené servery musí být názvy serverů oddělené čárkami.',
 	'errors.server.pluginSaveFirst': 'Nejprve uložte nastavení.',
-	'errors.server.dependencyCycle': 'Úkoly by na sebe čekaly dokola.',
+	'errors.server.dependencyCycle': 'Položky by na sebe čekaly dokola.',
 	'errors.server.startAfterDue': 'Úkol nemůže začínat až po svém termínu.',
-	'errors.server.relationExists': 'Tyto úkoly už jsou takto propojené.',
+	'errors.server.relationExists': 'Tyto položky už jsou takto propojené.',
 	'errors.server.templateTooLarge': 'Tohle je na šablonu příliš velké.',
 	'errors.server.templateLimit': 'Dosáhli jste maximálního počtu šablon.',
 	'errors.server.templateWrongParent': 'Šablonu sem nelze umístit.',
@@ -115,5 +115,11 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.server.mfaRequired': 'Pro váš účet je dvoufázové ověření povinné',
 	'errors.server.mfaOwnFirst': 'Nejprve si zapněte dvoufázové ověření na svém účtu',
 	'errors.server.mfaOwnReset': 'Své vlastní dvoufázové ověření změníte v nastavení účtu',
-	'errors.server.demoDisabled': 'V ukázkové verzi je tato akce vypnutá'
+	'errors.server.demoDisabled': 'V ukázkové verzi je tato akce vypnutá',
+	'errors.server.relatedToItself': 'Položka nemůže souviset sama se sebou.',
+	'errors.server.taskRelationType': 'Úkol lze propojit jen s jiným úkolem.',
+	'errors.server.projectRelationType': 'Projekt lze propojit jen s jiným projektem.',
+	'errors.server.subprojectAfterParent': 'Podprojekt nemůže mít termín později než projekt nad ním.',
+	'errors.server.dueAfterDeadline':
+		'Po tomto termínu jsou splatné další položky: úkoly {tasks}, podprojekty {subprojects}. Nejdřív je přesuňte.'
 };

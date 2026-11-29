@@ -4,9 +4,10 @@
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { groupByProject } from '#lib/project-groups.js';
 	import { loadProjectNames } from '#lib/project-names.js';
-	import type { Task, TaskRelation } from '#lib/types.js';
-	import { relationLabel, relationKindKey, RELATION_KINDS } from '#lib/types-task.js';
-	import { Button, Input, Select } from 'flowbite-svelte';
+	import type { RelationKind, Task, TaskRelation } from '#lib/types.js';
+	import { relationLabel, RELATION_KINDS, type RelationCandidateGroup } from '#lib/types-task.js';
+	import RelationsEditor from '#lib/components/RelationsEditor.svelte';
+	import { Button, Input } from 'flowbite-svelte';
 
 	let {
 		taskId,
@@ -20,13 +21,11 @@
 		subtasks: Task[];
 		relations: TaskRelation[];
 		onAddSubtask: (title: string) => Promise<boolean>;
-		onAddRelation: (relatedTaskId: number, kind: string) => Promise<boolean>;
-		onDeleteRelation: (kind: string, relatedTaskId: number) => void;
+		onAddRelation: (relatedTaskId: number, kind: RelationKind) => Promise<boolean>;
+		onDeleteRelation: (kind: RelationKind, relatedTaskId: number) => void;
 	} = $props();
 
 	let newSubtaskTitle = $state('');
-	let newRelatedTaskId = $state<number | ''>('');
-	let newRelationKind = $state('related');
 
 	// Tasks the user can link to, grouped like the Tasks view: personal first, then by project.
 	let allTasks = $state<Task[]>([]);
@@ -44,32 +43,15 @@
 	$effect(() => {
 		void taskId;
 		newSubtaskTitle = '';
-		newRelatedTaskId = '';
-		newRelationKind = 'related';
 	});
 
-	/** A row can point either way; show the other end. */
-	const rows = $derived(
-		relations.flatMap((rel) => {
-			const incoming = rel.node?.id !== taskId;
-			const other = incoming ? rel.node : rel.relatedNode;
-			if (!other) return [];
-			return [{ rel, incoming, other }];
-		})
-	);
-
-	/** Not this task, and not one it already points to with the chosen kind. */
-	const candidateGroups = $derived.by(() => {
-		const linked = new Set(
-			rows.filter((r) => !r.incoming && r.rel.kind === newRelationKind).map((r) => r.other.id)
-		);
-		return groupByProject(
-			allTasks.filter((x) => x.id !== taskId && !linked.has(x.id)),
-			projectNames
-		);
-	});
-	const canAddRelation = $derived(
-		newRelatedTaskId !== '' && candidateGroups.some((g) => g.tasks.some((x) => x.id === newRelatedTaskId))
+	/** Tasks to link to, grouped by project (personal ones first). */
+	const candidates = $derived<RelationCandidateGroup[]>(
+		groupByProject(allTasks, projectNames).map((g) => ({
+			key: g.projectId ?? 'personal',
+			label: g.projectId != null ? g.name : t('views.tasks.noProject'),
+			options: g.tasks.map((task) => ({ id: task.id, label: `${task.title} (#${task.id})` }))
+		}))
 	);
 
 	const LABEL = 'block text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1';
@@ -79,10 +61,6 @@
 		e.preventDefault();
 		if (!newSubtaskTitle.trim()) return;
 		if (await onAddSubtask(newSubtaskTitle)) newSubtaskTitle = '';
-	}
-	async function submitRelation() {
-		if (!canAddRelation || newRelatedTaskId === '') return;
-		if (await onAddRelation(newRelatedTaskId, newRelationKind)) newRelatedTaskId = '';
 	}
 </script>
 
@@ -127,61 +105,21 @@
 </section>
 
 <section class={SECTION}>
-	<h2 class={LABEL}>{t('tasks.relations.title')}</h2>
-	{#if rows.length}
-		<div class="mb-2">
-			{#each rows as row, i (row.rel.id)}
-				<div
-					class="flex items-center gap-3 py-2 {i < rows.length - 1
-						? 'border-b border-gray-100 dark:border-gray-700'
-						: ''}"
-				>
-					<span
-						class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 dark:bg-gray-700 shrink-0"
-					>
-						{t(relationLabel(row.rel.kind, row.incoming))}
-					</span>
-					<a
-						href="/tasks/{row.other.id}"
-						class="flex-1 text-sm font-medium text-gray-800 dark:text-gray-200 hover:underline"
-					>
-						{row.other.title ?? row.other.name ?? t('tasks.relations.taskFallback', { id: row.other.id })}
-					</a>
-					{#if !row.incoming}
-						<Button
-							size="xs"
-							color="light"
-							onclick={() => onDeleteRelation(row.rel.kind, row.other.id)}
-							aria-label={t('tasks.relations.remove')}
-						>
-							✕
-						</Button>
-					{/if}
-				</div>
-			{/each}
-		</div>
-	{:else}
-		<p class="text-sm text-gray-500 dark:text-gray-400 mb-2">{t('tasks.relations.empty')}</p>
-	{/if}
-	<div class="flex items-center gap-2 flex-wrap">
-		<Select
-			size="sm"
-			bind:value={newRelatedTaskId}
-			placeholder={t('tasks.relations.selectPlaceholder')}
-			aria-label={t('tasks.relations.selectPlaceholder')}
-			class="flex-1 min-w-48"
-		>
-			{#each candidateGroups as group (group.projectId)}
-				<optgroup label={group.projectId != null ? group.name : t('views.tasks.noProject')}>
-					{#each group.tasks as task (task.id)}
-						<option value={task.id}>{task.title} (#{task.id})</option>
-					{/each}
-				</optgroup>
-			{/each}
-		</Select>
-		<Select placeholder="" size="sm" bind:value={newRelationKind} class="w-auto">
-			{#each RELATION_KINDS as k (k)}<option value={k}>{t(relationKindKey(k))}</option>{/each}
-		</Select>
-		<Button size="xs" onclick={submitRelation} disabled={!canAddRelation}>{t('common.add')}</Button>
-	</div>
+	<RelationsEditor
+		nodeId={taskId}
+		{relations}
+		kinds={RELATION_KINDS}
+		{candidates}
+		labelOf={relationLabel}
+		hrefOf={(id) => `/tasks/${id}`}
+		fallbackOf={(id) => t('tasks.relations.taskFallback', { id })}
+		texts={{
+			title: 'tasks.relations.title',
+			empty: 'tasks.relations.empty',
+			remove: 'tasks.relations.remove',
+			selectPlaceholder: 'tasks.relations.selectPlaceholder'
+		}}
+		onAdd={onAddRelation}
+		onDelete={onDeleteRelation}
+	/>
 </section>

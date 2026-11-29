@@ -91,7 +91,8 @@ export class TaskController {
     await this.access.assertRead(req.user.userId, Number(id));
     const task = await this.taskService.findById(Number(id));
     if (!task) throw new NotFoundException();
-    return task;
+    const [withProject] = await this.taskService.withProject([task], req.user.userId);
+    return withProject;
   }
 
   @Post()
@@ -184,7 +185,8 @@ export class TaskController {
     }
     const task = await this.taskService.update(id, safeBody, req.user.userId);
     if (!task) throw new NotFoundException();
-    return task;
+    const [withProject] = await this.taskService.withProject([task], req.user.userId);
+    return withProject;
   }
 
   @Put(':id/duplicate')

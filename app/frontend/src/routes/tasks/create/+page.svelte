@@ -1,7 +1,7 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { t } from '#lib/i18n/index.js';
-	import { dateTimeToIso } from '#lib/dates.js';
+	import { dateTimeToIso, exceedsDeadline, formatTaskDate } from '#lib/dates.js';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { apiPostAuth, apiGetAuth } from '#lib/api.js';
@@ -11,7 +11,7 @@
 	import { showToast } from '#lib/toast.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import type { Project, Task, UserSummary } from '#lib/types.js';
-	import { projectOptions } from '#lib/project-tree.js';
+	import { projectDeadline, projectOptions } from '#lib/project-tree.js';
 
 	let title = $state('');
 	let description = $state('');
@@ -64,6 +64,13 @@
 		} catch {
 			// the project list is optional; the select just stays empty
 		}
+	});
+
+	/** The deadline of the chosen project (or one above it): a due date after it is allowed but flagged. */
+	const deadline = $derived(projectId ? projectDeadline(projects, projectId, userTimeZone()) : null);
+	const afterDeadline = $derived.by(() => {
+		const { iso, hasTime } = dateTimeToIso(dueDate, dueTime, userTimeZone());
+		return !!(iso && deadline && exceedsDeadline(iso, hasTime, deadline, userTimeZone()));
 	});
 
 	/** The due date with its optional time (none: a whole day). */
@@ -128,6 +135,13 @@
 						title={dueDate ? t('tasks.details.timeHint') : t('tasks.details.timeNeedsDate')}
 					/>
 				</div>
+				{#if afterDeadline && deadline}
+					<p class="text-xs font-medium tone-yellow mt-1 mb-0">
+						{t('tasks.details.afterProjectDeadline', {
+							date: formatTaskDate(deadline.date, deadline.hasTime)
+						})}
+					</p>
+				{/if}
 			</div>
 			<div>
 				<Label for="task-priority" class="mb-1">{t('common.field.priority')}</Label>

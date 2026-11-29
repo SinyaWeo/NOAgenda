@@ -2,8 +2,8 @@
 	import type { Task } from '#lib/types.js';
 	import type { StatusChangeHandler } from '#lib/types-views.js';
 	import { Card, Progressbar } from 'flowbite-svelte';
-	import { ExclamationCircleOutline } from 'flowbite-svelte-icons';
-	import { isOverdue } from './util';
+	import { ExclamationCircleOutline, FlagOutline } from 'flowbite-svelte-icons';
+	import { deadlineWarning, isOverdue } from './util';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { formatTaskDate } from '#lib/dates.js';
 	import { groupByProject } from '#lib/project-groups.js';
@@ -35,6 +35,7 @@
 			{#each group.tasks as task (task.id)}
 				{@const due = task.dueDate ? new Date(task.dueDate) : null}
 				{@const overdue = isOverdue(task)}
+				{@const pastDeadline = deadlineWarning(task)}
 				<Card
 					class="max-w-none flex flex-col gap-2 p-3.5 {overdue
 						? 'border-red-300 dark:bg-gray-800 dark:border-red-700'
@@ -71,6 +72,12 @@
 							>
 								{#if overdue}<ExclamationCircleOutline class="w-3.5 h-3.5 shrink-0" />{/if}
 								{due !== null ? formatTaskDate(task.dueDate, task.dueHasTime) : t('views.notSet')}
+								{#if pastDeadline}
+									<span class="inline-flex tone-yellow" title={pastDeadline}>
+										<FlagOutline class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+										<span class="sr-only">{pastDeadline}</span>
+									</span>
+								{/if}
 							</span>
 							<span class="text-xs w-16" data-priority={task.priority} title={t('common.field.priority')}>
 								{task.priority && task.priority > 0

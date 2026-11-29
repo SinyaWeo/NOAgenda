@@ -12,7 +12,14 @@
 		UserSummary
 	} from '#lib/types.js';
 	import { describeRepeat, emptyRepeat, formFromTask, repeatPayload, type RepeatForm } from '#lib/repeat.js';
-	import { dateTimeToIso, formatTaskDate, isOverdue, isoToDateInput, isoToTimeInput } from '#lib/dates.js';
+	import {
+		dateTimeToIso,
+		formatTaskDate,
+		isOverdue,
+		isoToDateInput,
+		isoToTimeInput,
+		pastProjectDeadline
+	} from '#lib/dates.js';
 	import { userTimeZone } from '#lib/auth.svelte.js';
 	import { apiGetAuth } from '#lib/api.js';
 	import { showToast } from '#lib/toast.svelte.js';
@@ -177,6 +184,11 @@
 	const PANEL = `${PANEL_BOX} flex flex-col gap-2`;
 
 	const overdue = $derived(isOverdue(task, userTimeZone()));
+	/** Due after the project deadline it lives under: allowed, only flagged. */
+	const afterDeadline = $derived(pastProjectDeadline(task, userTimeZone()));
+	const deadlineText = $derived(
+		task.projectDeadline ? formatTaskDate(task.projectDeadline.date, task.projectDeadline.hasTime) : ''
+	);
 
 	/** Live value while dragging the slider; null once the change is committed. */
 	let dragValue = $state<number | null>(null);
@@ -414,6 +426,11 @@
 							{value ? formatTaskDate(value, hasTime) : t('views.notSet')}
 							{#if late}· {t('tasks.details.overdue')}{/if}
 						</EditableValue>
+						{#if d.field === 'dueDate' && afterDeadline}
+							<p class="text-xs font-medium tone-yellow m-0 mt-1">
+								{t('tasks.details.afterProjectDeadline', { date: deadlineText })}
+							</p>
+						{/if}
 						{#if editing === d.field}
 							<div
 								class="mt-2 p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 flex flex-col gap-2"
@@ -597,6 +614,11 @@
 					>
 						{repeatSummary || t('tasks.repeat.kind.none')}
 					</EditableValue>
+					{#if repeatSummary && task.projectDeadline}
+						<p class="text-xs text-gray-500 dark:text-gray-400 m-0 mt-1">
+							{t('tasks.repeat.untilProjectDeadline', { date: deadlineText })}
+						</p>
+					{/if}
 				</dd>
 			</div>
 			<div>

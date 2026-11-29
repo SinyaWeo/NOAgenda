@@ -255,7 +255,7 @@ describe('NodeService announces changes', () => {
     it('a new cycle reopens done subtasks', async () => {
       const { svc, repo } = build([repeating()]);
       repo.manager.query = jest.fn(async (sql: string) =>
-        sql.includes('WITH RECURSIVE') ? [{ id: 8 }, { id: 9 }] : [],
+        sql.includes('WITH RECURSIVE tree') ? [{ id: 8 }, { id: 9 }] : [],
       );
       await svc.update(5, { status: NodeStatus.DONE });
       const [sql, params] = sqlCalls(repo.manager.query, 'UPDATE nodes SET status')[0];
@@ -266,11 +266,11 @@ describe('NodeService announces changes', () => {
     it('a task that opts out keeps its done subtasks done', async () => {
       const { svc, repo } = build([repeating({ repeatResetSubtasks: false })]);
       repo.manager.query = jest.fn(async (sql: string) =>
-        sql.includes('WITH RECURSIVE') ? [{ id: 8 }, { id: 9 }] : [],
+        sql.includes('WITH RECURSIVE tree') ? [{ id: 8 }, { id: 9 }] : [],
       );
       await svc.update(5, { status: NodeStatus.DONE });
       expect(repo.update).toHaveBeenCalledWith(5, expect.objectContaining({ status: NodeStatus.OPEN }));
-      expect(sqlCalls(repo.manager.query, 'WITH RECURSIVE')).toHaveLength(0);
+      expect(sqlCalls(repo.manager.query, 'WITH RECURSIVE tree')).toHaveLength(0);
       expect(sqlCalls(repo.manager.query, 'UPDATE nodes SET status')).toHaveLength(0);
     });
 
@@ -278,7 +278,7 @@ describe('NodeService announces changes', () => {
       const { svc, repo } = build([repeating()]);
       repo.manager.query = jest.fn(async () => []);
       await svc.update(5, { status: NodeStatus.DONE, repeatResetSubtasks: false });
-      expect(sqlCalls(repo.manager.query, 'WITH RECURSIVE')).toHaveLength(0);
+      expect(sqlCalls(repo.manager.query, 'WITH RECURSIVE tree')).toHaveLength(0);
     });
 
     it('the last occurrence of a limited series is just done, and is still recorded', async () => {
@@ -324,7 +324,7 @@ describe('NodeService announces changes', () => {
         fn({ query, getRepository: () => repo, createQueryBuilder: chain }),
       );
       await svc.updateMany([5, 6], { status: NodeStatus.DONE });
-      const lookups = sqlCalls(query, 'WITH RECURSIVE');
+      const lookups = sqlCalls(query, 'WITH RECURSIVE tree');
       expect(lookups).toHaveLength(1);
       expect(lookups[0][1]).toContain(5);
       expect(lookups[0][1]).not.toContain(6);

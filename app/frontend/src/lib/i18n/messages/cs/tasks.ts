@@ -208,5 +208,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'tasks.repeat.history.onTime': 'včas',
 	'tasks.repeat.history.late': 'pozdě',
 	'tasks.repeat.history.dueFor': 'termín {date}',
-	'tasks.repeat.history.loadFailed': 'Historii se nepodařilo načíst.'
+	'tasks.repeat.history.loadFailed': 'Historii se nepodařilo načíst.',
+	'tasks.details.afterProjectDeadline': 'Po termínu projektu ({date})',
+	'tasks.repeat.untilProjectDeadline': 'Opakuje se do termínu projektu ({date})'
 };

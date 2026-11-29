@@ -34,7 +34,12 @@ const EXACT: Record<string, MessageKey> = {
 	'Save your settings first': 'errors.server.pluginSaveFirst',
 	'This dependency would create a cycle': 'errors.server.dependencyCycle',
 	'A task cannot start after it is due': 'errors.server.startAfterDue',
-	'These tasks are already related that way': 'errors.server.relationExists',
+	'These items are already related that way': 'errors.server.relationExists',
+	'A task cannot be related to itself': 'errors.server.relatedToItself',
+	'A project cannot be related to itself': 'errors.server.relatedToItself',
+	'A task can only be related to another task': 'errors.server.taskRelationType',
+	'A project can only be related to another project': 'errors.server.projectRelationType',
+	'A subproject cannot be due after a project above it': 'errors.server.subprojectAfterParent',
 	'This is too large to save as a template': 'errors.server.templateTooLarge',
 	'You have reached the maximum number of templates': 'errors.server.templateLimit',
 	'A template cannot be placed there': 'errors.server.templateWrongParent',
@@ -101,6 +106,10 @@ const EXACT: Record<string, MessageKey> = {
 
 /** class-validator messages: "<field> must be ...". The field name stays as the API calls it. */
 const PATTERNS: [RegExp, (m: RegExpExecArray) => [MessageKey, Params]][] = [
+	[
+		/^Due after the project deadline: (\d+) tasks, (\d+) subprojects$/,
+		(m) => ['errors.server.dueAfterDeadline', { tasks: m[1], subprojects: m[2] }]
+	],
 	[
 		/^You are the only manager of: (.+)\. Delete the team or ask an admin to appoint another manager first\.$/,
 		(m) => ['errors.server.onlyManagerOf', { teams: m[1] }]

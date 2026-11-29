@@ -3,8 +3,8 @@
 	import { formatTaskDate } from '#lib/dates.js';
 	import type { Task } from '#lib/types.js';
 	import { Table, TableBody, TableBodyCell, TableBodyRow, TableHead, TableHeadCell } from 'flowbite-svelte';
-	import { CheckCircleOutline } from 'flowbite-svelte-icons';
-	import { isOverdue } from './util';
+	import { CheckCircleOutline, FlagOutline } from 'flowbite-svelte-icons';
+	import { deadlineWarning, isOverdue } from './util';
 
 	interface Props {
 		tasks: Task[];
@@ -51,6 +51,13 @@
 					</TableBodyCell>
 					<TableBodyCell class={isOverdue(task) ? 'text-red-500' : 'text-gray-500 dark:text-gray-400'}>
 						{task.dueDate ? formatTaskDate(task.dueDate, task.dueHasTime) : '—'}
+						{#if deadlineWarning(task)}
+							{@const warning = deadlineWarning(task)}
+							<span class="inline-flex align-middle tone-yellow" title={warning}>
+								<FlagOutline class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+								<span class="sr-only">{warning}</span>
+							</span>
+						{/if}
 					</TableBodyCell>
 					<TableBodyCell class="text-gray-500 dark:text-gray-400">
 						{task.createdAt ? fmt.date(task.createdAt) : '—'}

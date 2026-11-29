@@ -1,6 +1,9 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import UseTemplateDialog from '#lib/components/UseTemplateDialog.svelte';
+	import ProjectDateFields from '#lib/components/ProjectDateFields.svelte';
+	import { wholeDayFields } from '#lib/dates.js';
+	import { userTimeZone } from '#lib/auth.svelte.js';
 	import type { TemplateSummary } from '#lib/types-misc.js';
 	import { errMessage } from '#lib/errors.js';
 	import { apiGetAuth, apiPostAuth } from '#lib/api.js';
@@ -16,6 +19,8 @@
 
 	let name = $state('');
 	let description = $state('');
+	let startDay = $state('');
+	let dueDay = $state('');
 	let error = $state('');
 	let loading = $state(false);
 	/** The teams the user belongs to; the new project can be shared with one of them right away. */
@@ -54,12 +59,17 @@
 
 	async function handleSubmit(e: Event) {
 		e.preventDefault();
+		if (startDay && dueDay && startDay > dueDay) {
+			error = t('projects.dates.startAfterDue');
+			return;
+		}
 		loading = true;
 		error = '';
 		try {
 			const project = await apiPostAuth<Project>('/projects', {
 				name,
 				description,
+				...wholeDayFields({ startDate: { day: startDay }, dueDate: { day: dueDay } }, userTimeZone()),
 				...(parentId ? { parentId: Number(parentId) } : {}),
 				...(teamId && !singleUserMode.current ? { teamId: Number(teamId), teamPermission } : {})
 			});
@@ -102,6 +112,7 @@
 			<Label for="proj-desc" class="mb-1">{t('common.field.description')}</Label>
 			<Textarea id="proj-desc" bind:value={description} rows={4} />
 		</div>
+		<ProjectDateFields bind:start={startDay} bind:due={dueDay} />
 		{#if parentOptions.length}
 			<div>
 				<Label for="proj-parent" class="mb-1">{t('projects.parent.label')}</Label>

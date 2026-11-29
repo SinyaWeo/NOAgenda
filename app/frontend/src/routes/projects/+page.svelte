@@ -8,6 +8,8 @@
 	import { t } from '#lib/i18n/index.js';
 	import { FolderOutline, PlusOutline } from 'flowbite-svelte-icons';
 	import { projectTree, type ProjectTreeRow } from '#lib/project-tree.js';
+	import { formatTaskDate, isOverdue } from '#lib/dates.js';
+	import { userTimeZone } from '#lib/auth.svelte.js';
 
 	let projects = $state<Project[]>([]);
 	let taskStats = $state<Record<number, { total: number; done: number }>>({});
@@ -67,6 +69,15 @@
 						{#if project.description}<p class="text-sm text-gray-500 dark:text-gray-400 m-0 truncate">
 								{project.description}
 							</p>{/if}
+						{#if project.dueDate}
+							{@const late = isOverdue(project, userTimeZone())}
+							<p
+								class="text-xs m-0 {late ? 'font-semibold' : 'text-gray-500 dark:text-gray-400'}"
+								data-status={late ? 'overdue' : undefined}
+							>
+								{t('projects.dates.due', { date: formatTaskDate(project.dueDate, project.dueHasTime) })}
+							</p>
+						{/if}
 					</div>
 				</div>
 				{#if project.isArchived}<span class="text-xs font-medium tone-gray">

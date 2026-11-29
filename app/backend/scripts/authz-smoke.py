@@ -162,6 +162,36 @@ s, _ = call('POST', '/tasks/schedule', SCHED, Bt); check('bob cannot reschedule 
 s, _ = call('POST', '/tasks/schedule', {'changes': [{'id': gid, 'startDate': '2026-03-09T11:00:00.000Z', 'dueDate': '2026-03-07T11:00:00.000Z'}]}, A); check('a start after the due date is refused', s, 400)
 s, r = call('POST', '/tasks/schedule', SCHED, A); check('alice reschedules', (s, r[0]['dueDate'][:10], r[0].get('projectId')), (200, '2026-03-07', pid))
 
+# --- 3c2. project relations: project <-> project only; changing them needs the right to edit the project (Manager/owner)
+s, ap2 = call('POST', '/projects', {'name': 'Alice second'}, A); ap2id = ap2['id']
+s, bp = call('POST', '/projects', {'name': 'Bob own'}, Bt); bpid = bp['id']
+PREL = f'/projects/{pid}/relations'
+s, _ = call('POST', PREL, {'relatedProjectId': ap2id, 'kind': 'blocks'}, A); check('alice links her projects', s, 201)
+s, _ = call('POST', f'/projects/{ap2id}/relations', {'relatedProjectId': pid, 'kind': 'blocks'}, A); check('a project dependency loop is refused', s, 400)
+s, _ = call('POST', PREL, {'relatedProjectId': ap2id, 'kind': 'subtask'}, A); check('projects have no subtask relation', s, 400)
+s, _ = call('POST', PREL, {'relatedProjectId': tid, 'kind': 'related'}, A); check('a project cannot be related to a task', s, 400)
+s, _ = call('POST', f'/tasks/{tid}/relations', {'relatedTaskId': ap2id, 'kind': 'related'}, A); check('a task cannot be related to a project', s, 400)
+s, _ = call('GET', f'/tasks/{pid}/relations', None, A); check('a project is not a task for task relations', s, 404)
+s, rels = call('GET', f'/projects/{ap2id}/relations', None, A); check('the relation shows on the other project', (s, len(rels)), (200, 1))
+s, _ = call('GET', PREL, None, Bt); check('bob cannot list alice project relations', s, [403, 404])
+s, _ = call('POST', PREL, {'relatedProjectId': bpid, 'kind': 'related'}, Bt); check('bob cannot link alice project', s, [403, 404])
+s, _ = call('POST', f'/projects/{bpid}/relations', {'relatedProjectId': pid, 'kind': 'related'}, Bt); check('bob cannot link to a project he cannot read', s, [403, 404])
+s, _ = call('DELETE', f'{PREL}/blocks/{ap2id}', None, Bt); check('bob cannot remove alice project relation', s, [403, 404])
+s, cp = call('POST', '/projects', {'name': 'Alice shares write'}, A); cpid = cp['id']
+s, _ = call('POST', f'/projects/{cpid}/users', {'userId': cid, 'permission': 'write'}, A); check('alice gives carol write', s, [200, 201])
+s, carolp = call('POST', '/projects', {'name': 'Carol own'}, C)
+s, _ = call('POST', f'/projects/{cpid}/relations', {'relatedProjectId': carolp['id'], 'kind': 'related'}, C); check('a write grant cannot change project relations', s, 403)
+s, _ = call('DELETE', f'{PREL}/blocks/{ap2id}', None, A); check('alice removes the relation', s, 200)
+
+# --- 3c3. project deadline: a task after it is saved (warned), a project deadline before its contents is refused
+s, dp = call('POST', '/projects', {'name': 'Deadline', 'dueDate': '2027-03-10T12:00:00Z'}, A); dpid = dp['id']
+s, late = call('POST', '/tasks', {'title': 'late', 'projectId': dpid, 'dueDate': '2027-03-15T12:00:00Z'}, A); check('a task after the project deadline is saved', s, 201)
+s, got = call('GET', f'/tasks/{late["id"]}', None, A)
+check('the task carries its project deadline', (got.get('projectDeadline') or {}).get('projectId'), dpid)
+s, _ = call('PUT', f'/projects/{dpid}', {'dueDate': '2027-03-01T12:00:00Z'}, A); check('a deadline before an open task is refused', s, 400)
+s, _ = call('POST', '/projects', {'name': 'Sub', 'parentId': dpid, 'dueDate': '2027-04-01T12:00:00Z'}, A); check('a subproject cannot be due after its parent', s, 400)
+call('DELETE', f'/projects/{dpid}', None, A)
+
 # --- 3d. templates are personal; saving needs read access, using one needs write access at the target
 s, _ = call('POST', '/templates', {'nodeId': pid, 'name': 'stolen'}, Bt); check('bob cannot save alice project as template', s, [403, 404])
 s, _ = call('POST', '/templates', {'nodeId': tid, 'name': 'stolen'}, Bt); check('bob cannot save alice task as template', s, [403, 404])

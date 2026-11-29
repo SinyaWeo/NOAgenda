@@ -9,9 +9,11 @@ import { resolve } from 'path';
 import { Node, NodeType, NodeStatus } from './node.entity';
 import { DomainEvents } from '../../common/domain-events';
 import {
+  datedNodesBelow,
   deleteNodes,
   doneTaskIdsBelow,
   markTrashed,
+  projectDeadlineChain,
   projectIdsOf,
   relativeReminders,
   reopen,
@@ -22,6 +24,7 @@ import {
 } from './node-sql';
 import { isRecurring, recurrenceOnCompletion } from './node-recurrence';
 import { daysBeforeAt, fromZoned, safeTimeZone, toZoned } from '../../common/zoned-time';
+import { earliestDeadline, exceedsDeadline, type Deadline } from '../../common/deadline';
 import { KanbanBucket } from '../kanban-bucket/kanban-bucket.entity';
 import { Translator } from '../../i18n/translator.service';
 
@@ -29,6 +32,15 @@ import { Translator } from '../../i18n/translator.service';
 export const BUCKET_STATUSES = [NodeStatus.OPEN, NodeStatus.IN_PROGRESS, NodeStatus.DONE] as const;
 export const UNKNOWN_BUCKET = 'Unknown kanban bucket';
 export const BUCKET_STATUS_MISMATCH = 'The status does not match the kanban bucket';
+
+/** The deadline a node lives under: the strictest due date of its project and the projects above it. */
+export type ProjectDeadline = Deadline & { projectId: number };
+
+export const SUBPROJECT_AFTER_PARENT = 'A subproject cannot be due after a project above it';
+/** "Due after the project deadline: N tasks, M subprojects" (the frontend matches this shape). */
+export function dueAfterDeadlineMessage(tasks: number, subprojects: number): string {
+  return `Due after the project deadline: ${tasks} tasks, ${subprojects} subprojects`;
+}
 
 export interface NodeFilter {
   userId?: number;
@@ -238,7 +250,98 @@ export class NodeService {
     return ids.length ? projectIdsOf(sqlRunner(this.nodeRepository.manager), ids) : new Map();
   }
 
+  /** The effective deadline of each given project (absent: no due date on it or on any project above it). */
+  async projectDeadlines(
+    projectIds: number[],
+    timeZone: string,
+    m: EntityManager = this.nodeRepository.manager,
+  ): Promise<Map<number, ProjectDeadline>> {
+    const out = new Map<number, ProjectDeadline>();
+    if (!projectIds.length) return out;
+    const byStart = new Map<number, ProjectDeadline[]>();
+    for (const r of await projectDeadlineChain(sqlRunner(m), [...new Set(projectIds)])) {
+      const list = byStart.get(r.start) ?? [];
+      list.push({ date: r.dueDate, hasTime: r.dueHasTime, projectId: r.id });
+      byStart.set(r.start, list);
+    }
+    for (const [start, list] of byStart) {
+      const best = earliestDeadline(list, timeZone);
+      if (best) out.set(start, best);
+    }
+    return out;
+  }
+
+  /** The deadline each given node lives under (absent: a personal task, or no project deadline above it). */
+  async deadlinesOf(
+    ids: number[],
+    timeZone: string,
+    m: EntityManager = this.nodeRepository.manager,
+  ): Promise<Map<number, ProjectDeadline>> {
+    const out = new Map<number, ProjectDeadline>();
+    if (!ids.length) return out;
+    const projectOf = await projectIdsOf(sqlRunner(m), ids);
+    const projectIds = [...new Set(projectOf.values())].filter((id) => Number.isFinite(id));
+    const deadlines = await this.projectDeadlines(projectIds, timeZone, m);
+    for (const id of ids) {
+      const d = deadlines.get(projectOf.get(id) ?? -1);
+      if (d) out.set(id, d);
+    }
+    return out;
+  }
+
+  /**
+   * A project's due date must fit the projects above it and everything inside it: a subproject cannot be due
+   * after a project above it, and the project's effective deadline (its own or one above, whichever ends first)
+   * cannot fall before an open task or a subproject below it. Tasks themselves are never refused (they are
+   * only warned about); this guards the project side. `checkBelow` is off for a project that has nothing yet.
+   */
+  private async assertProjectDeadline(
+    m: EntityManager,
+    project: Pick<Node, 'id' | 'parentId' | 'dueDate' | 'dueHasTime'>,
+    timeZone: string,
+    checkBelow: boolean,
+  ): Promise<void> {
+    const parentId = project.parentId ?? null;
+    const above =
+      parentId != null ? ((await this.projectDeadlines([parentId], timeZone, m)).get(parentId) ?? null) : null;
+    const own: Deadline | null = project.dueDate
+      ? { date: new Date(project.dueDate), hasTime: !!project.dueHasTime }
+      : null;
+    if (own && above && exceedsDeadline(own.date, own.hasTime, above, timeZone)) {
+      throw new BadRequestException(SUBPROJECT_AFTER_PARENT);
+    }
+    const effective = earliestDeadline([own, above], timeZone);
+    if (!effective || !checkBelow) return;
+    let tasks = 0;
+    let subprojects = 0;
+    for (const r of await datedNodesBelow(sqlRunner(m), project.id)) {
+      if (!exceedsDeadline(r.dueDate, r.dueHasTime, effective, timeZone)) continue;
+      if (r.type === NodeType.PROJECT) subprojects++;
+      else tasks++;
+    }
+    if (tasks || subprojects) throw new BadRequestException(dueAfterDeadlineMessage(tasks, subprojects));
+  }
+
+  /** Does `data` change what a project's deadline check looks at (its due date or where it sits)? */
+  private touchesDeadline(existing: Node, data: Partial<Node>): boolean {
+    const time = (d: Date | null | undefined) => (d ? new Date(d).getTime() : null);
+    return (
+      (data.dueDate !== undefined && time(data.dueDate) !== time(existing.dueDate)) ||
+      (data.dueHasTime !== undefined && !!data.dueHasTime !== !!existing.dueHasTime) ||
+      (data.parentId !== undefined && (data.parentId ?? null) !== (existing.parentId ?? null))
+    );
+  }
+
   async create(data: Partial<Node>, actorId?: number): Promise<Node> {
+    if (data.type === NodeType.PROJECT && data.dueDate && data.parentId != null) {
+      const m = this.nodeRepository.manager;
+      await this.assertProjectDeadline(
+        m,
+        { id: 0, parentId: data.parentId, dueDate: data.dueDate, dueHasTime: !!data.dueHasTime },
+        await this.timeZoneOf(m, actorId),
+        false,
+      );
+    }
     const node = this.nodeRepository.create(this.applyTimeFlags(null, await this.applyBucketRules(null, data)));
     const saved = await this.nodeRepository.save(node);
     if (saved.type === NodeType.PROJECT) await this.seedBuckets(saved.id, actorId ?? saved.ownerId);
@@ -355,9 +458,25 @@ export class NodeService {
     let shiftMs: number | null = null;
     let completed: Node | null = null;
     let cycled = false;
+    if (existing?.type === NodeType.PROJECT && this.touchesDeadline(existing, data)) {
+      await this.assertProjectDeadline(
+        m,
+        {
+          id,
+          parentId: data.parentId !== undefined ? data.parentId : existing.parentId,
+          dueDate: data.dueDate !== undefined ? data.dueDate : existing.dueDate,
+          dueHasTime: data.dueHasTime !== undefined ? data.dueHasTime : existing.dueHasTime,
+        },
+        await this.timeZoneOf(m, actorId),
+        true,
+      );
+    }
     if (existing && this.completesRepeatingTask(existing, data)) {
       completed = existing;
-      const recurrence = recurrenceOnCompletion(existing, data, new Date(), await this.timeZoneOf(m, actorId));
+      const timeZone = await this.timeZoneOf(m, actorId);
+      // The project deadline ends the series like `repeatUntil` would (nothing is stored: a later deadline lets it go on).
+      const deadline = (await this.deadlinesOf([id], timeZone, m)).get(id) ?? null;
+      const recurrence = recurrenceOnCompletion(existing, data, new Date(), timeZone, deadline);
       if (recurrence) {
         ({ shiftMs, ...change } = recurrence);
         cycled = true;
@@ -501,9 +620,14 @@ export class NodeService {
       const repeating =
         data.status === NodeStatus.DONE ? existing.filter((n) => this.completesRepeatingTask(n, data)) : [];
       const timeZone = repeating.length ? await this.timeZoneOf(m, actorId) : 'UTC';
+      const deadlines = await this.deadlinesOf(
+        repeating.map((n) => n.id),
+        timeZone,
+        m,
+      );
       const cycles = new Map<number, NonNullable<ReturnType<typeof recurrenceOnCompletion>>>();
       for (const node of repeating) {
-        const r = recurrenceOnCompletion(node, data, new Date(), timeZone);
+        const r = recurrenceOnCompletion(node, data, new Date(), timeZone, deadlines.get(node.id) ?? null);
         if (r) cycles.set(node.id, r);
       }
       const plain = ids.filter((id) => !cycles.has(id));
@@ -572,7 +696,14 @@ export class NodeService {
   }
 
   async move(id: number, parentId: number | null, actorId?: number): Promise<Node | null> {
-    const before = await this.nodeRepository.findOne({ where: { id }, select: { id: true, parentId: true } });
+    const before = await this.nodeRepository.findOne({
+      where: { id },
+      select: { id: true, type: true, parentId: true, dueDate: true, dueHasTime: true },
+    });
+    if (before?.type === NodeType.PROJECT && (before.parentId ?? null) !== parentId) {
+      const m = this.nodeRepository.manager;
+      await this.assertProjectDeadline(m, { ...before, parentId }, await this.timeZoneOf(m, actorId), true);
+    }
     await this.nodeRepository.update(id, { parentId, bucketId: null }); // null = top level; a bucket belongs to the old project
     await this.releaseForeignSubtreeBuckets(this.nodeRepository.manager, [id]);
     const node = await this.findById(id);

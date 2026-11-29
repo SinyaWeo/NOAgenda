@@ -3,7 +3,7 @@
  * All existing TaskController routes continue to work unchanged.
  */
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { NodeService, NodeFilter } from '../node/node.service';
+import { NodeService, NodeFilter, type ProjectDeadline } from '../node/node.service';
 import { Node, NodeType, NodeStatus } from '../node/node.entity';
 import { normalizeParentRefs } from '../node/node-payload';
 import { occurrencesBetween } from '../node/node-recurrence';
@@ -42,8 +42,12 @@ export interface TaskOccurrence {
   projectId: number | null;
 }
 
-/** A task as listed: with the project it belongs to (null: a personal task). */
-export type TaskWithProject = Node & { projectId: number | null };
+/**
+ * A task as listed: with the project it belongs to (null: a personal task) and the deadline it lives under
+ * (the strictest due date of that project and the projects above it; null: none). A task due after it is
+ * allowed, the UI only warns.
+ */
+export type TaskWithProject = Node & { projectId: number | null; projectDeadline: ProjectDeadline | null };
 
 @Injectable()
 export class TaskService {
@@ -75,8 +79,22 @@ export class TaskService {
     if (filter?.excludeDone) nodeFilter.excludeDone = true;
     if (filter?.overdue) nodeFilter.overdue = await this.nodeService.overdueBounds(filter.userId);
     const tasks = await this.nodeService.findAll(nodeFilter);
+    return this.withProject(tasks, filter?.userId);
+  }
+
+  /** Add `projectId` and `projectDeadline` to each task (deadlines worked out in the user's time zone). */
+  async withProject<T extends Node>(tasks: T[], userId?: number): Promise<(T & TaskWithProject)[]> {
+    if (!tasks.length) return [];
     const projects = await this.nodeService.projectIdsOf(tasks.map((t) => t.id));
-    return tasks.map((t) => Object.assign(t, { projectId: projects.get(t.id) ?? null }));
+    const timeZone = await this.nodeService.userTimeZone(userId);
+    const deadlines = await this.nodeService.projectDeadlines([...new Set(projects.values())], timeZone);
+    return tasks.map((t) => {
+      const projectId = projects.get(t.id) ?? null;
+      return Object.assign(t, {
+        projectId,
+        projectDeadline: projectId != null ? (deadlines.get(projectId) ?? null) : null,
+      });
+    });
   }
 
   /** Future cycles of the user's visible repeating tasks that fall between `from` and `to`. */
@@ -91,8 +109,10 @@ export class TaskService {
     });
     const timeZone = await this.nodeService.userTimeZone(userId);
     const projects = await this.nodeService.projectIdsOf(tasks.map((t) => t.id));
+    const deadlines = await this.nodeService.projectDeadlines([...new Set(projects.values())], timeZone);
     return tasks.flatMap((t) =>
-      occurrencesBetween(t, from, to, timeZone).map((o) => ({
+      // A series ends at its project's deadline (the same rule as completing the task).
+      occurrencesBetween(t, from, to, timeZone, 400, deadlines.get(projects.get(t.id) ?? -1) ?? null).map((o) => ({
         taskId: t.id,
         title: t.title ?? null,
         dueDate: o.dueDate,
@@ -122,9 +142,7 @@ export class TaskService {
     changes: { id: number; startDate: Date | null; dueDate: Date | null }[],
     actorId?: number,
   ): Promise<TaskWithProject[]> {
-    const nodes = await this.nodeService.reschedule(changes, actorId);
-    const projects = await this.nodeService.projectIdsOf(nodes.map((n) => n.id));
-    return nodes.map((n) => Object.assign(n, { projectId: projects.get(n.id) ?? null }));
+    return this.withProject(await this.nodeService.reschedule(changes, actorId), actorId);
   }
 
   async duplicate(id: number, createdBy?: number): Promise<Node | null> {
