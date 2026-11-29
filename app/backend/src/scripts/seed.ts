@@ -1,7 +1,9 @@
 /**
  * Fill the database with example data: 10 users (1 admin, 3 team managers, 6 members), 3 teams, personal projects per user and shared
- * projects per team (with kanban buckets, tasks with start/due dates, labels, assignees, a few repeating tasks, task relations and
- * comments, reminders), plus per-user ideas (some tied to a project or shared with a team), dashboard quick notes, saved
+ * projects per team (with kanban buckets, tasks with start/due dates, some at a time of day, labels, assignees, a few repeating
+ * tasks, task relations and comments, reminders). Team projects show the project features too: start and due dates (one
+ * deadline that a task already runs past, so it is flagged), a subproject with an earlier deadline, a daily stand-up
+ * whose series stops at the deadline, and relations between projects. Plus per-user ideas (some tied to a project or shared with a team), dashboard quick notes, saved
  * filters and notifications that match the seeded assignments, comments, shares and reminders.
  *
  *   npm run seed                 # no-op if the example users already exist
@@ -35,7 +37,7 @@ import { SavedFilter } from '../modules/saved-filter/saved-filter.entity';
 import type { FilterCriteriaDto } from '../modules/saved-filter/dto/filter-criteria.dto';
 import { TaskReminder } from '../modules/task-reminder/task-reminder.entity';
 import { Notification, type NotificationType } from '../modules/notification/notification.entity';
-import { daysBeforeAt, safeTimeZone } from '../common/zoned-time';
+import { addDaysZoned, dayDiff, daysBeforeAt, fromZoned, safeTimeZone, toZoned } from '../common/zoned-time';
 
 const PASSWORD = DEMO_PASSWORD;
 const HOUR = 60 * 60 * 1000;
@@ -49,7 +51,15 @@ interface SeedTeam {
   /** The team's manager (also recorded as its creator). */
   manager: string;
   members: string[];
-  projects: { name: string; permission: Permission; kanban?: boolean }[];
+  projects: {
+    name: string;
+    permission: Permission;
+    kanban?: boolean;
+    /** Start and due date: a deadline that fits every task, or one an open task already runs past. */
+    deadline?: 'fits' | 'overrun';
+    /** A subproject (with its own, earlier deadline) and a daily timed stand-up that stops at the deadline. */
+    subproject?: string;
+  }[];
 }
 
 const TEAMS: SeedTeam[] = [
@@ -59,8 +69,8 @@ const TEAMS: SeedTeam[] = [
     manager: 'bob',
     members: ['erin', 'frank'],
     projects: [
-      { name: 'Platform Rewrite', permission: Permission.WRITE, kanban: true },
-      { name: 'CI/CD Improvements', permission: Permission.WRITE },
+      { name: 'Platform Rewrite', permission: Permission.WRITE, kanban: true, deadline: 'fits', subproject: 'API v2' },
+      { name: 'CI/CD Improvements', permission: Permission.WRITE, deadline: 'fits' },
       { name: 'Engineering Handbook', permission: Permission.READ },
     ],
   },
@@ -70,8 +80,8 @@ const TEAMS: SeedTeam[] = [
     manager: 'carol',
     members: ['grace', 'heidi'],
     projects: [
-      { name: 'Spring Campaign', permission: Permission.WRITE, kanban: true },
-      { name: 'Website Content', permission: Permission.WRITE },
+      { name: 'Spring Campaign', permission: Permission.WRITE, kanban: true, deadline: 'overrun' },
+      { name: 'Website Content', permission: Permission.WRITE, deadline: 'fits' },
       { name: 'Brand Guidelines', permission: Permission.READ },
     ],
   },
@@ -81,7 +91,7 @@ const TEAMS: SeedTeam[] = [
     manager: 'dave',
     members: ['ivan', 'judy'],
     projects: [
-      { name: 'Quarterly Budget', permission: Permission.WRITE },
+      { name: 'Quarterly Budget', permission: Permission.WRITE, deadline: 'fits' },
       { name: 'Support Backlog', permission: Permission.WRITE, kanban: true },
     ],
   },
@@ -217,6 +227,7 @@ async function seed(m: EntityManager): Promise<Record<string, number>> {
     tasks: 0,
     labels: 0,
     relations: 0,
+    projectRelations: 0,
     comments: 0,
     ideas: 0,
     reminders: 0,
@@ -246,6 +257,17 @@ async function seed(m: EntityManager): Promise<Record<string, number>> {
     const user = users.get(username);
     if (!user) throw new Error(`Unknown seed user ${username}`);
     return user;
+  };
+
+  /** `offsetDays` from today at this wall-clock time in the user's zone (noon: how a whole-day date is stored). */
+  const wallClock = (user: User, offsetDays: number, hour = 12, minute = 0): Date => {
+    const tz = safeTimeZone(user.timezone);
+    return fromZoned({ ...addDaysZoned(toZoned(now, tz), offsetDays), hour, minute, second: 0, ms: 0 }, tz);
+  };
+  /** Whole days from today to `date` in the user's zone. */
+  const dayOffset = (user: User, date: Date): number => {
+    const tz = safeTimeZone(user.timezone);
+    return dayDiff(toZoned(now, tz), toZoned(date, tz));
   };
 
   /**
@@ -288,11 +310,17 @@ async function seed(m: EntityManager): Promise<Record<string, number>> {
   async function createProject(
     owner: string,
     name: string,
-    opts: { kanban?: boolean; archived?: boolean; assignees?: string[]; seedIndex: number },
+    opts: { kanban?: boolean; archived?: boolean; assignees?: string[]; seedIndex: number; parentId?: number },
   ): Promise<{ project: Node; tasks: Node[] }> {
     const ownerUser = userOf(owner);
     const project = await m.save(
-      m.create(Node, { type: NodeType.PROJECT, name, ownerId: ownerUser.id, isArchived: opts.archived ?? false }),
+      m.create(Node, {
+        type: NodeType.PROJECT,
+        name,
+        ownerId: ownerUser.id,
+        isArchived: opts.archived ?? false,
+        parentId: opts.parentId ?? null,
+      }),
     );
     counts.projects++;
 
@@ -327,6 +355,7 @@ async function seed(m: EntityManager): Promise<Record<string, number>> {
             percentDone: status === NodeStatus.DONE ? 100 : status === NodeStatus.IN_PROGRESS ? 50 : 0,
             startDate: parent.startDate,
             dueDate: parent.dueDate,
+            dueHasTime: parent.dueHasTime,
             parentId: parent.id,
             createdBy: ownerUser.id,
           }),
@@ -342,7 +371,11 @@ async function seed(m: EntityManager): Promise<Record<string, number>> {
     const tasks: Node[] = [];
     for (let i = 0; i < taskCount; i++) {
       const status = STATUSES[(opts.seedIndex + i) % STATUSES.length];
-      const dueDate = new Date(now.getTime() + (((opts.seedIndex + i) % 21) - 5) * DAY);
+      const offset = ((opts.seedIndex + i) % 21) - 5;
+      // The first open task of a shared project is due at a time of day (14:00 in the owner's zone); the rest are
+      // whole days, stored as noon.
+      const timed = i === 0 && !!opts.assignees && status !== NodeStatus.DONE;
+      const dueDate = wallClock(ownerUser, offset, timed ? 14 : 12);
       // Every few projects the second task repeats (weekly, or at the end of each month).
       const repeat = i === 1 && opts.seedIndex % 3 === 0 && status !== NodeStatus.DONE;
       const task = await m.save(
@@ -355,8 +388,9 @@ async function seed(m: EntityManager): Promise<Record<string, number>> {
           position: (i + 1) * 1024,
           percentDone: status === NodeStatus.DONE ? 100 : status === NodeStatus.IN_PROGRESS ? 50 : 0,
           // A start date a few days before the due date, so the timeline shows real bars.
-          startDate: new Date(dueDate.getTime() - (1 + ((opts.seedIndex + i) % 6)) * DAY),
+          startDate: wallClock(ownerUser, offset - (1 + ((opts.seedIndex + i) % 6))),
           dueDate,
+          dueHasTime: timed,
           repeatMode: repeat ? (opts.seedIndex % 2 === 0 ? RepeatMode.WEEKLY : RepeatMode.MONTH_END) : undefined,
           repeatAfter: repeat ? 1 : undefined,
           parentId: project.id,
@@ -433,7 +467,33 @@ async function seed(m: EntityManager): Promise<Record<string, number>> {
   async function relate(node: Node | undefined, relatedNode: Node | undefined, kind: RelationKind): Promise<void> {
     if (!node || !relatedNode) return;
     await m.save(m.create(TaskRelation, { node, relatedNode, kind }));
-    counts.relations++;
+    if (node.type === NodeType.PROJECT) counts.projectRelations++;
+    else counts.relations++;
+  }
+
+  /**
+   * Gives a project a start date (a day before its earliest task starts) and a due date. Normally the deadline
+   * leaves room after the last task (and after `alsoFits`, the due dates of subprojects), as the app requires
+   * when it is set by hand. With `overrun` it falls two days before the latest open task, so that task (and any
+   * other past it) shows the "after the project deadline" warning: the app allows this when a task moves later.
+   */
+  async function scheduleProject(
+    owner: string,
+    project: Node,
+    tasks: Node[],
+    opts: { overrun?: boolean; alsoFits?: Date[] } = {},
+  ): Promise<Date> {
+    const user = userOf(owner);
+    const days = (list: (Date | undefined)[]) => list.filter((d): d is Date => !!d).map((d) => dayOffset(user, d));
+    const starts = days(tasks.map((t) => t.startDate));
+    const dues = days([...tasks.map((t) => t.dueDate), ...(opts.alsoFits ?? [])]);
+    const openDues = days(tasks.filter((t) => t.status !== NodeStatus.DONE).map((t) => t.dueDate));
+    const dueOffset = opts.overrun && openDues.length ? Math.max(...openDues) - 2 : Math.max(0, ...dues) + 3;
+    const startDate = wallClock(user, Math.min(dueOffset, ...starts) - 1);
+    const dueDate = wallClock(user, dueOffset);
+    await m.update(Node, { id: project.id }, { startDate, dueDate, startHasTime: false, dueHasTime: false });
+    Object.assign(project, { startDate, dueDate });
+    return dueDate;
   }
 
   async function createIdea(owner: string, text: string, projectId?: number): Promise<Node> {
@@ -494,10 +554,49 @@ async function seed(m: EntityManager): Promise<Record<string, number>> {
       });
       await m.save(m.create(ProjectTeam, { project: created.project, team, permission: p.permission }));
       teamProjects.push(created);
+
+      // A subproject inherits the team's access from its parent, and its deadline comes before the parent's.
+      const subDues: Date[] = [];
+      if (p.subproject) {
+        const sub = await createProject(t.manager, p.subproject, {
+          assignees: everyone,
+          seedIndex: index++,
+          parentId: created.project.id,
+        });
+        subDues.push(await scheduleProject(t.manager, sub.project, sub.tasks));
+        // A daily stand-up at 9:30: its series stops at the project deadline (the task details say so).
+        const standUp = await m.save(
+          m.create(Node, {
+            type: NodeType.TASK,
+            title: 'Daily stand-up notes',
+            description: 'Repeats every day until the project deadline.',
+            status: NodeStatus.OPEN,
+            priority: 2,
+            position: 0,
+            dueDate: wallClock(manager, 1, 9, 30),
+            dueHasTime: true,
+            repeatMode: RepeatMode.DEFAULT,
+            repeatAfter: 1,
+            parentId: created.project.id,
+            createdBy: manager.id,
+          }),
+        );
+        counts.tasks++;
+        await m.save(m.create(TaskAssignee, { node: standUp, user: manager }));
+      }
+      if (p.deadline) {
+        await scheduleProject(t.manager, created.project, created.tasks, {
+          overrun: p.deadline === 'overrun',
+          alsoFits: subDues,
+        });
+      }
     }
 
     // A dependency across projects: the second project's first task waits on the first project's last task.
     await relate(teamProjects[0]?.tasks.at(-1), teamProjects[1]?.tasks[0], RelationKind.BLOCKS);
+    // The same between the projects themselves (shown on the project page), and the third one is related to the first.
+    await relate(teamProjects[0]?.project, teamProjects[1]?.project, RelationKind.BLOCKS);
+    await relate(teamProjects[2]?.project, teamProjects[0]?.project, RelationKind.RELATED);
 
     // A short discussion on the first two tasks of each team project, which notifies the task's creator
     // (the manager) and its assignee (createProject assigns task i to everyone[i]).
@@ -573,7 +672,8 @@ async function main(): Promise<void> {
     });
     console.log(
       `Seeded ${counts.users} users, ${counts.teams} teams, ${counts.projects} projects, ${counts.tasks} tasks, ${counts.labels} labels, ` +
-        `${counts.relations} task relations, ${counts.comments} comments, ${counts.ideas} ideas, ` +
+        `${counts.relations} task relations, ${counts.projectRelations} project relations, ` +
+        `${counts.comments} comments, ${counts.ideas} ideas, ` +
         `${counts.reminders} reminders, ${counts.notifications} notifications.`,
     );
     console.log(
