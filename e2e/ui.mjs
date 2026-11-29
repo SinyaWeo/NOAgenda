@@ -340,8 +340,8 @@ await p2.reload();
 await p2.waitForSelector('input[placeholder="Add a comment…"]');
 ok('read-only: commenting is refused and nothing is saved', !(await p2.locator('body').innerText()).includes('read-only comment'));
 await p2.goto(`${BASE}/projects/${priv.id}`);
-await p2.waitForFunction(() => document.body.innerText.includes('You do not have permission to do that.'));
-ok('a project that is not shared shows a permission message, not its content', !(await p2.locator('body').innerText()).includes('UI Private'));
+await p2.waitForFunction(() => document.body.innerText.includes('That item could not be found.'));
+ok('a project that is not shared looks like a missing one, not its content', !(await p2.locator('body').innerText()).includes('UI Private'));
 await ctx2.close();
 
 // ---------- sessions, export, deletion
