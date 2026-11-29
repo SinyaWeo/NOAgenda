@@ -41,6 +41,7 @@
     "mysql2": "^3.0.0",
     "nestjs-i18n": "^10.8.5",
     "nodemailer": "^10.6.1",
+    "openid-client": "^6.8.9",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "passport-local": "^1.0.0",

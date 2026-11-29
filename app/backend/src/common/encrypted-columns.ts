@@ -9,6 +9,7 @@ export const ENCRYPTED_COLUMNS: readonly EncryptedColumn[] = [
   { table: 'webhook', column: 'secret', context: 'webhook.secret' },
   { table: 'webhook', column: 'url', context: 'webhook.url' },
   { table: 'users', column: 'totpSecret', context: 'users.totpSecret' },
+  { table: 'oidc_providers', column: 'clientSecret', context: 'oidc_providers.clientSecret' },
 ];
 
 /**

@@ -29,7 +29,23 @@ SECRETS_KEY=$(openssl rand -base64 32)
 OPERATOR_NAME=Example Ltd, Prague
 CONTACT_EMAIL=privacy@example.test
 REQUIRE_TERMS_ACCEPTANCE=true
+MOCK_IDP_DIR=$HERE/mock-idp
+MOCK_IDP_CERTS=$WORK/idp
+MOCK_IDP_PORT=${MOCK_IDP_PORT:-9443}
 ENV
+
+# The mock OpenID Connect provider needs https: a throwaway CA (trusted by the backend through
+# NODE_EXTRA_CA_CERTS) and a certificate for both names it is reached by.
+IDP_CERTS="$WORK/idp"; mkdir -p "$IDP_CERTS"
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=NOAgenda e2e CA" \
+  -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" \
+  -keyout "$IDP_CERTS/ca.key" -out "$IDP_CERTS/ca.pem" 2>/dev/null
+openssl req -newkey rsa:2048 -nodes -subj "/CN=mock-idp" -keyout "$IDP_CERTS/idp.key" -out "$IDP_CERTS/idp.csr" 2>/dev/null
+printf 'subjectAltName=DNS:mock-idp,DNS:localhost,IP:127.0.0.1\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n' > "$IDP_CERTS/ext.cnf"
+openssl x509 -req -in "$IDP_CERTS/idp.csr" -CA "$IDP_CERTS/ca.pem" -CAkey "$IDP_CERTS/ca.key" -CAcreateserial \
+  -days 2 -extfile "$IDP_CERTS/ext.cnf" -out "$IDP_CERTS/idp.pem" 2>/dev/null
+rm -f "$IDP_CERTS/ca.key" "$IDP_CERTS/idp.csr"
+chmod 755 "$IDP_CERTS"; chmod 644 "$IDP_CERTS"/*   # read by the (non-root) containers; throwaway anyway
 
 # The shared reverse proxy (own project) in front of the stack, with a throwaway site file.
 SITES="$WORK/sites"; mkdir -p "$SITES"; chmod 755 "$SITES"   # the container runs without DAC_OVERRIDE
@@ -47,7 +63,7 @@ cleanup() {
     echo "--- container logs (last 80 lines each) ---"
     mkdir -p "$HERE/artifacts"
     { "${DC[@]}" logs --no-color; "${EDGE[@]}" logs --no-color; } > "$HERE/artifacts/stack.log" 2>&1 || true
-    "${DC[@]}" logs --no-color --tail 80 backend frontend 2>&1 || true
+    "${DC[@]}" logs --no-color --tail 80 backend frontend mock-idp 2>&1 || true
     "${EDGE[@]}" logs --no-color --tail 80 caddy 2>&1 || true
   fi
   if [ "${KEEP:-}" = "1" ]; then
@@ -76,6 +92,11 @@ for i in $(seq 1 90); do
   [ "$i" -eq 90 ] && { echo "stack did not become healthy" >&2; exit 1; }
   sleep 2
 done
+for i in $(seq 1 30); do
+  curl -fs --cacert "$IDP_CERTS/ca.pem" -o /dev/null "https://localhost:${MOCK_IDP_PORT:-9443}/.well-known/openid-configuration" && break
+  [ "$i" -eq 30 ] && { echo "mock IdP did not start" >&2; exit 1; }
+  sleep 1
+done
 
 echo "== installing the browser test dependencies"
 cd "$HERE"
@@ -87,6 +108,7 @@ echo "== running the browser test"
 NODE_TLS_REJECT_UNAUTHORIZED=0 \
 BASE_URL="https://localhost:${HTTPS_PORT}" \
 MAILPIT_URL="http://127.0.0.1:8126" \
+MOCK_IDP_ISSUER="https://mock-idp:9443" \
 BACKEND_EXEC="${DC[*]} exec -T backend" \
 ARTIFACTS_DIR="$HERE/artifacts" \
   node ui.mjs

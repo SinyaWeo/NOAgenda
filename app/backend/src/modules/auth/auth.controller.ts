@@ -10,6 +10,7 @@ import {
   HttpCode,
   HttpStatus,
   Logger,
+  Param,
   UnauthorizedException,
   ForbiddenException,
 } from '@nestjs/common';
@@ -25,6 +26,8 @@ import { SessionMeta } from '../session/session.service';
 import { registrationPolicy, adminAllowsRegistration } from '../user/registration';
 import { AppSettingsService } from '../app-settings/app-settings.service';
 import { Public } from '../../common/decorators/public.decorator';
+import { OidcService } from '../oidc/oidc.service';
+import { OidcCallbackDto } from '../oidc/dto/oidc.dto';
 
 const COOKIE_NAME = 'noa_rt';
 const isProd = () => process.env.NODE_ENV === 'production';
@@ -60,6 +63,7 @@ export class AuthController {
     private readonly authService: AuthService,
     private readonly emailVerification: EmailVerificationService,
     private readonly appSettings: AppSettingsService,
+    private readonly oidc: OidcService,
   ) {}
 
   private meta(req: AuthRequest): SessionMeta {
@@ -109,6 +113,7 @@ export class AuthController {
       inviteRequired: policy.inviteRequired,
       demoMode: isDemoMode(),
       ...(isDemoMode() ? { demoUsers: demoUserList() } : {}),
+      ssoProviders: await this.oidc.publicProviders(),
     };
   }
 
@@ -145,6 +150,33 @@ export class AuthController {
       if (err instanceof UnauthorizedException) this.logger.warn(`Failed 2FA code from ${req.ip}`);
       throw err;
     }
+  }
+
+  /**
+   * Single sign-on, step 1: the identity provider's URL to send the browser to, and the sealed flow the page
+   * keeps (sessionStorage) and sends back with the answer.
+   */
+  @Post('oidc/:slug/start')
+  @Throttle({ default: { ttl: 60000, limit: loginLimit } })
+  @HttpCode(HttpStatus.OK)
+  startSso(@Param('slug') slug: string): Promise<{ url: string; flow: string }> {
+    return this.oidc.start(slug, 'login');
+  }
+
+  /**
+   * Single sign-on, step 2: the page the IdP redirected to hands over its answer. Answers like `login`
+   * (a session, or the 2FA challenge for an account with 2FA on).
+   */
+  @Post('oidc/callback')
+  @Throttle({ default: { ttl: 60000, limit: loginLimit } })
+  @HttpCode(HttpStatus.OK)
+  async finishSso(
+    @Body() body: OidcCallbackDto,
+    @Request() req: AuthRequest,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const user = await this.oidc.signIn(body.flow, body.query);
+    return this.respond(res, await this.authService.completeSignIn(user, this.meta(req)));
   }
 
   /** Cookie-authenticated: no bearer token needed (the access token may have just expired). */

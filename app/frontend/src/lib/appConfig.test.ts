@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const apiFetch = vi.fn();
 vi.mock('./api', () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a) }));
 
-import { isMultiUserPage, loadAppConfig, singleUserMode } from './appConfig.svelte';
+import { isMultiUserPage, loadAppConfig, singleUserMode, ssoProviders } from './appConfig.svelte';
 
 const answer = (body: unknown, ok = true) => ({ ok, json: async () => body });
 
@@ -11,6 +11,15 @@ describe('loadAppConfig', () => {
 	beforeEach(() => {
 		apiFetch.mockReset();
 		singleUserMode.current = false;
+	});
+
+	it('takes the single sign-on buttons from /auth/config', async () => {
+		apiFetch.mockResolvedValue(answer({ ssoProviders: [{ slug: 'google', name: 'Google' }] }));
+		await loadAppConfig();
+		expect(ssoProviders.current).toEqual([{ slug: 'google', name: 'Google' }]);
+		apiFetch.mockResolvedValue(answer({}));
+		await loadAppConfig();
+		expect(ssoProviders.current).toEqual([]);
 	});
 
 	it('takes single-user mode from /auth/config', async () => {

@@ -3,6 +3,7 @@ import { AuthController } from '../auth.controller';
 import { AuthService } from '../auth.service';
 import { AppSettingsService } from '../../app-settings/app-settings.service';
 import { EmailVerificationService } from '../../email-verification/email-verification.service';
+import { OidcService } from '../../oidc/oidc.service';
 
 describe('AuthController', () => {
   let controller: AuthController;
@@ -18,6 +19,7 @@ describe('AuthController', () => {
         },
         { provide: EmailVerificationService, useValue: { required: false } },
         { provide: AppSettingsService, useValue: { get: jest.fn() } },
+        { provide: OidcService, useValue: { publicProviders: jest.fn(async () => []) } },
       ],
     }).compile();
     controller = module.get<AuthController>(AuthController);

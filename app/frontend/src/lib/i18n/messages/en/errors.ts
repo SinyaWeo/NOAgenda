@@ -117,5 +117,22 @@ export const messages = {
 	'errors.server.projectRelationType': 'A project can only be related to another project.',
 	'errors.server.subprojectAfterParent': 'A subproject cannot be due after a project above it.',
 	'errors.server.dueAfterDeadline':
-		'Some items are due after this deadline: {tasks} tasks, {subprojects} subprojects. Move them first.'
+		'Some items are due after this deadline: {tasks} tasks, {subprojects} subprojects. Move them first.',
+	'errors.server.ssoUnknownProvider': 'Unknown sign-in provider',
+	'errors.server.ssoNotLinked': 'No account here is linked to this sign-in.',
+	'errors.server.ssoExpired': 'The sign-in has expired. Please start again.',
+	'errors.server.ssoFailed': 'Sign-in with the identity provider failed.',
+	'errors.server.ssoUnreachable': 'The identity provider cannot be reached right now.',
+	'errors.server.ssoDomain': 'This account cannot be used here: its email domain is not allowed.',
+	'errors.server.ssoTaken': 'This account is already linked to another user.',
+	'errors.server.ssoAlreadyLinked': 'You already linked an account of this provider. Unlink it first.',
+	'errors.server.ssoLinkedAlready': 'This account is already linked.',
+	'errors.server.ssoIdentityNotFound': 'Linked account not found.',
+	'errors.server.ssoProviderNotFound': 'Provider not found.',
+	'errors.server.ssoSlugTaken': 'Another provider already uses this short name.',
+	'errors.server.ssoSlugFormat': 'The short name may contain lowercase letters, digits and dashes only.',
+	'errors.server.ssoIssuerHttps': 'The issuer must use https.',
+	'errors.server.ssoDiscoveryFailed': 'Could not read the OpenID configuration of the issuer: {reason}',
+	'errors.server.ssoInvalidScope': 'Invalid scope “{value}”',
+	'errors.server.ssoInvalidDomain': 'Invalid email domain “{value}”'
 } as const;

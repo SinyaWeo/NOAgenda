@@ -185,5 +185,60 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.users.mfaResetConfirm':
 		'Vypnout dvoufázové ověření uživateli {username}? Udělejte to jen tehdy, když ztratil telefon i záložní kódy. Dostane o tom e-mail.',
 	'admin.users.mfaReset': 'Dvoufázové ověření uživatele {username} je vypnuté',
-	'admin.users.mfaResetFailed': 'Dvoufázové ověření uživatele {username} se nepodařilo vypnout: {reason}'
+	'admin.users.mfaResetFailed': 'Dvoufázové ověření uživatele {username} se nepodařilo vypnout: {reason}',
+	'admin.dashboard.sso': 'Jednotné přihlášení',
+	'admin.dashboard.ssoHint':
+		'Přihlášení přes Google, Entra ID, Keycloak a další poskytovatele OpenID Connect',
+	'admin.sso.pageTitle': 'Správa — Jednotné přihlášení',
+	'admin.sso.title': 'Jednotné přihlášení',
+	'admin.sso.intro':
+		'Lidé se přihlašují účtem u poskytovatele OpenID Connect. Účty se tím nikdy nezakládají: přihlášení vede do existujícího účtu přes propojený účet, nebo přes ověřenou e‑mailovou adresu, pokud to povolíte.',
+	'admin.sso.pluginOff':
+		'Jednotné přihlášení je vypnuté, přihlašovací stránka proto žádná tlačítka nezobrazuje.',
+	'admin.sso.pluginLink': 'Zapněte ho v Pluginech.',
+	'admin.sso.redirectUri': 'Adresa pro přesměrování (redirect URI)',
+	'admin.sso.redirectUriHelp':
+		'Zaregistrujte tuto adresu u každého poskytovatele jako adresu pro přesměrování (callback) klienta.',
+	'admin.sso.copy': 'Kopírovat',
+	'admin.sso.copied': 'Zkopírováno',
+	'admin.sso.add': 'Přidat poskytovatele',
+	'admin.sso.empty': 'Zatím žádní poskytovatelé.',
+	'admin.sso.saved': '{name}: uloženo',
+	'admin.sso.deleted': '{name}: smazáno',
+	'admin.sso.confirmDelete':
+		'Smazat {name}? Účty propojené přes něj se odpojí a nikdo se jím už nebude moct přihlásit.',
+	'admin.sso.status.on': 'zapnuto',
+	'admin.sso.status.off': 'vypnuto',
+	'admin.sso.linkByEmailOn': 'Propojuje podle ověřeného e‑mailu',
+	'admin.sso.linkByEmailOff': 'Propojení jen v nastavení',
+	'admin.sso.onlyDomains': 'jen {domains}',
+	'admin.sso.form.addTitle': 'Přidat poskytovatele',
+	'admin.sso.form.editTitle': 'Upravit {name}',
+	'admin.sso.form.checking': 'Ověřuji poskytovatele…',
+	'admin.sso.field.name': 'Popisek tlačítka',
+	'admin.sso.field.slug': 'Krátký název',
+	'admin.sso.field.issuer': 'Adresa vydavatele (issuer)',
+	'admin.sso.field.clientId': 'ID klienta',
+	'admin.sso.field.clientSecret': 'Tajný klíč klienta',
+	'admin.sso.field.scopes': 'Rozsahy (scopes)',
+	'admin.sso.field.allowedDomains': 'Povolené e‑mailové domény',
+	'admin.sso.field.linkByEmail': 'Propojit první přihlášení s účtem se stejným ověřeným e‑mailem',
+	'admin.sso.field.enabled': 'Zobrazit na přihlašovací stránce',
+	'admin.sso.field.sortOrder': 'Pořadí',
+	'admin.sso.help.name': 'Zobrazí se jako „Přihlásit se přes …“.',
+	'admin.sso.help.slug': 'Malá písmena, číslice a pomlčky; používá se v adresách.',
+	'admin.sso.help.issuer':
+		'Musí používat https. Při uložení se ověří jeho /.well-known/openid-configuration.',
+	'admin.sso.help.secretSet': 'Uloženo. Novou hodnotou ho nahradíte.',
+	'admin.sso.help.clearSecret': 'Odebrat uložený klíč',
+	'admin.sso.help.secretOptional': 'U veřejného klienta (jen PKCE) nechte prázdné.',
+	'admin.sso.help.allowedDomains': 'Oddělte čárkami. Prázdné znamená jakoukoli doménu.',
+	'admin.sso.help.linkByEmail':
+		'Jen když poskytovatel uvádí adresu jako ověřenou, a nejvýš jeden účet tohoto poskytovatele na uživatele. Jinak si lidé účty propojí v nastavení.',
+	'admin.users.identitiesTip': 'Propojené přihlašovací účty',
+	'admin.users.identities.title': 'Propojené přihlašovací účty uživatele {username}',
+	'admin.users.identities.none': 'Žádné propojené účty.',
+	'admin.users.identities.confirmUnlink':
+		'Odpojit účet {provider} uživatele {username}? Pak se jím už nebude moct přihlásit.',
+	'admin.users.identities.unlinked': 'Účet {provider} uživatele {username} je odpojený'
 };

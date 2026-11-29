@@ -121,5 +121,22 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.server.projectRelationType': 'Projekt lze propojit jen s jiným projektem.',
 	'errors.server.subprojectAfterParent': 'Podprojekt nemůže mít termín později než projekt nad ním.',
 	'errors.server.dueAfterDeadline':
-		'Po tomto termínu jsou splatné další položky: úkoly {tasks}, podprojekty {subprojects}. Nejdřív je přesuňte.'
+		'Po tomto termínu jsou splatné další položky: úkoly {tasks}, podprojekty {subprojects}. Nejdřív je přesuňte.',
+	'errors.server.ssoUnknownProvider': 'Neznámý poskytovatel přihlášení',
+	'errors.server.ssoNotLinked': 'S tímto přihlášením tu není propojen žádný účet.',
+	'errors.server.ssoExpired': 'Přihlášení vypršelo. Začněte prosím znovu.',
+	'errors.server.ssoFailed': 'Přihlášení u poskytovatele identity se nezdařilo.',
+	'errors.server.ssoUnreachable': 'Poskytovatel identity je teď nedostupný.',
+	'errors.server.ssoDomain': 'Tento účet tu nelze použít: jeho e‑mailová doména není povolená.',
+	'errors.server.ssoTaken': 'Tento účet je už propojený s jiným uživatelem.',
+	'errors.server.ssoAlreadyLinked': 'Účet tohoto poskytovatele už máte propojený. Nejdřív ho odpojte.',
+	'errors.server.ssoLinkedAlready': 'Tento účet je už propojený.',
+	'errors.server.ssoIdentityNotFound': 'Propojený účet nebyl nalezen.',
+	'errors.server.ssoProviderNotFound': 'Poskytovatel nebyl nalezen.',
+	'errors.server.ssoSlugTaken': 'Tento krátký název už používá jiný poskytovatel.',
+	'errors.server.ssoSlugFormat': 'Krátký název smí obsahovat jen malá písmena, číslice a pomlčky.',
+	'errors.server.ssoIssuerHttps': 'Adresa vydavatele musí používat https.',
+	'errors.server.ssoDiscoveryFailed': 'Konfiguraci OpenID vydavatele se nepodařilo načíst: {reason}',
+	'errors.server.ssoInvalidScope': 'Neplatný rozsah (scope) „{value}“',
+	'errors.server.ssoInvalidDomain': 'Neplatná e‑mailová doména „{value}“'
 };

@@ -8,6 +8,7 @@ import { ApiTokenModule } from '../api-token/api-token.module';
 import { EmailVerificationModule } from '../email-verification/email-verification.module';
 import { AppSettingsModule } from '../app-settings/app-settings.module';
 import { MfaModule } from '../mfa/mfa.module';
+import { OidcModule } from '../oidc/oidc.module';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { StepUpController } from './step-up.controller';
@@ -22,6 +23,7 @@ import { PasswordResetToken } from './password-reset-token.entity';
     EmailVerificationModule,
     AppSettingsModule,
     MfaModule,
+    OidcModule,
     PassportModule,
     TypeOrmModule.forFeature([PasswordResetToken]),
     JwtModule.registerAsync({

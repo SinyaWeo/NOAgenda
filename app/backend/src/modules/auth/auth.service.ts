@@ -10,6 +10,7 @@ import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UserService } from '../user/user.service';
+import type { User } from '../user/user.entity';
 import { PasswordResetToken } from './password-reset-token.entity';
 import { SessionService, SessionMeta } from '../session/session.service';
 import { EmailVerificationService } from '../email-verification/email-verification.service';
@@ -109,23 +110,36 @@ export class AuthService {
     }
     this.throttle.clear(username, meta.ip);
 
-    if (user.isLocked) {
-      // Only reachable with the correct password, so this does not disclose accounts.
-      throw new ForbiddenException('Account is locked');
-    }
-
-    if (this.emailVerification.required && !user.isEmailConfirmed) {
-      // Only reachable with the correct password, so this does not disclose accounts.
-      throw new ForbiddenException({ code: 'EMAIL_NOT_VERIFIED', message: 'Please verify your email address first' });
-    }
+    // Only reachable with the correct password, so this does not disclose accounts.
+    this.assertMaySignIn(user);
 
     if (needsRehash(user.password)) {
       await this.userService.setPasswordHash(user.id, await hashPassword(password));
     }
     if (user.failedLoginAttempts || user.lockedUntil) await this.userService.resetLoginState(user.id);
 
+    return this.openSessionOrChallenge(user, meta);
+  }
+
+  /**
+   * Sign in a user who has proven who they are some other way (single sign-on): the same account checks
+   * as after a correct password, and with 2FA on the code is still asked for (`loginWithCode`).
+   */
+  async completeSignIn(user: User, meta: SessionMeta = {}): Promise<AuthResult | MfaChallenge> {
+    this.assertMaySignIn(user);
+    return this.openSessionOrChallenge(user, meta);
+  }
+
+  private assertMaySignIn(user: User): void {
+    if (user.isLocked) throw new ForbiddenException('Account is locked');
+    if (this.emailVerification.required && !user.isEmailConfirmed) {
+      throw new ForbiddenException({ code: 'EMAIL_NOT_VERIFIED', message: 'Please verify your email address first' });
+    }
+  }
+
+  private async openSessionOrChallenge(user: User, meta: SessionMeta): Promise<AuthResult | MfaChallenge> {
     if (user.totpEnabledAt) {
-      // No session yet: only a short-lived token that says "the password was right" for this account.
+      // No session yet: only a short-lived token that says "the first step (password or SSO) was right".
       const mfaToken = this.jwtService.sign(
         { sub: user.id, purpose: MFA_PURPOSE, jti: randomToken(16) },
         { expiresIn: MFA_CHALLENGE_TTL },

@@ -55,6 +55,8 @@ describe('public routes (everything else needs a session or API token)', () => {
       'POST /auth/login',
       'POST /auth/login/code',
       'POST /auth/logout',
+      'POST /auth/oidc/:slug/start',
+      'POST /auth/oidc/callback',
       'POST /auth/password/reset',
       'POST /auth/password/token',
       'POST /auth/refresh',

@@ -1,9 +1,26 @@
 # Extra services/settings layered on docker/docker-compose.prod.yml for the browser test.
-# Not for production: it adds a mail sink and relaxes the login and registration rate limits.
+# Not for production: it adds a mail sink and a mock OpenID Connect provider, trusts that provider's
+# throwaway certificate, and relaxes the login and registration rate limits.
 services:
   mailpit:
     image: axllent/mailpit:v1.33
     ports: ["127.0.0.1:8126:8025"]   # web/API; the backend reaches SMTP on mailpit:1025 inside the network
+    networks: [internal]
+  # Single sign-on test double (mock-idp/server.mjs). The backend reaches it as https://mock-idp:9443 inside
+  # the network, the browser through the published port. run.sh makes its certificate (MOCK_IDP_CERTS).
+  mock-idp:
+    image: node:26-alpine
+    command: ["node", "/idp/server.mjs"]
+    environment:
+      ISSUER: https://mock-idp:9443
+      BROWSER_BASE: https://localhost:${MOCK_IDP_PORT:-9443}
+      CLIENT_ID: noagenda-e2e
+      CLIENT_SECRET: e2e-client-secret
+      REDIRECT_URI: ${PUBLIC_ORIGIN}/user/login/sso
+    volumes:
+      - ${MOCK_IDP_DIR}:/idp:ro
+      - ${MOCK_IDP_CERTS}:/certs:ro
+    ports: ["127.0.0.1:${MOCK_IDP_PORT:-9443}:9443"]
     networks: [internal]
   backend:
     environment:
@@ -12,3 +29,7 @@ services:
       LOGIN_RATE_LIMIT: "100"
       REGISTRATION_RATE_LIMIT: "100"   # the test registers two users per run; reruns against a KEEP=1 stack add up
       REGISTRATION_INVITE_CODE: e2e-invite-code   # soft-launch mode: registering needs this code
+      OIDC_ALLOW_PRIVATE_ISSUERS: "true"   # the mock IdP is on the internal Docker network
+      NODE_EXTRA_CA_CERTS: /idp-ca/ca.pem  # ...with a certificate from run.sh's throwaway CA
+    volumes:
+      - ${MOCK_IDP_CERTS}/ca.pem:/idp-ca/ca.pem:ro

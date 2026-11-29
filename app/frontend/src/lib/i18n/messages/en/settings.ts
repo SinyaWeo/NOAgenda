@@ -232,5 +232,20 @@ export const messages = {
 	'settings.security.gateText':
 		'Your account must use two-factor authentication (required by an administrator or one of your teams). Set it up to continue.',
 	'settings.security.signOut': 'Sign out',
-	'settings.security.fileHeading': '{app} recovery codes for {username}'
+	'settings.security.fileHeading': '{app} recovery codes for {username}',
+	'settings.identities.title': 'Linked sign-in accounts',
+	'settings.identities.intro':
+		'Sign in with an account at one of these providers instead of your password. Its email address does not have to match yours.',
+	'settings.identities.none': 'No account is linked yet.',
+	'settings.identities.link': 'Link {provider}',
+	'settings.identities.linked': '{provider} account linked',
+	'settings.identities.unlink': 'Unlink',
+	'settings.identities.unlinked': '{provider} account unlinked',
+	'settings.identities.confirmUnlink':
+		'Unlink your {provider} account? You will no longer be able to sign in with it.',
+	'settings.identities.lastUsed': 'last used {date}',
+	'settings.identities.linkedOn': 'linked {date}',
+	'settings.identities.unknownProvider': 'Removed provider',
+	'settings.identities.passwordHint':
+		'Your password keeps working. If you have never set one, use “Forgot password?” on the sign-in page.'
 } as const;

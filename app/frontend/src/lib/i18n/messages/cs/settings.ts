@@ -234,5 +234,19 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.security.gateText':
 		'Váš účet musí používat dvoufázové ověření (vyžaduje ho správce nebo některý z vašich týmů). Pro pokračování si ho nastavte.',
 	'settings.security.signOut': 'Odhlásit se',
-	'settings.security.fileHeading': 'Záložní kódy {app} pro {username}'
+	'settings.security.fileHeading': 'Záložní kódy {app} pro {username}',
+	'settings.identities.title': 'Propojené přihlašovací účty',
+	'settings.identities.intro':
+		'Místo hesla se můžete přihlásit účtem u některého z těchto poskytovatelů. Jeho e‑mailová adresa nemusí odpovídat té vaší.',
+	'settings.identities.none': 'Zatím není propojen žádný účet.',
+	'settings.identities.link': 'Propojit {provider}',
+	'settings.identities.linked': 'Účet {provider} je propojený',
+	'settings.identities.unlink': 'Odpojit',
+	'settings.identities.unlinked': 'Účet {provider} je odpojený',
+	'settings.identities.confirmUnlink': 'Odpojit účet {provider}? Pak se jím už nebudete moct přihlásit.',
+	'settings.identities.lastUsed': 'naposledy použit {date}',
+	'settings.identities.linkedOn': 'propojen {date}',
+	'settings.identities.unknownProvider': 'Odebraný poskytovatel',
+	'settings.identities.passwordHint':
+		'Vaše heslo dál funguje. Pokud jste si ho nikdy nenastavili, použijte na přihlašovací stránce „Zapomněli jste heslo?“.'
 };

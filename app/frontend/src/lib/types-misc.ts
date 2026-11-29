@@ -165,3 +165,36 @@ export interface TemplateSummary {
 export interface TemplateDetail extends TemplateSummary {
 	tree: { version: number; kind: 'project' | 'task'; root: TemplateNode };
 }
+
+/** A single sign-on provider as the sign-in page and settings see it (from `/auth/config`). */
+export interface SsoProvider {
+	slug: string;
+	name: string;
+}
+
+/** GET /user/identities: an account at an identity provider linked to the user. */
+export interface LinkedIdentity {
+	id: number;
+	providerId: number;
+	providerSlug: string;
+	providerName: string;
+	/** The address at the provider (display only; may differ from the account's own). */
+	email: string | null;
+	createdAt: string;
+	lastLoginAt: string | null;
+}
+
+/** GET /admin/sso/providers: one identity provider (the client secret itself is never returned). */
+export interface AdminSsoProvider {
+	id: number;
+	slug: string;
+	name: string;
+	issuer: string;
+	clientId: string;
+	hasClientSecret: boolean;
+	scopes: string;
+	linkByEmail: boolean;
+	allowedDomains: string | null;
+	enabled: boolean;
+	sortOrder: number;
+}

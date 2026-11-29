@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { demoMode, singleUserMode } from '#lib/appConfig.svelte.js';
+	import { demoMode, singleUserMode, ssoProviders } from '#lib/appConfig.svelte.js';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import DeleteUserDialog from '#lib/components/DeleteUserDialog.svelte';
 	import AddUserDialog from '#lib/components/AddUserDialog.svelte';
 	import UserProjectsDialog from '#lib/components/UserProjectsDialog.svelte';
+	import UserIdentitiesDialog from '#lib/components/sso/UserIdentitiesDialog.svelte';
 	import { errMessage } from '#lib/errors.js';
 	import { onMount } from 'svelte';
 	import { t, fmt, type MessageKey } from '#lib/i18n/index.js';
@@ -24,6 +25,7 @@
 	} from 'flowbite-svelte';
 	import {
 		EnvelopeSolid,
+		FingerprintOutline,
 		FolderOpenSolid,
 		LockSolid,
 		LockOpenSolid,
@@ -42,6 +44,8 @@
 	/** The user whose projects dialog is open. */
 	let showingProjects = $state<User | null>(null);
 	let adding = $state(false);
+	/** The user whose linked sign-in accounts (single sign-on) are shown. */
+	let showingIdentities = $state<User | null>(null);
 
 	onMount(async () => {
 		await loadUsers();
@@ -247,6 +251,16 @@
 								>
 									<EnvelopeSolid class="w-4 h-4" />
 								</Button>{/if}
+							{#if ssoProviders.current.length && !demoMode.current}<Button
+									size="xs"
+									color="alternative"
+									class="p-2"
+									title={t('admin.users.identitiesTip')}
+									aria-label={t('admin.users.identitiesTip')}
+									onclick={() => (showingIdentities = u)}
+								>
+									<FingerprintOutline class="w-4 h-4" />
+								</Button>{/if}
 							{#if u.totpEnabledAt && !isSelf && !demoMode.current}<Button
 									size="xs"
 									color="alternative"
@@ -296,6 +310,8 @@
 	currentUserId={currentUser?.id}
 	onclose={() => (showingProjects = null)}
 />
+
+<UserIdentitiesDialog user={showingIdentities} onclose={() => (showingIdentities = null)} />
 
 <DeleteUserDialog
 	user={deleting}

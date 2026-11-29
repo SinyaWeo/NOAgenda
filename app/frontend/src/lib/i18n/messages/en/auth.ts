@@ -114,5 +114,22 @@ export const messages = {
 	'auth.mfa.verifying': 'Verifying…',
 	'auth.mfa.useRecovery': 'Lost your phone? Use a recovery code',
 	'auth.mfa.useApp': 'Use a code from the authenticator app',
-	'auth.mfa.back': 'Back to sign-in'
+	'auth.mfa.back': 'Back to sign-in',
+	'auth.sso.or': 'or',
+	'auth.sso.signInWith': 'Sign in with {provider}',
+	'auth.sso.redirecting': 'Opening the sign-in page…',
+	'auth.sso.startFailed': 'Could not start the sign-in.',
+	'auth.sso.storageBlocked':
+		'This browser does not let the sign-in continue (site storage is blocked). Allow it for this site and try again.',
+	'auth.sso.signingIn': 'Signing you in…',
+	'auth.sso.linking': 'Linking the account…',
+	'auth.sso.expired': 'This sign-in was started in another tab or has expired. Please start again.',
+	'auth.sso.noAnswer': 'The identity provider sent no answer. Please start again.',
+	'auth.sso.cancelled': 'The sign-in was cancelled.',
+	'auth.sso.providerError': 'The identity provider refused the sign-in.',
+	'auth.sso.failed': 'Sign-in failed.',
+	'auth.sso.notLinkedHelp':
+		'Sign in with your password once, then link this account in your account settings. Or ask your administrator.',
+	'auth.sso.backToLogin': 'Back to sign-in',
+	'auth.sso.backToSettings': 'Back to settings'
 } as const;

@@ -419,6 +419,125 @@ await page.goto(BASE + '/admin/users');
 await page.waitForFunction(() => document.body.innerText.toLowerCase().includes('users') && !document.body.innerText.includes('Checking permissions'));
 ok('an admin can open the admin area', new URL(page.url()).pathname === '/admin/users');
 
+// ---------- single sign-on (OpenID Connect) against the mock IdP (mock-idp/server.mjs)
+const ISSUER = process.env.MOCK_IDP_ISSUER || 'https://mock-idp:9443';
+const IDP_NAME = `Mock IdP ${run}`;
+/** Admin changes ask for the password again (step-up) unless it was given recently. */
+async function stepUpIfAsked(p) {
+  const field = p.locator('#step-up-password');
+  if (await field.waitFor({ state: 'visible', timeout: 4000 }).then(() => true, () => false)) {
+    await field.fill(PW);
+    await p.click('[data-testid=step-up-confirm]');
+  }
+}
+/** At the mock IdP's form: who signs in there (or cancel). */
+async function atIdp(p, { sub, email = '', verified = true, cancel = false }) {
+  await p.waitForURL(/:\d+\/authorize\?/);
+  if (cancel) return p.click('button[value=cancel]');
+  await p.fill('#sub', sub);
+  await p.fill('#email', email);
+  if (!verified) await p.uncheck('#email_verified');
+  await p.click('button[value=login]');
+}
+/** A fresh browser signs in with the provider; ends on the dashboard or on the callback page's error. */
+async function ssoSignIn(identity) {
+  const c = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'en-US', timezoneId: 'Europe/Prague' });
+  const p = await c.newPage(); watch(p); p.setDefaultTimeout(15000);
+  await p.goto(BASE + '/user/login');
+  await p.click(`button:has-text("Sign in with ${IDP_NAME}")`);
+  await atIdp(p, identity);
+  await p.waitForFunction(() => location.pathname === '/dashboard' || !!document.querySelector('[data-testid=sso-callback] [role=alert]'));
+  // From the page itself: Playwright's p.url() can lag behind a client-side navigation.
+  const path = await p.evaluate(() => location.pathname);
+  // On an error the one-time code must leave the address bar too (it never stays in the history).
+  const codeGone = await p.waitForFunction(() => !location.search.includes('code='), null, { timeout: 5000 }).then(() => true, () => false);
+  const who = path === '/dashboard' ? (await api(p, '/users/me')).body.username : null;
+  const said = (await p.locator('body').innerText()).replace(/\s+/g, ' ');
+  await c.close();
+  return { path, who, said, codeGone };
+}
+
+await page.goto(BASE + '/admin/sso');
+await page.waitForSelector('[data-testid=sso-redirect-uri]');
+ok('SSO admin: warns while single sign-on is switched off', await visible('[data-testid=sso-plugin-off]'));
+const shownRedirect = (await page.locator('[data-testid=sso-redirect-uri]').innerText()).trim();
+ok('SSO admin: shows the redirect URI to register at the provider', shownRedirect === BASE + '/user/login/sso', shownRedirect);
+await page.click('[data-testid=sso-add]');
+await page.fill('#sso-name', IDP_NAME);
+await page.fill('#sso-slug', `mock-${run}`);
+await page.fill('#sso-issuer', ISSUER);
+await page.fill('#sso-client-id', 'noagenda-e2e');
+await page.fill('#sso-client-secret', 'e2e-client-secret');
+await page.getByLabel('Link a first sign-in to the account with the same verified email').check({ force: true });
+await page.click('[data-testid=sso-provider-form] button[type=submit]');
+await stepUpIfAsked(page);
+await page.waitForFunction((n) => document.body.innerText.includes(`${n} saved`) || !!document.querySelector('[data-testid=sso-provider-form] [role=alert]'), IDP_NAME);
+ok('SSO admin: a provider is saved after its discovery document is checked', (await text()).includes(`${IDP_NAME} saved`), (await text()).slice(0, 300));
+ok('SSO admin: the client secret is never sent back', !JSON.stringify((await api(page, '/admin/sso/providers')).body).includes('e2e-client-secret'));
+
+await page.goto(BASE + '/admin/plugins');
+const ssoCard = page.locator('[data-testid=plugin-sso]');
+await ssoCard.waitFor();
+if (!(await ssoCard.innerText()).includes('Switch off')) {
+  await ssoCard.locator('button:has-text("Switch on")').click();
+  await stepUpIfAsked(page);
+}
+await ssoCard.locator('button:has-text("Switch off")').waitFor();
+const ssoCfg = await (await fetch(`${BASE}/api/auth/config`)).json();
+ok('SSO: the sign-in buttons are public once the plugin is on', ssoCfg.ssoProviders?.some((x) => x.slug === `mock-${run}` && x.name === IDP_NAME), JSON.stringify(ssoCfg.ssoProviders));
+
+const u2Sub = `u2-${run}`;
+const firstSso = await ssoSignIn({ sub: u2Sub, email: EMAIL2 });
+ok('SSO: a first sign-in with a verified email reaches that account', firstSso.path === '/dashboard' && firstSso.who === USER2, JSON.stringify(firstSso).slice(0, 300));
+ok('SSO: the user is told by email that a sign-in method was added', !!(await mailText(EMAIL2, 'sign-in method')));
+const again = await ssoSignIn({ sub: u2Sub, email: `changed-${run}@elsewhere.test`, verified: false });
+ok('SSO: later sign-ins match the provider account, not the email', again.who === USER2, JSON.stringify(again).slice(0, 300));
+const stranger = await ssoSignIn({ sub: `stranger-${run}`, email: `nobody-${run}@example.test` });
+ok('SSO: a provider account linked to nobody gets an explanation, no session', stranger.path === '/user/login/sso' && stranger.said.includes('No account here is linked') && stranger.said.includes('link this account'), stranger.said.slice(0, 300));
+ok('SSO: the one-time code does not stay in the address bar', firstSso.codeGone && stranger.codeGone);
+const unverified = await ssoSignIn({ sub: `unverified-${run}`, email: EMAIL, verified: false });
+ok('SSO: an unverified email never links an account', unverified.path === '/user/login/sso', unverified.said.slice(0, 200));
+const cancelled = await ssoSignIn({ cancel: true });
+ok('SSO: cancelling at the provider is explained', cancelled.said.includes('The sign-in was cancelled'), cancelled.said.slice(0, 200));
+{
+  const c = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'en-US' });
+  const p = await c.newPage(); watch(p);
+  await p.goto(BASE + '/user/login/sso?code=forged&state=forged');
+  await p.waitForSelector('[data-testid=sso-callback] [role=alert]');
+  ok('SSO: an answer this tab did not ask for is refused', (await p.locator('body').innerText()).includes('started in another tab or has expired'));
+  await c.close();
+}
+
+// Linking from settings: the provider account's email does not have to match the user's.
+const adminSub = `admin-${run}`, otherMail = `elsewhere-${run}@gmail.test`;
+await page.goto(BASE + '/user/settings/security');
+const linked = page.locator('[data-testid=linked-accounts]');
+await linked.locator(`button:has-text("Link ${IDP_NAME}")`).click();
+await atIdp(page, { sub: adminSub, email: otherMail, verified: false });
+await page.waitForURL(/\/user\/settings\/security/);
+await linked.waitFor();
+await page.waitForFunction((m) => document.querySelector('[data-testid=linked-accounts]')?.textContent.includes(m), otherMail);
+ok('SSO: a signed-in user links a provider account with a different email', (await linked.innerText()).includes(IDP_NAME));
+const viaLink = await ssoSignIn({ sub: adminSub, email: otherMail, verified: false });
+ok('SSO: the linked provider account signs in to that user', viaLink.who === USER, JSON.stringify(viaLink).slice(0, 300));
+await linked.locator('button:has-text("Unlink")').click();
+await page.click('[data-testid=confirm-accept]');
+await page.waitForFunction(() => document.querySelector('[data-testid=linked-accounts]')?.textContent.includes('No account is linked yet'));
+const afterUnlink = await ssoSignIn({ sub: adminSub, email: otherMail, verified: false });
+ok('SSO: after unlinking, that provider account no longer signs in', afterUnlink.path === '/user/login/sso', afterUnlink.said.slice(0, 200));
+
+// The admin sees and removes another user's linked account.
+await page.goto(BASE + '/admin/users');
+await page.getByRole('row').filter({ hasText: USER2 }).getByRole('button', { name: 'Linked sign-in accounts' }).click();
+const idDialog = page.getByRole('dialog');
+await idDialog.getByText(IDP_NAME).waitFor();
+await idDialog.locator('button:has-text("Unlink")').click();
+await page.click('[data-testid=confirm-accept]');
+await stepUpIfAsked(page);
+await idDialog.getByText('No linked accounts.').waitFor();
+ok('SSO admin: an admin unlinks another user’s provider account', true);
+await page.keyboard.press('Escape');
+
 // ---------- mobile layout
 const mobile = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'en-US', viewport: { width: 375, height: 812 }, storageState: await ctx.storageState() });
 const m = await mobile.newPage(); watch(m); m.setDefaultTimeout(15000);

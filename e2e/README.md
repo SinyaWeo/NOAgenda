@@ -9,7 +9,8 @@ KEEP=1 e2e/run.sh     # leave the stack running afterwards for poking around
 ```
 
 Needs Docker with the compose plugin and Node 20+. The first run downloads Chromium (~130 MB).
-Ports used on the host: 8443, 8088 (Caddy) and 8126 (mail sink UI/API); override with `HTTPS_PORT` / `HTTP_PORT`.
+Ports used on the host: 8443, 8088 (Caddy), 8126 (mail sink UI/API) and 9443 (mock IdP); override with
+`HTTPS_PORT` / `HTTP_PORT` / `MOCK_IDP_PORT`.
 
 ## What it checks
 - Protected pages redirect to sign-in and return you afterwards; no protected content is rendered while signed out
@@ -22,6 +23,9 @@ Ports used on the host: 8443, 8088 (Caddy) and 8126 (mail sink UI/API); override
   subproject, is refused when commenting, and gets a permission message on a project not shared with them
 - Task status change, duplicate-label error message, sessions list, data export download, account-deletion request/cancel
 - Silent refresh with an expired or missing access token (HttpOnly + Secure + SameSite=Strict cookie scoped to `/api/auth`)
+- Single sign-on against a mock OpenID Connect provider (`mock-idp/`, https with a throwaway CA): admin setup with
+  step-up, linking by verified email, matching by `sub`, refusals (no account, unverified email, cancelled, a
+  forged answer), linking from settings with a different email, unlinking by the user and by an admin
 - Skip link, accessible names, page titles, 404 page, admin area hidden from non-admins, mobile drawer and no horizontal scroll
 - No Content-Security-Policy violations or uncaught script errors on any page
 

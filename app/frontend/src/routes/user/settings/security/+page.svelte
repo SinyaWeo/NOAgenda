@@ -2,6 +2,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import TotpSetup from '#lib/components/mfa/TotpSetup.svelte';
 	import RecoveryCodes from '#lib/components/mfa/RecoveryCodes.svelte';
+	import LinkedAccounts from '#lib/components/sso/LinkedAccounts.svelte';
 	import { demoMode } from '#lib/appConfig.svelte.js';
 	import { apiGetAuth, apiPostAuth } from '#lib/api.js';
 	import { authSession, patchCurrentUser } from '#lib/auth.svelte.js';
@@ -219,4 +220,5 @@
 			{/if}
 		</Card>
 	{/if}
+	<LinkedAccounts />
 </div>

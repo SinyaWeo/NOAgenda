@@ -2,12 +2,14 @@
 """
 Authorization smoke test for the NOAgenda API (2FA included; see the summary line for the count).
 
-Registers three throwaway users (alice, bob, carol) and verifies that one user
+Registers throwaway users (alice, bob, carol, ...) and verifies that one user
 cannot read or change another user's projects/tasks/comments/attachments/
 webhooks/etc., that mass-assignment and id-takeover attempts fail, that the
 role-escalation payload is rejected, that read/write sharing behaves, and that
 team roles hold: a manager runs only their own team, members and outsiders
 cannot, only the app admin appoints managers, and a team always keeps a manager.
+Single sign-on: the public OIDC routes refuse forged input, linked identities are
+reachable only by their owner (and the app admin); no identity provider is needed.
 
 The app-admin part needs an admin. With SQL_CMD set (a command that reads SQL from
 stdin, e.g. SQL_CMD='mysql -h127.0.0.1 -uroot -pSECRET noagenda_ci -N') a fourth user
@@ -517,6 +519,23 @@ s, _ = call('POST', '/user/mfa/disable', {'password': 'password123', 'code': '00
 s, _ = call('POST', '/user/mfa/disable', {'password': 'password123', 'code': grec[1]}, G2); check('gina switches 2FA off (recovery code)', s, 204)
 s, l = call('POST', '/auth/login', {'username': 'gina', 'password': 'password123'}); check('sign-in is one step again', (s, 'access_token' in l), (200, True))
 
+# --- 7b. single sign-on (OIDC): nothing usable while off, forged flows refused, identities stay private
+s, cfg = call('GET', '/auth/config'); check('no sign-in providers while single sign-on is off', (s, cfg.get('ssoProviders')), (200, []))
+s, _ = call('POST', '/auth/oidc/nope/start'); check('an unknown provider cannot be started', s, 404)
+forged = json.dumps({'id': 'x', 'providerId': 1, 'purpose': 'login', 'state': 's', 'nonce': 'n', 'verifier': 'v', 'expiresAt': 9999999999999})
+s, _ = call('POST', '/auth/oidc/callback', {'flow': forged, 'query': 'code=c&state=s'}); check('a hand-written (unsealed) flow is refused', s, 401)
+s, _ = call('POST', '/auth/oidc/callback', {'flow': 'enc:v1:00000000:AAAA:AAAA', 'query': 'code=c'}); check('a forged sealed flow is refused', s, 401)
+s, _ = call('POST', '/auth/oidc/callback', {'query': 'code=c'}); check('the callback validates its input', s, 400)
+s, r = call('GET', '/user/identities', None, A); check('alice has no linked accounts', (s, r), (200, []))
+s, _ = call('POST', '/user/identities/nope/link', None, A); check('linking an unknown provider is refused', s, 404)
+s, _ = call('POST', '/user/identities/link/callback', {'flow': forged, 'query': 'code=c'}, A); check('a forged link flow is refused', s, 401)
+s, _ = call('POST', '/user/identities/link/callback', {'flow': forged, 'query': 'code=c'}); check('linking needs a session', s, 401)
+s, _ = call('DELETE', '/user/identities/999999', None, A); check('unlinking a missing identity is a 404', s, 404)
+s, _ = call('GET', '/user/identities', None, tok['rawToken']); check('an API token cannot reach linked accounts', s, 403)
+s, _ = call('GET', '/admin/sso/providers', None, Bt); check('a normal user cannot list identity providers', s, 403)
+s, _ = call('POST', '/admin/sso/providers', {'slug': 'x', 'name': 'X', 'issuer': 'https://idp.example', 'clientId': 'x'}, Bt); check('a normal user cannot add one', s, 403)
+s, _ = call('GET', f'/admin/sso/users/{aid}/identities', None, Bt); check("a normal user cannot see someone's linked accounts", s, 403)
+
 if SQL:
     did, D = user('dave')
     subprocess.run(SQL, shell=True, input="UPDATE users SET role='admin' WHERE username='dave';", text=True, check=True, capture_output=True)
@@ -530,7 +549,7 @@ if SQL:
     s, _ = call('POST', '/user/step-up', {'password': 'wrong-password'}, D); check('step-up refuses a wrong password', s, 400)
     s, _ = call('POST', '/user/step-up', {'password': 'password123'}, D); check('an admin steps up', s, 200)
     # Plugins: the admin switches the chat webhook on; each user sets up their own, write-only address.
-    s, pl = call('GET', '/admin/plugins', None, D); check('admin lists the built-in plugins', (s, [p['key'] for p in pl]), (200, ['chat-webhook']))
+    s, pl = call('GET', '/admin/plugins', None, D); check('admin lists the built-in plugins', (s, [p['key'] for p in pl]), (200, ['chat-webhook', 'sso']))
     s, _ = call('PATCH', '/admin/plugins/chat-webhook', {'config': {'allowedHosts': 'https://bad/x'}}, D); check('bad allowed hosts are refused', s, 400)
     s, pl = call('PATCH', '/admin/plugins/chat-webhook', {'enabled': True}, D); check('admin switches the chat webhook on', (s, pl.get('enabled')), (200, True))
     s, pub = call('GET', '/plugins', None, Bt); check('users see it offered', (s, [p['key'] for p in pub]), (200, ['chat-webhook']))
@@ -545,6 +564,35 @@ if SQL:
     check('the data export lists the channel but not its address', (s, [c['plugin'] for c in ex.get('notificationChannels', [])], 'hook-of-bob' in json.dumps(ex)), (200, ['chat-webhook'], False))
     s, pl = call('PATCH', '/admin/plugins/chat-webhook', {'enabled': False}, D); check('admin switches it off again', (s, pl.get('enabled')), (200, False))
     s, _ = call('GET', '/user/plugins', None, Bt); check('...and it is no longer offered', (s, _), (200, []))
+    # Single sign-on. There is no identity provider here, so a provider and identities are put in the database.
+    def sql(q): return subprocess.run(SQL, shell=True, input=q, text=True, capture_output=True, check=True).stdout.strip()
+    sso = {'slug': 'smoke', 'name': 'Smoke IdP', 'issuer': 'https://idp.invalid', 'clientId': 'noagenda'}
+    s, r = call('GET', '/admin/sso/providers', None, D)
+    check('admin reads the providers and the redirect URI to register', (s, r.get('providers'), r.get('redirectUri', '').endswith('/user/login/sso')), (200, [], True))
+    s, r = call('POST', '/admin/sso/providers', {**sso, 'issuer': 'http://idp.example'}, D); check('a plain-http issuer is refused', s, 400)
+    s, r = call('POST', '/admin/sso/providers', {**sso, 'issuer': 'https://127.0.0.1/realms/x'}, D)
+    check('an issuer on an internal address is refused (SSRF)', (s, 'OpenID configuration' in str(r)), (400, True))
+    s, _ = call('POST', '/admin/sso/providers', {**sso, 'slug': 'Bad Slug'}, D); check('a bad slug is refused', s, 400)
+    sql("INSERT INTO oidc_providers (slug, name, issuer, clientId) VALUES ('smoke', 'Smoke IdP', 'https://idp.invalid', 'noagenda');")
+    pvid = int(sql("SELECT id FROM oidc_providers WHERE slug = 'smoke';"))
+    s, cfg = call('GET', '/auth/config'); check('a provider is not offered while the plugin is off', cfg.get('ssoProviders'), [])
+    s, pl = call('PATCH', '/admin/plugins/sso', {'enabled': True}, D); check('admin switches single sign-on on', (s, pl.get('enabled')), (200, True))
+    s, cfg = call('GET', '/auth/config'); check('...and its button is public', cfg.get('ssoProviders'), [{'slug': 'smoke', 'name': 'Smoke IdP'}])
+    s, _ = call('POST', '/auth/oidc/smoke/start'); check('an unreachable provider fails cleanly', s, 400)
+    s, r = call('GET', '/admin/sso/providers', None, D)
+    check('the provider list never carries a client secret', (s, 'clientSecret' in json.dumps(r), r['providers'][0].get('hasClientSecret')), (200, False, False))
+    s, _ = call('PATCH', f'/admin/sso/providers/{pvid}', {'name': 'Smoke SSO'}, D); check('renaming needs no new discovery', s, 200)
+    s, _ = call('PATCH', f'/admin/sso/providers/{pvid}', {'issuer': 'https://idp2.invalid'}, D); check('a new issuer is checked first', s, 400)
+    sql(f"INSERT INTO user_identities (userId, providerId, subject, email) VALUES ({aid}, {pvid}, 'sub-alice', 'alice@idp.test'), ({bid}, {pvid}, 'sub-bob', 'bob@idp.test');")
+    bob_identity = int(sql(f"SELECT id FROM user_identities WHERE userId = {bid};"))
+    s, r = call('GET', '/user/identities', None, A); check('alice sees only her own linked account', (s, [i['email'] for i in r]), (200, ['alice@idp.test']))
+    s, _ = call('DELETE', f'/user/identities/{bob_identity}', None, A); check("alice cannot unlink bob's account", s, 404)
+    s, r = call('GET', f'/admin/sso/users/{bid}/identities', None, D); check("the admin sees bob's linked account", (s, [i['providerName'] for i in r]), (200, ['Smoke SSO']))
+    s, _ = call('DELETE', f'/admin/sso/identities/{bob_identity}', None, D); check("the admin unlinks bob's account", s, 204)
+    s, r = call('GET', '/user/identities', None, Bt); check('...and it is gone for bob', (s, r), (200, []))
+    s, _ = call('DELETE', f'/admin/sso/providers/{pvid}', None, D); check('admin deletes the provider', s, 204)
+    s, r = call('GET', '/user/identities', None, A); check('the accounts linked through it go with it', (s, r), (200, []))
+    s, pl = call('PATCH', '/admin/plugins/sso', {'enabled': False}, D); check('admin switches single sign-on off again', (s, pl.get('enabled')), (200, False))
     s, r = call('POST', '/admin/users', {'username': 'invitee', 'email': 'invitee@example.com', 'language': 'cs'}, D)
     check('the admin adds a user with a pending invite', (s, r.get('user', {}).get('isEmailConfirmed'), bool(r.get('user', {}).get('invitedAt'))), (201, False, True))
     iid = r['user']['id']

@@ -31,6 +31,7 @@
 	const PUBLIC_ROUTES = [
 		'/',
 		'/user/login',
+		'/user/login/sso',
 		'/user/register',
 		'/user/get-password-reset',
 		'/user/password-reset',

@@ -1,4 +1,5 @@
 import { apiFetch } from './api';
+import type { SsoProvider } from './types-misc';
 
 /**
  * The instance runs in single-user mode: no teams, no sharing, no assignees or user pickers (see the
@@ -9,14 +10,19 @@ export const singleUserMode = $state<{ current: boolean }>({ current: false });
 /** The public demo (`DEMO_MODE=true`): shared accounts, so account-security changes are off. `demoMode.current`. */
 export const demoMode = $state<{ current: boolean }>({ current: false });
 
+/** Identity providers people can sign in with (single sign-on); empty while it is off. `ssoProviders.current`. */
+export const ssoProviders = $state<{ current: SsoProvider[] }>({ current: [] });
+
 /** Load the public instance settings the whole app needs. Failure keeps the defaults. */
 export async function loadAppConfig(): Promise<void> {
 	try {
 		const res = await apiFetch('/auth/config');
 		if (!res.ok) return;
-		const cfg: { singleUserMode?: boolean; demoMode?: boolean } = await res.json();
+		const cfg: { singleUserMode?: boolean; demoMode?: boolean; ssoProviders?: SsoProvider[] } =
+			await res.json();
 		singleUserMode.current = cfg.singleUserMode === true;
 		demoMode.current = cfg.demoMode === true;
+		ssoProviders.current = Array.isArray(cfg.ssoProviders) ? cfg.ssoProviders : [];
 	} catch {
 		// keep the defaults
 	}

@@ -10,6 +10,10 @@
 	import { Alert, Button, Card, Input, Label } from 'flowbite-svelte';
 	import { t } from '#lib/i18n/index.js';
 	import LanguageSwitcher from '#lib/components/LanguageSwitcher.svelte';
+	import LoginCodeForm from '#lib/components/mfa/LoginCodeForm.svelte';
+	import { ssoProviders } from '#lib/appConfig.svelte.js';
+	import { safeRedirect } from '#lib/redirect.js';
+	import { startSso } from '#lib/sso.js';
 	import { EyeOutline, EyeSlashOutline } from 'flowbite-svelte-icons';
 
 	let username = $state('');
@@ -22,16 +26,8 @@
 	let resendStatus = $state('');
 	/** Set after the right password when the account has 2FA on: the code step is shown. */
 	let mfaToken = $state<string | null>(null);
-	let code = $state('');
-	let useRecovery = $state(false);
-
-	/** Only ever go back to a page on this site (never an external URL or the login page itself). */
-	function safeRedirect(target: string | null): string {
-		if (!target || !target.startsWith('/') || target.startsWith('//') || target.startsWith('/\\'))
-			return '/dashboard';
-		if (target.startsWith('/user/login')) return '/dashboard';
-		return target;
-	}
+	/** The single sign-on provider being opened (its button shows progress). */
+	let ssoBusy = $state<string | null>(null);
 
 	const expired = page.url.searchParams.get('reason') === 'expired';
 
@@ -105,39 +101,22 @@
 		goto(safeRedirect(page.url.searchParams.get('redirect')), { replace: true });
 	}
 
-	/** Second step for accounts with 2FA: the code from the app (or a recovery code). */
-	async function handleCode(event: Event) {
-		event.preventDefault();
-		if (!mfaToken || !code) return;
-		loading = true;
-		error = '';
-		try {
-			const response = await apiFetch('/auth/login/code', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ mfaToken, code })
-			});
-			if (!response.ok) {
-				const raw = await response.clone().text();
-				const failure = await apiError(response, t('auth.loginFailed'));
-				// The password step is too old (or the account got locked): start over.
-				if (response.status === 401 && !/Invalid code/.test(raw)) backToPassword();
-				code = '';
-				throw failure;
-			}
-			const data: { access_token: string } = await response.json();
-			await finishLogin(data.access_token);
-		} catch (e) {
-			error = e instanceof Error ? errMessage(e) : t('auth.unknownError');
-		} finally {
-			loading = false;
-		}
+	/** Back from the 2FA code step to the password, with the reason when it was not asked for. */
+	function backToPassword(reason?: string) {
+		mfaToken = null;
+		error = reason ?? '';
 	}
 
-	function backToPassword() {
-		mfaToken = null;
-		code = '';
-		useRecovery = false;
+	/** Single sign-on: off to the identity provider; it sends the browser back to /user/login/sso. */
+	async function signInWith(slug: string) {
+		ssoBusy = slug;
+		error = '';
+		try {
+			await startSso(slug, 'login', safeRedirect(page.url.searchParams.get('redirect')));
+		} catch (e) {
+			error = e instanceof Error ? errMessage(e) : t('auth.unknownError');
+			ssoBusy = null;
+		}
 	}
 
 	async function resendVerification(event: Event) {
@@ -188,51 +167,7 @@
 		{/if}
 
 		{#if mfaToken}
-			<form onsubmit={handleCode} class="flex flex-col gap-4" data-testid="mfa-login">
-				<div>
-					<h2 class="text-base font-semibold text-gray-900 dark:text-white m-0">{t('auth.mfa.title')}</h2>
-					<p class="text-sm text-gray-600 dark:text-gray-300 mt-1 mb-0">
-						{useRecovery ? t('auth.mfa.recoveryPrompt') : t('auth.mfa.prompt')}
-					</p>
-				</div>
-				<div>
-					<Label for="login-code" class="mb-1">
-						{useRecovery ? t('auth.mfa.recoveryCode') : t('auth.mfa.code')}
-					</Label>
-					<Input
-						id="login-code"
-						type="text"
-						inputmode={useRecovery ? 'text' : 'numeric'}
-						autocomplete="one-time-code"
-						maxlength={useRecovery ? 32 : 7}
-						bind:value={code}
-						data-autofocus
-						required
-					/>
-				</div>
-				<Button type="submit" disabled={loading || !code} class="w-full">
-					{loading ? t('auth.mfa.verifying') : t('auth.mfa.verify')}
-				</Button>
-				<div class="flex justify-between text-xs">
-					<button
-						type="button"
-						class="bg-transparent border-0 p-0 cursor-pointer text-primary-600 dark:text-primary-400 hover:underline"
-						onclick={() => {
-							useRecovery = !useRecovery;
-							code = '';
-						}}
-					>
-						{useRecovery ? t('auth.mfa.useApp') : t('auth.mfa.useRecovery')}
-					</button>
-					<button
-						type="button"
-						class="bg-transparent border-0 p-0 cursor-pointer text-gray-500 dark:text-gray-400 hover:underline"
-						onclick={backToPassword}
-					>
-						{t('auth.mfa.back')}
-					</button>
-				</div>
-			</form>
+			<LoginCodeForm {mfaToken} onsuccess={finishLogin} onrestart={backToPassword} />
 		{:else}
 			{#if demoUsers.length}
 				<div class="mb-4 rounded-lg border border-gray-200 dark:border-gray-700 p-3">
@@ -295,6 +230,28 @@
 					{loading ? t('auth.signingIn') : t('auth.signIn')}
 				</Button>
 			</form>
+
+			{#if ssoProviders.current.length}
+				<div class="flex items-center gap-3 my-4" aria-hidden="true">
+					<span class="h-px flex-1 bg-gray-200 dark:bg-gray-700"></span>
+					<span class="text-xs text-gray-500 dark:text-gray-400">{t('auth.sso.or')}</span>
+					<span class="h-px flex-1 bg-gray-200 dark:bg-gray-700"></span>
+				</div>
+				<div class="flex flex-col gap-2" data-testid="sso-buttons">
+					{#each ssoProviders.current as provider (provider.slug)}
+						<Button
+							color="light"
+							class="w-full"
+							disabled={ssoBusy !== null}
+							onclick={() => signInWith(provider.slug)}
+						>
+							{ssoBusy === provider.slug
+								? t('auth.sso.redirecting')
+								: t('auth.sso.signInWith', { provider: provider.name })}
+						</Button>
+					{/each}
+				</div>
+			{/if}
 		{/if}
 
 		{#if registrationEnabled}

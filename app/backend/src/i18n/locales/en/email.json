@@ -32,5 +32,11 @@
       "subject": "An administrator switched off two-factor authentication for your {app} account",
       "body": "Hi {username},\n\nan administrator switched off two-factor authentication for your {app} account, for example because you lost your phone. You can set it up again in your account settings.\n\nIf you did not ask for this, contact your administrator right away."
     }
+  },
+  "sso": {
+    "linked": {
+      "subject": "A sign-in method was added to your {app} account",
+      "body": "Hi {username},\n\nyour {app} account can now be signed in to with {provider}.\n\nIf you did not do this, remove the linked account in your account settings, change your password and contact your administrator right away."
+    }
   }
 }

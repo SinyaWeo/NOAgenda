@@ -63,5 +63,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'plugins.type.task_reminder': 'Připomínky',
 	'plugins.type.project_added': 'Jsem přidán(a) do projektu',
 	'plugins.type.project_transferred': 'Je mi předán projekt',
-	'plugins.type.project_transferred_away': 'Můj projekt je předán někomu jinému'
+	'plugins.type.project_transferred_away': 'Můj projekt je předán někomu jinému',
+	'plugins.sso.name': 'Jednotné přihlášení (OpenID Connect)',
+	'plugins.sso.description':
+		'Přihlášení přes Google, Microsoft Entra ID, Keycloak nebo jiného poskytovatele OpenID Connect. Poskytovatele přidáte ve Správě → Jednotné přihlášení.'
 };

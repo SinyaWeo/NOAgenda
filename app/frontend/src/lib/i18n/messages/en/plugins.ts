@@ -62,5 +62,8 @@ export const messages = {
 	'plugins.type.task_reminder': 'Reminders',
 	'plugins.type.project_added': 'I am added to a project',
 	'plugins.type.project_transferred': 'A project is handed to me',
-	'plugins.type.project_transferred_away': 'My project is handed to someone else'
+	'plugins.type.project_transferred_away': 'My project is handed to someone else',
+	'plugins.sso.name': 'Single sign-on (OpenID Connect)',
+	'plugins.sso.description':
+		'Sign in with Google, Microsoft Entra ID, Keycloak or another OpenID Connect provider. Add the providers under Admin → Single sign-on.'
 } as const;

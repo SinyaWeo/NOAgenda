@@ -27,6 +27,8 @@ A self-hosted task and project management app: projects, tasks, kanban boards, t
 - **Organization**: labels, saved filters, search across tasks and projects
 - **Reminders** and **webhooks** for integrations, plus **API tokens** (read-only or read & write)
 - **Attachments** with per-user storage quotas, and a data export for every account
+- **Sign-in options**: two-factor authentication with an authenticator app, and single sign-on with Google, Microsoft
+  Entra ID, Keycloak or any OpenID Connect provider (several at once; it signs in existing accounts only)
 - **Security by default**: JWT access tokens with rotating refresh cookies, default-deny routes, rate limiting and
   account lockout, email verification, account deletion with a grace period, and a password re-entry (step-up) before
   any admin change

@@ -93,6 +93,20 @@ const EXACT: Record<string, MessageKey> = {
 	'Set a due date first': 'errors.server.noDueDate',
 	'Give either a reminder date or days before the due date': 'errors.server.reminderKind',
 	'Invalid code': 'errors.server.invalidCode',
+	'Unknown sign-in provider': 'errors.server.ssoUnknownProvider',
+	'No account is linked to this sign-in': 'errors.server.ssoNotLinked',
+	'The sign-in has expired, please start again': 'errors.server.ssoExpired',
+	'Sign-in with the identity provider failed': 'errors.server.ssoFailed',
+	'The identity provider cannot be reached right now': 'errors.server.ssoUnreachable',
+	'This account cannot be used here: its email domain is not allowed': 'errors.server.ssoDomain',
+	'This account is already linked to another user': 'errors.server.ssoTaken',
+	'You already linked an account of this provider; unlink it first': 'errors.server.ssoAlreadyLinked',
+	'This account is already linked': 'errors.server.ssoLinkedAlready',
+	'Linked account not found': 'errors.server.ssoIdentityNotFound',
+	'Provider not found': 'errors.server.ssoProviderNotFound',
+	'Another provider already uses this slug': 'errors.server.ssoSlugTaken',
+	'slug may contain lowercase letters, digits and dashes only': 'errors.server.ssoSlugFormat',
+	'The issuer must use https': 'errors.server.ssoIssuerHttps',
 	'The sign-in has expired, please enter your password again': 'errors.server.mfaChallengeExpired',
 	'Set up two-factor authentication first': 'errors.server.mfaEnrollmentRequired',
 	'Two-factor authentication is already on': 'errors.server.mfaAlreadyOn',
@@ -106,6 +120,12 @@ const EXACT: Record<string, MessageKey> = {
 
 /** class-validator messages: "<field> must be ...". The field name stays as the API calls it. */
 const PATTERNS: [RegExp, (m: RegExpExecArray) => [MessageKey, Params]][] = [
+	[
+		/^Could not read the OpenID configuration of the issuer: (.+)$/,
+		(m) => ['errors.server.ssoDiscoveryFailed', { reason: m[1] }]
+	],
+	[/^Invalid scope "(.+)"$/, (m) => ['errors.server.ssoInvalidScope', { value: m[1] }]],
+	[/^Invalid email domain "(.+)"$/, (m) => ['errors.server.ssoInvalidDomain', { value: m[1] }]],
 	[
 		/^Due after the project deadline: (\d+) tasks, (\d+) subprojects$/,
 		(m) => ['errors.server.dueAfterDeadline', { tasks: m[1], subprojects: m[2] }]

@@ -116,5 +116,22 @@ export const messages: Record<keyof typeof en, Message> = {
 	'auth.mfa.verifying': 'Ověřuji…',
 	'auth.mfa.useRecovery': 'Ztratili jste telefon? Použijte záložní kód',
 	'auth.mfa.useApp': 'Použít kód z ověřovací aplikace',
-	'auth.mfa.back': 'Zpět na přihlášení'
+	'auth.mfa.back': 'Zpět na přihlášení',
+	'auth.sso.or': 'nebo',
+	'auth.sso.signInWith': 'Přihlásit se přes {provider}',
+	'auth.sso.redirecting': 'Otevírám přihlašovací stránku…',
+	'auth.sso.startFailed': 'Přihlášení se nepodařilo zahájit.',
+	'auth.sso.storageBlocked':
+		'Tento prohlížeč nedovolí v přihlášení pokračovat (úložiště webu je zablokované). Povolte ho pro tento web a zkuste to znovu.',
+	'auth.sso.signingIn': 'Přihlašuji…',
+	'auth.sso.linking': 'Propojuji účet…',
+	'auth.sso.expired': 'Toto přihlášení bylo zahájeno v jiné kartě, nebo vypršelo. Začněte prosím znovu.',
+	'auth.sso.noAnswer': 'Poskytovatel identity neposlal žádnou odpověď. Začněte prosím znovu.',
+	'auth.sso.cancelled': 'Přihlášení bylo zrušeno.',
+	'auth.sso.providerError': 'Poskytovatel identity přihlášení odmítl.',
+	'auth.sso.failed': 'Přihlášení se nezdařilo.',
+	'auth.sso.notLinkedHelp':
+		'Přihlaste se jednou heslem a pak tento účet propojte v nastavení účtu. Nebo se obraťte na správce.',
+	'auth.sso.backToLogin': 'Zpět na přihlášení',
+	'auth.sso.backToSettings': 'Zpět do nastavení'
 };

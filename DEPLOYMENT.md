@@ -104,6 +104,49 @@ docker compose -f docker/docker-compose.prod.yml --env-file docker/.env.producti
   exec backend node dist/scripts/reset-mfa.js <username>
 ```
 
+### Single sign-on (OpenID Connect)
+People can sign in with an account at an OpenID Connect provider (Google, Microsoft Entra ID, Keycloak, Authentik, ...).
+Off until an admin switches on the **Single sign-on** plugin (*Admin → Plugins*); never on in the demo.
+
+1. Register a client (a "web application" with a client secret) at the provider, with the redirect URI
+   `https://<DOMAIN>/user/login/sso` (shown, with a copy button, on *Admin → Single sign-on*; it is built from the
+   public origin, so `PUBLIC_ORIGIN` must be right).
+2. On *Admin → Single sign-on* add the provider: button label, a short name, the issuer URL, client ID and secret. The
+   issuer must use https; its `/.well-known/openid-configuration` is fetched when you save, so a typo is caught there.
+   Several providers can be added; each gets its own button on the sign-in page.
+3. Switch on the plugin.
+
+| Provider | Issuer URL | Notes |
+|---|---|---|
+| Google | `https://accounts.google.com` | Verified email included: linking by email works |
+| Microsoft Entra ID | `https://login.microsoftonline.com/<tenant id>/v2.0` | Usually no `email_verified`: people link from their settings |
+| Keycloak | `https://<host>/realms/<realm>` | Sends `email_verified` from the user's "Email verified" flag |
+
+How accounts are matched:
+- **Single sign-on never creates accounts.** Admins create or invite them as before (registration rules are unchanged).
+- A provider account is tied to a NOAgenda account by the provider's stable user id (`sub`), never by email, so a
+  later change of the address at the provider changes nothing.
+- The first time, it is tied in one of two ways: the user links it while signed in (*Settings → Two-factor
+  authentication → Linked sign-in accounts*; the address there may differ from the account's own), or, if the
+  provider's **Link a first sign-in ... by verified email** option is on, a sign-in whose email the provider marks as
+  verified is linked to the account with that address. One account per provider and user; the user gets an email
+  whenever a sign-in method is added.
+- *Allowed email domains* restricts a provider to accounts at those domains (also for accounts linked earlier).
+- The password keeps working. An invited user who signs in this way without ever activating can set one through
+  *Forgot password?*. 2FA still applies: an account with 2FA on is asked for its code after the provider.
+- Users unlink their accounts in their settings; an admin sees and removes them in *Admin → Users* (fingerprint
+  button). Deleting a provider unlinks every account tied through it.
+
+Security: the client secret is encrypted with `SECRETS_KEY` and never returned. Sign-in uses the authorization code
+flow with PKCE, state and nonce; that state is sealed (encrypted) and kept by the browser tab that started the sign-in,
+valid 10 minutes and used once. The backend only talks to providers on public addresses; for an identity provider on
+your own network set `OIDC_ALLOW_PRIVATE_ISSUERS=true` (and, for a certificate from a private CA, `NODE_EXTRA_CA_CERTS`
+pointing at that CA in the backend container).
+
+Not in this version: re-authenticating at the provider as the step-up for admin changes (admins confirm with their
+password or 2FA code as before), switching password sign-in off, mapping provider groups to roles or teams,
+back-channel logout, and trusting the provider's own MFA instead of NOAgenda's 2FA.
+
 ### Behind an existing Apache (ports 80/443 already in use)
 If the server already runs Apache (or nginx) on 80/443, keep it as the public HTTPS front door and let it proxy
 to Caddy on loopback. Traffic: browser -(https)-> Apache -> Caddy `127.0.0.1:8080` -> backend/frontend.
@@ -331,6 +374,7 @@ switches it on under **Admin → Plugins**. Settings are per instance; secret se
 
 | Plugin | What it does | Admin settings |
 |---|---|---|
+| Single sign-on | Sign-in buttons for OpenID Connect providers (see "Single sign-on" above) | None here: the providers are managed on **Admin → Single sign-on** |
 | Chat webhook | Each user sends their own notifications to a Slack, Discord, Microsoft Teams (Workflows) or Mattermost incoming webhook (**Settings → Notification channels**): which notification types, a test message, and the outcome of the last delivery | Optional list of allowed chat hosts (e.g. `hooks.slack.com, discord.com`); empty allows any public address |
 
 Deliveries run in the background (3 attempts for network errors, 5xx and 429) and never delay or fail the action that
@@ -373,7 +417,8 @@ advice, so have them reviewed before you accept real users.
   locks themselves. 20 wrong passwords from **all addresses together** (`ACCOUNT_LOCK_THRESHOLD`) lock the account for
   everyone except addresses the owner is currently signed in from. A password reset clears both. Login errors are identical for
   unknown user / wrong password / locked. The per-address counter is in memory (reset when the API restarts).
-- **Step-up for admin changes**: every admin-only request that changes something (users, teams, settings, quotes, plugins)
+- **Step-up for admin changes**: every admin-only request that changes something (users, teams, settings, quotes, plugins,
+  single sign-on providers)
   needs the admin to have re-entered their password in that session within the last 15 minutes (`ADMIN_STEP_UP_MINUTES`);
   the UI asks for it and repeats the request. Reading the admin pages does not need it. Wrong passwords there count toward
   the same per-address lockout as sign-in.
@@ -381,7 +426,8 @@ advice, so have them reviewed before you accept real users.
   are upgraded at next login). bcrypt only reads the first 72 bytes, so longer passwords are rejected instead of silently cut. Reset
   and verification links are single-use, stored hashed, valid 1 h / 24 h.
 - **Every route requires a sign-in unless it is explicitly marked public** (default-deny). The public ones are exactly: health/info,
-  `auth/*` (login, refresh, logout, reset and verification flows, config), `POST /users` (registration) and `GET /quotes/random`.
+  `auth/*` (login, refresh, logout, reset and verification flows, config, and the two single sign-on steps
+  `POST auth/oidc/:slug/start` and `POST auth/oidc/callback`), `POST /users` (registration) and `GET /quotes/random`.
   A unit test fails if any other route becomes public.
 - **API tokens** (Settings > API tokens): shown once, stored hashed, usable as `Authorization: Bearer noa_...`. Each has a
   **scope**: *read only* (GET requests only; the default) or *read & write*. Neither can use admin endpoints, change
@@ -427,6 +473,7 @@ advice, so have them reviewed before you accept real users.
 | `ALLOW_DEMO_SEED` | environment of `demo-reset.sh` | `true` lets `seed.js` run with `NODE_ENV=production` (set by `docker/demo-reset.sh`) |
 | `USER_STORAGE_QUOTA_MB` | backend | Attachment storage per user (default `200`) |
 | `WEBHOOK_ALLOW_PRIVATE` | backend | `true` allows webhook and chat-webhook URLs that point at internal addresses (default off) |
+| `OIDC_ALLOW_PRIVATE_ISSUERS` | backend | `true` allows single sign-on providers on internal addresses, e.g. a Keycloak on the LAN (default off; https is required either way) |
 | `BACKEND_MEM_LIMIT`, `FRONTEND_MEM_LIMIT` | `.env.production` | Container memory caps (defaults `768m` / `512m`) |
 | `CADDY_MEM_LIMIT` | `.env.edge` | Memory cap of the shared Caddy (default `256m`) |
 | `IMAGE_REPO`, `IMAGE_TAG` | `.env.production` | Image name prefix (default `ghcr.io/sinyaweo/noagenda`) and tag (default `latest`; `docker/deploy.sh` manages the tag) |
@@ -448,7 +495,8 @@ Copy `app/backend/.env.example` and `app/frontend/.env.example` first.
 - Backend: `npm test` (unit tests), `npm run lint`, `npm run format:check`. Frontend: `npm test` (Vitest: i18n catalogs, dates,
   filters), `npm run check` (types), `npm run lint`, `npm run format:check`.
 - `app/backend/scripts/authz-smoke.py` — end-to-end authorization regression test (users cannot reach each
-  other's data), including the single-user mode switch. Needs a server with **email verification off** (no SMTP) and
+  other's data), including the single-user mode switch and single sign-on (forged flows, private linked accounts; a provider
+  is put in the database, so no identity provider is needed). Needs a server with **email verification off** (no SMTP) and
   `REGISTRATION_RATE_LIMIT=100` (default 10 registrations per hour per IP, shared with the scripts run after it).
 - `app/backend/scripts/auth-lifecycle-smoke.py` — email verification, sessions, refresh rotation and theft
   detection, lockout, password reset/change, API tokens. Needs a mail sink with a Mailpit-compatible API
@@ -459,7 +507,8 @@ Copy `app/backend/.env.example` and `app/frontend/.env.example` first.
 - `app/backend/scripts/validation-account-smoke.py` — input validation, error handling, data export, and the full
   account purge (including that other users' data is untouched). Needs `LOGIN_RATE_LIMIT=100`,
   `DELETION_REQUEST_LIMIT=100` (default 5 per hour per IP), `ACCOUNT_PURGE_INTERVAL_SECONDS=3` and a way to run SQL (see the file header).
-- `e2e/run.sh` — real-browser test (Chromium) of the production Docker stack; see `e2e/README.md`. It builds and tears down its own
+- `e2e/run.sh` — real-browser test (Chromium) of the production Docker stack, including single sign-on against a mock
+  OpenID Connect provider (`e2e/mock-idp/`, test only); see `e2e/README.md`. It builds and tears down its own
   isolated stack, so it never touches a real deployment. CI runs it on every push.
 - All of these create users/data: run them against a **disposable** database only. CI runs the three scripts on every push.
 

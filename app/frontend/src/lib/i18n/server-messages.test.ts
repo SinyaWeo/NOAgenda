@@ -15,6 +15,16 @@ describe('localizeServerMessage', () => {
 		expect(localizeServerMessage('This API token is read-only')).toBe('Tento API token je jen pro čtení');
 	});
 
+	it('translates the single sign-on messages, also the ones with a comma or a value', () => {
+		expect(localizeServerMessage('The sign-in has expired, please start again')).toBe(
+			'Přihlášení vypršelo. Začněte prosím znovu.'
+		);
+		expect(localizeServerMessage('Invalid email domain "x y"')).toBe('Neplatná e‑mailová doména „x y“');
+		expect(localizeServerMessage('Could not read the OpenID configuration of the issuer: timeout')).toBe(
+			'Konfiguraci OpenID vydavatele se nepodařilo načíst: timeout'
+		);
+	});
+
 	it('translates class-validator messages and keeps the field name', () => {
 		expect(localizeServerMessage('password must be longer than or equal to 8 characters')).toBe(
 			'password: minimální délka je 8 znaků'

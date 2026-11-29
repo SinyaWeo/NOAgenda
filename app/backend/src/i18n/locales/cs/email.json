@@ -32,5 +32,11 @@
       "subject": "Správce vypnul dvoufázové ověření pro váš účet {app}",
       "body": "Dobrý den, {username},\n\nsprávce vypnul dvoufázové ověření pro váš účet v aplikaci {app}, například protože jste ztratili telefon. Znovu si ho můžete nastavit v nastavení účtu.\n\nPokud jste o to nežádali, ihned kontaktujte správce."
     }
+  },
+  "sso": {
+    "linked": {
+      "subject": "K vašemu účtu {app} byl přidán nový způsob přihlášení",
+      "body": "Dobrý den, {username},\n\nk vašemu účtu v aplikaci {app} se nyní lze přihlásit přes {provider}.\n\nPokud jste to nebyli vy, odeberte propojený účet v nastavení účtu, změňte si heslo a ihned kontaktujte správce."
+    }
   }
 }
