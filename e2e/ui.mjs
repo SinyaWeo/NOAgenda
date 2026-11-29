@@ -463,6 +463,14 @@ ok('SSO admin: warns while single sign-on is switched off', await visible('[data
 const shownRedirect = (await page.locator('[data-testid=sso-redirect-uri]').innerText()).trim();
 ok('SSO admin: shows the redirect URI to register at the provider', shownRedirect === BASE + '/user/login/sso', shownRedirect);
 await page.click('[data-testid=sso-add]');
+const presets = page.locator('[data-testid=sso-presets]');
+await presets.getByRole('button', { name: 'Google', exact: true }).click();
+ok('SSO admin: the Google preset fills in the issuer and explains where to get a client', (await page.inputValue('#sso-issuer')) === 'https://accounts.google.com' && (await page.locator('[data-testid=sso-preset-help]').innerText()).includes('Google Cloud Console'));
+await presets.getByRole('button', { name: 'Keycloak', exact: true }).click();
+await page.fill('#sso-client-id', 'noagenda-e2e'); // required, so the browser would stop the save there first
+await page.click('[data-testid=sso-provider-form] button[type=submit]');
+await page.waitForFunction(() => document.querySelector('[data-testid=sso-provider-form] [role=alert]')?.textContent.includes('Replace <host>'));
+ok('SSO admin: a preset placeholder left in the issuer is caught before saving', (await page.inputValue('#sso-issuer')).includes('<realm>'));
 await page.fill('#sso-name', IDP_NAME);
 await page.fill('#sso-slug', `mock-${run}`);
 await page.fill('#sso-issuer', ISSUER);

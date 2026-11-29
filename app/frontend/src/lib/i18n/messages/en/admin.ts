@@ -224,5 +224,23 @@ export const messages = {
 	'admin.users.identities.none': 'No linked accounts.',
 	'admin.users.identities.confirmUnlink':
 		'Unlink the {provider} account of {username}? They will no longer be able to sign in with it.',
-	'admin.users.identities.unlinked': '{provider} account of {username} unlinked'
+	'admin.users.identities.unlinked': '{provider} account of {username} unlinked',
+	'admin.sso.preset.title': 'Start from a provider (fills in everything except the client ID and secret):',
+	'admin.sso.preset.replacePlaceholder': 'Replace {placeholder} in the issuer URL with your own value.',
+	'admin.sso.preset.help.google':
+		'Google Cloud Console → APIs & Services → Credentials → Create credentials → OAuth client ID, type “Web application”, with the redirect URI above as an authorised redirect URI.',
+	'admin.sso.preset.help.entra':
+		'Microsoft Entra admin center → App registrations → New registration (platform “Web”, the redirect URI above), then Certificates & secrets → New client secret. Put the Directory (tenant) ID into the issuer. Entra does not mark email addresses as verified, so people link their accounts in their settings.',
+	'admin.sso.preset.help.gitlab':
+		'GitLab → User settings (or Admin area) → Applications → Add new application: scopes openid, email and profile, and the redirect URI above. For your own GitLab, change the issuer to its address.',
+	'admin.sso.preset.help.okta':
+		'Okta Admin Console → Applications → Create App Integration → OIDC, “Web Application”, with the redirect URI above as the sign-in redirect URI. The issuer is your Okta domain, e.g. https://example.okta.com.',
+	'admin.sso.preset.help.auth0':
+		'Auth0 Dashboard → Applications → Create Application → “Regular Web Application”; add the redirect URI above to Allowed Callback URLs. Keep the slash at the end of the issuer.',
+	'admin.sso.preset.help.keycloak':
+		'In your realm: Clients → Create client (OpenID Connect, Client authentication on), with the redirect URI above as a valid redirect URI. The client secret is on the client’s Credentials tab.',
+	'admin.sso.preset.help.authentik':
+		'Applications → Providers → Create an OAuth2/OpenID provider (confidential client, the redirect URI above), then an application that uses it. The issuer ends with the application’s slug.',
+	'admin.sso.preset.help.zitadel':
+		'Your project → New application → “Web”, authentication method “Code” with a client secret, and the redirect URI above.'
 } as const;

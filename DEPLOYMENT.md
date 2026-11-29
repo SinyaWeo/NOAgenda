@@ -111,7 +111,9 @@ Off until an admin switches on the **Single sign-on** plugin (*Admin → Plugins
 1. Register a client (a "web application" with a client secret) at the provider, with the redirect URI
    `https://<DOMAIN>/user/login/sso` (shown, with a copy button, on *Admin → Single sign-on*; it is built from the
    public origin, so `PUBLIC_ORIGIN` must be right).
-2. On *Admin → Single sign-on* add the provider: button label, a short name, the issuer URL, client ID and secret. The
+2. On *Admin → Single sign-on* add the provider: button label, a short name, the issuer URL, client ID and secret
+   (buttons for Google, Microsoft Entra ID, GitLab, Okta, Auth0, Keycloak, Authentik and Zitadel fill in all but the
+   client ID and secret, and say where to create the client; replace any `<placeholder>` left in the issuer). The
    issuer must use https; its `/.well-known/openid-configuration` is fetched when you save, so a typo is caught there.
    Several providers can be added; each gets its own button on the sign-in page.
 3. Switch on the plugin.

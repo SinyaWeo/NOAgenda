@@ -240,5 +240,23 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.users.identities.none': 'Žádné propojené účty.',
 	'admin.users.identities.confirmUnlink':
 		'Odpojit účet {provider} uživatele {username}? Pak se jím už nebude moct přihlásit.',
-	'admin.users.identities.unlinked': 'Účet {provider} uživatele {username} je odpojený'
+	'admin.users.identities.unlinked': 'Účet {provider} uživatele {username} je odpojený',
+	'admin.sso.preset.title': 'Začít od poskytovatele (vyplní vše kromě ID a tajného klíče klienta):',
+	'admin.sso.preset.replacePlaceholder': 'Nahraďte {placeholder} v adrese vydavatele vlastní hodnotou.',
+	'admin.sso.preset.help.google':
+		'Google Cloud Console → APIs a služby → Přihlašovací údaje → Vytvořit přihlašovací údaje → ID klienta OAuth, typ „Webová aplikace“, s adresou pro přesměrování výše mezi povolenými.',
+	'admin.sso.preset.help.entra':
+		'Centrum pro správu Microsoft Entra → Registrace aplikací → Nová registrace (platforma „Web“, adresa pro přesměrování výše), pak Certifikáty a tajné kódy → Nový tajný klíč klienta. Do adresy vydavatele doplňte ID adresáře (tenanta). Entra neoznačuje e‑mailové adresy jako ověřené, lidé si proto účty propojí v nastavení.',
+	'admin.sso.preset.help.gitlab':
+		'GitLab → Uživatelská nastavení (nebo Administrace) → Aplikace → Přidat aplikaci: rozsahy openid, email a profile a adresa pro přesměrování výše. U vlastního GitLabu změňte adresu vydavatele na jeho adresu.',
+	'admin.sso.preset.help.okta':
+		'Okta Admin Console → Applications → Create App Integration → OIDC, „Web Application“, s adresou pro přesměrování výše jako sign-in redirect URI. Vydavatelem je vaše doména Okta, např. https://example.okta.com.',
+	'admin.sso.preset.help.auth0':
+		'Auth0 Dashboard → Applications → Create Application → „Regular Web Application“; adresu pro přesměrování výše přidejte do Allowed Callback URLs. Lomítko na konci adresy vydavatele ponechte.',
+	'admin.sso.preset.help.keycloak':
+		'Ve vaší realm: Clients → Create client (OpenID Connect, Client authentication zapnuto) s adresou pro přesměrování výše mezi platnými. Tajný klíč najdete na kartě Credentials klienta.',
+	'admin.sso.preset.help.authentik':
+		'Applications → Providers → vytvořte poskytovatele OAuth2/OpenID (důvěrný klient, adresa pro přesměrování výše) a pak aplikaci, která ho používá. Adresa vydavatele končí identifikátorem (slug) aplikace.',
+	'admin.sso.preset.help.zitadel':
+		'Váš projekt → Nová aplikace → „Web“, způsob ověření „Code“ s tajným klíčem klienta a adresou pro přesměrování výše.'
 };

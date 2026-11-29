@@ -2,8 +2,10 @@
 	import { apiPatchAuth, apiPostAuth } from '#lib/api.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t } from '#lib/i18n/index.js';
+	import { firstPlaceholder, SSO_PRESETS, type SsoPreset } from '#lib/ssoPresets.js';
 	import type { AdminSsoProvider } from '#lib/types-misc.js';
 	import { Alert, Button, Card, Helper, Input, Label, Toggle } from 'flowbite-svelte';
+	import { tick } from 'svelte';
 
 	/** Add an identity provider, or edit one (`provider`). The server checks the issuer before saving. */
 	let {
@@ -35,9 +37,42 @@
 	let form = $state(initialForm());
 	let busy = $state(false);
 	let error = $state('');
+	/** The preset the form was last filled from (its instructions are shown). */
+	let preset = $state<SsoPreset | null>(null);
+
+	/** Select the first `<placeholder>` of the issuer, so typing replaces it. */
+	async function selectPlaceholder(): Promise<boolean> {
+		const at = firstPlaceholder(form.issuer);
+		if (!at) return false;
+		await tick();
+		const input = document.getElementById('sso-issuer');
+		if (input instanceof HTMLInputElement) {
+			input.focus();
+			input.setSelectionRange(at.start, at.end);
+		}
+		return true;
+	}
+
+	/** Fill in what is the same for everyone using the provider; the client ID and secret stay as typed. */
+	async function applyPreset(p: SsoPreset) {
+		preset = p;
+		error = '';
+		form.name = p.name;
+		form.slug = p.slug;
+		form.issuer = p.issuer;
+		form.scopes = p.scopes;
+		form.linkByEmail = p.linkByEmail;
+		await selectPlaceholder();
+	}
 
 	async function save(event: Event) {
 		event.preventDefault();
+		const at = firstPlaceholder(form.issuer);
+		if (at) {
+			error = t('admin.sso.preset.replacePlaceholder', { placeholder: form.issuer.slice(at.start, at.end) });
+			await selectPlaceholder();
+			return;
+		}
 		busy = true;
 		error = '';
 		const body: Record<string, unknown> = {
@@ -74,6 +109,29 @@
 		</h2>
 		{#if error}<Alert color="red">{error}</Alert>{/if}
 
+		{#if !provider}
+			<div class="space-y-2" data-testid="sso-presets">
+				<p class="text-sm text-gray-600 dark:text-gray-300 m-0">{t('admin.sso.preset.title')}</p>
+				<div class="flex flex-wrap gap-2">
+					{#each SSO_PRESETS as p (p.key)}
+						<Button
+							size="xs"
+							color={preset?.key === p.key ? 'primary' : 'light'}
+							disabled={busy}
+							onclick={() => applyPreset(p)}
+						>
+							{p.title}
+						</Button>
+					{/each}
+				</div>
+				{#if preset}
+					<p class="text-xs text-gray-600 dark:text-gray-300 m-0" data-testid="sso-preset-help">
+						{t(preset.help)}
+					</p>
+				{/if}
+			</div>
+		{/if}
+
 		<div class="grid gap-4 sm:grid-cols-2">
 			<div>
 				<Label for="sso-name" class="mb-1">{t('admin.sso.field.name')}</Label>
@@ -97,7 +155,10 @@
 			<Label for="sso-issuer" class="mb-1">{t('admin.sso.field.issuer')}</Label>
 			<Input
 				id="sso-issuer"
-				type="url"
+				type="text"
+				inputmode="url"
+				autocomplete="off"
+				spellcheck="false"
 				bind:value={form.issuer}
 				placeholder="https://accounts.google.com"
 				maxlength={512}
