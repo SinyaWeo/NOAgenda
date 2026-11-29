@@ -1,7 +1,7 @@
 /* NOAgenda marketing site. Plain CSS, no build step, no external resources. */
 /* Material Symbols Outlined (weight 300), served from this site: only the glyphs the pages use
-   (assignment, download, group, lightbulb, notifications, restore_from_trash, search, sticky_note_2,
-   view_kanban). Adding an icon means downloading a new subset that includes it. */
+   (assignment, download, event, flag, group, lightbulb, notifications, restore_from_trash, search,
+   sticky_note_2, upload_file, view_kanban). Adding an icon means downloading a new subset that includes it. */
 @font-face {
 	font-family: 'Material Symbols Outlined';
 	font-style: normal;
