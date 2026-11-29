@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
 	QUICK_ADD_INLINE_MAX,
+	applySuggestion,
+	labelSuggestions,
+	nameToken,
 	needsTextarea,
 	parseQuickAdd,
+	prioritySuggestions,
+	projectSuggestions,
 	taskTitles,
+	tokenAtCaret,
+	usedLabelIds,
 	type QuickAddContext
 } from './quick-add';
 
@@ -196,5 +203,130 @@ describe('parseQuickAdd', () => {
 
 	it('falls back to the whole line when only tokens were given', () => {
 		expect(parse('tomorrow').title).toBe('tomorrow');
+	});
+});
+
+describe('tokenAtCaret', () => {
+	const at = (text: string) => tokenAtCaret(text.replace('|', ''), text.indexOf('|'));
+
+	it('finds a sign right after a space or at the start', () => {
+		expect(at('Call !|')).toEqual({ trigger: '!', query: '', start: 5, end: 6 });
+		expect(at('#ph|')).toEqual({ trigger: '#', query: 'ph', start: 0, end: 3 });
+	});
+	it('covers the whole word when the caret is inside it', () => {
+		expect(at('Call #ph|one today')).toEqual({ trigger: '#', query: 'phone', start: 5, end: 11 });
+	});
+	it('ignores a sign inside a word, an escaped one and a finished word', () => {
+		expect(at('a#b|')).toBeNull();
+		expect(at('\\#ph|')).toBeNull();
+		expect(at('#ph |')).toBeNull();
+		expect(at('plain|')).toBeNull();
+	});
+	it('keeps an open quote together, spaces included', () => {
+		expect(at('x #"deep w|')).toEqual({ trigger: '#', query: 'deep w', start: 2, end: 10 });
+		expect(at('#"deep w|ork" y')).toEqual({ trigger: '#', query: 'deep work', start: 0, end: 12 });
+		expect(at('#"deep work" |')).toBeNull();
+	});
+	it('finds a project sign, quoted or not', () => {
+		expect(at('x +Ho|')).toEqual({ trigger: '+', query: 'Ho', start: 2, end: 5 });
+		expect(at('+"Garden S|')).toEqual({ trigger: '+', query: 'Garden S', start: 0, end: 10 });
+	});
+	it('closes after a lone sign and a space, which stays plain text', () => {
+		const plain: QuickAddContext = { now: new Date(), timeZone: 'UTC', labels: [], projects: [] };
+		for (const sign of ['!', '#', '+']) {
+			expect(at(`Fix ${sign} |`)).toBeNull();
+			expect(parseQuickAdd(`Fix ${sign} 12`, plain).title).toBe(`Fix ${sign} 12`);
+		}
+	});
+	it('works on any line of a multi-line text', () => {
+		expect(at('one\n!|')).toEqual({ trigger: '!', query: '', start: 4, end: 5 });
+	});
+});
+
+describe('prioritySuggestions', () => {
+	const names: Record<number, string> = { 1: 'Low', 2: 'Medium', 3: 'High', 4: 'Urgent', 5: 'Do now' };
+	const name = (p: number) => names[p];
+	it('offers all for an empty query', () => {
+		expect(prioritySuggestions('', name)).toEqual([1, 2, 3, 4, 5]);
+	});
+	it('matches the number or the start of the name', () => {
+		expect(prioritySuggestions('3', name)).toEqual([3]);
+		expect(prioritySuggestions('hi', name)).toEqual([3]);
+		expect(prioritySuggestions('x', name)).toEqual([]);
+	});
+});
+
+describe('labelSuggestions', () => {
+	const labels = [
+		{ id: 1, title: 'Urgent', builtinKey: 'urgent' },
+		{ id: 7, title: 'phone' },
+		{ id: 8, title: 'Deep work' },
+		{ id: 9, title: 'Kancelář' }
+	];
+	it('offers all for an empty query', () => {
+		expect(labelSuggestions(labels, '').map((l) => l.id)).toEqual([1, 7, 8, 9]);
+	});
+	it('ignores case and accents, names starting with the query first', () => {
+		expect(labelSuggestions(labels, 'kancelar').map((l) => l.id)).toEqual([9]);
+		expect(labelSuggestions(labels, 'k').map((l) => l.id)).toEqual([9, 8]);
+	});
+	it('finds a built-in by its name in another language', () => {
+		expect(labelSuggestions(labels, 'nalé').map((l) => l.id)).toEqual([1]);
+	});
+	it('leaves out excluded labels', () => {
+		expect(labelSuggestions(labels, '', [7, 8]).map((l) => l.id)).toEqual([1, 9]);
+	});
+});
+
+describe('nameToken', () => {
+	it('quotes a name with a space', () => {
+		expect(nameToken('#', 'phone')).toBe('#phone');
+		expect(nameToken('#', 'Deep work')).toBe('#"Deep work"');
+		expect(nameToken('+', 'Home')).toBe('+Home');
+		expect(nameToken('+', 'Garden Shed')).toBe('+"Garden Shed"');
+	});
+});
+
+describe('projectSuggestions', () => {
+	const projects = [
+		{ id: 3, name: 'Home' },
+		{ id: 4, name: 'Garden Shed' },
+		{ id: 5, name: 'Údržba' },
+		{ id: 6, name: '' }
+	];
+	it('offers every named project for an empty query', () => {
+		expect(projectSuggestions(projects, '').map((p) => p.id)).toEqual([3, 4, 5]);
+	});
+	it('ignores case and accents, names starting with the query first', () => {
+		expect(projectSuggestions(projects, 'udr').map((p) => p.id)).toEqual([5]);
+		expect(projectSuggestions(projects, 'e').map((p) => p.id)).toEqual([3, 4]);
+		expect(projectSuggestions(projects, 's').map((p) => p.id)).toEqual([4]);
+	});
+});
+
+describe('usedLabelIds', () => {
+	const labels = [
+		{ id: 7, title: 'phone' },
+		{ id: 8, title: 'Deep work' }
+	];
+	it('reads only the caret line and skips the token being typed', () => {
+		const text = '#phone a\nb #"deep work" #ph';
+		const token = tokenAtCaret(text, text.length);
+		expect(token).not.toBeNull();
+		expect(usedLabelIds(text, token!, labels)).toEqual([8]);
+	});
+});
+
+describe('applySuggestion', () => {
+	it('replaces the token and adds a space', () => {
+		const text = 'Call !';
+		expect(applySuggestion(text, tokenAtCaret(text, 6)!, '!3')).toEqual({ text: 'Call !3 ', caret: 8 });
+	});
+	it('does not double a following space', () => {
+		const text = 'Call #ph today';
+		expect(applySuggestion(text, tokenAtCaret(text, 8)!, '#phone')).toEqual({
+			text: 'Call #phone today',
+			caret: 12
+		});
 	});
 });

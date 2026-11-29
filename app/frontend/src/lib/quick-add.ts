@@ -384,3 +384,102 @@ export function parseQuickAdd(line: string, ctx: QuickAddContext): QuickAddResul
 		repeat: s.repeat
 	};
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Suggestions while typing: "!" offers the priorities, "#" the user's labels, "+" the projects.
+
+/** The `!…`, `#…` or `+…` word the caret is in; `start`/`end` cover the whole word, `query` is what follows the sign. */
+export interface QuickToken {
+	trigger: '!' | '#' | '+';
+	query: string;
+	start: number;
+	end: number;
+}
+
+/**
+ * The priority, label or project token being typed at `caret`, or null. `#"two words` / `+"two words`
+ * (quote still open) count as one. A lone sign followed by a space is no token, so it stays plain text.
+ */
+export function tokenAtCaret(text: string, caret: number): QuickToken | null {
+	const m = /(^|\s)(\\?)([!#+])("[^"\n]*|\S*)$/.exec(text.slice(0, caret));
+	if (!m || m[2]) return null;
+	const trigger = m[3] as QuickToken['trigger'];
+	const start = m.index + m[1].length;
+	const quoted = trigger !== '!' && m[4].startsWith('"');
+	const rest = text.slice(caret);
+	const tail = (quoted ? /^[^"\n]*"?/ : /^\S*/).exec(rest)?.[0] ?? '';
+	const word = text.slice(start + 1, caret + tail.length);
+	const query = quoted ? word.slice(1).replace(/"$/, '') : word;
+	return { trigger, query, start, end: caret + tail.length };
+}
+
+/** Priorities 1–5 whose number is the query or whose name starts with it. */
+export function prioritySuggestions(query: string, name: (priority: number) => string): number[] {
+	const q = norm(query.trim());
+	return [1, 2, 3, 4, 5].filter((p) => !q || String(p) === q || norm(name(p)).startsWith(q));
+}
+
+/** Items any of whose names contain the query (accents and case ignored), those with a name starting with it first. */
+function matchByNames<T>(items: readonly T[], names: (item: T) => string[], query: string): T[] {
+	const q = norm(query.trim());
+	const rank = (item: T): number => {
+		const all = names(item).map(norm);
+		if (all.some((n) => n.startsWith(q))) return 0;
+		return all.some((n) => n.includes(q)) ? 1 : -1;
+	};
+	return items
+		.map((item) => ({ item, r: rank(item) }))
+		.filter((x) => x.r >= 0)
+		.sort((a, b) => a.r - b.r)
+		.map((x) => x.item);
+}
+
+/** Labels matching the query by any of their names (built-ins: in every language), minus `exclude`. */
+export function labelSuggestions<L extends { id: number; title: string; builtinKey?: string | null }>(
+	labels: readonly L[],
+	query: string,
+	exclude: readonly number[] = []
+): L[] {
+	return matchByNames(
+		labels.filter((l) => !exclude.includes(l.id)),
+		labelNames,
+		query
+	);
+}
+
+/** Projects whose name matches the query. */
+export function projectSuggestions<P extends { id: number; name: string }>(
+	projects: readonly P[],
+	query: string
+): P[] {
+	return matchByNames(
+		projects.filter((p) => p.name),
+		(p) => [p.name],
+		query
+	);
+}
+
+/** The text that names a label (`#`) or project (`+`) in quick add, quoted when the name has a space. */
+export function nameToken(sign: '#' | '+', name: string): string {
+	return /\s/.test(name) ? `${sign}"${name}"` : `${sign}${name}`;
+}
+
+/** Labels the caret's line already names, not counting the token being typed. */
+export function usedLabelIds(text: string, token: QuickToken, labels: QuickAddContext['labels']): number[] {
+	const lineStart = text.lastIndexOf('\n', token.start - 1) + 1;
+	const next = text.indexOf('\n', token.end);
+	const lineEnd = next === -1 ? text.length : next;
+	const line = text.slice(lineStart, token.start) + text.slice(token.end, lineEnd);
+	return parseQuickAdd(line, { now: new Date(), timeZone: 'UTC', labels, projects: [] }).labelIds;
+}
+
+/** Replace the token with `insert` plus one space; the caret goes after that space. */
+export function applySuggestion(
+	text: string,
+	token: QuickToken,
+	insert: string
+): { text: string; caret: number } {
+	const before = text.slice(0, token.start) + insert;
+	const after = text.slice(token.end);
+	return { text: before + (/^[ \t]/.test(after) ? '' : ' ') + after, caret: before.length + 1 };
+}

@@ -6,6 +6,7 @@
 	import { Alert, Button, Card, Input, Select, Textarea } from 'flowbite-svelte';
 	import { ExclamationCircleOutline, CaretRightSolid } from 'flowbite-svelte-icons';
 	import NotesCard from '#lib/components/NotesCard.svelte';
+	import QuickAddSuggestions from '#lib/components/QuickAddSuggestions.svelte';
 	import CalendarView from '#lib/components/views/CalendarView.svelte';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { errMessage } from '#lib/errors.js';
@@ -38,14 +39,19 @@
 	// A single-line input until the text needs more room; then a text area, which stays until the text is cleared.
 	let multiline = $state(false);
 	let quickArea = $state<HTMLTextAreaElement | undefined>();
+	let quickInput = $state<HTMLInputElement | undefined>();
+	let suggest = $state<ReturnType<typeof QuickAddSuggestions> | undefined>();
+	const syncSuggest = () => suggest?.sync();
 
+	/** Projects as quick add matches and suggests them. */
+	const projectChoices = $derived(allProjects.map((p) => ({ id: p.id, name: p.name ?? '' })));
 	/** Each line as it will be created: "tomorrow !3 #label +Project every week" become fields. */
 	const parsedLines = $derived.by(() => {
 		const ctx = {
 			now: new Date(),
 			timeZone: userTimeZone(),
 			labels,
-			projects: allProjects.map((p) => ({ id: p.id, name: p.name ?? '' }))
+			projects: projectChoices
 		};
 		return taskTitles(quickText).map((line) => parseQuickAdd(line, ctx));
 	});
@@ -81,6 +87,7 @@
 		insertAtCaret(e.currentTarget as HTMLInputElement, pasted.replace(/\r\n?/g, '\n'));
 	}
 	function onQuickKeydown(e: KeyboardEvent) {
+		if (suggest?.keydown(e)) return;
 		if (e.key !== 'Enter' || !e.shiftKey) return;
 		e.preventDefault();
 		insertAtCaret(e.currentTarget as HTMLInputElement, '\n');
@@ -268,26 +275,50 @@
 					}}
 					class="flex flex-col gap-2"
 				>
-					{#if multiline}
-						<Textarea
-							bind:value={quickText}
-							bind:elementRef={quickArea}
-							rows={4}
-							placeholder={t('dashboard.quickAdd.placeholder')}
-							aria-label={t('dashboard.quickAdd.placeholder')}
-							class="w-full"
+					<div class="relative">
+						{#if multiline}
+							<Textarea
+								bind:value={quickText}
+								bind:elementRef={quickArea}
+								{...suggest?.aria()}
+								onkeydown={(e: KeyboardEvent) => suggest?.keydown(e)}
+								oninput={syncSuggest}
+								onclick={syncSuggest}
+								onkeyup={syncSuggest}
+								onfocus={syncSuggest}
+								onblur={() => suggest?.close()}
+								rows={4}
+								placeholder={t('dashboard.quickAdd.placeholder')}
+								aria-label={t('dashboard.quickAdd.placeholder')}
+								class="w-full"
+							/>
+						{:else}
+							<Input
+								type="text"
+								bind:value={quickText}
+								bind:elementRef={quickInput}
+								{...suggest?.aria()}
+								onpaste={onQuickPaste}
+								onkeydown={onQuickKeydown}
+								oninput={syncSuggest}
+								onclick={syncSuggest}
+								onkeyup={syncSuggest}
+								onfocus={syncSuggest}
+								onblur={() => suggest?.close()}
+								placeholder={t('dashboard.quickAdd.placeholder')}
+								aria-label={t('dashboard.quickAdd.placeholder')}
+								class="w-full"
+							/>
+						{/if}
+						<QuickAddSuggestions
+							bind:this={suggest}
+							bind:text={quickText}
+							el={multiline ? quickArea : quickInput}
+							{labels}
+							projects={projectChoices}
+							id="quick-add"
 						/>
-					{:else}
-						<Input
-							type="text"
-							bind:value={quickText}
-							onpaste={onQuickPaste}
-							onkeydown={onQuickKeydown}
-							placeholder={t('dashboard.quickAdd.placeholder')}
-							aria-label={t('dashboard.quickAdd.placeholder')}
-							class="w-full"
-						/>
-					{/if}
+					</div>
 					{#if parsedLines.some(hasTokens)}
 						<ul class="list-none p-0 m-0 flex flex-col gap-1 text-xs" aria-live="polite">
 							{#each parsedLines as line, i (i)}

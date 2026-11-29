@@ -12,7 +12,10 @@ export const messages: Record<keyof typeof en, Message> = {
 		'Přidat jako úkol(y) vytvoří jeden úkol z každého řádku, Přidat jako nápad uloží celý text jako jeden nápad.\nShift+Enter vloží nový řádek.',
 	'dashboard.quickAdd.syntaxTitle': 'Zkratky',
 	'dashboard.quickAdd.syntax':
-		'Termín: dnes, zítra, v pátek, příští týden, za 3 dny, 24.12., 2026-12-24, čas 14:00\nPriorita: !1 (nízká) … !5 (ihned)\nOpakování: denně, každý týden, každé 2 měsíce, každé pondělí\nŠtítek: #štítek, projekt: +Projekt (s mezerami v uvozovkách: #"hluboká práce")\nFunguje i angličtina (tomorrow, next week, every day). Slovo začínající \\ zůstane textem.',
+		'Termín: dnes, zítra, v pátek, příští týden, za 3 dny, 24.12., 2026-12-24, čas 14:00\nPriorita: !1 (nízká) … !5 (ihned)\nOpakování: denně, každý týden, každé 2 měsíce, každé pondělí\nŠtítek: #štítek, projekt: +Projekt (s mezerami v uvozovkách: #"hluboká práce")\nFunguje i angličtina (tomorrow, next week, every day). Slovo začínající \\ zůstane textem.\nNapište !, # nebo + a vyberte ze seznamu.',
+	'dashboard.quickAdd.suggest.priorities': 'Priority',
+	'dashboard.quickAdd.suggest.projects': 'Projekty',
+	'dashboard.quickAdd.suggest.labels': 'Štítky',
 	'dashboard.quickAdd.placeholder': 'Název úkolu nebo nápad… (jeden úkol na řádek)',
 	'dashboard.quickAdd.noProject': 'Bez projektu',
 	'dashboard.quickAdd.adding': 'Přidávám…',
