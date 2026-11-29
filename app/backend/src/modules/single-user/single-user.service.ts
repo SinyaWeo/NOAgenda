@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { SqlParam, SqlRunner, sqlRunner } from '../../common/sql';
+import { secretBox } from '../../common/secret-box';
 import { adoptAllNodes, nodeCountsNotOwnedBy } from '../node/node-sql';
 import { AppSettingsService } from '../app-settings/app-settings.service';
 import { avatarFile, unlinkUploads } from '../account/account.service';
@@ -102,7 +103,7 @@ export class SingleUserService {
           'SELECT id, url FROM webhook WHERE userId IS NULL OR userId <> ? ORDER BY id',
           [A],
         )
-      ).map((w) => ({ id: Number(w.id), url: w.url })),
+      ).map((w) => ({ id: Number(w.id), url: secretBox().decrypt(w.url, 'webhook.url') })),
     };
   }
 

@@ -4,6 +4,7 @@ import { resolve } from 'path';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import type { DataSource } from 'typeorm';
 import { asMock } from '../../../common/__tests__/test-utils';
+import { secretBox } from '../../../common/secret-box';
 import type { AppSettingsService } from '../../app-settings/app-settings.service';
 import { SingleUserService } from '../single-user.service';
 
@@ -172,7 +173,8 @@ describe('SingleUserService.preview', () => {
           { createdBy: 2, title: 'Home' },
           { createdBy: 3, title: 'Home' },
         ];
-      if (sql.startsWith('SELECT id, url FROM webhook')) return [{ id: 4, url: 'https://hook' }];
+      if (sql.startsWith('SELECT id, url FROM webhook'))
+        return [{ id: 4, url: secretBox().encrypt('https://hook', 'webhook.url') }];
       if (sql.includes('COUNT(*)')) return [{ n: 1 }];
       return undefined;
     });

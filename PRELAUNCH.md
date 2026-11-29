@@ -76,9 +76,10 @@ openssl rand -base64 32    # SECRETS_KEY (each instance gets its own)
   - The two database passwords are only applied the *first* time the database volume is created. Editing them later
     does **not** change the database password.
   - Changing `JWT_SECRET` later signs every user out (harmless, but know it).
-  - `SECRETS_KEY` encrypts the webhook signing secrets stored in the database. It is **not** in the backups (on
-    purpose: a stolen backup then reveals nothing), so losing it means those secrets must be re-entered. Never just
-    replace it: rotate it (see the table at the end).
+  - `SECRETS_KEY` encrypts the secrets stored in the database (webhook URLs and signing secrets, 2FA secrets, plugin
+    credentials). It is **not** in the backups (on purpose: a stolen backup then reveals none of them; the rest of the
+    data is readable, see "Encrypt the off-server copy" below), so losing it means those secrets must be re-entered.
+    Never just replace it: rotate it (see the table at the end).
   - `OPERATOR_NAME`/`CONTACT_EMAIL` are baked into the frontend image. With CI images, set them as GitHub repository
     *variables* (same names), re-run the Release workflow, then `docker/deploy.sh`. When building on the server,
     re-run `up -d --build` instead.
@@ -141,6 +142,9 @@ An untested backup is a hope, not a backup.
       `BACKUP_RCLONE_REMOTE=<remote>:<bucket>/noagenda` to the cron line: `backup.sh` then copies each backup there itself
       (a failed copy counts as a failed backup). Set retention on the remote (bucket lifecycle rule). A provider snapshot also
       works. Protect the copy: it contains everyone's data.
+- [ ] **Encrypt the off-server copy**: the dump holds every task, comment, email address and attachment in plain text.
+      Point `BACKUP_RCLONE_REMOTE` at an rclone `crypt` remote wrapping the bucket, so only ciphertext leaves the server
+      (DEPLOYMENT.md, "Encrypting the off-server copy"). Store the crypt passwords with `SECRETS_KEY`.
 - [ ] **Keep `SECRETS_KEY` apart from the backups**: in the password manager with the env file, not next to the
       backup files or in the same remote. A restored database needs the key it was backed up with.
 - [ ] **Get alerted when backups stop**: create a check at healthchecks.io (or Uptime Kuma) and set

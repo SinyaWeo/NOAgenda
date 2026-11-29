@@ -265,8 +265,37 @@ docker/restore.sh /var/backups/noagenda/db-<ts>.sql.gz /var/backups/noagenda/upl
 ```
 Test a restore on a scratch machine before you need it.
 
+### Encrypting the off-server copy
+A backup is the whole database in plain text: every project, task, comment and note, all user names and email
+addresses, plus the attachment files. Only the secrets (see below) are encrypted, and passwords and tokens are hashed.
+Whoever gets a copy (a leaked bucket key, a public bucket, a compromised storage account) can read all of it, so
+encrypt what leaves the server. The local copies in the backup directory are written with `umask 077` (readable only by the
+user running the script) and are as safe as the server itself.
+
+The simplest way is an rclone [`crypt`](https://rclone.org/crypt/) remote on top of the remote you already have:
+it encrypts file contents and names on the server before uploading, with no change to the scripts.
+```bash
+rclone config                       # n) new remote
+#   name> noagenda-crypt
+#   Storage> crypt
+#   remote> b2:my-bucket/noagenda   # the existing remote + path
+#   filename_encryption> standard
+#   password> g) generate           # and again for the salt (password2)
+```
+Then use it in the cron line: `BACKUP_RCLONE_REMOTE=noagenda-crypt:`. Check it: `rclone ls noagenda-crypt:` shows the
+backup names, `rclone ls b2:my-bucket/noagenda` only scrambled ones. Restore by copying the files back through the
+crypt remote first, then run `restore.sh` as usual:
+```bash
+rclone copy noagenda-crypt:db-<ts>.sql.gz /tmp/restore/
+rclone copy noagenda-crypt:uploads-<ts>.tar.gz /tmp/restore/
+```
+**Keep the two crypt passwords** (or the whole `rclone.conf`; it stores them only obscured, not encrypted) in the
+password manager together with the env file, never in the bucket. Without them the off-server backups cannot be read
+by anyone, you included. Existing unencrypted files on the remote stay readable: delete them once the encrypted
+backups are working (or let the bucket's retention rule expire them).
+
 ### Secrets at rest and `SECRETS_KEY`
-Secrets the app has to read back (webhook signing secrets, later plugin credentials such as a bot token) are stored
+Secrets the app has to read back (webhook URLs and signing secrets, 2FA secrets, plugin credentials such as a bot token) are stored
 encrypted with AES-256-GCM under `SECRETS_KEY`; passwords and tokens are hashed and need no key. The key lives only in
 `docker/.env.production`, **not in the database and so not in any backup**: a stolen dump reveals none of these secrets,
 and a dump restored without its key has unreadable ones (webhooks then fail to load until the key is put back or

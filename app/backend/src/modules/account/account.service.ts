@@ -1,4 +1,5 @@
 import { SqlRunner, sqlRunner } from '../../common/sql';
+import { secretBox } from '../../common/secret-box';
 import {
   anonymizeCreator,
   createdBy,
@@ -288,7 +289,12 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
       notifications: await q('SELECT id, message, `read`, createdAt FROM notifications WHERE userId = ? ORDER BY id', [
         userId,
       ]),
-      webhooks: await q('SELECT id, url, event, active, projectId, createdAt FROM webhook WHERE userId = ?', [userId]),
+      webhooks: (
+        await q<Record<string, unknown> & { url: string }>(
+          'SELECT id, url, event, active, projectId, createdAt FROM webhook WHERE userId = ?',
+          [userId],
+        )
+      ).map((w) => ({ ...w, url: secretBox().decrypt(w.url, 'webhook.url') })),
       notificationChannels: await q(
         'SELECT pluginKey AS plugin, enabled, types, createdAt FROM user_plugin_settings WHERE userId = ?',
         [userId],

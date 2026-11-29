@@ -6,7 +6,8 @@ import { User } from '../user/user.entity';
 
 @Entity()
 export class Webhook extends BaseEntity {
-  @Column()
+  /** Delivery address. Encrypted at rest: chat-service hook URLs (Slack, Discord, ...) carry their own credential. */
+  @Column({ type: 'text', transformer: encryptedColumn('webhook.url') })
   url!: string;
 
   @Column()

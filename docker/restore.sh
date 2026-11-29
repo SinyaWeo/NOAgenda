@@ -5,9 +5,10 @@
 #
 # Env: ENV_FILE, COMPOSE_FILE, COMPOSE_PROJECT, ASSUME_YES=1 (skip the prompt).
 #
-# Secrets in the database (webhook signing secrets) are encrypted with SECRETS_KEY, which is not in the backup.
+# Secrets in the database (webhook URLs and signing secrets, 2FA secrets, plugin credentials) are encrypted with SECRETS_KEY, which is not in the backup.
 # The env file must hold the key that was in use when the backup was taken (after a rotation: still list the old
-# key, then run reencrypt-secrets.js). Otherwise those secrets cannot be read and have to be re-entered.
+# key, then run reencrypt-secrets.js). Otherwise those secrets cannot be read: webhooks fail to load and 2FA codes
+# are refused until the key is put back (or the webhooks are re-created and 2FA is set up again).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COMPOSE_FILE="${COMPOSE_FILE:-$HERE/docker-compose.prod.yml}"
