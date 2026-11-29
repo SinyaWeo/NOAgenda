@@ -8,6 +8,17 @@ export const messages: Record<keyof typeof en, Message> = {
 	'labels.pickColor': 'Vybrat barvu',
 	'labels.add': '+ Přidat štítek',
 	'labels.adding': 'Přidávám…',
-	'labels.empty': 'Zatím žádné štítky. Vytvořte jeden výše.',
-	'labels.confirmDelete': 'Smazat tento štítek?'
+	'labels.empty': 'Zatím nemáte žádné vlastní štítky. Vytvořte si je výše.',
+	'labels.confirmDelete': 'Smazat tento štítek?',
+	'labels.builtinHeading': 'Vestavěné štítky',
+	'labels.builtinHint': 'Má je k dispozici každý a zobrazují se v jazyce každého uživatele. Nelze je měnit.',
+	'labels.mineHeading': 'Moje štítky',
+	'labels.builtin.urgent': 'Naléhavé',
+	'labels.builtin.important': 'Důležité',
+	'labels.builtin.bug': 'Chyba',
+	'labels.builtin.feature': 'Funkce',
+	'labels.builtin.idea': 'Nápad',
+	'labels.builtin.question': 'Dotaz',
+	'labels.builtin.waiting': 'Čeká se',
+	'labels.builtin.blocked': 'Blokováno'
 };

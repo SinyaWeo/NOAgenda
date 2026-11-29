@@ -8,6 +8,7 @@ import {
 	weekdayOfKey,
 	type DayKey
 } from '#lib/calendar.js';
+import { labelNames } from '#lib/labels.js';
 
 /** Longest task title the API accepts (TaskCreateDto.title). */
 export const MAX_TASK_TITLE = 255;
@@ -45,7 +46,8 @@ export interface QuickAddContext {
 	now: Date;
 	/** The user's zone (`userTimeZone()`): days and times are read on its wall clock. */
 	timeZone: string;
-	labels: readonly { id: number; title: string }[];
+	/** Built-in labels (`builtinKey`) match their title in any language; a personal label of the same name wins. */
+	labels: readonly { id: number; title: string; builtinKey?: string | null }[];
 	projects: readonly { id: number; name: string }[];
 }
 
@@ -309,7 +311,9 @@ export function parseQuickAdd(line: string, ctx: QuickAddContext): QuickAddResul
 		}
 		if (raw.length > 1 && raw.startsWith('#')) {
 			const name = norm(stripQuotes(raw.slice(1)));
-			const label = ctx.labels.find((l) => norm(l.title) === name);
+			const label =
+				ctx.labels.find((l) => !l.builtinKey && norm(l.title) === name) ??
+				ctx.labels.find((l) => l.builtinKey && labelNames(l).some((n) => norm(n) === name));
 			if (!label || s.labelIds.includes(label.id)) return 0;
 			s.labelIds.push(label.id);
 			return 1;

@@ -205,10 +205,13 @@ export class SingleUserService {
     return { id: Number(u.id), username: u.username };
   }
 
-  /** What mergeLabels would do: same-named labels (as the database compares them, case-insensitively) are merged. */
+  /**
+   * What mergeLabels would do: same-named labels (as the database compares them, case-insensitively) are merged.
+   * Built-in labels are shared by everyone and stay as they are.
+   */
   private async labelPlan(q: SqlRunner, A: number): Promise<{ moved: number; merged: number }> {
     const labels = await q<{ createdBy: number | null; title: string }>(
-      'SELECT createdBy, title FROM labels ORDER BY id',
+      'SELECT createdBy, title FROM labels WHERE builtinKey IS NULL ORDER BY id',
     );
     const key = (t: string) => t.trim().toLowerCase();
     const taken = new Set(labels.filter((l) => num(l.createdBy) === A).map((l) => key(l.title)));
@@ -227,7 +230,7 @@ export class SingleUserService {
 
   private async mergeLabels(q: SqlRunner, A: number): Promise<void> {
     const others = await q<{ id: number; title: string }>(
-      'SELECT id, title FROM labels WHERE createdBy IS NULL OR createdBy <> ? ORDER BY id',
+      'SELECT id, title FROM labels WHERE builtinKey IS NULL AND (createdBy IS NULL OR createdBy <> ?) ORDER BY id',
       [A],
     );
     for (const l of others) {

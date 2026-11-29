@@ -36,7 +36,11 @@ function fakeDb(existingLabels: Row[] = []) {
     insert: jest.fn(async (x: Row[]) => {
       table(entity).push(...x);
     }),
-    find: jest.fn(async ({ where }: { where: Row }) => table(entity).filter((r) => r.createdBy === where.createdBy)),
+    find: jest.fn(async ({ where }: { where: Row }) =>
+      'builtinKey' in where
+        ? table(entity).filter((r) => r.builtinKey)
+        : table(entity).filter((r) => r.createdBy === where.createdBy),
+    ),
   });
   const repos = new Map<unknown, ReturnType<typeof repo>>();
   const manager = {
@@ -317,6 +321,49 @@ describe('TemplateController', () => {
       name: undefined,
       parentId: 9,
       startDate: undefined,
+    });
+  });
+  describe('built-in labels', () => {
+    const builtins: Row[] = [
+      { id: 1, builtinKey: 'urgent', title: 'Urgent', color: '#ef4444' },
+      { id: 2, builtinKey: 'bug', title: 'Bug', color: '#e11d48' },
+    ];
+    const taskWith = (labels: TemplateTree['root']['labels']): TemplateTree => ({
+      version: 1,
+      kind: 'task',
+      root: {
+        type: 'task',
+        title: 'T',
+        description: null,
+        priority: null,
+        labels,
+        reminders: [],
+        children: [],
+      },
+      relations: [],
+    });
+    const linked = (db: ReturnType<typeof build>['db']) =>
+      (db.rows(TaskLabel) as { label: { id: number } }[]).map((l) => l.label.id).sort();
+
+    it('attaches a built-in by key and by its title in any language, and creates no personal copy', async () => {
+      const { svc, db } = build([...builtins]);
+      await svc.instantiate(
+        taskWith([
+          { title: 'Urgent', color: null, builtinKey: 'urgent' },
+          { title: 'urgent', color: null },
+          { title: 'cs:label.builtin.bug', color: null },
+        ]),
+        5,
+        { imported: true },
+      );
+      expect(linked(db)).toEqual([1, 2]);
+      expect(db.rows(Label).filter((l) => l.createdBy === 5)).toEqual([]);
+    });
+
+    it("prefers the user's own label of the same name over a built-in", async () => {
+      const { svc, db } = build([...builtins, { id: 7, title: 'Bug', color: '#000', createdBy: 5 }]);
+      await svc.instantiate(taskWith([{ title: 'Bug', color: null }]), 5, { imported: true });
+      expect(linked(db)).toEqual([7]);
     });
   });
 });

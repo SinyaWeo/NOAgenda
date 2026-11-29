@@ -43,7 +43,8 @@ export interface TemplateNode {
   repeatUntil?: DayTime;
   repeatCount?: number | null;
   repeatResetSubtasks?: boolean;
-  labels: { title: string; color: string | null }[];
+  /** `builtinKey` marks a built-in label (its `title` is then only the English fallback). */
+  labels: TemplateLabel[];
   /** Imports only (`UseOptions.imported`); templates always start open with no progress or comments. */
   status?: NodeStatus;
   percentDone?: number | null;
@@ -82,3 +83,9 @@ export const MAX_TEMPLATES_PER_USER = 100;
 export const TEMPLATE_TOO_LARGE = 'This is too large to save as a template';
 export const TEMPLATE_LIMIT_REACHED = 'You have reached the maximum number of templates';
 export const TEMPLATE_WRONG_PARENT = 'A template cannot be placed there';
+
+export interface TemplateLabel {
+  title: string;
+  color: string | null;
+  builtinKey?: string | null;
+}

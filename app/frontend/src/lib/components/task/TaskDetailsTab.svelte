@@ -32,6 +32,7 @@
 	import TaskReminderEditor, { type NewReminder } from './TaskReminderEditor.svelte';
 	import { EditOutline, PaperClipOutline } from 'flowbite-svelte-icons';
 	import { Button, Card, Input, Modal, Select } from 'flowbite-svelte';
+	import { labelTitle } from '#lib/labels.js';
 
 	let {
 		task,
@@ -194,7 +195,7 @@
 	let dragValue = $state<number | null>(null);
 	const progress = $derived(dragValue ?? task.percentDone ?? 0);
 
-	/** Labels the panel offers: the user's own, plus any other label already on the task (removable). */
+	/** Labels the panel offers: built-ins and the user's own, plus any other label already on the task (removable). */
 	const labelChoices = $derived([
 		...allLabels,
 		...taskLabels.flatMap((tl) =>
@@ -521,7 +522,7 @@
 						{#each taskLabels as tl (tl.id)}
 							<span class="inline-flex items-center gap-1.5">
 								<span class="color-dot" style="--dot-color:{tl.label?.color ?? '#6366f1'}"></span>
-								{tl.label?.title ?? t('tasks.details.labelFallback', { id: tl.id })}
+								{tl.label ? labelTitle(tl.label) : t('tasks.details.labelFallback', { id: tl.id })}
 							</span>
 						{:else}
 							{t('common.none')}
@@ -542,7 +543,7 @@
 														(e.target as HTMLInputElement).checked ? onAddLabel(l.id) : onRemoveLabel(l.id)}
 												/>
 												<span class="color-dot" style="--dot-color:{l.color ?? '#6366f1'}"></span>
-												<span class="min-w-0 break-words">{l.title}</span>
+												<span class="min-w-0 break-words">{labelTitle(l)}</span>
 											</label>
 										</li>
 									{/each}

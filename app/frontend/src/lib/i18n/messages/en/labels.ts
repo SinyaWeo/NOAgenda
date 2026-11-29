@@ -5,6 +5,17 @@ export const messages = {
 	'labels.pickColor': 'Pick color',
 	'labels.add': '+ Add Label',
 	'labels.adding': 'Adding…',
-	'labels.empty': 'No labels yet. Create one above.',
-	'labels.confirmDelete': 'Delete this label?'
+	'labels.empty': 'You have no labels of your own yet. Create one above.',
+	'labels.confirmDelete': 'Delete this label?',
+	'labels.builtinHeading': 'Built-in labels',
+	'labels.builtinHint': 'Available to everyone and shown in each person’s language. They cannot be changed.',
+	'labels.mineHeading': 'My labels',
+	'labels.builtin.urgent': 'Urgent',
+	'labels.builtin.important': 'Important',
+	'labels.builtin.bug': 'Bug',
+	'labels.builtin.feature': 'Feature',
+	'labels.builtin.idea': 'Idea',
+	'labels.builtin.question': 'Question',
+	'labels.builtin.waiting': 'Waiting',
+	'labels.builtin.blocked': 'Blocked'
 } as const;

@@ -226,8 +226,12 @@ export interface TaskRelation {
 
 export interface Label {
 	id: number;
+	/** For a built-in label only the English fallback; show it with `labelTitle` (`lib/labels.ts`). */
 	title: string;
 	color?: string | null;
+	/** Set on the shared built-in labels; these cannot be edited or deleted. */
+	builtinKey?: string | null;
+	createdBy?: number | null;
 }
 
 export interface TaskLabel {

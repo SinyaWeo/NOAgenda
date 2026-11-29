@@ -1,0 +1,12 @@
+{
+  "builtin": {
+    "urgent": "Naléhavé",
+    "important": "Důležité",
+    "bug": "Chyba",
+    "feature": "Funkce",
+    "idea": "Nápad",
+    "question": "Dotaz",
+    "waiting": "Čeká se",
+    "blocked": "Blokováno"
+  }
+}

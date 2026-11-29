@@ -9,6 +9,7 @@ import {
   TEMPLATE_TOO_LARGE,
   type DayTime,
   type TemplateBucket,
+  type TemplateLabel,
   type TemplateNode,
   type TemplateTree,
 } from './template.types';
@@ -18,7 +19,7 @@ export type SourceNode = Node & { children?: SourceNode[] };
 
 export interface SnapshotInput {
   root: SourceNode;
-  labels: Map<number, { title: string; color: string | null }[]>;
+  labels: Map<number, TemplateLabel[]>;
   reminders: Map<number, { daysBefore: number; atTime: string }[]>;
   relations: { nodeId: number; relatedId: number; kind: RelationKind }[];
   /** Each project's buckets in board order. */
@@ -167,7 +168,7 @@ export function mapTexts(tree: TemplateTree, fn: (text: string) => string): Temp
     title: fn(n.title),
     description: n.description ? fn(n.description) : n.description,
     ...(n.buckets ? { buckets: n.buckets.map((b) => ({ ...b, title: fn(b.title) })) } : {}),
-    labels: n.labels.map((l) => ({ ...l, title: fn(l.title) })),
+    labels: n.labels.map((l) => (l.builtinKey ? l : { ...l, title: fn(l.title) })),
     children: n.children.map(map),
   });
   return { ...tree, root: map(tree.root) };

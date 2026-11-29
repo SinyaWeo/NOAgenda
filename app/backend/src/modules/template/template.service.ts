@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository, type EntityManager } from 'typeorm';
+import { DataSource, In, IsNull, Not, Repository, type EntityManager } from 'typeorm';
 import { Node, NodeStatus, NodeType } from '../node/node.entity';
 import { BUCKET_STATUSES, NodeService } from '../node/node.service';
 import { KanbanBucket } from '../kanban-bucket/kanban-bucket.entity';
@@ -10,7 +10,7 @@ import { TaskRelation, type RelationKind } from '../task-relation/task-relation.
 import { TaskReminder } from '../task-reminder/task-reminder.entity';
 import { TaskAssignee } from '../task-assignee/task-assignee.entity';
 import { Comment } from '../comment/comment.entity';
-import { Translator } from '../../i18n/translator.service';
+import { SUPPORTED_LANGUAGES, Translator } from '../../i18n/translator.service';
 import { daysBeforeAt, safeTimeZone, toZoned } from '../../common/zoned-time';
 import { Template } from './template.entity';
 import { BUILTIN_TEMPLATES, builtinTemplate } from './template.builtins';
@@ -28,6 +28,7 @@ import {
   MAX_TEMPLATES_PER_USER,
   TEMPLATE_LIMIT_REACHED,
   type TemplateBucket,
+  type TemplateLabel,
   type TemplateSummary,
   type TemplateTree,
 } from './template.types';
@@ -116,20 +117,26 @@ export class TemplateService {
     const projectIds = all.filter((n) => n.type === NodeType.PROJECT).map((n) => n.id);
     const m = this.ds.manager;
 
-    const labels = new Map<number, { title: string; color: string | null }[]>();
-    const labelRows: { nodeId: number; title: string; color: string | null }[] = await m
+    const labels = new Map<number, TemplateLabel[]>();
+    const labelRows: { nodeId: number; title: string; color: string | null; builtinKey: string | null }[] = await m
       .getRepository(TaskLabel)
       .createQueryBuilder('tl')
       .innerJoin('tl.label', 'l')
       .select('tl.nodeId', 'nodeId')
       .addSelect('l.title', 'title')
       .addSelect('l.color', 'color')
+      .addSelect('l.builtinKey', 'builtinKey')
       .where('tl.nodeId IN (:...ids)', { ids })
       .orderBy('l.title', 'ASC')
       .getRawMany();
     for (const r of labelRows) {
       const list = labels.get(Number(r.nodeId)) ?? [];
-      if (!list.some((l) => l.title === r.title)) list.push({ title: r.title, color: r.color ?? null });
+      if (r.builtinKey) {
+        if (!list.some((l) => l.builtinKey === r.builtinKey))
+          list.push({ title: r.title, color: r.color ?? null, builtinKey: r.builtinKey });
+      } else if (!list.some((l) => !l.builtinKey && l.title === r.title)) {
+        list.push({ title: r.title, color: r.color ?? null });
+      }
       labels.set(Number(r.nodeId), list);
     }
 
@@ -334,30 +341,51 @@ export class TemplateService {
     return complete ? saved : [];
   }
 
+  /**
+   * Links the planned labels. A built-in (by key) is used as it is; a title is the user's own label of that
+   * name, else a built-in whose title matches in any language (so an import's "urgent" or "naléhavé" lands on
+   * the built-in), else a new personal label.
+   */
   private async attachLabels(
     m: EntityManager,
     userId: number,
     planned: ReturnType<typeof plan>,
     created: Node[],
   ): Promise<void> {
+    if (!planned.some((p) => p.node.labels.length)) return;
+    const repo = m.getRepository(Label);
+    const builtins = await repo.find({ where: { builtinKey: Not(IsNull()) } });
+    const byKey = new Map(builtins.map((l) => [l.builtinKey as string, l]));
+    const norm = (t: string) => t.trim().toLocaleLowerCase();
+    const builtinByTitle = new Map<string, Label>();
+    for (const l of builtins) {
+      builtinByTitle.set(norm(l.title), l);
+      for (const lang of SUPPORTED_LANGUAGES)
+        builtinByTitle.set(norm(this.translator.t(lang, `label.builtin.${l.builtinKey}`)), l);
+    }
+
     const wanted = new Map<string, string | null>();
     for (const p of planned)
-      for (const l of p.node.labels) if (l.title && !wanted.has(l.title)) wanted.set(l.title, l.color);
-    if (!wanted.size) return;
-    const repo = m.getRepository(Label);
-    const mine = await repo.find({ where: { createdBy: userId, title: In([...wanted.keys()]) } });
+      for (const l of p.node.labels)
+        if (!(l.builtinKey && byKey.has(l.builtinKey)) && l.title && !wanted.has(l.title)) wanted.set(l.title, l.color);
+    const mine = wanted.size ? await repo.find({ where: { createdBy: userId, title: In([...wanted.keys()]) } }) : [];
     const byTitle = new Map(mine.map((l) => [l.title, l]));
     for (const [title, color] of wanted) {
       if (byTitle.has(title)) continue;
-      byTitle.set(title, await repo.save(repo.create({ title, color: color ?? undefined, createdBy: userId })));
+      const builtin = builtinByTitle.get(norm(title));
+      byTitle.set(
+        title,
+        builtin ?? (await repo.save(repo.create({ title, color: color ?? undefined, createdBy: userId }))),
+      );
     }
-    const links = planned.flatMap((p) =>
-      p.node.labels
-        .filter((l, i, all) => all.findIndex((x) => x.title === l.title) === i)
-        .map((l) => byTitle.get(l.title))
-        .filter((l): l is Label => !!l)
-        .map((l) => ({ node: { id: created[p.index].id }, label: { id: l.id } })),
-    );
+    const links = planned.flatMap((p) => {
+      const ids = new Set<number>();
+      for (const l of p.node.labels) {
+        const label = (l.builtinKey && byKey.get(l.builtinKey)) || byTitle.get(l.title);
+        if (label) ids.add(label.id);
+      }
+      return [...ids].map((id) => ({ node: { id: created[p.index].id }, label: { id } }));
+    });
     if (links.length) await m.getRepository(TaskLabel).insert(links);
   }
 

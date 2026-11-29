@@ -11,7 +11,7 @@ import {
   ForbiddenException,
   Request,
 } from '@nestjs/common';
-import { LabelService } from './label.service';
+import { LabelService, canUseLabel } from './label.service';
 import { Label } from './label.entity';
 import { CreateLabelDto, UpdateLabelDto } from './dto/label.dto';
 
@@ -28,25 +28,22 @@ export class LabelController {
   async findById(@Param('id') id: number, @Request() req: AuthRequest): Promise<Label> {
     const label = await this.labelService.findById(id);
     if (!label) throw new NotFoundException();
-    if (label.createdBy !== req.user.userId) {
-      const mine = await this.labelService.findAll(req.user.userId);
-      if (!mine.some((l) => l.id === Number(id))) throw new ForbiddenException();
-    }
+    if (!canUseLabel(label, req.user.userId)) throw new ForbiddenException();
     return label;
   }
 
   @Post()
   async create(@Body() body: CreateLabelDto, @Request() req: AuthRequest): Promise<Label> {
-    const data = { ...body };
-    return this.labelService.create({ ...data, createdBy: req.user.userId });
+    return this.labelService.create({ title: body.title, color: body.color, createdBy: req.user.userId });
   }
 
   @Put(':id')
   async update(@Param('id') id: number, @Body() body: UpdateLabelDto, @Request() req: AuthRequest): Promise<Label> {
     const label = await this.labelService.findById(id);
     if (!label) throw new NotFoundException();
-    if (label.createdBy !== req.user.userId) throw new ForbiddenException();
-    const updated = await this.labelService.update(id, { ...body });
+    // Built-in labels (createdBy null) are read-only for everyone.
+    if (label.builtinKey != null || label.createdBy !== req.user.userId) throw new ForbiddenException();
+    const updated = await this.labelService.update(id, { title: body.title, color: body.color });
     if (!updated) throw new NotFoundException();
     return updated;
   }
@@ -55,7 +52,7 @@ export class LabelController {
   async remove(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
     const label = await this.labelService.findById(id);
     if (!label) throw new NotFoundException();
-    if (label.createdBy !== req.user.userId) throw new ForbiddenException();
+    if (label.builtinKey != null || label.createdBy !== req.user.userId) throw new ForbiddenException();
     return this.labelService.remove(id);
   }
 }

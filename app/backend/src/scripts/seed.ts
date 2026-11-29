@@ -27,6 +27,7 @@ import { Permission, ProjectUser } from '../modules/project-user/project-user.en
 import { ProjectTeam } from '../modules/project-team/project-team.entity';
 import { KanbanBucket } from '../modules/kanban-bucket/kanban-bucket.entity';
 import { Label } from '../modules/label/label.entity';
+import { syncBuiltinLabels } from '../modules/label/label.service';
 import { TaskLabel } from '../modules/task-label/task-label.entity';
 import { TaskAssignee } from '../modules/task-assignee/task-assignee.entity';
 import { RelationKind, TaskRelation } from '../modules/task-relation/task-relation.entity';
@@ -131,11 +132,8 @@ const SUBTASK_TITLES = [
   'Archive old notes',
 ];
 
-const LABELS = [
-  { title: 'urgent', color: '#ef4444' },
-  { title: 'idea', color: '#3b82f6' },
-  { title: 'waiting', color: '#f59e0b' },
-];
+/** Personal labels each user gets on top of the built-in pack (`label.builtins.ts`). */
+const LABELS = [{ title: 'client', color: '#14b8a6' }];
 
 /** Private ideas; each user gets two (rotating through the list). */
 const IDEAS = [
@@ -299,11 +297,15 @@ async function seed(m: EntityManager): Promise<Record<string, number>> {
     counts.notifications++;
   }
 
+  // The built-in labels normally appear on app start; create them here so the seed does not depend on it.
+  const builtinLabels = (await syncBuiltinLabels(m.getRepository(Label))).filter((l) =>
+    ['urgent', 'idea', 'waiting', 'bug'].includes(l.builtinKey ?? ''),
+  );
   const labelsByUser = new Map<string, Label[]>();
   for (const u of USERS) {
-    const labels = await m.save(LABELS.map((l) => m.create(Label, { ...l, createdBy: userOf(u.username).id })));
-    labelsByUser.set(u.username, labels);
-    counts.labels += labels.length;
+    const own = await m.save(LABELS.map((l) => m.create(Label, { ...l, createdBy: userOf(u.username).id })));
+    labelsByUser.set(u.username, [...builtinLabels, ...own]);
+    counts.labels += own.length;
   }
 
   /** Creates a project with its kanban buckets and a handful of tasks. */

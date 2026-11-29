@@ -82,6 +82,13 @@ describe('describeActivity', () => {
 				en
 			)
 		).toBe('alice added label Bug to “Write docs”');
+		// A built-in label is shown in the reader's language, a personal one as typed.
+		const builtin = entry({
+			action: 'task.label_changed',
+			changes: { label: { from: 'Urgent', to: null, fromKey: 'urgent', toKey: null } }
+		});
+		expect(describeActivity(builtin, cs)).toContain('Naléhavé');
+		expect(describeActivity(builtin, en)).toContain('Urgent');
 		expect(
 			describeActivity(
 				entry({

@@ -8,8 +8,11 @@
 	import { Alert, Button, Card, Input } from 'flowbite-svelte';
 	import { TagOutline } from 'flowbite-svelte-icons';
 	import { t } from '#lib/i18n/index.js';
+	import { isBuiltinLabel, labelTitle } from '#lib/labels.js';
 
 	let labels = $state<Label[]>([]);
+	const builtins = $derived(labels.filter(isBuiltinLabel));
+	const mine = $derived(labels.filter((l) => !isBuiltinLabel(l)));
 	let loading = $state(true);
 	let error = $state('');
 	let newTitle = $state('');
@@ -103,39 +106,57 @@
 
 {#if loading}
 	<p class="text-gray-500 dark:text-gray-400">{t('common.loading')}</p>
-{:else if labels.length === 0}
-	<div class="text-center py-12 text-gray-500 dark:text-gray-400">
-		<TagOutline class="w-12 h-12 mx-auto mb-3" />
-		<p>{t('labels.empty')}</p>
-	</div>
 {:else}
-	<Card class="max-w-none p-0 overflow-hidden">
-		{#each labels as label, i (label.id)}
-			<div
-				class="flex items-center gap-3 p-4 {i < labels.length - 1
-					? 'border-b border-gray-100 dark:border-gray-700'
-					: ''}"
-			>
-				{#if editId === label.id}
-					<Input type="text" bind:value={editTitle} class="flex-1" />
-					<input
-						type="color"
-						bind:value={editColor}
-						class="w-9 h-9 p-0.5 border border-gray-300 dark:border-gray-600 rounded cursor-pointer bg-white dark:bg-gray-700"
-					/>
-					<Button size="sm" onclick={() => saveEdit(label.id)}>{t('common.save')}</Button>
-					<Button size="sm" color="light" onclick={() => (editId = null)}>{t('common.cancel')}</Button>
-				{:else}
-					<span class="color-dot shrink-0" style="--dot-color:{label.color ?? '#6366f1'}"></span>
-					<span class="flex-1 font-medium text-gray-900 dark:text-white">{label.title}</span>
-					<div class="flex gap-2 shrink-0">
-						<Button size="sm" color="light" onclick={() => startEdit(label)}>{t('common.edit')}</Button>
-						<Button size="sm" color="red" outline onclick={() => deleteLabel(label.id)}>
-							{t('common.delete')}
-						</Button>
-					</div>
-				{/if}
-			</div>
-		{/each}
-	</Card>
+	{#if builtins.length}
+		<h2 class="text-lg font-semibold text-gray-900 dark:text-white mb-1">{t('labels.builtinHeading')}</h2>
+		<p class="text-sm text-gray-500 dark:text-gray-400 mb-3">{t('labels.builtinHint')}</p>
+		<Card class="max-w-none p-0 overflow-hidden mb-6">
+			<ul class="flex flex-wrap gap-x-6 gap-y-3 p-4">
+				{#each builtins as label (label.id)}
+					<li class="flex items-center gap-2">
+						<span class="color-dot shrink-0" style="--dot-color:{label.color ?? '#6366f1'}"></span>
+						<span class="font-medium text-gray-900 dark:text-white">{labelTitle(label)}</span>
+					</li>
+				{/each}
+			</ul>
+		</Card>
+	{/if}
+
+	<h2 class="text-lg font-semibold text-gray-900 dark:text-white mb-3">{t('labels.mineHeading')}</h2>
+	{#if mine.length === 0}
+		<div class="text-center py-12 text-gray-500 dark:text-gray-400">
+			<TagOutline class="w-12 h-12 mx-auto mb-3" />
+			<p>{t('labels.empty')}</p>
+		</div>
+	{:else}
+		<Card class="max-w-none p-0 overflow-hidden">
+			{#each mine as label, i (label.id)}
+				<div
+					class="flex items-center gap-3 p-4 {i < mine.length - 1
+						? 'border-b border-gray-100 dark:border-gray-700'
+						: ''}"
+				>
+					{#if editId === label.id}
+						<Input type="text" bind:value={editTitle} class="flex-1" />
+						<input
+							type="color"
+							bind:value={editColor}
+							class="w-9 h-9 p-0.5 border border-gray-300 dark:border-gray-600 rounded cursor-pointer bg-white dark:bg-gray-700"
+						/>
+						<Button size="sm" onclick={() => saveEdit(label.id)}>{t('common.save')}</Button>
+						<Button size="sm" color="light" onclick={() => (editId = null)}>{t('common.cancel')}</Button>
+					{:else}
+						<span class="color-dot shrink-0" style="--dot-color:{label.color ?? '#6366f1'}"></span>
+						<span class="flex-1 font-medium text-gray-900 dark:text-white">{label.title}</span>
+						<div class="flex gap-2 shrink-0">
+							<Button size="sm" color="light" onclick={() => startEdit(label)}>{t('common.edit')}</Button>
+							<Button size="sm" color="red" outline onclick={() => deleteLabel(label.id)}>
+								{t('common.delete')}
+							</Button>
+						</div>
+					{/if}
+				</div>
+			{/each}
+		</Card>
+	{/if}
 {/if}

@@ -1,5 +1,6 @@
 import type { MessageKey, Params } from '#lib/i18n/index.js';
 import type { ActivityEntry } from '#lib/types.js';
+import { labelTitleOf } from '#lib/labels.js';
 
 /** The translator `t` is passed in, so these helpers stay pure and testable. */
 export type Translate = (key: MessageKey, params?: Params) => string;
@@ -76,10 +77,10 @@ export function describeActivity(e: ActivityEntry, t: Translate): string {
 			return say(`share.${kind}.changed`, { target: who, from: perm(c.from), to: perm(c.to) });
 		}
 		case 'task.label_changed': {
-			const c = change(e, 'label');
+			const c = change(e, 'label') as (Change & { fromKey?: unknown; toKey?: unknown }) | null;
 			return c?.to
-				? say('label.added', { label: text(c.to) })
-				: say('label.removed', { label: text(c?.from) });
+				? say('label.added', { label: labelTitleOf(c.to, c.toKey, t) })
+				: say('label.removed', { label: labelTitleOf(c?.from, c?.fromKey, t) });
 		}
 		case 'task.relation_changed':
 		case 'project.relation_changed': {

@@ -168,6 +168,18 @@ describe('parseQuickAdd', () => {
 		expect(r.title).toBe('Write');
 	});
 
+	it('matches a built-in label by its title in any language; a personal label of that name wins', () => {
+		const labels = [
+			{ id: 1, title: 'Urgent', builtinKey: 'urgent' },
+			{ id: 2, title: 'Bug', builtinKey: 'bug' },
+			{ id: 9, title: 'chyba' }
+		];
+		expect(parse('Call #urgent', { labels }).labelIds).toEqual([1]);
+		expect(parse('Call #naléhavé', { labels }).labelIds).toEqual([1]);
+		expect(parse('Fix #bug', { labels }).labelIds).toEqual([2]);
+		expect(parse('Fix #chyba', { labels }).labelIds).toEqual([9]);
+	});
+
 	it('keeps unknown labels/projects, ordinary words and escaped keywords in the title', () => {
 		expect(parse('Fix #1 bug +1 idea').title).toBe('Fix #1 bug +1 idea');
 		expect(parse('Plan next steps in the garden').title).toBe('Plan next steps in the garden');

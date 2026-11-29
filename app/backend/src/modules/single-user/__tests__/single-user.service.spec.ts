@@ -98,6 +98,12 @@ describe('SingleUserService.enable', () => {
     expect(calls.find((c) => c.sql.startsWith('UPDATE IGNORE task_labels'))?.params).toEqual([10, 20]);
     expect(calls.find((c) => c.sql === 'DELETE FROM labels WHERE id = ?')?.params).toEqual([20]);
     expect(calls.find((c) => c.sql.startsWith('UPDATE labels SET createdBy'))?.params).toEqual([1, 21]);
+    // Built-in labels are shared and never taken over or merged.
+    expect(
+      calls.filter((c) => /FROM labels (WHERE|ORDER)/.test(c.sql) && !/createdBy = \?/.test(c.sql)),
+    ).not.toHaveLength(0);
+    for (const c of calls.filter((c) => /^SELECT (id, title|createdBy, title) FROM labels/.test(c.sql)))
+      expect(c.sql).toContain('builtinKey IS NULL');
   });
 
   it('removes the other users avatars after the commit, only inside uploads/', async () => {

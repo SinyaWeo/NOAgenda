@@ -58,6 +58,12 @@ describe('TaskLabelController', () => {
     expect(service.add).not.toHaveBeenCalled();
   });
 
+  it('add attaches a built-in label (no owner) for anyone with write access', async () => {
+    labels.findById.mockResolvedValue({ id: 4, createdBy: null, builtinKey: 'urgent', title: 'Urgent' });
+    await expect(controller.add(7, { labelId: 4 }, req)).resolves.toEqual({ id: 9 });
+    expect(service.add).toHaveBeenCalledWith(7, 4);
+  });
+
   it('add returns 404 for a nonexistent label', async () => {
     labels.findById.mockResolvedValue(null);
     await expect(controller.add(7, { labelId: 4 }, req)).rejects.toBeInstanceOf(NotFoundException);

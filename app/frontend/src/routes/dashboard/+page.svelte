@@ -20,6 +20,7 @@
 	} from '#lib/quick-add.js';
 	import { describeRepeat } from '#lib/repeat.js';
 	import type { Label, Project, Quote, Task } from '#lib/types.js';
+	import { labelTitle } from '#lib/labels.js';
 
 	const user = $derived(authSession.user);
 	let allProjects = $state<Project[]>([]); // every project, for the quick-add choice
@@ -50,7 +51,10 @@
 	});
 	const hasTokens = (r: QuickAddResult) =>
 		!!(r.dueDate || r.priority || r.labelIds.length || r.projectId || r.repeat);
-	const labelTitle = (id: number) => labels.find((l) => l.id === id)?.title ?? '';
+	const labelTitleById = (id: number) => {
+		const l = labels.find((x) => x.id === id);
+		return l ? labelTitle(l) : '';
+	};
 	const projectName = (id: number) => allProjects.find((p) => p.id === id)?.name ?? '';
 
 	$effect(() => {
@@ -298,7 +302,7 @@
 											</span>{/if}
 										{#if line.repeat}<span>{describeRepeat(line.repeat)}</span>{/if}
 										{#if line.projectId}<span>{projectName(line.projectId)}</span>{/if}
-										{#each line.labelIds as id (id)}<span>#{labelTitle(id)}</span>{/each}
+										{#each line.labelIds as id (id)}<span>#{labelTitleById(id)}</span>{/each}
 									</li>
 								{/if}
 							{/each}

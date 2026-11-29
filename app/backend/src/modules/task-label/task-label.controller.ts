@@ -4,7 +4,8 @@ import { AddTaskLabelDto } from '../task-assignee/dto/task-links.dto';
 import { NodeAccessService } from '../node/node-access.service';
 import { TaskLabelService } from './task-label.service';
 import { TaskService } from '../task/task.service';
-import { LabelService } from '../label/label.service';
+import { LabelService, canUseLabel } from '../label/label.service';
+import type { Label } from '../label/label.entity';
 import { TaskLabel } from './task-label.entity';
 import { DomainEvents } from '../../common/domain-events';
 
@@ -21,8 +22,8 @@ export class TaskLabelController {
   private audit(
     task: { id: number; title?: string; createdBy?: number },
     actorId: number,
-    from: string | null,
-    to: string | null,
+    from: Label | null,
+    to: Label | null,
   ) {
     this.events.emit({
       name: 'task.label_changed',
@@ -31,7 +32,15 @@ export class TaskLabelController {
       owner: task.createdBy ?? null,
       actorId,
       title: task.title ?? null,
-      changes: { label: { from, to } },
+      // Titles for readers of the raw log, keys so the activity feed can show built-ins in the viewer's language.
+      changes: {
+        label: {
+          from: from?.title ?? null,
+          to: to?.title ?? null,
+          fromKey: from?.builtinKey ?? null,
+          toKey: to?.builtinKey ?? null,
+        },
+      },
       auditOnly: true,
     });
   }
@@ -53,11 +62,11 @@ export class TaskLabelController {
     const task = await this.taskService.findById(taskId);
     if (!task) throw new NotFoundException();
     await this.access.assertWrite(req.user.userId, Number(taskId));
-    // Labels are per-user: you can only attach your own (no probing other users' labels).
+    // Personal labels are per-user: you can only attach your own (no probing other users' labels) or a built-in.
     const label = await this.labels.findById(body.labelId);
-    if (!label || label.createdBy !== req.user.userId) throw new NotFoundException();
+    if (!label || !canUseLabel(label, req.user.userId)) throw new NotFoundException();
     const added = await this.taskLabelService.add(taskId, body.labelId);
-    this.audit(task, req.user.userId, null, label.title ?? null);
+    this.audit(task, req.user.userId, null, label);
     return added;
   }
 
@@ -72,6 +81,6 @@ export class TaskLabelController {
     await this.access.assertWrite(req.user.userId, Number(taskId));
     const label = await this.labels.findById(Number(labelId));
     await this.taskLabelService.remove(taskId, labelId);
-    this.audit(task, req.user.userId, label?.title ?? null, null);
+    this.audit(task, req.user.userId, label, null);
   }
 }

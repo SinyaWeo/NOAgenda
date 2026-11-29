@@ -1,0 +1,12 @@
+{
+  "builtin": {
+    "urgent": "Urgent",
+    "important": "Important",
+    "bug": "Bug",
+    "feature": "Feature",
+    "idea": "Idea",
+    "question": "Question",
+    "waiting": "Waiting",
+    "blocked": "Blocked"
+  }
+}
