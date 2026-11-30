@@ -133,8 +133,9 @@
 							<h3>Teams and sharing</h3>
 							<p>
 								Share projects with people or whole teams, right when you create them; subprojects follow their
-								parent. Assign people, comment and react. Admins can invite people by email. Working alone?
-								Single-user mode puts the team tools away.
+								parent. Assign people, comment and react. Admins can invite people by email. Need to show
+								something to a client? Share a project or task by a read-only link that works without an
+								account. Working alone? Single-user mode puts the team tools away.
 							</p>
 						</div>
 						<div class="tile">
@@ -267,6 +268,11 @@
 							<li>
 								Webhook, plugin and sign-in provider secrets and 2FA keys encrypted at rest, never shown again
 								once saved
+							</li>
+							<li>
+								Public share links only from the item's owner, after a warning; they expire or can be revoked,
+								are recorded in the activity log, and an admin can switch them off. The link's secret stays out
+								of server logs
 							</li>
 							<li>Hardened containers behind Caddy with automatic HTTPS</li>
 							<li>
