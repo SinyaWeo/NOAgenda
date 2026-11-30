@@ -3,8 +3,10 @@
  * projects per team (with kanban buckets, tasks with start/due dates, some at a time of day, labels, assignees, a few repeating
  * tasks, task relations and comments, reminders). Team projects show the project features too: start and due dates (one
  * deadline that a task already runs past, so it is flagged), a subproject with an earlier deadline, a daily stand-up
- * whose series stops at the deadline, and relations between projects. Plus per-user ideas (some tied to a project or shared with a team), dashboard quick notes, saved
- * filters and notifications that match the seeded assignments, comments, shares and reminders.
+ * whose series stops at the deadline, and relations between projects. Plus per-user ideas (some tied to a project or shared
+ * with a team), an Inbox of captured tasks and ideas, saved filters, public share links (to two team reference projects and
+ * one personal task; the URLs are printed at the end) and notifications that match the seeded assignments, comments,
+ * shares and reminders.
  *
  *   npm run seed                 # no-op if the example users already exist
  *   npm run seed -- --reset      # delete the example users and everything they own, then seed again
@@ -37,6 +39,9 @@ import { SavedFilter } from '../modules/saved-filter/saved-filter.entity';
 import type { FilterCriteriaDto } from '../modules/saved-filter/dto/filter-criteria.dto';
 import { TaskReminder } from '../modules/task-reminder/task-reminder.entity';
 import { Notification, type NotificationType } from '../modules/notification/notification.entity';
+import { ShareLink } from '../modules/share-link/share-link.entity';
+import { SHARE_TOKEN_PREFIX } from '../modules/share-link/share-link.constants';
+import { randomToken, sha256 } from '../common/tokens';
 import { addDaysZoned, dayDiff, daysBeforeAt, fromZoned, safeTimeZone, toZoned } from '../common/zoned-time';
 
 const PASSWORD = DEMO_PASSWORD;
@@ -59,6 +64,8 @@ interface SeedTeam {
     deadline?: 'fits' | 'overrun';
     /** A subproject (with its own, earlier deadline) and a daily timed stand-up that stops at the deadline. */
     subproject?: string;
+    /** A public read-only link from the manager (`expiring`: runs out in a month and was already opened). */
+    publicLink?: 'open' | 'expiring';
   }[];
 }
 
@@ -71,7 +78,7 @@ const TEAMS: SeedTeam[] = [
     projects: [
       { name: 'Platform Rewrite', permission: Permission.WRITE, kanban: true, deadline: 'fits', subproject: 'API v2' },
       { name: 'CI/CD Improvements', permission: Permission.WRITE, deadline: 'fits' },
-      { name: 'Engineering Handbook', permission: Permission.READ },
+      { name: 'Engineering Handbook', permission: Permission.READ, publicLink: 'open' },
     ],
   },
   {
@@ -82,7 +89,7 @@ const TEAMS: SeedTeam[] = [
     projects: [
       { name: 'Spring Campaign', permission: Permission.WRITE, kanban: true, deadline: 'overrun' },
       { name: 'Website Content', permission: Permission.WRITE, deadline: 'fits' },
-      { name: 'Brand Guidelines', permission: Permission.READ },
+      { name: 'Brand Guidelines', permission: Permission.READ, publicLink: 'expiring' },
     ],
   },
   {
@@ -164,12 +171,22 @@ const COMMENTS = [
   'Picked this up, will update the progress by the end of the week.',
 ];
 
-const QUICK_NOTES = [
+/** Tasks captured with the dashboard's quick add and not sorted into a project yet (the Inbox). */
+const INBOX_TASKS = [
   'Call the accountant about the invoice',
   'Reply to the newsletter feedback',
   'Order new notebooks',
   'Check the build on the release branch',
   'Prepare questions for the 1:1',
+];
+
+/** Ideas captured the same way; each user has one still in the Inbox and one already ticked off. */
+const INBOX_IDEAS = [
+  'A shared playlist for focus time.',
+  'Ask the office about standing desks.',
+  'Short video walkthroughs instead of long how-to pages.',
+  'Rotate who runs the weekly retro.',
+  'A lending shelf for books in the kitchen.',
 ];
 
 const SAVED_FILTERS: { name: string; description?: string; filters: FilterCriteriaDto }[] = [
@@ -216,7 +233,15 @@ async function removeSeedData(m: EntityManager): Promise<void> {
   await m.delete(User, { id: In(ids) });
 }
 
-async function seed(m: EntityManager): Promise<Record<string, number>> {
+interface SeedLink {
+  owner: string;
+  title: string;
+  rawToken: string;
+  expiresAt: Date | null;
+}
+
+async function seed(m: EntityManager): Promise<{ counts: Record<string, number>; links: SeedLink[] }> {
+  const links: SeedLink[] = [];
   const counts = {
     users: 0,
     teams: 0,
@@ -229,6 +254,8 @@ async function seed(m: EntityManager): Promise<Record<string, number>> {
     ideas: 0,
     reminders: 0,
     notifications: 0,
+    inbox: 0,
+    shareLinks: 0,
   };
   const passwordHash = await hashPassword(PASSWORD);
   const now = new Date();
@@ -510,16 +537,39 @@ async function seed(m: EntityManager): Promise<Record<string, number>> {
     return idea;
   }
 
+  /**
+   * A public share link the way ShareLinkService.create stores it (only the hash; the raw token is kept for the
+   * summary). The share_link_created activity entry is left out, like the rest of the activity log.
+   */
+  async function shareLink(owner: string, node: Node, opts: { expiresInDays?: number; usedHoursAgo?: number } = {}) {
+    const rawToken = SHARE_TOKEN_PREFIX + randomToken(24);
+    const expiresAt = opts.expiresInDays ? new Date(now.getTime() + opts.expiresInDays * DAY) : null;
+    await m.save(
+      m.create(ShareLink, {
+        nodeId: node.id,
+        createdBy: userOf(owner).id,
+        tokenHash: sha256(rawToken),
+        tokenPrefix: rawToken.slice(0, 8),
+        expiresAt,
+        lastUsedAt: opts.usedHoursAgo ? new Date(now.getTime() - opts.usedHoursAgo * HOUR) : null,
+      }),
+    );
+    links.push({ owner, title: (node.type === NodeType.PROJECT ? node.name : node.title) ?? '', rawToken, expiresAt });
+    counts.shareLinks++;
+  }
+
   // Personal projects: two per user; a few are archived or shared with a colleague.
   let index = 0;
   for (const [i, u] of USERS.entries()) {
     const names = [PERSONAL_PROJECTS[i], PERSONAL_PROJECTS[(i + 5) % PERSONAL_PROJECTS.length]];
     for (const [j, name] of names.entries()) {
-      const { project } = await createProject(u.username, name, {
+      const { project, tasks } = await createProject(u.username, name, {
         kanban: j === 1,
         archived: i % 4 === 3 && j === 1,
         seedIndex: index++,
       });
+      // The admin shares one task of their first project publicly (owned through the project).
+      if (i === 0 && j === 0 && tasks[0]) await shareLink(u.username, tasks[0]);
       // The first idea of every other user is filed under their first project.
       if (j === 0) await createIdea(u.username, IDEAS[(i * 2) % IDEAS.length], i % 2 === 0 ? project.id : undefined);
       if (j === 0 && i % 3 === 0) {
@@ -554,6 +604,9 @@ async function seed(m: EntityManager): Promise<Record<string, number>> {
         seedIndex: index++,
       });
       await m.save(m.create(ProjectTeam, { project: created.project, team, permission: p.permission }));
+      if (p.publicLink === 'open') await shareLink(t.manager, created.project);
+      if (p.publicLink === 'expiring')
+        await shareLink(t.manager, created.project, { expiresInDays: 30, usedHoursAgo: 5 });
       teamProjects.push(created);
 
       // A subproject inherits the team's access from its parent, and its deadline comes before the parent's.
@@ -627,25 +680,49 @@ async function seed(m: EntityManager): Promise<Record<string, number>> {
     await m.save(m.create(IdeaTeam, { idea, team }));
   }
 
-  // A second private idea, quick notes in the Inbox (one already ticked off) and saved filters for everyone.
+  // A second private idea, the Inbox and saved filters for everyone. The Inbox holds what quick add captured without a
+  // project, as POST /tasks and /ideas with `inbox: true` store it: two tasks (assigned to their creator, the second
+  // due tomorrow) and an idea; a third task and a second idea were already completed, which took them out of it.
   for (const [i, u] of USERS.entries()) {
     const user = userOf(u.username);
     await createIdea(u.username, IDEAS[(i * 2 + 1) % IDEAS.length]);
     for (const k of [0, 1, 2]) {
+      const done = k === 2;
+      const task = await m.save(
+        m.create(Node, {
+          type: NodeType.TASK,
+          title: INBOX_TASKS[(i + k) % INBOX_TASKS.length],
+          status: done ? NodeStatus.DONE : NodeStatus.OPEN,
+          priority: k === 1 ? 3 : 2,
+          percentDone: done ? 100 : 0,
+          dueDate: k === 1 ? wallClock(user, 1) : undefined,
+          dueHasTime: false,
+          createdBy: user.id,
+          inbox: !done,
+        }),
+      );
+      await m.save(m.create(TaskAssignee, { node: task, user }));
+      counts.tasks++;
+      if (!done) counts.inbox++;
+    }
+    for (const k of [0, 1]) {
+      const done = k === 1;
       await m.save(
         m.create(Node, {
           type: NodeType.IDEA,
-          description: QUICK_NOTES[(i + k) % QUICK_NOTES.length],
+          description: INBOX_IDEAS[(i + k) % INBOX_IDEAS.length],
           createdBy: user.id,
-          status: k === 2 ? NodeStatus.DONE : undefined,
-          inbox: k !== 2,
+          status: done ? NodeStatus.DONE : undefined,
+          inbox: !done,
         }),
       );
+      counts.ideas++;
+      if (!done) counts.inbox++;
     }
     await m.save(SAVED_FILTERS.map((f) => m.create(SavedFilter, { ...f, userId: user.id })));
   }
 
-  return counts;
+  return { counts, links };
 }
 
 async function main(): Promise<void> {
@@ -667,16 +744,22 @@ async function main(): Promise<void> {
       console.log('Example users already exist; nothing to do. Use --reset to delete and re-create them.');
       return;
     }
-    const counts = await dataSource.transaction(async (m) => {
+    const { counts, links } = await dataSource.transaction(async (m) => {
       if (reset) await removeSeedData(m);
       return seed(m);
     });
     console.log(
       `Seeded ${counts.users} users, ${counts.teams} teams, ${counts.projects} projects, ${counts.tasks} tasks, ${counts.labels} labels, ` +
         `${counts.relations} task relations, ${counts.projectRelations} project relations, ` +
-        `${counts.comments} comments, ${counts.ideas} ideas, ` +
-        `${counts.reminders} reminders, ${counts.notifications} notifications.`,
+        `${counts.comments} comments, ${counts.ideas} ideas, ${counts.inbox} Inbox items, ` +
+        `${counts.reminders} reminders, ${counts.notifications} notifications, ${counts.shareLinks} public share links.`,
     );
+    // The raw tokens exist only here (the database keeps their hashes), like the one-time display in the app.
+    const base = (process.env.PUBLIC_URL || process.env.CORS_ORIGIN || 'http://localhost:5173').replace(/\/+$/, '');
+    for (const l of links) {
+      const expiry = l.expiresAt ? `, expires ${l.expiresAt.toISOString().slice(0, 10)}` : '';
+      console.log(`  Public link (${l.owner}: ${l.title}${expiry}): ${base}/shared#${l.rawToken}`);
+    }
     console.log(
       `Sign in as any of: ${USERS.map((u) => u.username).join(', ')} (password: ${PASSWORD}). alice is the app admin; bob, carol and dave manage one team each.`,
     );
