@@ -214,6 +214,8 @@ await capture.fill(`Single ${run}\nits description`);
 await page.keyboard.press('Control+Enter');
 await page.waitForFunction(() => document.querySelector('textarea[aria-label^="Tasks, ideas, notes"]')?.value === '');
 ok('Ctrl+Enter adds the lines as one task', (await capture.inputValue()) === '');
+await page.waitForFunction(() => Number(document.querySelector('[data-testid="stat-inbox"]')?.textContent) >= 3);
+ok('the Inbox stat on the dashboard counts the new Inbox items', Number(await page.locator('[data-testid="stat-inbox"]').textContent()) >= 3);
 await capture.fill(`Idea ${run}\nwith a second line`);
 await page.click('button:has-text("Add as Idea")');
 await page.waitForFunction((r) => document.body.innerText.includes(`Idea ${r}`), run);
@@ -596,6 +598,27 @@ await m.waitForURL(/\/projects$/);
 await m.waitForTimeout(400);
 const box2 = await m.locator('nav#main-nav').boundingBox();
 ok('mobile: navigating closes the drawer', box2 && box2.x + box2.width <= 1, JSON.stringify(box2));
+// The dashboard stat cards stay on one line on a small phone, all four (with an overdue task) and in both
+// languages (Czech labels are longer). The account's saved language decides, so it is set through the API.
+await api(m, '/tasks', 'POST', { title: `Overdue ${run}`, dueDate: new Date(Date.now() - 3 * 86400000).toISOString() });
+await m.setViewportSize({ width: 360, height: 740 });
+for (const lang of ['cs', 'en']) {
+  await api(m, '/user/settings/general', 'POST', { language: lang });
+  await m.goto(BASE + '/dashboard');
+  await m.waitForSelector('[data-testid="stat-inbox"]');
+  const stats = await m.evaluate(() => {
+    const row = document.querySelector('[data-testid="stats"]');
+    return [...row.children].map((c) => {
+      const r = c.getBoundingClientRect();
+      const label = c.querySelector('p');
+      return { top: Math.round(r.top), right: Math.round(r.right), cut: label.scrollWidth > label.clientWidth };
+    });
+  });
+  const oneLine = stats.length === 4 && stats.every((c) => c.top === stats[0].top && c.right <= 360 && !c.cut);
+  await m.screenshot({ path: path.join(ARTIFACTS, `mobile-stats-${lang}.png`) });
+  ok(`mobile: the dashboard stats fit on one line, labels not cut (${lang})`, oneLine, JSON.stringify(stats));
+}
+await m.setViewportSize({ width: 375, height: 812 });
 for (const path of ['/dashboard', '/tasks', '/projects', `/projects/${projectId}`, '/user/settings']) {
   await m.goto(BASE + path); await m.waitForSelector('main#main-content');
   const over = await m.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

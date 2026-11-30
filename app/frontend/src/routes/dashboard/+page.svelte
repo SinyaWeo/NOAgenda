@@ -23,6 +23,7 @@
 	let loading = $state(true);
 	let quote = $state<Quote | null>(null);
 	let inbox = $state<ReturnType<typeof InboxList> | undefined>();
+	let inboxCount = $state(0); // reported by the Inbox preview, which loads the items anyway
 
 	/** Something was added: the Inbox preview and the task numbers may have changed. */
 	async function added() {
@@ -79,6 +80,37 @@
 	}
 </script>
 
+<!-- One stat card. `tone`: blue number (Inbox), red label, number and border (Overdue), or plain. -->
+{#snippet stat(label: string, value: number, tone: 'plain' | 'blue' | 'red' = 'plain', testid?: string)}
+	<Card
+		class={[
+			'flex-1 sm:flex-none min-w-0 px-1 py-2 sm:p-4 text-center',
+			tone === 'red' && 'border-red-300 dark:border-red-700'
+		]}
+	>
+		<p
+			class={[
+				'text-[0.6875rem] sm:text-xs font-medium sm:uppercase sm:tracking-wide m-0 truncate',
+				tone === 'red' ? 'text-red-600 dark:text-red-400' : 'text-gray-500 dark:text-gray-400'
+			]}
+			title={label}
+		>
+			{label}
+		</p>
+		<p
+			class={[
+				'text-xl sm:text-2xl font-bold mt-0.5 sm:mt-1 mb-0',
+				tone === 'blue' && 'tone-blue',
+				tone === 'red' && 'text-red-600 dark:text-red-400',
+				tone === 'plain' && 'text-gray-900 dark:text-white'
+			]}
+			data-testid={testid}
+		>
+			{value}
+		</p>
+	</Card>
+{/snippet}
+
 {#if loading}
 	<p class="text-gray-500 dark:text-gray-400">{t('common.loading')}</p>
 {:else}
@@ -92,33 +124,13 @@
 				</p>
 			</div>
 
-			<!-- Stat cards -->
-			<div class="flex gap-3 shrink-0">
-				<Card class="p-4 text-center">
-					<p class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide m-0">
-						{t('dashboard.stat.projects')}
-					</p>
-					<p class="text-2xl font-bold text-gray-900 dark:text-white mt-1 mb-0">
-						{projectCount}
-					</p>
-				</Card>
-				<Card class="p-4 text-center">
-					<p class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide m-0">
-						{t('dashboard.stat.upcoming')}
-					</p>
-					<p class="text-2xl font-bold text-gray-900 dark:text-white mt-1 mb-0">
-						{upcomingTasks.length}
-					</p>
-				</Card>
+			<!-- Stat cards: one line at any width, compact on phones -->
+			<div class="flex gap-2 sm:gap-3 shrink-0 w-full sm:w-auto" data-testid="stats">
+				{@render stat(t('dashboard.stat.inbox'), inboxCount, 'blue', 'stat-inbox')}
+				{@render stat(t('dashboard.stat.projects'), projectCount)}
+				{@render stat(t('dashboard.stat.upcoming'), upcomingTasks.length)}
 				{#if overdueTasks.length > 0}
-					<Card class="p-4 text-center border-red-300 dark:bg-gray-800 dark:border-red-700">
-						<p class="text-xs font-medium text-red-600 dark:text-red-400 uppercase tracking-wide m-0">
-							{t('dashboard.stat.overdue')}
-						</p>
-						<p class="text-2xl font-bold text-red-600 dark:text-red-400 mt-1 mb-0">
-							{overdueTasks.length}
-						</p>
-					</Card>
+					{@render stat(t('dashboard.stat.overdue'), overdueTasks.length, 'red')}
 				{/if}
 			</div>
 		</div>
@@ -150,7 +162,13 @@
 						<CaretRightSolid class="w-3 h-3 inline ml-0.5" />
 					</a>
 				</div>
-				<InboxList bind:this={inbox} projects={allProjects} limit={5} onchanged={refresh} />
+				<InboxList
+					bind:this={inbox}
+					bind:count={inboxCount}
+					projects={allProjects}
+					limit={5}
+					onchanged={refresh}
+				/>
 			</Card>
 
 			<div class="min-w-0 {overdueTasks.length > 0 ? 'lg:col-span-3' : 'lg:col-span-4'}">

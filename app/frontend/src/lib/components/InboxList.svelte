@@ -18,11 +18,14 @@
 	let {
 		projects,
 		limit,
+		count = $bindable(0),
 		onchanged
 	}: {
 		projects: Project[];
 		/** Show at most this many rows (the dashboard preview); all when omitted. */
 		limit?: number;
+		/** How many items are in the Inbox (all of them, not only the rows shown); for the dashboard stat. */
+		count?: number;
 		/** Called after a row was sorted or converted, so the page can refresh what it shows. */
 		onchanged?: () => void;
 	} = $props();
@@ -58,6 +61,7 @@
 				})),
 				...ideas.map((i): Item => ({ kind: 'idea', id: i.id, text: i.text, createdAt: i.createdAt }))
 			].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+			count = items.length;
 			error = '';
 		} catch (e) {
 			error = errMessage(e, t('inbox.loadFailed'));
@@ -72,6 +76,7 @@
 			if (item.kind === 'task') await apiPutAuth(`/tasks/${item.id}`, change);
 			else await apiPutAuth(`/ideas/${item.id}`, change);
 			items = items.filter((i) => key(i) !== key(item));
+			count = items.length;
 			if (message) showToast(message);
 			onchanged?.();
 		} catch (e) {
