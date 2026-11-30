@@ -36,6 +36,11 @@
 			address it reported and when you last signed in with it. You can remove them under Settings.
 		</li>
 		<li>
+			<strong>Public links</strong> (only if you create one): which project or task it shows, when you created it,
+			its expiry date if you set one and when it was last opened. Only a hash of the link's secret is stored, never
+			the link itself. Creating and revoking a link is recorded in the activity log.
+		</li>
+		<li>
 			<strong>Consent record:</strong> the time you accepted the Terms and this policy when registering.
 		</li>
 	</ul>
@@ -70,6 +75,12 @@
 			add you to projects.
 		</li>
 		<li>
+			<strong>Anyone with a public link:</strong> if you share a project or task by a public link, anyone who has
+			the link can read that item and everything in it (titles, descriptions, status, priority, dates and progress)
+			without an account. It does not show people, comments, attachments or labels. The link stops working when
+			it expires, when you revoke it or when the administrator turns public links off.
+		</li>
+		<li>
 			<strong>Service providers (processors):</strong> hosting [hosting provider, location] and email delivery [email
 			provider], solely to run the service. [Operator: list your actual providers.]
 		</li>
@@ -90,6 +101,10 @@
 			</strong> (you can cancel during that time). After that your account and the projects you own are permanently
 			removed, together with their tasks, comments and attachments. Tasks you created in other people's projects
 			stay in those projects without your name.
+		</li>
+		<li>
+			Public links: until you revoke them or the item or your account is deleted (an expired link stops
+			working but stays listed under Settings → Public links until you remove it).
 		</li>
 		<li>Backups made before deletion are overwritten on a rolling schedule of about [14] days.</li>
 		<li>Security logs: [30] days.</li>
