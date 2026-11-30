@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { apiPostAuth } from '#lib/api.js';
 	import { userTimeZone } from '#lib/auth.svelte.js';
-	import { Button, Card, Select, Textarea } from 'flowbite-svelte';
+	import { Button, Card, Textarea } from 'flowbite-svelte';
 	import QuickAddSuggestions from '#lib/components/QuickAddSuggestions.svelte';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { errMessage } from '#lib/errors.js';
@@ -13,8 +13,10 @@
 	import { labelTitle } from '#lib/labels.js';
 
 	/**
-	 * One input for everything: Enter is a new line, the buttons decide what it becomes (one task per line, or
-	 * the whole text as one idea). Without a project the result goes to the Inbox. Ctrl/Cmd+Enter adds tasks.
+	 * One input for everything: Enter is a new line, the buttons decide what it becomes: one task (with several
+	 * lines, the first is its title and the rest its description), one task per line, or the whole text as one
+	 * idea. The project comes only from a `+Project` token (a task: on its own line; an idea: the first one in the
+	 * text); without one the result goes to the Inbox. Ctrl/Cmd+Enter is the first button (one task).
 	 */
 	let {
 		projects,
@@ -28,7 +30,6 @@
 	} = $props();
 
 	let text = $state('');
-	let projectId = $state('');
 	let adding = $state(false);
 	let area = $state<HTMLTextAreaElement | undefined>();
 	let suggest = $state<ReturnType<typeof QuickAddSuggestions> | undefined>();
@@ -48,22 +49,52 @@
 		return l ? labelTitle(l) : '';
 	};
 	const projectName = (id: number) => projects.find((p) => p.id === id)?.name ?? '';
-	const chosenProject = $derived(projectId ? Number(projectId) : null);
+	/** An idea's project: the first `+Project` token in the text, else none (Inbox). */
+	const ideaProject = $derived(parsedLines.find((l) => l.projectId)?.projectId ?? null);
+	/** More than one non-empty line: offer one task per line next to a single task. */
+	const multiline = $derived(parsedLines.length > 1);
 
 	function onKeydown(e: KeyboardEvent) {
 		if (suggest?.keydown(e)) return;
 		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
 			e.preventDefault();
-			void addTasks();
+			void addSingleTask();
 		}
 	}
 
 	/** One task per line, in order. Lines already added are removed from the box if a later one fails. */
 	async function addTasks() {
 		const titles = taskTitles(text);
-		const lines = parsedLines;
-		if (!lines.length || adding) return;
-		if (lines.some((l) => l.title.length > MAX_TASK_TITLE)) {
+		await createTasks(
+			parsedLines.map((line) => ({ line })),
+			(done) => titles.slice(done).join('\n')
+		);
+	}
+
+	/** One task: the first line (quick add tokens included) is the title, the lines below it the description. */
+	async function addSingleTask() {
+		const [first] = parsedLines;
+		if (!first) return;
+		const description = text
+			.trim()
+			.split(/\r\n|\r|\n/)
+			.slice(1)
+			.join('\n')
+			.trim();
+		const kept = text;
+		await createTasks([{ line: first, ...(description ? { description } : {}) }], () => kept);
+	}
+
+	/**
+	 * Create the tasks in order. If one fails, the box is set to `remaining(created so far)` so nothing is lost
+	 * and nothing is added twice.
+	 */
+	async function createTasks(
+		items: { line: QuickAddResult; description?: string }[],
+		remaining: (done: number) => string
+	) {
+		if (!items.length || adding) return;
+		if (items.some(({ line }) => line.title.length > MAX_TASK_TITLE)) {
 			showToast(t('dashboard.quickAdd.lineTooLong', { max: MAX_TASK_TITLE }), 'error');
 			return;
 		}
@@ -71,10 +102,11 @@
 		let done = 0;
 		let toInbox = false;
 		try {
-			for (const line of lines) {
-				const target = line.projectId ?? chosenProject;
+			for (const { line, description } of items) {
+				const target = line.projectId;
 				const created = await apiPostAuth<Task>('/tasks', {
 					title: line.title,
+					...(description ? { description } : {}),
 					...(target ? { project: { id: target } } : { inbox: true }),
 					...(line.dueDate ? { dueDate: line.dueDate, dueHasTime: line.dueHasTime } : {}),
 					...(line.priority ? { priority: line.priority } : {}),
@@ -93,7 +125,7 @@
 			text = '';
 			showToast(toInbox ? t('dashboard.quickAdd.addedToInbox') : t('dashboard.quickAdd.added'));
 		} catch (e: unknown) {
-			text = titles.slice(done).join('\n');
+			text = remaining(done);
 			showToast(errMessage(e, t('dashboard.quickAdd.failed')), 'error');
 		} finally {
 			adding = false;
@@ -110,10 +142,10 @@
 		try {
 			await apiPostAuth('/ideas', {
 				text: value,
-				...(chosenProject ? { projectId: chosenProject } : { inbox: true })
+				...(ideaProject ? { projectId: ideaProject } : { inbox: true })
 			});
 			text = '';
-			showToast(chosenProject ? t('dashboard.quickAdd.ideaAdded') : t('dashboard.quickAdd.addedToInbox'));
+			showToast(ideaProject ? t('dashboard.quickAdd.ideaAdded') : t('dashboard.quickAdd.addedToInbox'));
 			onadded?.();
 		} catch (e: unknown) {
 			showToast(errMessage(e, t('dashboard.quickAdd.ideaFailed')), 'error');
@@ -178,21 +210,24 @@
 				</ul>
 			</div>
 		{/if}
-		<Select placeholder="" bind:value={projectId} aria-label={t('common.field.project')} class="w-full">
-			<option value="">{t('dashboard.quickAdd.noProject')}</option>
-			{#each projects as p (p.id)}<option value={String(p.id)}>{p.name}</option>{/each}
-		</Select>
 		<div class="flex gap-2 flex-wrap">
 			<Button
 				type="button"
-				onclick={addTasks}
+				onclick={addSingleTask}
 				disabled={adding || !parsedLines.length}
 				title={t('dashboard.quickAdd.shortcut')}
 			>
 				{adding
 					? t('dashboard.quickAdd.adding')
-					: t('dashboard.quickAdd.addTasks', { count: Math.max(parsedLines.length, 1) })}
+					: multiline
+						? t('dashboard.quickAdd.addSingleTask')
+						: t('dashboard.quickAdd.addTask')}
 			</Button>
+			{#if multiline}
+				<Button type="button" color="light" onclick={addTasks} disabled={adding}>
+					{t('dashboard.quickAdd.addTasks')}
+				</Button>
+			{/if}
 			<Button type="button" color="light" onclick={addIdea} disabled={adding || !text.trim()}>
 				{t('dashboard.quickAdd.addIdea')}
 			</Button>
