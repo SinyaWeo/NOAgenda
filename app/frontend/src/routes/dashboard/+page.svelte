@@ -84,7 +84,7 @@
 {#snippet stat(label: string, value: number, tone: 'plain' | 'blue' | 'red' = 'plain', testid?: string)}
 	<Card
 		class={[
-			'flex-1 sm:flex-none min-w-0 px-1 py-2 sm:p-4 text-center',
+			'flex-1 sm:flex-none min-w-0 sm:w-auto sm:min-w-24 px-1 py-2 sm:p-4 text-center',
 			tone === 'red' && 'border-red-300 dark:border-red-700'
 		]}
 	>
