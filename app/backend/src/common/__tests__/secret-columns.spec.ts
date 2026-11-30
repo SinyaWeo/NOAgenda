@@ -17,6 +17,8 @@ const HASHED: Record<string, string> = {
   'modules/api-token/api-token.entity.ts tokenPrefix': 'first characters, shown to tell tokens apart',
   'modules/calendar-feed/calendar-feed.entity.ts tokenHash': 'SHA-256 of the calendar feed token',
   'modules/calendar-feed/calendar-feed.entity.ts tokenPrefix': 'first characters, shown to tell feeds apart',
+  'modules/share-link/share-link.entity.ts tokenHash': 'SHA-256 of the public share link token',
+  'modules/share-link/share-link.entity.ts tokenPrefix': 'first characters, shown to tell share links apart',
 };
 const SENSITIVE = /secret|token|password|passwd|apikey|api_key|credential|privatekey/i;
 const SRC = join(__dirname, '..', '..');

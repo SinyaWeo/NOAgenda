@@ -86,6 +86,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'projects.share.title': 'Sdílení projektu',
 	'projects.share.link': 'Sdílet',
 	'projects.share.desc': 'Umožněte dalším uživatelům nebo celým týmům vidět a upravovat tento projekt.',
+	'projects.publicLink.desc': 'Ukažte tento projekt jen pro čtení lidem bez účtu, pomocí tajného odkazu.',
 	'projects.share.users': 'Uživatelé',
 	'projects.share.addUserLabel': 'Přidat uživatele',
 	'projects.share.permission': 'Oprávnění',

@@ -28,6 +28,8 @@ const EXACT: Record<string, MessageKey> = {
 	'Invalid or expired reset token': 'errors.server.resetTokenInvalid',
 	'Invalid or expired verification link': 'errors.server.verifyTokenInvalid',
 	'Plugins cannot be switched on in the demo': 'errors.server.pluginsDemo',
+	'Public share links are turned off by the administrator': 'errors.server.shareLinksDisabled',
+	'The expiry must be in the future': 'errors.server.shareLinkExpiryPast',
 	'This plugin is not available': 'errors.server.pluginUnavailable',
 	'This chat host is not allowed on this server': 'errors.server.chatHostNotAllowed',
 	'Allowed hosts must be host names separated by commas': 'errors.server.allowedHostsInvalid',

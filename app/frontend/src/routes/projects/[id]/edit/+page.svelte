@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import SaveTemplateDialog from '#lib/components/SaveTemplateDialog.svelte';
+	import ShareLinkDialog from '#lib/components/ShareLinkDialog.svelte';
 	import ProjectDateFields from '#lib/components/ProjectDateFields.svelte';
 	import { isoToDateInput, wholeDayFields } from '#lib/dates.js';
 	import { userTimeZone } from '#lib/auth.svelte.js';
@@ -14,7 +15,7 @@
 	import { Alert, Button, Card, Input, Label, Select, Textarea } from 'flowbite-svelte';
 	import { descendantIds, projectOptions } from '#lib/project-tree.js';
 	import { showToast } from '#lib/toast.svelte.js';
-	import { singleUserMode } from '#lib/appConfig.svelte.js';
+	import { publicShareLinks, singleUserMode } from '#lib/appConfig.svelte.js';
 	import { t } from '#lib/i18n/index.js';
 
 	let name = $state('');
@@ -27,6 +28,8 @@
 	let saving = $state(false);
 	/** Set while the "Save as template" dialog is open. */
 	let templateSource = $state<{ id: number; name: string } | null>(null);
+	/** Set while the "Public link" dialog is open. */
+	let shareSource = $state<{ id: number; type: 'project' } | null>(null);
 	/** The parent as loaded ('' = top level) and as picked now. */
 	let loadedParentId = $state('');
 	let parentId = $state('');
@@ -168,6 +171,25 @@
 		</Card>
 	{/if}
 
+	{#if canRemove && publicShareLinks.current}
+		<Card class="max-w-xl mb-6">
+			<div class="flex items-center justify-between gap-4">
+				<div>
+					<p class="font-medium text-gray-900 dark:text-white m-0">{t('share.title')}</p>
+					<p class="text-sm text-gray-500 dark:text-gray-400 m-0">{t('projects.publicLink.desc')}</p>
+				</div>
+				<Button
+					size="sm"
+					color="light"
+					data-testid="project-public-link"
+					onclick={() => (shareSource = { id: Number(page.params.id), type: 'project' })}
+				>
+					{t('share.button')}
+				</Button>
+			</div>
+		</Card>
+	{/if}
+
 	<div class="border border-red-300 dark:border-red-700 rounded-lg p-4 max-w-xl">
 		<h2 class="text-base font-semibold text-red-600 dark:text-red-400 mb-3">
 			{t('projects.edit.dangerZone')}
@@ -228,3 +250,6 @@
 {/if}
 
 <SaveTemplateDialog source={templateSource} onclose={() => (templateSource = null)} />
+{#if shareSource}
+	<ShareLinkDialog source={shareSource} onclose={() => (shareSource = null)} />
+{/if}

@@ -36,11 +36,18 @@
 	import type { NewReminder } from '#lib/components/task/TaskReminderEditor.svelte';
 	import InlineText from '#lib/components/InlineText.svelte';
 	import SaveTemplateDialog from '#lib/components/SaveTemplateDialog.svelte';
+	import ShareLinkDialog from '#lib/components/ShareLinkDialog.svelte';
+	import { publicShareLinks } from '#lib/appConfig.svelte.js';
+	import type { ShareLinksOfNode } from '#lib/types-misc.js';
 	import { Alert, Button } from 'flowbite-svelte';
 
 	let task = $state<Task | null>(null);
 	/** Set while the "Save as template" dialog is open. */
 	let templateSource = $state<{ id: number; name: string } | null>(null);
+	/** Set while the "Public link" dialog is open. */
+	let shareSource = $state<{ id: number; type: 'task' } | null>(null);
+	/** The user owns this task, so may share it by a public link (asked once per task). */
+	let canShareLink = $state(false);
 	let comments = $state<Comment[]>([]);
 	let assignees = $state<TaskAssignee[]>([]);
 	/** People the creator may assign this task to (themselves + members of teams they own); the backend enforces who may actually assign. */
@@ -66,8 +73,18 @@
 		goto(`?tab=${tab}`, { replace: true, reset: false });
 	}
 
+	/** Whether the user may publish the task by a public link (its owner, while links are on). */
+	async function mayShareLink(id: string): Promise<boolean> {
+		if (!publicShareLinks.current) return false;
+		try {
+			return (await apiGetAuth<ShareLinksOfNode>(`/share-links/node/${id}`)).canShare;
+		} catch {
+			return false;
+		}
+	}
+
 	async function loadTask(id: string, isStale: () => boolean) {
-		const [t, c, a, l, att, rem, rel, sub, mine] = await Promise.all([
+		const [t, c, a, l, att, rem, rel, sub, mine, shareable] = await Promise.all([
 			apiGetAuth<Task>(`/tasks/${id}`),
 			apiGetAuth<Comment[]>(`/comments?taskId=${id}`),
 			// Refused in single-user mode (no assignees there): the task still loads.
@@ -77,7 +94,8 @@
 			apiGetAuth<Reminder[]>(`/tasks/${id}/reminders`).catch(() => []),
 			apiGetAuth<TaskRelation[]>(`/tasks/${id}/relations`).catch(() => []),
 			apiGetAuth<Task[]>(`/tasks?parentTaskId=${id}`).catch(() => []),
-			apiGetAuth<Label[]>('/labels').catch((): Label[] => [])
+			apiGetAuth<Label[]>('/labels').catch((): Label[] => []),
+			mayShareLink(id)
 		]);
 		if (isStale()) return; // the user already moved on to another task
 		// Assigning gives access only to a top-level personal task; anywhere else the assignee must
@@ -95,6 +113,7 @@
 		relations = rel;
 		subtasks = sub;
 		allLabels = mine;
+		canShareLink = shareable;
 		const me = authSession.user;
 		assignable =
 			me && members.length
@@ -373,6 +392,16 @@
 				>
 					{t('templates.save.action')}
 				</Button>
+				{#if canShareLink}
+					<Button
+						color="light"
+						size="sm"
+						data-testid="task-public-link"
+						onclick={() => (shareSource = { id: current.id, type: 'task' })}
+					>
+						{t('share.button')}
+					</Button>
+				{/if}
 				<Button color="light" size="sm" disabled={acting} onclick={toggleArchive}>
 					{current.isArchived ? t('tasks.detail.restore') : t('tasks.detail.archive')}
 				</Button>
@@ -459,3 +488,6 @@
 {/if}
 
 <SaveTemplateDialog source={templateSource} onclose={() => (templateSource = null)} />
+{#if shareSource}
+	<ShareLinkDialog source={shareSource} onclose={() => (shareSource = null)} />
+{/if}

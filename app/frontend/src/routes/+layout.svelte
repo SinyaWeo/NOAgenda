@@ -39,7 +39,11 @@
 		'/terms',
 		'/privacy'
 	];
-	const isPublicRoute = $derived(PUBLIC_ROUTES.includes(currentPath.replace(/\/+$/, '') || '/'));
+	// A public share link (`/shared#<token>`) is shown on its own, without the app around it, signed in or not.
+	const isSharedView = $derived(currentPath.replace(/\/+$/, '') === '/shared');
+	const isPublicRoute = $derived(
+		isSharedView || PUBLIC_ROUTES.includes(currentPath.replace(/\/+$/, '') || '/')
+	);
 
 	// Browser-tab titles. A page can still set its own <title>.
 	const TITLES: [string, MessageKey][] = [
@@ -161,7 +165,9 @@
 </svelte:head>
 
 <ThemeProvider theme={{ card: { base: 'p-5' } }}>
-	{#if user !== null && mfaGate.current}
+	{#if isSharedView}
+		{@render children?.()}
+	{:else if user !== null && mfaGate.current}
 		<!-- 2FA is required for this account and not set up yet: nothing else works until it is. -->
 		<MfaEnrollGate onlogout={logout} />
 	{:else if user !== null}

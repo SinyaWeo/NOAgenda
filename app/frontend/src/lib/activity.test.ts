@@ -122,6 +122,25 @@ describe('describeActivity', () => {
 		);
 	});
 
+	it('reads public share links created and revoked, with the link and its expiry', () => {
+		const link = { prefix: 'nos_ab12', expiresAt: '2026-12-31T22:59:59.999Z' };
+		const created = entry({
+			action: 'project.share_link_created',
+			nodeType: 'project',
+			nodeTitle: 'Home',
+			changes: { link }
+		});
+		expect(describeActivity(created, en)).toBe('alice created a public link to project “Home”');
+		expect(describeActivity(created, cs)).toBe('alice: vytvořen veřejný odkaz na projekt „Home“');
+		expect(changeLines(created, en, date)).toEqual(['Link nos_ab12…', 'Expires 2026-12-31']);
+		const revoked = entry({
+			action: 'task.share_link_revoked',
+			changes: { link: { prefix: 'nos_ab12', expiresAt: null } }
+		});
+		expect(describeActivity(revoked, en)).toBe('alice revoked a public link to task “Write docs”');
+		expect(changeLines(revoked, en, date)).toEqual(['Link nos_ab12…']);
+	});
+
 	it('reads project sharing changes for people and teams, in both languages', () => {
 		const share = (changes: Record<string, unknown>) =>
 			entry({ action: 'project.share_changed', nodeType: 'project', nodeTitle: 'Home', changes });

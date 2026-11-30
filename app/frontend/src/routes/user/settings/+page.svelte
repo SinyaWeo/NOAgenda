@@ -15,7 +15,8 @@
 		ArrowDownToBracketOutline,
 		ArrowUpFromBracketOutline,
 		TrashBinOutline,
-		QuoteOutline
+		QuoteOutline,
+		GlobeOutline
 	} from 'flowbite-svelte-icons';
 
 	const me = $derived(authSession.user);
@@ -38,6 +39,12 @@
 			icon: CalendarMonthOutline,
 			labelKey: 'settings.section.calendar',
 			descKey: 'settings.section.calendar.desc'
+		},
+		{
+			href: '/user/settings/share-links',
+			icon: GlobeOutline,
+			labelKey: 'settings.section.shareLinks',
+			descKey: 'settings.section.shareLinks.desc'
 		},
 		{
 			href: '/user/settings/security',

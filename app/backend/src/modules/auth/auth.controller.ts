@@ -25,6 +25,7 @@ import { EmailVerificationService } from '../email-verification/email-verificati
 import { SessionMeta } from '../session/session.service';
 import { registrationPolicy, adminAllowsRegistration } from '../user/registration';
 import { AppSettingsService } from '../app-settings/app-settings.service';
+import { PUBLIC_SHARE_LINKS_KEY, shareLinksEnabled } from '../share-link/share-link.constants';
 import { Public } from '../../common/decorators/public.decorator';
 import { OidcService } from '../oidc/oidc.service';
 import { OidcCallbackDto } from '../oidc/dto/oidc.dto';
@@ -107,6 +108,7 @@ export class AuthController {
     );
     return {
       singleUserMode,
+      publicShareLinks: shareLinksEnabled(await this.appSettings.get(PUBLIC_SHARE_LINKS_KEY)),
       emailVerificationRequired: this.emailVerification.required,
       termsAcceptanceRequired: process.env.REQUIRE_TERMS_ACCEPTANCE === 'true',
       registrationEnabled: policy.enabled,

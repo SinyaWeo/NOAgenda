@@ -70,6 +70,13 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.calendar.revoke': 'Zrušit',
 	'settings.calendar.empty': 'Zatím žádné odběry kalendáře. Vytvořte je výše.',
 
+	'settings.section.shareLinks': 'Veřejné odkazy',
+	'settings.section.shareLinks.desc': 'Projekty a úkoly sdílené odkazem, který funguje bez účtu',
+	'settings.shareLinks.title': 'Veřejné odkazy',
+	'settings.shareLinks.help':
+		'Odkazy, kterými ukazujete projekt nebo úkol jen pro čtení lidem bez účtu. Nové vytvoříte v nastavení projektu nebo na stránce úkolu.',
+	'settings.shareLinks.empty': 'Zatím jste nic nesdíleli veřejným odkazem.',
+
 	'settings.section.import': 'Import',
 	'settings.section.import.desc': 'Přeneste si projekty z Trella, Todoistu, Vikunji nebo tabulky',
 	'settings.import.title': 'Import',

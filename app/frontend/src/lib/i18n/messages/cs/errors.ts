@@ -31,6 +31,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.server.resetTokenInvalid': 'Odkaz pro obnovení hesla je neplatný nebo vypršel',
 	'errors.server.verifyTokenInvalid': 'Ověřovací odkaz je neplatný nebo vypršel',
 	'errors.server.pluginsDemo': 'V ukázkové verzi nelze pluginy zapínat.',
+	'errors.server.shareLinksDisabled': 'Veřejné odkazy vypnul správce.',
+	'errors.server.shareLinkExpiryPast': 'Konec platnosti musí být v budoucnosti.',
 	'errors.server.pluginUnavailable': 'Tento plugin není dostupný.',
 	'errors.server.chatHostNotAllowed': 'Tento server chatu není na tomto serveru povolen.',
 	'errors.server.allowedHostsInvalid': 'Povolené servery musí být názvy serverů oddělené čárkami.',

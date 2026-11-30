@@ -194,3 +194,54 @@ export interface AdminSsoProvider {
 	enabled: boolean;
 	sortOrder: number;
 }
+
+/** One public share link as its owner sees it (`/share-links`). `active` is false once the creator no longer owns the item. */
+export interface ShareLinkInfo {
+	id: number;
+	nodeId: number;
+	createdBy: number;
+	createdAt: string;
+	tokenPrefix: string;
+	expiresAt: string | null;
+	lastUsedAt: string | null;
+	active: boolean;
+}
+
+/** GET /share-links/node/:id */
+export interface ShareLinksOfNode {
+	enabled: boolean;
+	canShare: boolean;
+	links: ShareLinkInfo[];
+}
+
+/** GET /share-links: every link the user created, with the item it shows. */
+export interface MyShareLink extends ShareLinkInfo {
+	nodeType: 'project' | 'task';
+	nodeTitle: string | null;
+}
+
+/** One project or task as a share link shows it (public, read-only: no people, labels or attachments). */
+export interface SharedNode {
+	id: number;
+	type: 'project' | 'task';
+	title: string;
+	description: string | null;
+	status: 'open' | 'in_progress' | 'done' | null;
+	priority: number | null;
+	startDate: string | null;
+	startHasTime: boolean;
+	dueDate: string | null;
+	dueHasTime: boolean;
+	percentDone: number | null;
+	isArchived: boolean;
+	parentId: number | null;
+	position: number | null;
+}
+
+/** GET /shared/:token (no session). */
+export interface SharedView {
+	rootId: number;
+	nodes: SharedNode[];
+	truncated: boolean;
+	expiresAt: string | null;
+}

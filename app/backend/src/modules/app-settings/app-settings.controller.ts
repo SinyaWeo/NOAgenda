@@ -2,10 +2,14 @@ import type { AuthRequest } from '../../common/auth-user';
 import { Controller, Get, Patch, Body, UseGuards, BadRequestException, Request } from '@nestjs/common';
 import { MfaService } from '../mfa/mfa.service';
 import { REQUIRE_ADMIN_MFA_KEY } from '../mfa/mfa-policy';
+import { PUBLIC_SHARE_LINKS_KEY } from '../share-link/share-link.constants';
 import { AppSettingsService, SINGLE_USER_KEYS } from './app-settings.service';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { UserRole } from '../user/user-role.enum';
+
+/** Settings that must be exactly 'true' or 'false'. */
+const BOOLEAN_KEYS = [REQUIRE_ADMIN_MFA_KEY, PUBLIC_SHARE_LINKS_KEY];
 
 @Controller('admin/settings')
 @UseGuards(RolesGuard)
@@ -36,8 +40,10 @@ export class AppSettingsController {
     }
     if (typeof body.appName === 'string' && body.appName.trim().length > 60)
       throw new BadRequestException('The app name must be at most 60 characters');
-    if (body[REQUIRE_ADMIN_MFA_KEY] !== undefined && !['true', 'false'].includes(body[REQUIRE_ADMIN_MFA_KEY]))
-      throw new BadRequestException(`Setting "${REQUIRE_ADMIN_MFA_KEY}" must be "true" or "false"`);
+    for (const key of BOOLEAN_KEYS) {
+      if (body[key] !== undefined && !['true', 'false'].includes(body[key]))
+        throw new BadRequestException(`Setting "${key}" must be "true" or "false"`);
+    }
     // Requiring 2FA from admins while having none yourself would lock you out of the admin area at once.
     if (body[REQUIRE_ADMIN_MFA_KEY] === 'true' && !(await this.mfa.isEnabled(req.user.userId)))
       throw new BadRequestException('Turn on two-factor authentication for your own account first');

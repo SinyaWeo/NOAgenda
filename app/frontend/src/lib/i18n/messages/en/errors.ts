@@ -27,6 +27,8 @@ export const messages = {
 	'errors.server.resetTokenInvalid': 'This password reset link is invalid or has expired',
 	'errors.server.verifyTokenInvalid': 'This verification link is invalid or has expired',
 	'errors.server.pluginsDemo': 'Plugins cannot be switched on in the demo.',
+	'errors.server.shareLinksDisabled': 'Public share links are turned off by the administrator.',
+	'errors.server.shareLinkExpiryPast': 'The expiry must be in the future.',
 	'errors.server.pluginUnavailable': 'This plugin is not available.',
 	'errors.server.chatHostNotAllowed': 'This chat host is not allowed on this server.',
 	'errors.server.allowedHostsInvalid': 'Allowed hosts must be host names separated by commas.',

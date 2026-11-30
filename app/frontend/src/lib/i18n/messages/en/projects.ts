@@ -82,6 +82,7 @@ export const messages = {
 	'projects.share.title': 'Share Project',
 	'projects.share.link': 'Share',
 	'projects.share.desc': 'Let other users or whole teams see and edit this project.',
+	'projects.publicLink.desc': 'Show this project read-only to people without an account, by a secret link.',
 	'projects.share.users': 'Users',
 	'projects.share.addUserLabel': 'Add a user',
 	'projects.share.permission': 'Permission',

@@ -68,6 +68,13 @@ export const messages = {
 	'settings.calendar.revoke': 'Revoke',
 	'settings.calendar.empty': 'No calendar subscriptions yet. Create one above.',
 
+	'settings.section.shareLinks': 'Public links',
+	'settings.section.shareLinks.desc': 'Projects and tasks you shared by a link that works without an account',
+	'settings.shareLinks.title': 'Public links',
+	'settings.shareLinks.help':
+		'Links you created to show a project or task read-only to people without an account. Create new ones from the project’s settings or the task’s page.',
+	'settings.shareLinks.empty': 'You have not shared anything by a public link.',
+
 	'settings.section.import': 'Import',
 	'settings.section.import.desc': 'Bring your projects over from Trello, Todoist, Vikunja or a spreadsheet',
 	'settings.import.title': 'Import',

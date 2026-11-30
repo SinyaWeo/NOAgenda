@@ -2,6 +2,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import SingleUserModeSection from '#lib/components/SingleUserModeSection.svelte';
 	import { appName as sharedAppName, DEFAULT_APP_NAME } from '#lib/appName.svelte.js';
+	import { publicShareLinks as sharedPublicShareLinks } from '#lib/appConfig.svelte.js';
 	import { onMount } from 'svelte';
 	import { t } from '#lib/i18n/index.js';
 	import { apiGetAuth, apiPatchAuth } from '#lib/api.js';
@@ -15,6 +16,7 @@
 	let appName = $state('');
 	let allowRegistration = $state(true);
 	let requireAdminMfa = $state(false);
+	let publicShareLinks = $state(true);
 
 	// The notice has two inline <code> names; the translation holds placeholders, split here so word order can differ.
 	const ENABLED = '\u0001';
@@ -29,6 +31,7 @@
 			appName = data['appName'] ?? DEFAULT_APP_NAME;
 			allowRegistration = (data['allowRegistration'] ?? 'true') === 'true';
 			requireAdminMfa = data['requireAdminMfa'] === 'true';
+			publicShareLinks = data['publicShareLinks'] !== 'false';
 		} catch (_) {
 			error = t('admin.settings.loadFailed');
 		}
@@ -42,9 +45,11 @@
 			await apiPatchAuth('/admin/settings', {
 				appName,
 				allowRegistration: String(allowRegistration),
-				requireAdminMfa: String(requireAdminMfa)
+				requireAdminMfa: String(requireAdminMfa),
+				publicShareLinks: String(publicShareLinks)
 			});
 			sharedAppName.current = appName.trim() || DEFAULT_APP_NAME;
+			sharedPublicShareLinks.current = publicShareLinks;
 			success = t('admin.settings.saved');
 		} catch (e: unknown) {
 			error = errMessage(e, t('admin.settings.saveFailed'));
@@ -95,6 +100,15 @@
 			</div>
 			<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-0">
 				{t('admin.settings.requireAdminMfaHint')}
+			</p>
+		</div>
+		<div>
+			<div class="flex items-center gap-3">
+				<Toggle bind:checked={publicShareLinks} data-testid="public-share-links" />
+				<span class="text-sm text-gray-700 dark:text-gray-300">{t('admin.settings.publicShareLinks')}</span>
+			</div>
+			<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-0">
+				{t('admin.settings.publicShareLinksHint')}
 			</p>
 		</div>
 		<Button type="submit" disabled={saving}>

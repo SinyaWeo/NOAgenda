@@ -352,6 +352,59 @@ s, _ = call('GET', f'/projects/{cp["id"]}', None, A); check('the original owner 
 s, _ = call('DELETE', f'/projects/{cp["id"]}', None, C); check('the reader deletes their copy', s, [200, 204])
 s, _ = call('DELETE', f'/projects/{mpid}', None, A); check('the owner deletes the project', s, [200, 204])
 
+# --- 4c. public share links: only the owner publishes; the link shows the subtree read-only without a
+#         session, never people; a Manager, a stranger and a revoked/expired/switched-off link get nothing
+def shared(raw):
+    """The public view: the token goes in the body (the page keeps it in the URL fragment), never in a URL."""
+    req = urllib.request.Request(f'{B}/shared', data=json.dumps({'token': raw}).encode(), method='POST')
+    req.add_header('Content-Type', 'application/json')
+    try:
+        with urllib.request.urlopen(req, context=CTX) as r:
+            return r.status, r.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.code, ''
+s, sp = call('POST', '/projects', {'name': 'Public plan'}, A); spid = sp['id']
+s, st = call('POST', '/tasks', {'title': 'Public task', 'projectId': spid, 'description': 'shown'}, A); stid = st['id']
+s, _ = call('POST', '/tasks', {'title': 'Public subtask', 'parentTaskId': stid}, A)
+s, _ = call('POST', f'/projects/{spid}/users', {'userId': bid, 'permission': 'admin'}, A); check('alice makes bob manager of the public project', s, [200, 201])
+s, _ = call('POST', '/share-links', {'nodeId': spid, 'acknowledged': True}, Bt); check('a Manager cannot publish the project', s, 403)
+s, _ = call('POST', '/share-links', {'nodeId': stid, 'acknowledged': True}, Bt); check('a Manager cannot publish a task in it', s, 403)
+s, _ = call('POST', '/share-links', {'nodeId': spid, 'acknowledged': True}, C); check('a stranger cannot publish it (404)', s, 404)
+s, _ = call('POST', '/share-links', {'nodeId': spid}, A); check('publishing needs the confirmation', s, 400)
+s, _ = call('POST', '/share-links', {'nodeId': spid, 'acknowledged': True, 'expiresAt': '2020-01-01T00:00:00Z'}, A); check('an expiry in the past is refused', s, 400)
+s, sl = call('POST', '/share-links', {'nodeId': spid, 'acknowledged': True}, A); check('the owner publishes the project', s, 201)
+check('the raw token is handed out once', sl.get('rawToken', '').startswith('nos_'), True)
+s, body = shared(sl['rawToken']); check('the link opens without a session', s, 200)
+check('it shows the project, its tasks and subtasks', all(x in body for x in ('Public plan', 'Public task', 'Public subtask', 'shown')), True)
+check('it shows no people or internals', any(x in body for x in ('alice', 'ownerId', 'createdBy', 'tokenHash')), False)
+s, r = call('GET', f'/share-links/node/{spid}', None, Bt); check('a Manager sees no links and may not share', (s, r.get('canShare'), r.get('links')), (200, False, []))
+s, _ = call('GET', f'/share-links/node/{spid}', None, C); check('a stranger cannot list the links (404)', s, 404)
+s, r = call('GET', f'/share-links/node/{spid}', None, A); check('the owner lists the link, without its hash', (s, r['canShare'], len(r['links']), 'tokenHash' in json.dumps(r)), (200, True, 1, False))
+s, _ = call('DELETE', f'/share-links/{sl["id"]}', None, Bt); check('a Manager cannot revoke it (404)', s, 404)
+s, mine = call('GET', '/share-links', None, Bt); check('it is not in bob\'s own list', any(x['id'] == sl['id'] for x in mine), False)
+check('unknown share token', shared('nos_' + '0' * 48)[0], 404)
+check('malformed share token', shared('../../health')[0], [400, 404])
+s, _ = call('GET', f'/shared/{sl["rawToken"]}'); check('a token in the URL path is not accepted', s, 404)
+s, tl = call('POST', '/share-links', {'nodeId': stid, 'acknowledged': True}, A); check('the owner publishes one task', s, 201)
+s, body = shared(tl['rawToken']); check('a task link shows the task and its subtasks only', (s, 'Public subtask' in body, 'Public plan' in body), (200, True, False))
+if SQL:
+    def setting(v): subprocess.run(SQL, shell=True, input=f"INSERT INTO app_settings (`key`, value) VALUES ('publicShareLinks', '{v}') ON DUPLICATE KEY UPDATE value = '{v}';", text=True, check=True, capture_output=True)
+    setting('false')
+    check('a link stops working while public links are off', shared(sl['rawToken'])[0], 404)
+    s, _ = call('POST', '/share-links', {'nodeId': spid, 'acknowledged': True}, A); check('no new links while they are off', s, 403)
+    s, cfg = call('GET', '/auth/config'); check('the config tells the UI they are off', cfg.get('publicShareLinks'), False)
+    setting('true')
+    check('it works again when they are back on', shared(sl['rawToken'])[0], 200)
+s, _ = call('DELETE', f'/share-links/{sl["id"]}', None, A); check('the owner revokes the link', s, 204)
+check('a revoked link is gone', shared(sl['rawToken'])[0], 404)
+s, _ = call('DELETE', f'/tasks/{stid}', None, A); check('alice trashes the published task', s, [200, 204])
+check('a link to a trashed task is gone', shared(tl['rawToken'])[0], 404)
+time.sleep(1)  # activity is written asynchronously
+s, r = call('GET', f'/activity?projectId={spid}', None, A)
+got = [e['action'] for e in r['items']] if s == 200 else []
+check('creating and revoking links is in the activity log', ('project.share_link_created' in got, 'project.share_link_revoked' in got, 'task.share_link_created' in got), (True, True, True))
+s, _ = call('DELETE', f'/projects/{spid}', None, A); check('alice deletes the public project', s, [200, 204])
+
 # --- 5. team roles: manager (own team only) / member / outsider / app admin
 def team_role(tok, team_id, username):
     s, ms = call('GET', f'/team-members?teamId={team_id}', None, tok)

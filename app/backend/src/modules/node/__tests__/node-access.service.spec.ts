@@ -8,6 +8,7 @@ type N = { id: number; type: NodeType; ownerId?: number | null; createdBy?: numb
 function build(nodes: N[], grants: Record<number, string[]> = {}, assigned: [number, number][] = []) {
   const repo = {
     findOne: jest.fn(async ({ where }: { where: { id: number } }) => nodes.find((n) => n.id === where.id) ?? null),
+    findOneBy: jest.fn(async (where: { id: number }) => nodes.find((n) => n.id === where.id) ?? null),
     // levels(): find({ where: { id: In([...]) } })
     find: jest.fn(async ({ where }: { where: { id: { value: number[] } } }) =>
       nodes.filter((n) => where.id.value.includes(n.id)),
@@ -267,6 +268,46 @@ describe('NodeAccessService', () => {
     it('a task is removed with plain write access', async () => {
       const svc = build(nodes, grants);
       await expect(svc.assertCanRemove(ME, { id: 99, type: NodeType.TASK })).resolves.toBeUndefined();
+    });
+  });
+
+  describe('ownsNode (publishing outside the app)', () => {
+    const nodes = [
+      project(20, ME),
+      project(21, OTHER, 20),
+      task(22, 21, OTHER),
+      task(23, 22, OTHER),
+      project(30, OTHER),
+      task(31, 30, ME),
+      task(40, null, ME),
+      task(41, 40, OTHER),
+      { id: 50, type: NodeType.IDEA, createdBy: ME, parentId: null },
+    ];
+    const grants = { [30 * 1000 + ME]: ['admin'] };
+
+    it('a project or anything in it belongs to the owner of it or of a project above it', async () => {
+      const svc = build(nodes, grants);
+      for (const id of [20, 21, 22, 23]) expect(await svc.ownsNode(ME, id)).toBe(true);
+      expect(await svc.ownsNode(OTHER, 23)).toBe(true);
+    });
+
+    it('a Manager grant or having created a task in the project is not ownership', async () => {
+      const svc = build(nodes, grants);
+      expect(await svc.ownsNode(ME, 30)).toBe(false);
+      expect(await svc.ownsNode(ME, 31)).toBe(false);
+    });
+
+    it('a personal task and its subtasks belong to the creator of the top-level task', async () => {
+      const svc = build(nodes, grants);
+      expect(await svc.ownsNode(ME, 40)).toBe(true);
+      expect(await svc.ownsNode(ME, 41)).toBe(true);
+      expect(await svc.ownsNode(OTHER, 41)).toBe(false);
+    });
+
+    it('ideas and unknown ids are owned by nobody', async () => {
+      const svc = build(nodes, grants);
+      expect(await svc.ownsNode(ME, 50)).toBe(false);
+      expect(await svc.ownsNode(ME, 999)).toBe(false);
     });
   });
 

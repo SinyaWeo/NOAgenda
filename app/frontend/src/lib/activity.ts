@@ -76,6 +76,10 @@ export function describeActivity(e: ActivityEntry, t: Translate): string {
 			if (!c.to) return say(`share.${kind}.removed`, { target: who });
 			return say(`share.${kind}.changed`, { target: who, from: perm(c.from), to: perm(c.to) });
 		}
+		case `${type}.share_link_created`:
+			return say(`${type}.shareLinkCreated`);
+		case `${type}.share_link_revoked`:
+			return say(`${type}.shareLinkRevoked`);
 		case 'task.label_changed': {
 			const c = change(e, 'label') as (Change & { fromKey?: unknown; toKey?: unknown }) | null;
 			return c?.to
@@ -142,6 +146,13 @@ export function changeLines(e: ActivityEntry, t: Translate, dateTime: (v: string
 	}
 	if (e.action === 'project.share_changed') {
 		return e.changes?.outsideTeam ? [t('activity.share.outsideTeam')] : [];
+	}
+	if (e.action.endsWith('.share_link_created') || e.action.endsWith('.share_link_revoked')) {
+		const link = e.changes?.link as { prefix?: unknown; expiresAt?: unknown } | undefined;
+		const lines = link?.prefix ? [t('activity.shareLink.prefix', { prefix: text(link.prefix) })] : [];
+		if (link?.expiresAt)
+			lines.push(t('activity.shareLink.expires', { date: dateTime(text(link.expiresAt)) }));
+		return lines;
 	}
 	if (!e.action.endsWith('.updated') || !e.changes) return [];
 	const keys = Object.keys(e.changes);

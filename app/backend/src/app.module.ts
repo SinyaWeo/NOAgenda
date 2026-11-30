@@ -36,6 +36,7 @@ import { TaskCompletionModule } from './modules/task-completion/task-completion.
 import { SavedFilterModule } from './modules/saved-filter/saved-filter.module';
 import { TemplateModule } from './modules/template/template.module';
 import { CalendarFeedModule } from './modules/calendar-feed/calendar-feed.module';
+import { ShareLinkModule } from './modules/share-link/share-link.module';
 import { ImportModule } from './modules/import/import.module';
 import { SubscriptionModule } from './modules/subscription/subscription.module';
 import { ReactionModule } from './modules/reaction/reaction.module';
@@ -109,6 +110,7 @@ import { MailModule } from './modules/mail/mail.module';
     SavedFilterModule,
     TemplateModule,
     CalendarFeedModule,
+    ShareLinkModule,
     ImportModule,
     SubscriptionModule,
     ReactionModule,

@@ -13,6 +13,7 @@ import { messages as legal } from './legal';
 import { messages as plugins } from './plugins';
 import { messages as projects } from './projects';
 import { messages as settings } from './settings';
+import { messages as share } from './share';
 import { messages as tasks } from './tasks';
 import { messages as teams } from './teams';
 import { messages as templates } from './templates';
@@ -36,6 +37,7 @@ export const en = {
 	...plugins,
 	...projects,
 	...settings,
+	...share,
 	...tasks,
 	...teams,
 	...templates,

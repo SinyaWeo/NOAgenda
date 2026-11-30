@@ -167,6 +167,9 @@ export const messages = {
 	'admin.settings.requireAdminMfa': 'Administrators must use two-factor authentication',
 	'admin.settings.requireAdminMfaHint':
 		'Turn it on for your own account first. Admins without it are asked to set it up before they can do anything else.',
+	'admin.settings.publicShareLinks': 'Allow public share links',
+	'admin.settings.publicShareLinksHint':
+		'Owners can publish a project or task by a secret read-only link that works without an account. Turning this off stops every existing link at once; they work again when it is turned back on.',
 	'admin.users.badge.mfa': '2FA',
 	'admin.users.mfaResetTip': 'Switch off two-factor authentication',
 	'admin.users.mfaResetConfirm':

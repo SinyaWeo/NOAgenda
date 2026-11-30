@@ -236,6 +236,39 @@ export class NodeAccessService {
   }
 
   /**
+   * Who owns a live project or task: the closest project it belongs to (whose owner, or the owner of a
+   * project above it, owns it), or for a personal task the creator of its top-level task. Null for an
+   * unknown, trashed or idea node, or a broken chain.
+   */
+  async ownerContext(
+    nodeId: number,
+  ): Promise<{ node: Node; projectId: number | null; personalOwner: number | null } | null> {
+    const node = await this.nodeRepository.findOneBy({ id: nodeId });
+    if (!node || node.type === NodeType.IDEA) return null;
+    let cur: Node | null = node;
+    for (let depth = 0; cur && depth < MAX_DEPTH; depth++) {
+      if (cur.type === NodeType.PROJECT) return { node, projectId: cur.id, personalOwner: null };
+      if (cur.parentId == null) {
+        return cur.type === NodeType.TASK ? { node, projectId: null, personalOwner: cur.createdBy ?? null } : null;
+      }
+      cur = await this.nodeRepository.findOneBy({ id: cur.parentId });
+    }
+    return null;
+  }
+
+  /**
+   * Whether the user owns the node: a project or a task in a project needs `ownsProjectTree` of that
+   * project; a personal task needs having created its top-level task (an assignee who added a subtask
+   * does not own it). Publishing a node outside the app (share links) needs this.
+   */
+  async ownsNode(userId: number, nodeId: number): Promise<boolean> {
+    const ctx = await this.ownerContext(nodeId);
+    if (!ctx) return false;
+    if (ctx.projectId !== null) return this.ownsProjectTree(userId, ctx.projectId);
+    return ctx.personalOwner !== null && ctx.personalOwner === userId;
+  }
+
+  /**
    * Whether the user is a member of a team the project, or any project above it, is shared with.
    * Only the owner (`ownsProjectTree`) may give anyone else access to the project.
    */
