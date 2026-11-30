@@ -152,6 +152,11 @@ export class TaskCreateDto extends NodeCommonDto {
   @IsInt()
   @Min(1)
   assigneeId?: number;
+
+  /** Put it in the creator's Inbox (only for a task without a parent). */
+  @IsOptional()
+  @IsBoolean()
+  inbox?: boolean;
 }
 
 export class TaskUpdateDto extends NodeCommonDto {
@@ -160,6 +165,11 @@ export class TaskUpdateDto extends NodeCommonDto {
   @IsNotEmpty()
   @MaxLength(255)
   title?: string;
+
+  /** `false` marks it as sorted (out of the Inbox); only its creator may change this. */
+  @IsOptional()
+  @IsBoolean()
+  inbox?: boolean;
 }
 
 export class ProjectCreateDto extends NodeCommonDto {
@@ -350,6 +360,11 @@ export class TaskListQueryDto extends PagedQueryDto {
   @IsOptional()
   @IsIn(['true', 'false'])
   excludeDone?: string;
+
+  /** Only tasks in the caller's Inbox. */
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  inbox?: string;
 
   /**
    * Only tasks past their due date: a timed one once its time has passed, a whole-day one once its day has

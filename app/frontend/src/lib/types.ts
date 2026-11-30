@@ -80,6 +80,8 @@ export interface Node {
 	status?: NodeStatus | null;
 	priority?: number | null;
 	percentDone?: number | null;
+	/** In the creator's Inbox: captured without a project and not sorted yet. */
+	inbox?: boolean;
 	dueDate?: string | null;
 	startDate?: string | null;
 	/** The date has a time of day; otherwise it is a whole day (stored as its noon). */

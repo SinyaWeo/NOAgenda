@@ -63,6 +63,8 @@ export interface NodeFilter {
   recurringOnly?: boolean;
   /** Only tasks past due at `now`; whole-day ones count from `dayStart`, the start of today (`overdueBounds`). */
   overdue?: { now: Date; dayStart: Date };
+  /** Only nodes in this user's Inbox (created by them and not sorted yet). */
+  inboxOf?: number;
 }
 
 const UPLOADS_DIR = resolve(process.cwd(), 'uploads');
@@ -112,6 +114,9 @@ export class NodeService {
     }
     if (filter.excludeDone) qb.andWhere("(node.status IS NULL OR node.status != 'done')");
     if (filter.recurringOnly) qb.andWhere('node.repeatAfter > 0');
+    if (filter.inboxOf !== undefined) {
+      qb.andWhere('node.inbox = true AND node.createdBy = :inboxOf', { inboxOf: filter.inboxOf });
+    }
     if (filter.priority !== undefined) qb.andWhere('node.priority = :priority', { priority: filter.priority });
     if (filter.dueBefore) {
       qb.andWhere(
@@ -482,6 +487,13 @@ export class NodeService {
         cycled = true;
       }
     }
+    // Moving it under a project or task, or completing it, sorts it out of the creator's Inbox.
+    if (
+      existing?.inbox &&
+      ((data.parentId != null && data.parentId !== existing.parentId) || data.status === NodeStatus.DONE)
+    ) {
+      change = { ...change, inbox: false };
+    }
     await this.nodeRepository.update(id, change);
     if (change.status !== undefined) await this.releaseMismatchedBuckets(m, [id]);
     if (existing && change.parentId !== undefined && change.parentId !== existing.parentId) {
@@ -641,6 +653,10 @@ export class NodeService {
       if (resetting.length) await this.reopenSubtasks(m, resetting);
       if (data.status !== undefined) await this.releaseMismatchedBuckets(m, ids);
       if (data.parentId !== undefined) await this.releaseForeignSubtreeBuckets(m, ids);
+      // Same as `update`: moved under a parent or completed means sorted out of the Inbox.
+      if (data.parentId != null || data.status === NodeStatus.DONE) {
+        await repo.update({ id: In(ids), inbox: true }, { inbox: false });
+      }
       if (data.dueDate !== undefined || cycles.size) {
         await this.realignRelativeReminders(m, data.dueDate !== undefined ? ids : [...cycles.keys()]);
       }
@@ -695,6 +711,11 @@ export class NodeService {
     return nodes;
   }
 
+  /** Take a node out of its creator's Inbox (or put it back). Bookkeeping only: no activity entry or event. */
+  async setInbox(id: number, inbox: boolean): Promise<void> {
+    await this.nodeRepository.update(id, { inbox });
+  }
+
   async move(id: number, parentId: number | null, actorId?: number): Promise<Node | null> {
     const before = await this.nodeRepository.findOne({
       where: { id },
@@ -704,7 +725,8 @@ export class NodeService {
       const m = this.nodeRepository.manager;
       await this.assertProjectDeadline(m, { ...before, parentId }, await this.timeZoneOf(m, actorId), true);
     }
-    await this.nodeRepository.update(id, { parentId, bucketId: null }); // null = top level; a bucket belongs to the old project
+    // null = top level; a bucket belongs to the old project. A node moved under another one is sorted out of the Inbox.
+    await this.nodeRepository.update(id, { parentId, bucketId: null, ...(parentId !== null ? { inbox: false } : {}) });
     await this.releaseForeignSubtreeBuckets(this.nodeRepository.manager, [id]);
     const node = await this.findById(id);
     if (node) {

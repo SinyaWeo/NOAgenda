@@ -8,6 +8,7 @@ const IGNORED = new Set([
   'type',
   'parent',
   'children',
+  'inbox',
 ]);
 const MAX_TEXT = 200;
 

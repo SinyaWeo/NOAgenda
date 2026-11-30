@@ -3,7 +3,15 @@ import type { AuthRequest } from '../../common/auth-user';
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, Query, Request } from '@nestjs/common';
 import { RevisionPage } from '../node-revision/node-revision.service';
 import { IdeaService, IdeaTrashEntry, IdeaView } from './idea.service';
-import { IdeaCreateDto, IdeaHistoryQueryDto, IdeaListQueryDto, IdeaShareDto, IdeaUpdateDto } from './dto/idea.dto';
+import {
+  IdeaConvertDto,
+  IdeaCreateDto,
+  IdeaHistoryQueryDto,
+  IdeaListQueryDto,
+  IdeaShareDto,
+  IdeaTarget,
+  IdeaUpdateDto,
+} from './dto/idea.dto';
 
 @Controller('ideas')
 export class IdeaController {
@@ -11,7 +19,7 @@ export class IdeaController {
 
   @Get()
   list(@Request() req: AuthRequest, @Query() q: IdeaListQueryDto): Promise<IdeaView[]> {
-    return this.ideas.list(req.user.userId, { projectId: q.projectId });
+    return this.ideas.list(req.user.userId, { projectId: q.projectId, inbox: q.inbox === 'true' });
   }
 
   @Get('trash')
@@ -27,6 +35,15 @@ export class IdeaController {
   @Put(':id')
   update(@Param('id') id: number, @Body() body: IdeaUpdateDto, @Request() req: AuthRequest): Promise<IdeaView> {
     return this.ideas.update(req.user.userId, Number(id), body);
+  }
+
+  @Post(':id/convert')
+  convert(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: IdeaConvertDto,
+    @Request() req: AuthRequest,
+  ): Promise<{ type: IdeaTarget; id: number }> {
+    return this.ideas.convert(req.user.userId, id, body.to);
   }
 
   @MultiUserOnly()

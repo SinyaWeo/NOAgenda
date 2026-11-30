@@ -67,7 +67,6 @@ describe('SingleUserService.enable', () => {
       'UPDATE nodes SET ownerId = ?',
       'UPDATE comments SET authorId = ?',
       'UPDATE attachments SET uploaderId = ?',
-      'UPDATE notes SET userId = ?',
       'UPDATE activities SET ownerId = ?',
       'DELETE FROM notifications WHERE userId <> ?',
       'DELETE FROM webhook',

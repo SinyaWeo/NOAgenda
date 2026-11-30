@@ -37,7 +37,6 @@ import { SavedFilterModule } from './modules/saved-filter/saved-filter.module';
 import { TemplateModule } from './modules/template/template.module';
 import { CalendarFeedModule } from './modules/calendar-feed/calendar-feed.module';
 import { ImportModule } from './modules/import/import.module';
-import { NoteModule } from './modules/note/note.module';
 import { SubscriptionModule } from './modules/subscription/subscription.module';
 import { ReactionModule } from './modules/reaction/reaction.module';
 import { ActivityModule } from './modules/activity/activity.module';
@@ -111,7 +110,6 @@ import { MailModule } from './modules/mail/mail.module';
     TemplateModule,
     CalendarFeedModule,
     ImportModule,
-    NoteModule,
     SubscriptionModule,
     ReactionModule,
     ActivityModule,

@@ -4,7 +4,8 @@ import type { messages as en } from '../en/ideas';
 // Messages for the "ideas" area. Keys are prefixed "ideas." (see ../README.md).
 export const messages: Record<keyof typeof en, Message> = {
 	'ideas.title': 'Nápady',
-	'ideas.subtitle': 'Soukromé poznámky. Vidíte je jen vy, dokud některou nenasdílíte týmu.',
+	'ideas.subtitle':
+		'Soukromé poznámky a nápady. Vidíte je jen vy, dokud některou nenasdílíte týmu. Hotovou si odškrtněte.',
 	'ideas.newPlaceholder': 'Zapište si nápad…',
 	'ideas.project': 'Projekt',
 	'ideas.noProject': 'Bez projektu',
@@ -16,6 +17,16 @@ export const messages: Record<keyof typeof en, Message> = {
 	'ideas.share': 'Sdílet',
 	'ideas.shareWith': 'Sdílet s týmy',
 	'ideas.noTeams': 'Nejste členem žádného týmu.',
+	'ideas.done': 'Hotovo',
+	'ideas.showCompleted': 'Zobrazit dokončené ({count})',
+	'ideas.hideCompleted': 'Skrýt dokončené ({count})',
+	'ideas.convert': 'Převést',
+	'ideas.convertTo.task': 'Převést na úkol',
+	'ideas.convertTo.project': 'Převést na projekt',
+	'ideas.converted.task': 'Nápad byl převeden na úkol',
+	'ideas.converted.project': 'Nápad byl převeden na projekt',
+	'ideas.convertFailed': 'Nápad se nepodařilo převést',
+	'ideas.saveFailed': 'Nápad se nepodařilo uložit',
 	'ideas.sharedWithCount': {
 		one: 'Sdíleno s {count} týmem',
 		few: 'Sdíleno s {count} týmy',

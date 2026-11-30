@@ -1,14 +1,20 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { Node, NodeType } from '../node/node.entity';
+import { Node, NodeStatus, NodeType } from '../node/node.entity';
 import { User } from '../user/user.entity';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import { NodeService } from '../node/node.service';
 import { NodeRevisionService, RevisionPage } from '../node-revision/node-revision.service';
 import { trashRetentionDays } from '../node/node-trash.service';
 import { MAX_PAGE_SIZE } from '../node/dto/node.dto';
-import { IdeaCreateDto, IdeaUpdateDto } from './dto/idea.dto';
+import { TaskService } from '../task/task.service';
+import { ProjectService } from '../project/project.service';
+import { TaskAssignee } from '../task-assignee/task-assignee.entity';
+import { IdeaCreateDto, IdeaTarget, IdeaUpdateDto } from './dto/idea.dto';
+
+/** Longest task title or project name (the first line of the idea becomes it, the rest the description). */
+const MAX_TITLE = 255;
 
 export interface IdeaTrashEntry {
   id: number;
@@ -28,6 +34,10 @@ export interface IdeaView {
   project: { id: number; name: string } | null;
   /** Teams it is shared with (only reported to its creator). */
   sharedTeamIds: number[];
+  /** Ticked off by its creator. */
+  done: boolean;
+  /** In the creator's Inbox (always false for anyone else). */
+  inbox: boolean;
 }
 
 interface IdeaRow {
@@ -36,6 +46,8 @@ interface IdeaRow {
   createdAt: Date;
   createdBy: number | null;
   parentId: number | null;
+  status: NodeStatus | null;
+  inbox: number | boolean;
   username: string | null;
   name: string | null;
 }
@@ -53,10 +65,17 @@ export class IdeaService {
     private readonly access: NodeAccessService,
     private readonly nodeService: NodeService,
     private readonly revisions: NodeRevisionService,
+    @InjectRepository(TaskAssignee)
+    private readonly assignees: Repository<TaskAssignee>,
+    private readonly tasks: TaskService,
+    private readonly projects: ProjectService,
   ) {}
 
-  /** Own ideas plus ideas shared with one of the viewer's teams, newest first. */
-  async list(userId: number, opts: { id?: number; projectId?: number } = {}): Promise<IdeaView[]> {
+  /**
+   * Own ideas plus ideas shared with one of the viewer's teams: open ones newest first, then done ones.
+   * `inbox`: only the viewer's own open ideas in their Inbox.
+   */
+  async list(userId: number, opts: { id?: number; projectId?: number; inbox?: boolean } = {}): Promise<IdeaView[]> {
     const qb = this.nodes
       .createQueryBuilder('n')
       .leftJoin(User, 'u', 'u.id = n.createdBy')
@@ -65,6 +84,8 @@ export class IdeaService {
       .addSelect('n.createdAt', 'createdAt')
       .addSelect('n.createdBy', 'createdBy')
       .addSelect('n.parentId', 'parentId')
+      .addSelect('n.status', 'status')
+      .addSelect('n.inbox', 'inbox')
       .addSelect('u.username', 'username')
       .addSelect('u.name', 'name')
       .where('n.type = :type', { type: NodeType.IDEA })
@@ -75,12 +96,17 @@ export class IdeaService {
       );
     if (opts.id !== undefined) qb.andWhere('n.id = :id', { id: opts.id });
     if (opts.projectId !== undefined) qb.andWhere('n.parentId = :projectId', { projectId: opts.projectId });
+    if (opts.inbox) {
+      qb.andWhere("n.inbox = true AND n.createdBy = :userId AND (n.status IS NULL OR n.status <> 'done')", { userId });
+    }
     const rows: IdeaRow[] = await qb
       .orderBy('n.createdAt', 'DESC')
       .addOrderBy('n.id', 'DESC')
       .limit(MAX_PAGE_SIZE)
       .getRawMany();
     if (!rows.length) return [];
+    // Done ideas after the open ones (the sort is stable, so each group stays newest first).
+    rows.sort((a, b) => Number(a.status === NodeStatus.DONE) - Number(b.status === NodeStatus.DONE));
 
     const mineIds = rows.filter((r) => r.createdBy === userId).map((r) => r.id);
     const shared = new Map<number, number[]>();
@@ -110,13 +136,21 @@ export class IdeaService {
       owner: r.createdBy != null ? { id: r.createdBy, username: r.username ?? '', name: r.name } : null,
       project: r.parentId != null ? (projects.get(r.parentId) ?? null) : null,
       sharedTeamIds: shared.get(r.id) ?? [],
+      done: r.status === NodeStatus.DONE,
+      inbox: r.createdBy === userId && !!Number(r.inbox),
     }));
   }
 
   async create(userId: number, dto: IdeaCreateDto): Promise<IdeaView> {
     if (dto.projectId != null) await this.access.assertProject(userId, dto.projectId, Access.READ);
     const saved = await this.nodeService.create(
-      { type: NodeType.IDEA, description: dto.text, createdBy: userId, parentId: dto.projectId ?? null },
+      {
+        type: NodeType.IDEA,
+        description: dto.text,
+        createdBy: userId,
+        parentId: dto.projectId ?? null,
+        inbox: dto.inbox === true && dto.projectId == null,
+      },
       userId,
     );
     return this.one(userId, saved.id);
@@ -130,8 +164,43 @@ export class IdeaService {
       if (dto.projectId !== null) await this.access.assertProject(userId, dto.projectId, Access.READ);
       change.parentId = dto.projectId;
     }
+    // Ticking it off or moving it into a project also sorts it out of the Inbox (NodeService.update).
+    if (dto.done !== undefined) change.status = dto.done ? NodeStatus.DONE : (null as unknown as NodeStatus);
     if (Object.keys(change).length) await this.nodeService.update(id, change, userId);
+    if (dto.inbox !== undefined) {
+      const idea = await this.nodes.findOne({ where: { id }, select: { id: true, parentId: true } });
+      await this.nodeService.setInbox(id, dto.inbox && idea?.parentId == null);
+    }
     return this.one(userId, id);
+  }
+
+  /**
+   * Turn one of your ideas into a task (in the idea's project, which needs write access there, otherwise
+   * personal) or a new project of your own. The first line becomes the title (or name) and the whole
+   * text always goes into the description. An idea in the Inbox gives a task that is in the Inbox. The idea goes to the trash.
+   */
+  async convert(userId: number, id: number, to: IdeaTarget): Promise<{ type: IdeaTarget; id: number }> {
+    await this.assertOwn(userId, id);
+    const idea = await this.nodes.findOneOrFail({ where: { id } });
+    const text = (idea.description ?? '').trim();
+    const firstLine = text.split('\n', 1)[0].trim().slice(0, MAX_TITLE) || '…';
+    const description = text;
+    let created: number;
+    if (to === 'project') {
+      created = (await this.projects.create({ name: firstLine, description, ownerId: userId }, userId)).id;
+    } else {
+      const parentId = idea.parentId ?? null;
+      if (parentId != null) await this.access.assertCanUseAsParent(userId, parentId);
+      const task = await this.tasks.create(
+        { title: firstLine, description, parentId, createdBy: userId, inbox: idea.inbox && parentId == null },
+        userId,
+      );
+      // Same as TaskController.create: every task is assigned, by default to its creator.
+      await this.assignees.save(this.assignees.create({ node: { id: task.id }, user: { id: userId } }));
+      created = task.id;
+    }
+    await this.nodeService.remove(id, userId);
+    return { type: to, id: created };
   }
 
   /** Move the idea to the trash (it is deleted for good after the trash retention period). */

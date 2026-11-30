@@ -29,6 +29,7 @@ export enum RepeatMode {
 }
 
 @Entity('nodes')
+@Index('IDX_nodes_inbox_createdBy', ['inbox', 'createdBy'])
 export class Node extends BaseEntity {
   /** Set while the node is in the trash (it is then hidden from every normal query); see NodeService.remove. */
   @Index('IDX_nodes_deletedAt')
@@ -111,6 +112,13 @@ export class Node extends BaseEntity {
 
   @Column({ nullable: true, type: 'int', default: 0 })
   percentDone?: number;
+
+  /**
+   * In the creator's Inbox: a task or idea captured without a project and not sorted yet. Cleared when it
+   * moves into a project, is completed, or is marked as sorted.
+   */
+  @Column({ default: false })
+  inbox!: boolean;
 
   @ForeignKey(() => User, { name: 'FK_nodes_createdBy', onDelete: 'SET NULL' })
   @Index('IDX_nodes_createdBy')

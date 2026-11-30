@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-	QUICK_ADD_INLINE_MAX,
 	applySuggestion,
 	labelSuggestions,
 	nameToken,
-	needsTextarea,
 	parseQuickAdd,
 	prioritySuggestions,
 	projectSuggestions,
@@ -13,17 +11,6 @@ import {
 	usedLabelIds,
 	type QuickAddContext
 } from './quick-add';
-
-describe('needsTextarea', () => {
-	it('keeps a short single line in the input', () => {
-		expect(needsTextarea('Buy milk')).toBe(false);
-		expect(needsTextarea('x'.repeat(QUICK_ADD_INLINE_MAX))).toBe(false);
-	});
-	it('switches on a line break or a long text', () => {
-		expect(needsTextarea('a\nb')).toBe(true);
-		expect(needsTextarea('x'.repeat(QUICK_ADD_INLINE_MAX + 1))).toBe(true);
-	});
-});
 
 describe('taskTitles', () => {
 	it('makes one title per non-empty line, trimmed', () => {

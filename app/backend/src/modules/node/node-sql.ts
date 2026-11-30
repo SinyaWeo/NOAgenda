@@ -395,6 +395,8 @@ export async function nodeCountsNotOwnedBy(q: SqlRunner, userId: number): Promis
 
 /** Make `userId` the owner of every project and the creator of every node, trashed ones included. */
 export async function adoptAllNodes(q: SqlRunner, userId: number): Promise<void> {
+  // Other people's unsorted items must not flood the sole user's Inbox.
+  await q('UPDATE nodes SET inbox = 0 WHERE inbox = 1 AND (createdBy IS NULL OR createdBy <> ?)', [userId]);
   await q('UPDATE nodes SET createdBy = ? WHERE createdBy IS NULL OR createdBy <> ?', [userId, userId]);
   await q(
     `UPDATE nodes SET ownerId = ?

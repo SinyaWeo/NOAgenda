@@ -455,10 +455,33 @@ s, lst = call('GET', '/ideas', None, C); check('a non-member does not see it', (
 s, _ = call('PUT', f'/ideas/{iid}', {'text': 'pwned'}, Bt); check('a team member cannot edit the shared idea', s, 403)
 s, _ = call('DELETE', f'/ideas/{iid}', None, Bt); check('a team member cannot delete the shared idea', s, 403)
 s, _ = call('PUT', f'/ideas/{iid}/teams', {'teamIds': []}, Bt); check('a team member cannot change the sharing', s, 403)
+s, _ = call('PUT', f'/ideas/{iid}', {'done': True}, Bt); check('a team member cannot tick the shared idea off', s, 403)
+s, _ = call('PUT', f'/ideas/{iid}', {'inbox': False}, Bt); check('a team member cannot sort the shared idea', s, 403)
+s, _ = call('POST', f'/ideas/{iid}/convert', {'to': 'task'}, Bt); check('a team member cannot convert the shared idea', s, 403)
+s, _ = call('POST', f'/ideas/{iid}/convert', {'to': 'task'}, C); check('a stranger cannot convert it (404)', s, 404)
 s, _ = call('GET', f'/nodes/{iid}', None, Bt); check('sharing does not open the generic node endpoint', s, 404)
 s, _ = call('PUT', f'/ideas/{iid}/teams', {'teamIds': []}, A); check('alice stops sharing', s, 200)
 s, lst = call('GET', '/ideas', None, Bt); check('the team member loses sight of it', (s, iid in ids(lst)), (200, False))
 s, _ = call('DELETE', f'/ideas/{iid}', None, A); check('alice deletes her idea', s, [200, 204])
+
+# --- 5c. Inbox: only the creator's own unsorted items; nobody else can see or sort them
+s, ib_task = call('POST', '/tasks', {'title': 'inbox task', 'inbox': True}, A); check('alice captures a task into her Inbox', (s, ib_task.get('inbox')), (201, True))
+s, ib_ptask = call('POST', '/tasks', {'title': 'project task', 'project': {'id': pid}, 'inbox': True}, A)
+check('a task captured into a project is not in the Inbox', (s, ib_ptask.get('inbox')), (201, False))
+s, ib_idea = call('POST', '/ideas', {'text': 'inbox idea', 'inbox': True}, A); check('alice captures an idea into her Inbox', (s, ib_idea.get('inbox')), (201, True))
+s, lst = call('GET', '/tasks?inbox=true', None, A); check("alice's Inbox lists her task only", (s, ids(lst)), (200, [ib_task['id']]))
+s, lst = call('GET', '/ideas?inbox=true', None, A); check("alice's Inbox lists her idea", (s, ids(lst)), (200, [ib_idea['id']]))
+s, lst = call('GET', '/tasks?inbox=true', None, Bt); check("bob's Inbox does not show alice's task", (s, ib_task['id'] in ids(lst), ib_ptask['id'] in ids(lst)), (200, False, False))
+s, lst = call('GET', '/ideas?inbox=true', None, Bt); check("bob's Inbox does not show alice's idea", (s, ib_idea['id'] in ids(lst)), (200, False))
+s, _ = call('PUT', f"/tasks/{ib_task['id']}", {'inbox': False}, Bt); check("bob cannot sort alice's personal task (404)", s, 404)
+s, _ = call('PUT', f"/tasks/{ib_ptask['id']}", {'inbox': True}, Bt); check('a project writer cannot put the creator\'s task into an Inbox', s, 403)
+s, _ = call('PUT', f"/ideas/{ib_idea['id']}", {'inbox': False}, Bt); check("bob cannot sort alice's idea (404)", s, 404)
+s, ib_conv = call('POST', f"/ideas/{ib_idea['id']}/convert", {'to': 'task'}, A); check('alice converts her Inbox idea to a task', (s, ib_conv.get('type')), (201, 'task'))
+s, ib_ctask = call('GET', f"/tasks/{ib_conv['id']}", None, A); check('the task keeps the idea text as its description and stays in the Inbox', (s, ib_ctask.get('description'), ib_ctask.get('inbox')), (200, 'inbox idea', True))
+s, _ = call('PUT', f"/tasks/{ib_task['id']}", {'inbox': False}, A); check('alice marks her task as sorted', s, 200)
+s, lst = call('GET', '/tasks?inbox=true', None, A); check('the sorted task left the Inbox', (s, ib_task['id'] in ids(lst), ib_conv['id'] in ids(lst)), (200, False, True))
+s, _ = call('PUT', f"/tasks/{ib_conv['id']}", {'parentId': pid}, A); check('alice moves the converted task into her project', s, 200)
+s, lst = call('GET', '/tasks?inbox=true', None, A); check('moving it into a project empties the Inbox', (s, ids(lst)), (200, []))
 
 # --- 6. activity log: visible only to those who can read the item; deletions stay visible; admin sees all
 time.sleep(1)  # entries are written asynchronously after the action

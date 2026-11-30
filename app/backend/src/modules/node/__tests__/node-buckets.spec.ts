@@ -103,7 +103,25 @@ describe('NodeService kanban buckets', () => {
     await svc.update(5, { parentId: 20 });
     expect(nodeRepo.update).toHaveBeenCalledWith(5, expect.objectContaining({ parentId: 20, bucketId: null }));
     await svc.move(5, 20);
-    expect(nodeRepo.update).toHaveBeenLastCalledWith(5, { parentId: 20, bucketId: null });
+    expect(nodeRepo.update).toHaveBeenLastCalledWith(5, { parentId: 20, bucketId: null, inbox: false });
+    await svc.move(5, null);
+    expect(nodeRepo.update).toHaveBeenLastCalledWith(5, { parentId: null, bucketId: null });
+  });
+
+  it('moving into a project or completing takes an Inbox task out of the Inbox; other edits keep it there', async () => {
+    const inboxTask = () => task({ parentId: null, inbox: true });
+    let b = build([project, inboxTask()]);
+    await b.svc.update(5, { title: 'Renamed' });
+    expect(b.nodeRepo.update).toHaveBeenLastCalledWith(5, { title: 'Renamed' });
+    b = build([project, inboxTask()]);
+    await b.svc.update(5, { parentId: 10 });
+    expect(b.nodeRepo.update).toHaveBeenCalledWith(5, expect.objectContaining({ parentId: 10, inbox: false }));
+    b = build([project, inboxTask()]);
+    await b.svc.update(5, { status: NodeStatus.DONE });
+    expect(b.nodeRepo.update).toHaveBeenCalledWith(
+      5,
+      expect.objectContaining({ status: NodeStatus.DONE, inbox: false }),
+    );
   });
 
   it('bulk updates never place tasks in a bucket', async () => {

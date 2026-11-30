@@ -33,7 +33,6 @@ import { TaskAssignee } from '../modules/task-assignee/task-assignee.entity';
 import { RelationKind, TaskRelation } from '../modules/task-relation/task-relation.entity';
 import { Comment } from '../modules/comment/comment.entity';
 import { IdeaTeam } from '../modules/idea/idea-team.entity';
-import { Note } from '../modules/note/note.entity';
 import { SavedFilter } from '../modules/saved-filter/saved-filter.entity';
 import type { FilterCriteriaDto } from '../modules/saved-filter/dto/filter-criteria.dto';
 import { TaskReminder } from '../modules/task-reminder/task-reminder.entity';
@@ -628,21 +627,21 @@ async function seed(m: EntityManager): Promise<Record<string, number>> {
     await m.save(m.create(IdeaTeam, { idea, team }));
   }
 
-  // A second private idea, quick notes on the dashboard (one already ticked off) and saved filters for everyone.
+  // A second private idea, quick notes in the Inbox (one already ticked off) and saved filters for everyone.
   for (const [i, u] of USERS.entries()) {
     const user = userOf(u.username);
     await createIdea(u.username, IDEAS[(i * 2 + 1) % IDEAS.length]);
-    await m.save(
-      [0, 1, 2].map((k) =>
-        m.create(Note, {
-          userId: user.id,
-          text: QUICK_NOTES[(i + k) % QUICK_NOTES.length],
-          done: k === 2,
-          doneAt: k === 2 ? now : null,
-          position: k + 1,
+    for (const k of [0, 1, 2]) {
+      await m.save(
+        m.create(Node, {
+          type: NodeType.IDEA,
+          description: QUICK_NOTES[(i + k) % QUICK_NOTES.length],
+          createdBy: user.id,
+          status: k === 2 ? NodeStatus.DONE : undefined,
+          inbox: k !== 2,
         }),
-      ),
-    );
+      );
+    }
     await m.save(SAVED_FILTERS.map((f) => m.create(SavedFilter, { ...f, userId: user.id })));
   }
 

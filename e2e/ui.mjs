@@ -198,6 +198,28 @@ await sel.selectOption(target);
 await page.waitForFunction(() => document.body.innerText.includes('Status updated') || document.body.innerText.includes('Failed'));
 ok('changing a task status on the tasks list works', (await text()).includes('Status updated'));
 
+// ---------- quick add + Inbox: Enter is a new line, Ctrl+Enter adds tasks, nothing without a project skips the Inbox
+await page.goto(BASE + '/dashboard');
+const capture = page.locator('textarea[aria-label^="Tasks, ideas, notes"]');
+await capture.click();
+await page.keyboard.type(`Inbox one ${run}`);
+await page.keyboard.press('Enter');
+await page.keyboard.type(`Inbox two ${run}`);
+ok('Enter in quick add starts a new line instead of submitting', (await capture.inputValue()) === `Inbox one ${run}\nInbox two ${run}`, await capture.inputValue());
+ok('the task button counts the lines', await visible('button:has-text("Add as 2 Tasks")'));
+await page.keyboard.press('Control+Enter');
+await page.waitForFunction(() => document.body.innerText.includes('Added to your Inbox'));
+ok('Ctrl+Enter adds one task per line to the Inbox', (await capture.inputValue()) === '');
+await capture.fill(`Idea ${run}\nwith a second line`);
+await page.click('button:has-text("Add as Idea")');
+await page.waitForFunction((r) => document.body.innerText.includes(`Idea ${r}`), run);
+await page.click('nav[aria-label="Main"] a[href="/inbox"]');
+await page.waitForSelector(`a:has-text("Inbox two ${run}")`);
+ok('the Inbox page lists both tasks and the idea', (await text()).includes(`Inbox one ${run}`) && (await text()).includes(`Idea ${run}`));
+await page.locator('li', { hasText: `Inbox two ${run}` }).locator('button[aria-label="Mark as sorted"]').click();
+await page.waitForSelector(`a:has-text("Inbox two ${run}")`, { state: 'detached' });
+ok('"Mark as sorted" takes a task out of the Inbox', !(await text()).includes(`Inbox two ${run}`));
+
 // ---------- labels: friendly duplicate error
 await page.goto(BASE + '/labels');
 await page.fill('input[placeholder="New label name"]', 'bug');

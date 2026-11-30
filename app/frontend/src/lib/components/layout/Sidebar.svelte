@@ -21,7 +21,9 @@
 		InfoCircleOutline,
 		ChevronRightOutline,
 		ChevronLeftOutline,
-		CogOutline
+		CogOutline,
+		InboxOutline,
+		InboxSolid
 	} from 'flowbite-svelte-icons';
 
 	let {
@@ -48,6 +50,7 @@
 
 	const WORK: NavItem[] = [
 		{ href: '/dashboard', label: 'layout.nav.dashboard', icon: HomeOutline, activeIcon: HomeSolid },
+		{ href: '/inbox', label: 'layout.nav.inbox', icon: InboxOutline, activeIcon: InboxSolid },
 		{ href: '/projects', label: 'layout.nav.projects', icon: FolderOutline, activeIcon: FolderSolid },
 		{ href: '/tasks', label: 'layout.nav.tasks', icon: CheckCircleOutline, activeIcon: CheckCircleSolid },
 		{ href: '/ideas', label: 'layout.nav.ideas', icon: LightbulbOutline },
@@ -94,7 +97,7 @@
 	{@const active = isActive(item)}
 	{@const Icon = active && item.activeIcon ? item.activeIcon : item.icon}
 	<li>
-		<a href={item.href} class="nav-link" class:active>
+		<a href={item.href} class={['nav-link', { active }]}>
 			<span class="nav-icon">
 				{#if Icon}
 					<Icon class="w-5 h-5" />

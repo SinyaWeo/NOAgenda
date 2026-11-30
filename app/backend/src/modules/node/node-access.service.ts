@@ -43,6 +43,8 @@ const PROTECTED_NODE_FIELDS = [
   'updatedAt',
   'deletedAt',
   'deletedBy',
+  // The creator's Inbox flag: set and cleared only by the dedicated paths (task create/update, ideas).
+  'inbox',
 ] as const;
 
 /**

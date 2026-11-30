@@ -36,6 +36,7 @@ export const messages = {
 	'layout.nav.work': 'Work',
 	'layout.nav.organize': 'Organize',
 	'layout.nav.dashboard': 'Dashboard',
+	'layout.nav.inbox': 'Inbox',
 	'layout.nav.projects': 'Projects',
 	'layout.nav.tasks': 'Tasks',
 	'layout.nav.ideas': 'Ideas',

@@ -27,6 +27,8 @@ export interface TaskFilter {
   includeUndated?: boolean;
   excludeDone?: boolean;
   overdue?: boolean;
+  /** Only tasks in the user's Inbox (`userId` is required for it). */
+  inbox?: boolean;
 }
 
 /** A future cycle of a repeating task (read-only: the task itself holds only its current cycle). */
@@ -77,6 +79,7 @@ export class TaskService {
     if (filter?.dueAfter) nodeFilter.dueAfter = filter.dueAfter;
     if (filter?.includeUndated) nodeFilter.includeUndated = true;
     if (filter?.excludeDone) nodeFilter.excludeDone = true;
+    if (filter?.inbox && filter.userId !== undefined) nodeFilter.inboxOf = filter.userId;
     if (filter?.overdue) nodeFilter.overdue = await this.nodeService.overdueBounds(filter.userId);
     const tasks = await this.nodeService.findAll(nodeFilter);
     return this.withProject(tasks, filter?.userId);
@@ -131,6 +134,10 @@ export class TaskService {
 
   async create(data: Partial<Node>, actorId?: number): Promise<Node> {
     return this.nodeService.create({ ...this.normalizeTaskPayload(data), type: NodeType.TASK }, actorId);
+  }
+
+  async setInbox(id: number, inbox: boolean): Promise<void> {
+    return this.nodeService.setInbox(id, inbox);
   }
 
   async update(id: number, data: Partial<Node>, actorId?: number): Promise<Node | null> {

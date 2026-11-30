@@ -1,4 +1,16 @@
-import { ArrayMaxSize, IsArray, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class IdeaCreateDto {
@@ -12,6 +24,11 @@ export class IdeaCreateDto {
   @IsInt()
   @Min(1)
   projectId?: number;
+
+  /** Put it in the creator's Inbox (ignored when a project is given). */
+  @IsOptional()
+  @IsBoolean()
+  inbox?: boolean;
 }
 
 export class IdeaUpdateDto {
@@ -26,6 +43,25 @@ export class IdeaUpdateDto {
   @IsInt()
   @Min(1)
   projectId?: number | null;
+
+  /** Ticked off (done) or open again. */
+  @IsOptional()
+  @IsBoolean()
+  done?: boolean;
+
+  /** `false` marks it as sorted (out of the Inbox). */
+  @IsOptional()
+  @IsBoolean()
+  inbox?: boolean;
+}
+
+export const IDEA_TARGETS = ['task', 'project'] as const;
+export type IdeaTarget = (typeof IDEA_TARGETS)[number];
+
+/** Turn an idea into a task (in the idea's project, if any) or a new top-level project. */
+export class IdeaConvertDto {
+  @IsIn(IDEA_TARGETS)
+  to!: IdeaTarget;
 }
 
 export class IdeaShareDto {
@@ -43,6 +79,11 @@ export class IdeaListQueryDto {
   @IsInt()
   @Min(1)
   projectId?: number;
+
+  /** Only the caller's own open ideas that are in their Inbox. */
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  inbox?: string;
 }
 
 export class IdeaHistoryQueryDto {

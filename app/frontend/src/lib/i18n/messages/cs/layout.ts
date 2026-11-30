@@ -35,6 +35,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'layout.nav.main': 'Hlavní',
 	'layout.nav.work': 'Práce',
 	'layout.nav.organize': 'Organizace',
+	'layout.nav.inbox': 'Příchozí',
 	'layout.nav.dashboard': 'Přehled',
 	'layout.nav.projects': 'Projekty',
 	'layout.nav.tasks': 'Úkoly',

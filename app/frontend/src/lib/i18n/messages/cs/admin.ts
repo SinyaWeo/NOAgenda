@@ -74,7 +74,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.users.lockFailed': 'Zámek uživatele {username} se nepodařilo změnit: {reason}',
 	'admin.users.delete.title': 'Smazat uživatele {username}',
 	'admin.users.delete.intro':
-		'Trvale smaže účet včetně jeho osobních úkolů, nápadů, rychlých poznámek a všech jeho komentářů a nahraných souborů. Tuto akci nelze vrátit.',
+		'Trvale smaže účet včetně jeho osobních úkolů, nápadů a všech jeho komentářů a nahraných souborů. Tuto akci nelze vrátit.',
 	'admin.users.delete.projectsFailed': 'Jeho projekty se nepodařilo načíst.',
 	'admin.users.delete.noProjects': 'Nevlastní žádné projekty.',
 	'admin.users.delete.projects': {
@@ -162,7 +162,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.singleUser.preview.nodes':
 		'Přesunuto na {username} (včetně koše): projekty {projects}, úkoly {tasks}, nápady {ideas}',
 	'admin.singleUser.preview.content':
-		'Přesunuto na {username}: komentáře {comments}, soubory {attachments} ({size} MB), rychlé poznámky {notes}',
+		'Přesunuto na {username}: komentáře {comments}, soubory {attachments} ({size} MB)',
 	'admin.singleUser.preview.labels': 'Převzaté štítky: {moved}, sloučené se stejnojmennými: {merged}',
 	'admin.singleUser.preview.assignments': 'Úkoly přeřazené na {username}: {count}',
 	'admin.singleUser.preview.sharing': 'Smazáno: týmy {teams}, sdílení projektů a nápadů {shares}',
@@ -170,8 +170,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.singleUser.selfDeleted':
 		'Vybrali jste jiného administrátora: váš vlastní účet bude také smazán a budete odhlášeni.',
 	'admin.singleUser.backupConfirmed': 'Záloha databáze byla provedena a ověřena',
-	'admin.singleUser.privateDataConfirmed':
-		'Soukromé nápady a rychlé poznámky ostatních uživatelů přejdou na {username}',
+	'admin.singleUser.privateDataConfirmed': 'Soukromé nápady ostatních uživatelů přejdou na {username}',
 	'admin.singleUser.typeUsername': 'Pro potvrzení napište {username}',
 	'admin.singleUser.confirm': 'Nevratně přepnout',
 	'admin.settings.appName': 'Název aplikace',

@@ -3,7 +3,9 @@ import { asMock } from '../../../common/__tests__/test-utils';
 import { NodeService } from '../../node/node.service';
 import { NodeRevisionService } from '../../node-revision/node-revision.service';
 import { Access, NodeAccessService } from '../../node/node-access.service';
-import { NodeType } from '../../node/node.entity';
+import { NodeStatus, NodeType } from '../../node/node.entity';
+import { TaskService } from '../../task/task.service';
+import { ProjectService } from '../../project/project.service';
 import { IdeaService } from '../idea.service';
 
 const ME = 1;
@@ -15,6 +17,9 @@ interface Idea {
   parentId: number | null;
   /** Users who can see it through a shared team. */
   sharedWith: number[];
+  text?: string;
+  inbox?: boolean;
+  done?: boolean;
 }
 
 function build(ideas: Idea[], memberTeams: Record<number, number[]> = {}, level: Access = Access.READ) {
@@ -43,10 +48,12 @@ function build(ideas: Idea[], memberTeams: Record<number, number[]> = {}, level:
           )
           .map((i) => ({
             id: i.id,
-            text: 'x',
+            text: i.text ?? 'x',
             createdAt: new Date(),
             createdBy: i.createdBy,
             parentId: i.parentId,
+            status: i.done ? NodeStatus.DONE : null,
+            inbox: i.inbox ? 1 : 0,
             username: `u${i.createdBy}`,
             name: null,
           })),
@@ -60,12 +67,16 @@ function build(ideas: Idea[], memberTeams: Record<number, number[]> = {}, level:
         ? { id: i.id, createdBy: i.createdBy, description: 'x', parentId: i.parentId }
         : null;
     }),
+    findOneOrFail: jest.fn(async ({ where }: { where: { id: number } }) => {
+      const i = ideas.find((x) => x.id === where.id)!;
+      return { id: i.id, createdBy: i.createdBy, description: i.text ?? 'x', parentId: i.parentId, inbox: !!i.inbox };
+    }),
     createQueryBuilder: jest.fn(listBuilder),
     update: jest.fn(),
     delete: jest.fn(),
     manager: { query, transaction: jest.fn(async (fn: (m: unknown) => Promise<void>) => fn({ query })) },
   };
-  const access = { level: jest.fn(async () => level), assertProject: jest.fn() };
+  const access = { level: jest.fn(async () => level), assertProject: jest.fn(), assertCanUseAsParent: jest.fn() };
   const nodeService = {
     create: jest.fn(async (d: { createdBy: number }) => ({ id: 99, ...d })),
     update: jest.fn(),
@@ -73,15 +84,22 @@ function build(ideas: Idea[], memberTeams: Record<number, number[]> = {}, level:
     restore: jest.fn(),
     purge: jest.fn(),
     findTrashed: jest.fn(async () => null as unknown),
+    setInbox: jest.fn(),
   };
+  const assignees = { create: jest.fn((x: unknown) => x), save: jest.fn() };
+  const tasks = { create: jest.fn(async () => ({ id: 500 })) };
+  const projects = { create: jest.fn(async () => ({ id: 600 })) };
   const revisions = { list: jest.fn(async () => ({ items: [], next: null })), findById: jest.fn() };
   const svc = new IdeaService(
     asMock(repo),
     asMock<NodeAccessService>(access),
     asMock<NodeService>(nodeService),
     asMock<NodeRevisionService>(revisions),
+    asMock(assignees),
+    asMock<TaskService>(tasks),
+    asMock<ProjectService>(projects),
   );
-  return { svc, repo, access, nodeService, revisions };
+  return { svc, repo, access, nodeService, revisions, assignees, tasks, projects };
 }
 
 describe('IdeaService', () => {
@@ -146,6 +164,75 @@ describe('IdeaService', () => {
     nodeService.findTrashed.mockResolvedValue({ id: 1, type: NodeType.IDEA, createdBy: ME, parentId: null });
     await svc.restore(ME, 1);
     expect(nodeService.restore).toHaveBeenCalledWith(1, ME);
+  });
+
+  it('goes to the Inbox only when captured without a project', async () => {
+    const { svc, nodeService } = build([{ id: 99, createdBy: ME, parentId: null, sharedWith: [] }]);
+    await svc.create(ME, { text: 'a', inbox: true });
+    expect(nodeService.create).toHaveBeenLastCalledWith(expect.objectContaining({ inbox: true }), ME);
+    await svc.create(ME, { text: 'a', inbox: true, projectId: 10 });
+    expect(nodeService.create).toHaveBeenLastCalledWith(expect.objectContaining({ inbox: false }), ME);
+  });
+
+  it('reports done, and the Inbox flag only to the creator', async () => {
+    const { svc } = build([
+      { id: 1, createdBy: ME, parentId: null, sharedWith: [], inbox: true },
+      { id: 2, createdBy: OTHER, parentId: null, sharedWith: [ME], inbox: true, done: true },
+    ]);
+    const list = await svc.list(ME);
+    expect(list.map((i) => [i.id, i.done, i.inbox])).toEqual([
+      [1, false, true],
+      [2, true, false],
+    ]);
+  });
+
+  it('ticking off sets the status; sorting clears the Inbox flag; a team member can do neither', async () => {
+    const { svc, nodeService } = build([
+      { id: 1, createdBy: ME, parentId: null, sharedWith: [] },
+      { id: 2, createdBy: OTHER, parentId: null, sharedWith: [ME] },
+    ]);
+    await svc.update(ME, 1, { done: true });
+    expect(nodeService.update).toHaveBeenCalledWith(1, { status: NodeStatus.DONE }, ME);
+    await svc.update(ME, 1, { inbox: false });
+    expect(nodeService.setInbox).toHaveBeenCalledWith(1, false);
+    await expect(svc.update(ME, 2, { done: true })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(svc.update(ME, 2, { inbox: false })).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('converts to a task in its project with the whole text as the description, then trashes the idea', async () => {
+    const text = 'Call the printer\nask about the paper';
+    const { svc, tasks, assignees, nodeService, access } = build([
+      { id: 1, createdBy: ME, parentId: 10, sharedWith: [], text },
+    ]);
+    await expect(svc.convert(ME, 1, 'task')).resolves.toEqual({ type: 'task', id: 500 });
+    expect(access.assertCanUseAsParent).toHaveBeenCalledWith(ME, 10);
+    expect(tasks.create).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Call the printer', description: text, parentId: 10, inbox: false }),
+      ME,
+    );
+    expect(assignees.save).toHaveBeenCalled();
+    expect(nodeService.remove).toHaveBeenCalledWith(1, ME);
+  });
+
+  it('converts to a project with the text as the description; an Inbox idea gives an Inbox task', async () => {
+    const { svc, projects, tasks } = build([
+      { id: 1, createdBy: ME, parentId: null, sharedWith: [], text: 'Garden' },
+      { id: 2, createdBy: ME, parentId: null, sharedWith: [], text: 'Buy seeds', inbox: true },
+    ]);
+    await svc.convert(ME, 1, 'project');
+    expect(projects.create).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Garden', description: 'Garden', ownerId: ME }),
+      ME,
+    );
+    await svc.convert(ME, 2, 'task');
+    expect(tasks.create).toHaveBeenCalledWith(expect.objectContaining({ inbox: true, parentId: null }), ME);
+  });
+
+  it('only the creator converts an idea', async () => {
+    const { svc, tasks } = build([{ id: 2, createdBy: OTHER, parentId: null, sharedWith: [ME] }]);
+    await expect(svc.convert(ME, 2, 'task')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(svc.convert(3, 2, 'task')).rejects.toBeInstanceOf(NotFoundException);
+    expect(tasks.create).not.toHaveBeenCalled();
   });
 
   it('a revision of another node cannot be restored onto an idea', async () => {

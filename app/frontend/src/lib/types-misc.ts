@@ -13,7 +13,14 @@ export interface Idea {
 	project: { id: number; name: string } | null;
 	/** Teams it is shared with; only reported to its creator. */
 	sharedTeamIds: number[];
+	/** Ticked off by its creator. */
+	done: boolean;
+	/** In the creator's Inbox (always false for ideas of others). */
+	inbox: boolean;
 }
+
+/** What an idea can be turned into (POST /ideas/:id/convert). */
+export type IdeaTarget = 'task' | 'project';
 
 /** GET /ideas/trash items. */
 export interface IdeaTrashEntry {
@@ -69,17 +76,6 @@ export interface AvatarSettings {
 }
 
 /** A one-line dashboard note (GET /notes). */
-export interface Note {
-	id: number;
-	text: string;
-	done: boolean;
-	doneAt: string | null;
-	position: number;
-	createdAt: string;
-}
-
-export type NoteTarget = 'project' | 'task' | 'idea';
-
 /** A plugin setting as the API shows it; a secret never comes back, only whether it is set. */
 export interface PluginFieldView {
 	key: string;

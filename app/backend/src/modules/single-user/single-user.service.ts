@@ -22,7 +22,6 @@ export interface SingleUserPreview {
   nodes: { project: number; task: number; idea: number };
   comments: number;
   attachments: { count: number; bytes: number };
-  notes: number;
   /** Labels taken over as they are, and labels merged into a same-named one. */
   labels: { moved: number; merged: number };
   teams: number;
@@ -90,7 +89,6 @@ export class SingleUserService {
       nodes: { project: nodes.project ?? 0, task: nodes.task ?? 0, idea: nodes.idea ?? 0 },
       comments: await count('SELECT COUNT(*) AS n FROM comments WHERE authorId <> ?', [A]),
       attachments: { count: num(att?.n), bytes: num(att?.bytes) },
-      notes: await count('SELECT COUNT(*) AS n FROM notes WHERE userId <> ?', [A]),
       labels: await this.labelPlan(q, A),
       teams: await count('SELECT COUNT(*) AS n FROM teams'),
       shares: await count(
@@ -145,7 +143,6 @@ export class SingleUserService {
       // 3) Content written by others stays, under the sole user's name.
       await q('UPDATE comments SET authorId = ? WHERE authorId <> ?', [A, A]);
       await q('UPDATE attachments SET uploaderId = ? WHERE uploaderId <> ?', [A, A]);
-      await q('UPDATE notes SET userId = ? WHERE userId <> ?', [A, A]);
       // The history of deleted projects shows up in the sole user's own feed.
       await q('UPDATE activities SET ownerId = ? WHERE ownerId IS NOT NULL AND ownerId <> ?', [A, A]);
       // 4) Labels: taken over, or merged into a same-named one (the title is unique per user).

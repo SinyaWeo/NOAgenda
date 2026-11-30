@@ -22,7 +22,6 @@
 		nodes: { project: number; task: number; idea: number };
 		comments: number;
 		attachments: { count: number; bytes: number };
-		notes: number;
 		labels: { moved: number; merged: number };
 		teams: number;
 		shares: number;
@@ -199,8 +198,7 @@
 					username: name,
 					comments: preview.comments,
 					attachments: preview.attachments.count,
-					size: megabytes(preview.attachments.bytes),
-					notes: preview.notes
+					size: megabytes(preview.attachments.bytes)
 				})}
 			</li>
 			<li>

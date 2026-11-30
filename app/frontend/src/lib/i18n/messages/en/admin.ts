@@ -71,7 +71,7 @@ export const messages = {
 	'admin.users.lockFailed': 'Could not change the lock for {username}: {reason}',
 	'admin.users.delete.title': 'Delete {username}',
 	'admin.users.delete.intro':
-		'This permanently deletes the account with their personal tasks, ideas, quick notes, and their comments and uploads everywhere. It cannot be undone.',
+		'This permanently deletes the account with their personal tasks, ideas, and their comments and uploads everywhere. It cannot be undone.',
 	'admin.users.delete.projectsFailed': 'Could not load their projects.',
 	'admin.users.delete.noProjects': 'They own no projects.',
 	'admin.users.delete.projects': { one: 'They own {count} project:', other: 'They own {count} projects:' },
@@ -150,7 +150,7 @@ export const messages = {
 	'admin.singleUser.preview.nodes':
 		'Moved to {username} (trash included): {projects} projects, {tasks} tasks, {ideas} ideas',
 	'admin.singleUser.preview.content':
-		'Moved to {username}: {comments} comments, {attachments} uploads ({size} MB), {notes} quick notes',
+		'Moved to {username}: {comments} comments, {attachments} uploads ({size} MB)',
 	'admin.singleUser.preview.labels': 'Labels taken over: {moved}, merged into same-named ones: {merged}',
 	'admin.singleUser.preview.assignments': 'Tasks reassigned to {username}: {count}',
 	'admin.singleUser.preview.sharing': 'Deleted: {teams} teams, {shares} project and idea shares',
@@ -158,7 +158,7 @@ export const messages = {
 	'admin.singleUser.selfDeleted':
 		'You chose another admin: your own account is deleted too and you will be signed out.',
 	'admin.singleUser.backupConfirmed': 'A database backup was done and verified',
-	'admin.singleUser.privateDataConfirmed': "Other users' private ideas and quick notes move to {username}",
+	'admin.singleUser.privateDataConfirmed': "Other users' private ideas move to {username}",
 	'admin.singleUser.typeUsername': 'Type {username} to confirm',
 	'admin.singleUser.confirm': 'Switch irreversibly',
 	'admin.settings.appName': 'App Name',

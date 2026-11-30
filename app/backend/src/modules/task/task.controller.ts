@@ -72,6 +72,7 @@ export class TaskController {
     if (q.includeUndated === 'true') filter.includeUndated = true;
     if (q.excludeDone === 'true') filter.excludeDone = true;
     if (q.overdue === 'true') filter.overdue = true;
+    if (q.inbox === 'true') filter.inbox = true;
     return this.taskService.findAll(filter);
   }
 
@@ -97,12 +98,16 @@ export class TaskController {
 
   @Post()
   async create(@Body() body: TaskCreateDto, @Request() req: AuthRequest): Promise<Node> {
-    const { assigneeId, ...rest } = body;
+    const { assigneeId, inbox, ...rest } = body;
     const data = this.taskService.normalizeTaskPayload(this.access.sanitize(rest));
     await this.access.assertCanUseAsParent(req.user.userId, data.parentId);
     const assignee = assigneeId ?? req.user.userId;
     if (assignee !== req.user.userId) await this.assertCanAssign(req.user.userId, assignee, data.parentId);
-    const task = await this.taskService.create({ ...data, createdBy: req.user.userId }, req.user.userId);
+    // Only a task captured without a parent goes to the Inbox; one with a project is already sorted.
+    const task = await this.taskService.create(
+      { ...data, createdBy: req.user.userId, inbox: inbox === true && data.parentId == null },
+      req.user.userId,
+    );
     // Every new task is assigned: to its creator unless they picked someone else.
     await this.assignees.save(this.assignees.create({ node: { id: task.id }, user: { id: assignee } }));
     if (assignee !== req.user.userId) {
@@ -173,8 +178,14 @@ export class TaskController {
   async update(@Param('id') id: number, @Body() body: TaskUpdateDto, @Request() req: AuthRequest): Promise<Node> {
     const existing = await this.requireTask(id);
     await this.access.assertWrite(req.user.userId, existing.id);
+    const { inbox, ...fields } = body;
+    // The Inbox is the creator's own list: nobody else sorts a task in or out of it.
+    if (inbox !== undefined) {
+      if (existing.createdBy !== req.user.userId) throw new ForbiddenException('Only the creator can sort this task');
+      await this.taskService.setInbox(existing.id, inbox && existing.parentId == null);
+    }
     // Prevent mass-assignment of ownership/identity fields; type is immutable.
-    const safeBody = this.taskService.normalizeTaskPayload(this.access.sanitize(body));
+    const safeBody = this.taskService.normalizeTaskPayload(this.access.sanitize(fields));
     delete safeBody.type;
     if (safeBody.parentId !== undefined && safeBody.parentId !== existing.parentId) {
       await this.access.assertCanReparent(
@@ -183,7 +194,9 @@ export class TaskController {
         safeBody.parentId === null ? null : Number(safeBody.parentId),
       );
     }
-    const task = await this.taskService.update(id, safeBody, req.user.userId);
+    const task = Object.keys(safeBody).length
+      ? await this.taskService.update(id, safeBody, req.user.userId)
+      : await this.taskService.findById(existing.id);
     if (!task) throw new NotFoundException();
     const [withProject] = await this.taskService.withProject([task], req.user.userId);
     return withProject;
