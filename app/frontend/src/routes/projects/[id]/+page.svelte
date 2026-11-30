@@ -1,9 +1,10 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { apiDeleteAuth, apiGetAuth, apiPostAuth, apiPutAuth } from '#lib/api.js';
 	import { loadOnParamChange } from '#lib/param-loader.svelte.js';
-	import { Alert, Button, ButtonGroup, Card, Input, Select } from 'flowbite-svelte';
+	import { Alert, Button, ButtonGroup, Card, Checkbox, Input, Select } from 'flowbite-svelte';
 	import {
 		CheckCircleOutline,
 		ClockOutline,
@@ -16,6 +17,8 @@
 	import GanttView from '#lib/components/views/GanttView.svelte';
 	import CalendarView from '#lib/components/views/CalendarView.svelte';
 	import MindmapView from '#lib/components/views/MindmapView.svelte';
+	import ProjectIdeas from '#lib/components/views/ProjectIdeas.svelte';
+	import type { Idea, IdeaTarget } from '#lib/types-misc.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { singleUserMode } from '#lib/appConfig.svelte.js';
 	import { ancestors, projectOptions } from '#lib/project-tree.js';
@@ -43,6 +46,10 @@
 	];
 	/** The views that show the task list loaded here (and so use its filters); calendar and mind map load their own. */
 	const FILTERED_VIEWS: ProjectViewMode[] = ['list', 'kanban', 'table', 'gantt'];
+
+	/** The views that can show the project's ideas next to its tasks. */
+	const IDEA_VIEWS: ProjectViewMode[] = ['list', 'kanban', 'table', 'mindmap'];
+	const SHOW_IDEAS_KEY = 'project-show-ideas';
 
 	const viewMode = $derived<ProjectViewMode>(
 		VIEWS.find((v) => v.id === page.url.searchParams.get('view'))?.id ?? 'list'
@@ -79,6 +86,24 @@
 	let addingTask = $state(false);
 	let filterStatus = $state('');
 	let filterPriority = $state('');
+	/** Open ideas on this project that the viewer may see (own ones and ones shared with their teams). */
+	let ideas = $state<Idea[]>([]);
+	let showIdeas = $state(true);
+	/** Ideas have no status or priority, so a filter leaves them out; null = no ideas in this view. */
+	const visibleIdeas = $derived(showIdeas && !filterStatus && !filterPriority ? ideas : null);
+
+	onMount(() => {
+		try {
+			if (localStorage.getItem(SHOW_IDEAS_KEY) === 'false') showIdeas = false;
+		} catch (_) {}
+	});
+
+	function setShowIdeas(on: boolean) {
+		showIdeas = on;
+		try {
+			localStorage.setItem(SHOW_IDEAS_KEY, String(on));
+		} catch (_) {}
+	}
 
 	const filteredTasks = $derived(
 		tasks.filter((t) => {
@@ -90,12 +115,13 @@
 
 	async function loadProject(id: string, isStale: () => boolean) {
 		newTaskTitle = '';
-		const [p, t, b, all, rels] = await Promise.all([
+		const [p, t, b, all, rels, ids] = await Promise.all([
 			apiGetAuth<Project>(`/projects/${id}`),
 			apiGetAuth<Task[]>(`/tasks?projectId=${id}`),
 			apiGetAuth<KanbanBucket[]>(`/projects/${id}/buckets`).catch((): KanbanBucket[] => []),
 			apiGetAuth<Project[]>('/projects').catch((): Project[] => []),
-			apiGetAuth<TaskRelation[]>(`/projects/${id}/relations`).catch((): TaskRelation[] => [])
+			apiGetAuth<TaskRelation[]>(`/projects/${id}/relations`).catch((): TaskRelation[] => []),
+			loadIdeas(id)
 		]);
 		if (isStale()) return; // navigated to another project meanwhile
 		project = p;
@@ -103,6 +129,52 @@
 		buckets = b;
 		allProjects = all;
 		relations = rels;
+		ideas = ids;
+	}
+
+	async function loadIdeas(projectId: string): Promise<Idea[]> {
+		const list = await apiGetAuth<Idea[]>(`/ideas?projectId=${projectId}`).catch((): Idea[] => []);
+		return list.filter((i) => !i.done);
+	}
+
+	async function addIdea() {
+		const text = newTaskTitle.trim();
+		if (!text || addingTask) return;
+		addingTask = true;
+		try {
+			const created = await apiPostAuth<Idea>('/ideas', { text, projectId: Number(page.params.id) });
+			ideas = [created, ...ideas];
+			newTaskTitle = '';
+		} catch (e: unknown) {
+			showToast(errMessage(e, t('ideas.inProject.addFailed')), 'error');
+		} finally {
+			addingTask = false;
+		}
+	}
+
+	async function setIdeaDone(idea: Idea) {
+		try {
+			await apiPutAuth<Idea>(`/ideas/${idea.id}`, { done: true });
+			ideas = ideas.filter((i) => i.id !== idea.id);
+		} catch (e: unknown) {
+			showToast(errMessage(e, t('ideas.saveFailed')), 'error');
+		}
+	}
+
+	/** Convert an own idea; a task lands in this project (and in `bucketId`, when it was dropped on the board). */
+	async function convertIdea(idea: Pick<Idea, 'id'>, to: IdeaTarget, bucketId?: number) {
+		const id = page.params.id;
+		try {
+			const created = await apiPostAuth<{ type: IdeaTarget; id: number }>(`/ideas/${idea.id}/convert`, {
+				to
+			});
+			ideas = ideas.filter((i) => i.id !== idea.id);
+			if (bucketId != null) await apiPutAuth<Task>(`/tasks/${created.id}`, { bucketId });
+			showToast(t(`ideas.converted.${to}`), 'success');
+		} catch (e: unknown) {
+			showToast(errMessage(e, t('ideas.convertFailed')), 'error');
+		}
+		if (to === 'task') tasks = await apiGetAuth<Task[]>(`/tasks?projectId=${id}`).catch(() => tasks);
 	}
 
 	const relationsUrl = () => `/projects/${page.params.id}/relations`;
@@ -333,19 +405,33 @@
 			<Button type="submit" disabled={addingTask || !newTaskTitle.trim()}>
 				{addingTask ? t('views.project.adding') : t('views.project.addTask')}
 			</Button>
+			<Button type="button" color="light" disabled={addingTask || !newTaskTitle.trim()} onclick={addIdea}>
+				{t('ideas.inProject.add')}
+			</Button>
 		</form>
 
 		<h2 class="text-base font-semibold text-gray-900 dark:text-white mb-3">
 			{t('views.project.tasksHeading')}
 		</h2>
 
-		<ButtonGroup class="mb-4 max-w-full overflow-x-auto *:shrink-0 *:whitespace-nowrap *:ring-primary-700!">
-			{#each VIEWS as v (v.id)}
-				<Button size="sm" color={viewMode === v.id ? 'primary' : 'light'} onclick={() => setView(v.id)}>
-					{t(v.label)}
-				</Button>
-			{/each}
-		</ButtonGroup>
+		<div class="flex items-center gap-4 mb-4 flex-wrap">
+			<ButtonGroup class="max-w-full overflow-x-auto *:shrink-0 *:whitespace-nowrap *:ring-primary-700!">
+				{#each VIEWS as v (v.id)}
+					<Button size="sm" color={viewMode === v.id ? 'primary' : 'light'} onclick={() => setView(v.id)}>
+						{t(v.label)}
+					</Button>
+				{/each}
+			</ButtonGroup>
+			{#if IDEA_VIEWS.includes(viewMode)}
+				<Checkbox
+					checked={showIdeas}
+					onchange={(e) => setShowIdeas((e.currentTarget as HTMLInputElement).checked)}
+					class="text-sm"
+				>
+					{t('ideas.inProject.show')}
+				</Checkbox>
+			{/if}
+		</div>
 
 		{#if FILTERED_VIEWS.includes(viewMode)}
 			<div class="flex items-center gap-3 mb-4 flex-wrap">
@@ -380,6 +466,14 @@
 			</div>
 		{/if}
 
+		{#if visibleIdeas && (viewMode === 'list' || viewMode === 'table')}
+			<ProjectIdeas
+				ideas={visibleIdeas}
+				onDone={setIdeaDone}
+				onConvert={(idea, to) => convertIdea(idea, to)}
+			/>
+		{/if}
+
 		{#if viewMode === 'kanban'}
 			<BucketKanbanView
 				tasks={filteredTasks}
@@ -390,6 +484,8 @@
 				onUpdate={canManageBuckets ? updateBucket : undefined}
 				onDelete={canManageBuckets ? deleteBucket : undefined}
 				onReorder={canManageBuckets ? reorderBucket : undefined}
+				ideas={visibleIdeas ?? undefined}
+				onConvertIdea={(ideaId, bucketId) => convertIdea({ id: ideaId }, 'task', bucketId)}
 			/>
 		{:else if viewMode === 'table'}
 			<TableView tasks={filteredTasks} />
@@ -398,7 +494,7 @@
 		{:else if viewMode === 'calendar'}
 			<CalendarView projectId={project.id} />
 		{:else if viewMode === 'mindmap'}
-			<MindmapView projectId={String(project.id)} />
+			<MindmapView projectId={String(project.id)} ideas={showIdeas ? ideas : []} />
 		{:else if tasks.length === 0}
 			<div class="text-center py-12 text-gray-500 dark:text-gray-400">
 				<CheckCircleOutline class="w-12 h-12 mx-auto mb-3" />

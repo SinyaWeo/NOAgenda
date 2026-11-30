@@ -7,6 +7,11 @@ import {
 	dependencyEdges,
 	dependencyOfEdge,
 	findDropTarget,
+	IDEA_GAP,
+	ideaColumn,
+	isIdeaNode,
+	NODE_W,
+	H_GAP,
 	isDependencyEdge,
 	permissionOf,
 	projectOf
@@ -112,5 +117,33 @@ describe('dependency edges', () => {
 		expect(dependencyOfEdge('dep-2>3', data)?.toId).toBe(3);
 		expect(dependencyOfEdge('e-2-3', data)).toBeNull();
 		expect(dependencyOfEdge('dep-7>8', data)).toBeNull();
+	});
+});
+
+describe('ideaColumn', () => {
+	it('puts the ideas to the right of the widest tree node, one under the other', () => {
+		const col = ideaColumn(
+			[
+				{ x: 100, y: 0 },
+				{ x: 400, y: 120 },
+				{ x: 0, y: 120 }
+			],
+			2
+		);
+		const x = 400 + NODE_W + H_GAP * 3;
+		expect(col.header).toEqual({ x, y: 0 });
+		expect(col.items).toEqual([
+			{ x, y: IDEA_GAP },
+			{ x, y: 2 * IDEA_GAP }
+		]);
+	});
+
+	it('works without a tree and without ideas', () => {
+		expect(ideaColumn([], 0)).toEqual({ header: { x: NODE_W + H_GAP * 3, y: 0 }, items: [] });
+	});
+
+	it('tells idea nodes from tree nodes', () => {
+		expect(isIdeaNode({ id: 'idea-7' })).toBe(true);
+		expect(isIdeaNode({ id: '7' })).toBe(false);
 	});
 });

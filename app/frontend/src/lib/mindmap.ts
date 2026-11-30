@@ -89,6 +89,36 @@ export function findDropTarget(moved: FlowNode, all: FlowNode[]): FlowNode | nul
 	);
 }
 
+/** Flow ids of the project's ideas (and their column header), kept apart from node ids of the tree. */
+export const IDEA_NODE = 'idea-';
+export const IDEA_HEADER = `${IDEA_NODE}header`;
+export const isIdeaNode = (n: Pick<FlowNode, 'id'>) => n.id.startsWith(IDEA_NODE);
+/** Vertical distance between two idea cards in the column. */
+export const IDEA_GAP = 64;
+
+/**
+ * Positions of the ideas column, to the right of the laid-out tree: the header level with the
+ * top of the tree, then one idea under the other.
+ */
+export function ideaColumn(
+	tree: Iterable<{ x: number; y: number }>,
+	count: number
+): { header: { x: number; y: number }; items: { x: number; y: number }[] } {
+	let maxX = 0;
+	let minY = 0;
+	let first = true;
+	for (const p of tree) {
+		maxX = first ? p.x : Math.max(maxX, p.x);
+		minY = first ? p.y : Math.min(minY, p.y);
+		first = false;
+	}
+	const x = maxX + NODE_W + H_GAP * 3;
+	return {
+		header: { x, y: minY },
+		items: Array.from({ length: count }, (_, i) => ({ x, y: minY + (i + 1) * IDEA_GAP }))
+	};
+}
+
 /** The project a node belongs to (itself for a project), or null for a personal task tree. Cycle-safe. */
 export function projectOf(id: number, byId: Map<number, AppNode>): AppNode | null {
 	const seen = new Set<number>();

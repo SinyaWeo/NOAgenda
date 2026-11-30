@@ -24,6 +24,15 @@ export const messages = {
 	'ideas.converted.project': 'Idea converted to a project',
 	'ideas.convertFailed': 'Could not convert the idea',
 	'ideas.saveFailed': 'Could not save the idea',
+	'ideas.inProject.title': 'Ideas',
+	'ideas.inProject.show': 'Show ideas',
+	'ideas.inProject.hint': 'Only your own ideas and ideas a team shared with you are shown.',
+	'ideas.inProject.empty': 'No ideas you can see in this project.',
+	'ideas.inProject.all': 'All ideas',
+	'ideas.inProject.add': 'Add as idea',
+	'ideas.inProject.addFailed': 'Could not add the idea',
+	'ideas.inProject.convertInto': 'Convert to a task in',
+	'ideas.inProject.mapHeader': 'Ideas ({count})',
 	'ideas.sharedWithCount': {
 		one: 'Shared with {count} team',
 		other: 'Shared with {count} teams'

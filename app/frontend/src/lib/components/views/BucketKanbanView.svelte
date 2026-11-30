@@ -3,8 +3,9 @@
 	import type { KanbanBucket, NodeStatus, Task } from '#lib/types.js';
 	import { BUCKET_STATUSES, effectiveBucketId, isLastOfStatus } from '#lib/kanban.js';
 	import type { BucketMoveHandler } from '#lib/types-views.js';
+	import type { Idea } from '#lib/types-misc.js';
 	import { Button, Dropdown, DropdownItem, Input, Select } from 'flowbite-svelte';
-	import { CheckOutline, DotsHorizontalOutline } from 'flowbite-svelte-icons';
+	import { CheckOutline, DotsHorizontalOutline, LightbulbOutline } from 'flowbite-svelte-icons';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { formatTaskDate } from '#lib/dates.js';
 
@@ -23,8 +24,23 @@
 		onDelete?: (id: number) => void | Promise<void>;
 		/** Move a bucket one place left (-1) or right (+1). */
 		onReorder?: (id: number, direction: -1 | 1) => void | Promise<void>;
+		/** Ideas to show in a first, virtual "Ideas" column (not a bucket); omit to leave the column out. */
+		ideas?: Idea[];
+		/** Turn one of the viewer's own ideas into a task placed in a bucket (dropped there or picked in its menu). */
+		onConvertIdea?: (ideaId: number, bucketId: number) => void | Promise<void>;
 	}
-	let { tasks, buckets, onMove, onClearStatus, onCreate, onUpdate, onDelete, onReorder }: Props = $props();
+	let {
+		tasks,
+		buckets,
+		onMove,
+		onClearStatus,
+		onCreate,
+		onUpdate,
+		onDelete,
+		onReorder,
+		ideas,
+		onConvertIdea
+	}: Props = $props();
 
 	const manage = $derived(!!(onCreate || onUpdate || onDelete || onReorder));
 
@@ -49,6 +65,9 @@
 	let editStatus = $state<NodeStatus>('open');
 	let busy = $state(false);
 	let draggingId = $state<number | null>(null);
+	/** An idea being dragged: it can only land in a bucket, which converts it to a task. */
+	let draggingIdeaId = $state<number | null>(null);
+	const canConvert = (idea: Idea) => idea.isMine && !!onConvertIdea;
 	let overBucket = $state<ColumnId | null>(null);
 
 	function onDragStart(e: DragEvent, task: Task) {
@@ -58,13 +77,23 @@
 		draggingId = task.id;
 	}
 
+	function onIdeaDragStart(e: DragEvent, idea: Idea) {
+		if (!e.dataTransfer) return;
+		e.dataTransfer.effectAllowed = 'move';
+		e.dataTransfer.setData('text/plain', idea.text);
+		draggingIdeaId = idea.id;
+	}
+
 	function onDragEnd() {
 		draggingId = null;
+		draggingIdeaId = null;
 		overBucket = null;
 	}
 
 	function onDragOver(e: DragEvent, bucketId: ColumnId) {
-		if (draggingId == null || (bucketId === NO_STATUS && !onClearStatus)) return;
+		if (draggingIdeaId != null) {
+			if (bucketId === NO_STATUS) return;
+		} else if (draggingId == null || (bucketId === NO_STATUS && !onClearStatus)) return;
 		e.preventDefault();
 		if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
 		overBucket = bucketId;
@@ -73,8 +102,11 @@
 	function onDrop(e: DragEvent, bucketId: ColumnId) {
 		e.preventDefault();
 		const task = tasks.find((x) => x.id === draggingId);
+		const ideaId = draggingIdeaId;
 		onDragEnd();
-		if (task) moveTo(task.id, bucketId);
+		if (ideaId != null) {
+			if (bucketId !== NO_STATUS) void onConvertIdea?.(ideaId, bucketId);
+		} else if (task) moveTo(task.id, bucketId);
 	}
 
 	/** Move a card to another column (drag and drop or the card's menu). */
@@ -160,6 +192,47 @@
 	</div>
 {/snippet}
 
+{#snippet ideaCard(idea: Idea)}
+	{@const movable = canConvert(idea)}
+	<div
+		class={['board-card board-card-idea mb-2', { 'board-card-dragging': draggingIdeaId === idea.id }]}
+		role="listitem"
+		draggable={movable}
+		ondragstart={movable ? (e) => onIdeaDragStart(e, idea) : undefined}
+		ondragend={onDragEnd}
+	>
+		<p class="text-sm text-gray-800 dark:text-gray-200 m-0 line-clamp-3 whitespace-pre-wrap break-words">
+			{idea.text}
+		</p>
+		{#if !idea.isMine}
+			<div class="text-xs text-gray-500 dark:text-gray-400">
+				{t('ideas.sharedBy', { name: idea.owner?.name || idea.owner?.username || '' })}
+			</div>
+		{/if}
+		{#if movable}
+			<div class="flex justify-end -mb-1">
+				<button
+					type="button"
+					id="kanban-idea-{idea.id}"
+					class="p-0.5 rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+					title={t('ideas.inProject.convertInto')}
+					aria-label={t('ideas.inProject.convertInto')}
+				>
+					<DotsHorizontalOutline class="w-4 h-4" />
+				</button>
+			</div>
+			<Dropdown triggeredBy="#kanban-idea-{idea.id}" placement="bottom-end" class="w-56">
+				<li class="px-4 py-2 text-xs text-gray-500 dark:text-gray-400">{t('ideas.inProject.convertInto')}</li>
+				{#each buckets as b (b.id)}
+					<DropdownItem class="text-sm" onclick={() => onConvertIdea?.(idea.id, b.id)}>
+						{b.title}
+					</DropdownItem>
+				{/each}
+			</Dropdown>
+		{/if}
+	</div>
+{/snippet}
+
 {#snippet moveItem(taskId: number, target: ColumnId, label: string)}
 	{@const current = columnOf.get(taskId) === target}
 	<DropdownItem
@@ -173,6 +246,27 @@
 
 {#if buckets.length}
 	<div class="board-cols">
+		{#if ideas}
+			<div class="board-col" role="group" aria-label={t('ideas.inProject.title')}>
+				<div class="board-col-header">
+					<h3
+						class="text-sm font-semibold text-gray-700 dark:text-gray-300 m-0 flex-1 flex items-center gap-1"
+					>
+						<LightbulbOutline class="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+						{t('ideas.inProject.title')}
+						<span class="font-normal text-xs text-gray-500 dark:text-gray-400">({ideas.length})</span>
+					</h3>
+				</div>
+				<div class="board-col-body">
+					{#each ideas as idea (idea.id)}{@render ideaCard(idea)}{/each}
+					{#if !ideas.length}
+						<p class="text-xs text-gray-500 dark:text-gray-400 text-center m-0">
+							{t('ideas.inProject.empty')}
+						</p>
+					{/if}
+				</div>
+			</div>
+		{/if}
 		<div
 			class={['board-col', { 'board-col-over': overBucket === NO_STATUS }]}
 			role="group"

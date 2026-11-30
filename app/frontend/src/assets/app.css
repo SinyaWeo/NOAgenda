@@ -209,6 +209,14 @@ a.text-gray-900 {
 .board-card[draggable='true'] {
 	cursor: grab;
 }
+/* An idea in the Kanban "Ideas" column: not a task yet, so a dashed outline. */
+.board-card-idea {
+	border-style: dashed;
+	border-color: #f59e0b;
+}
+.dark .board-card-idea {
+	border-color: #b45309;
+}
 .board-card-dragging {
 	opacity: 0.4;
 }

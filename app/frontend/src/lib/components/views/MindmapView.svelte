@@ -1,12 +1,23 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { apiGetAuth, apiPatchAuth } from '#lib/api.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t } from '#lib/i18n/index.js';
-	import { canMove, findDropTarget, isDependencyEdge, layoutForest, NODE_W } from '#lib/mindmap.js';
+	import {
+		canMove,
+		findDropTarget,
+		IDEA_HEADER,
+		IDEA_NODE,
+		ideaColumn,
+		isDependencyEdge,
+		isIdeaNode,
+		layoutForest,
+		NODE_W
+	} from '#lib/mindmap.js';
 	import { MindmapDependencies } from '#lib/mindmap-dependencies.svelte.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import type { Node as AppNode } from '#lib/types.js';
+	import type { Idea } from '#lib/types-misc.js';
 	import {
 		SvelteFlow,
 		Controls,
@@ -22,8 +33,10 @@
 	interface Props {
 		/** The project whose tree is shown. */
 		projectId: string;
+		/** The project's ideas the viewer can see, shown as a read-only column right of the tree; empty hides it. */
+		ideas?: Idea[];
 	}
-	let { projectId }: Props = $props();
+	let { projectId, ideas = [] }: Props = $props();
 
 	let mmNodes = $state.raw<FlowNode[]>([]);
 	let mmEdges = $state.raw<Edge[]>([]);
@@ -40,7 +53,7 @@
 		(depEdges) => (mmEdges = [...mmEdges.filter((e) => !isDependencyEdge(e)), ...depEdges])
 	);
 
-	/** Re-run the tidy-tree layout over all loaded nodes so no subtrees overlap. */
+	/** Re-run the tidy-tree layout over all loaded nodes so no subtrees overlap, then put the ideas beside it. */
 	function relayout() {
 		if (!rootNode) return;
 		const pos = layoutForest(
@@ -48,11 +61,51 @@
 			(n) => childMap.get(Number(n.id)) ?? [],
 			(n) => Number(n.id)
 		);
-		mmNodes = mmNodes.map((n) => {
-			const p = pos.get(Number(n.id));
-			return p ? { ...n, position: p } : n;
-		});
+		const tree = mmNodes
+			.filter((n) => !isIdeaNode(n))
+			.map((n) => {
+				const p = pos.get(Number(n.id));
+				return p ? { ...n, position: p } : n;
+			});
+		mmNodes = [...tree, ...ideaFlowNodes(tree.map((n) => n.position))];
 	}
+
+	/** The ideas column: a header and one card per idea, none of them movable, linkable or selectable. */
+	function ideaFlowNodes(treePositions: { x: number; y: number }[]): FlowNode[] {
+		if (!ideas.length) return [];
+		const col = ideaColumn(treePositions, ideas.length);
+		const fixed = {
+			width: NODE_W,
+			deletable: false,
+			draggable: false,
+			connectable: false,
+			selectable: false
+		};
+		const box = `width:${NODE_W}px;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;`;
+		return [
+			{
+				...fixed,
+				id: IDEA_HEADER,
+				position: col.header,
+				data: { label: t('ideas.inProject.mapHeader', { count: ideas.length }) },
+				style: 'background:transparent;border:none;font-weight:600;color:#b45309;' + box
+			},
+			...ideas.map((idea, i): FlowNode => ({
+				...fixed,
+				id: `${IDEA_NODE}${idea.id}`,
+				position: col.items[i],
+				data: { label: idea.text.split('\n', 1)[0] },
+				style:
+					'background:#fffbeb;color:#111;border-radius:6px;padding:6px 12px;border:1px dashed #f59e0b;' + box
+			}))
+		];
+	}
+
+	// The ideas come from the page and change without the tree reloading (shown or hidden, converted).
+	$effect(() => {
+		void ideas;
+		untrack(relayout);
+	});
 
 	function appNodeToFlowNode(n: AppNode, x: number, y: number): FlowNode {
 		const common = `width:${NODE_W}px;box-sizing:border-box;text-align:center;overflow:hidden;text-overflow:ellipsis;`;
@@ -135,7 +188,10 @@
 		// `targetNode` is the node that was dragged; the new parent is the node it was dropped on.
 		const node = targetNode ?? draggedNodes[0];
 		if (!node) return;
-		const parent = findDropTarget(node, mmNodes);
+		const parent = findDropTarget(
+			node,
+			mmNodes.filter((n) => !isIdeaNode(n))
+		);
 		if (!parent) return;
 		if (mmEdges.some((e) => !isDependencyEdge(e) && e.source === parent.id && e.target === node.id)) return;
 		try {
