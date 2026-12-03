@@ -337,11 +337,20 @@ await mapNode(`Map idea ${run}`).dblclick();
 await page.waitForURL(new RegExp(`/ideas#idea-${mapIdea.id}$`));
 await page.locator(`#idea-${mapIdea.id}.ring-2`).waitFor();
 ok('double-clicking an idea on the MindMap shows it highlighted on the Ideas page', true);
+const looseIdea = (await api(page, '/ideas', 'POST', { text: `Loose idea ${run}` })).body;
 await page.goto(`${BASE}/mindmap`);
-await mapNode('UI Project').first().dblclick();
+const ideaCards = page.locator('.svelte-flow__node-idea');
+await mapNode(`Loose idea ${run}`).waitFor();
+const cardTexts = await ideaCards.allInnerTexts();
+const filedAt = cardTexts.findIndex((c) => c.includes(`Map idea ${run}`));
+const looseAt = cardTexts.findIndex((c) => c.includes(`Loose idea ${run}`));
+ok('the global MindMap shows ideas, a filed one with its project name', filedAt >= 0 && /UI Project/i.test(cardTexts[filedAt]), JSON.stringify(cardTexts));
+ok('...ideas without a project come first', looseAt >= 0 && looseAt < filedAt, JSON.stringify(cardTexts));
+await page.locator('.svelte-flow__node-default').filter({ hasText: 'UI Project' }).first().dblclick();
 await page.waitForURL(new RegExp(`/projects/${projectId}$`));
 ok('double-clicking a project on the global MindMap opens it', true);
 await api(page, `/ideas/${mapIdea.id}`, 'DELETE');
+await api(page, `/ideas/${looseIdea.id}`, 'DELETE');
 
 // Subproject: created from the parent's page, linked both ways.
 await page.goto(`${BASE}/projects/${projectId}`);

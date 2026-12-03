@@ -128,7 +128,7 @@ export const messages = {
 	'views.mindmap.pageTitle': 'MindMap | {app}',
 	'views.mindmap.title': 'MindMap',
 	'views.mindmap.subtitle':
-		'All projects and tasks · Double-click to open · Drag onto another node to reparent · Drag from the dot under a task to another task to make it wait',
+		'All projects, tasks and ideas · Double-click to open · Drag onto another node to reparent · Drag from the dot under a task to another task to make it wait',
 	'views.mindmap.noProjects': 'No projects yet.',
 	'views.mindmap.createProject': 'Create a project to get started',
 	'views.mindmap.nodeFallback': 'Node {id}',

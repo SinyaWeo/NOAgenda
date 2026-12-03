@@ -9,9 +9,7 @@
 		findDropTarget,
 		flowNodeHref,
 		flowNodeIdAt,
-		IDEA_HEADER,
-		IDEA_NODE,
-		ideaColumn,
+		ideaFlowNodes,
 		isDependencyEdge,
 		isIdeaNode,
 		layoutForest,
@@ -32,6 +30,10 @@
 	} from '@xyflow/svelte';
 	import '@xyflow/svelte/dist/style.css';
 	import DependencyPanel from './DependencyPanel.svelte';
+	import MindmapIdeaNode from './MindmapIdeaNode.svelte';
+
+	/** Idea cards are drawn by their own component (project name above the text). */
+	const nodeTypes = { idea: MindmapIdeaNode };
 
 	interface Props {
 		/** The project whose tree is shown. */
@@ -70,37 +72,14 @@
 				const p = pos.get(Number(n.id));
 				return p ? { ...n, position: p } : n;
 			});
-		mmNodes = [...tree, ...ideaFlowNodes(tree.map((n) => n.position))];
-	}
-
-	/** The ideas column: a header and one card per idea, none of them movable, linkable or selectable. */
-	function ideaFlowNodes(treePositions: { x: number; y: number }[]): FlowNode[] {
-		if (!ideas.length) return [];
-		const col = ideaColumn(treePositions, ideas.length);
-		const fixed = {
-			width: NODE_W,
-			deletable: false,
-			draggable: false,
-			connectable: false,
-			selectable: false
-		};
-		const box = `width:${NODE_W}px;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;`;
-		return [
-			{
-				...fixed,
-				id: IDEA_HEADER,
-				position: col.header,
-				data: { label: t('ideas.inProject.mapHeader', { count: ideas.length }) },
-				style: 'background:transparent;border:none;font-weight:600;color:#b45309;' + box
-			},
-			...ideas.map((idea, i): FlowNode => ({
-				...fixed,
-				id: `${IDEA_NODE}${idea.id}`,
-				position: col.items[i],
-				data: { label: idea.text.split('\n', 1)[0] },
-				style:
-					'background:#fffbeb;color:#111;border-radius:6px;padding:6px 12px;border:1px dashed #f59e0b;' + box
-			}))
+		mmNodes = [
+			...tree,
+			...ideaFlowNodes(
+				ideas,
+				tree.map((n) => n.position),
+				t('ideas.inProject.mapHeader', { count: ideas.length }),
+				false
+			)
 		];
 	}
 
@@ -238,6 +217,7 @@
 		<SvelteFlow
 			bind:nodes={mmNodes}
 			bind:edges={mmEdges}
+			{nodeTypes}
 			fitView
 			fitViewOptions={{ padding: 0.1 }}
 			minZoom={0.05}

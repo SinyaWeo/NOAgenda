@@ -20,19 +20,27 @@
 		findDropTarget,
 		flowNodeHref,
 		flowNodeIdAt,
+		ideaFlowNodes,
 		isDependencyEdge,
+		isIdeaNode,
 		layoutForest,
 		NODE_W,
 		permissionOf,
 		projectOf,
+		sortIdeasByProject,
 		V_GAP
 	} from '#lib/mindmap.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t } from '#lib/i18n/index.js';
 	import type { Node as AppNode } from '#lib/types.js';
+	import type { Idea } from '#lib/types-misc.js';
 	import { MindmapDependencies } from '#lib/mindmap-dependencies.svelte.js';
 	import DependencyPanel from '#lib/components/views/DependencyPanel.svelte';
+	import MindmapIdeaNode from '#lib/components/views/MindmapIdeaNode.svelte';
+
+	/** Idea cards are drawn by their own component (with their project's name). */
+	const nodeTypes = { idea: MindmapIdeaNode };
 
 	let loading = $state(true);
 	let error = $state('');
@@ -87,10 +95,12 @@
 
 	async function loadGraph() {
 		try {
-			const [projects, tasks] = await Promise.all([
+			const [projects, tasks, ideas] = await Promise.all([
 				apiGetAuth<AppNode[]>('/nodes?type=project'),
-				apiGetAuth<AppNode[]>('/tasks').catch((): AppNode[] => [])
+				apiGetAuth<AppNode[]>('/tasks').catch((): AppNode[] => []),
+				apiGetAuth<Idea[]>('/ideas').catch((): Idea[] => [])
 			]);
+			const openIdeas = sortIdeasByProject(ideas.filter((i) => !i.done));
 
 			byId = new Map([...projects, ...tasks].map((n) => [n.id, n]));
 			const byParent = new Map<number, AppNode[]>();
@@ -125,7 +135,14 @@
 			projects.forEach(walk);
 
 			home = new Map(graphNodes.map((n) => [n.id, n.position]));
-			nodes = graphNodes;
+			// Every open idea the user can see, in one column right of all trees, labelled with its project.
+			const ideaNodes = ideaFlowNodes(
+				openIdeas,
+				positions.values(),
+				t('ideas.inProject.mapHeader', { count: openIdeas.length }),
+				true
+			);
+			nodes = [...graphNodes, ...ideaNodes];
 			edges = graphEdges;
 			void deps.load();
 		} catch (e: unknown) {
@@ -150,7 +167,10 @@
 		// `targetNode` is the node that was dragged; the new parent is the node it was dropped on.
 		const movedNode = targetNode ?? draggedNodes[0];
 		if (!movedNode) return;
-		const parent = findDropTarget(movedNode, nodes);
+		const parent = findDropTarget(
+			movedNode,
+			nodes.filter((n) => !isIdeaNode(n))
+		);
 		if (!parent) return; // just repositioned, not dropped on anything
 		if (edges.some((e) => !isDependencyEdge(e) && e.source === parent.id && e.target === movedNode.id))
 			return; // already its parent
@@ -230,6 +250,7 @@
 			<SvelteFlow
 				bind:nodes
 				bind:edges
+				{nodeTypes}
 				fitView
 				fitViewOptions={{ padding: 0.1 }}
 				minZoom={0.05}

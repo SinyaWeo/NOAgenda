@@ -10,6 +10,8 @@ import {
 	flowNodeHref,
 	flowNodeIdAt,
 	IDEA_HEADER,
+	ideaFlowNodes,
+	sortIdeasByProject,
 	IDEA_GAP,
 	ideaColumn,
 	isIdeaNode,
@@ -20,6 +22,7 @@ import {
 	projectOf
 } from './mindmap';
 import type { Node as AppNode, Permission } from './types';
+import type { Idea } from './types-misc';
 
 const node = (id: string, x: number, y: number, w = 100, h = 40): Node =>
 	({ id, position: { x, y }, data: {}, measured: { width: w, height: h } }) as Node;
@@ -177,5 +180,39 @@ describe('opening a map node', () => {
 		expect(flowNodeIdAt(inNode as unknown as EventTarget)).toBe('2');
 		expect(flowNodeIdAt(offNode as unknown as EventTarget)).toBeNull();
 		expect(flowNodeIdAt(null)).toBeNull();
+	});
+});
+
+describe('ideas on the global map', () => {
+	const idea = (id: number, project: string | null, text = `Idea ${id}\nmore`): Idea => ({
+		id,
+		text,
+		createdAt: '',
+		isMine: true,
+		owner: null,
+		project: project ? { id: project.length, name: project } : null,
+		sharedTeamIds: [],
+		done: false,
+		inbox: false
+	});
+
+	it('puts ideas without a project first, then groups them by project name', () => {
+		const sorted = sortIdeasByProject([
+			idea(1, 'Zoo'),
+			idea(2, null),
+			idea(3, 'Garden'),
+			idea(4, 'Zoo'),
+			idea(5, null)
+		]);
+		expect(sorted.map((i) => i.id)).toEqual([2, 5, 3, 1, 4]);
+	});
+
+	it('labels idea cards with their project only when asked', () => {
+		const [header, card] = ideaFlowNodes([idea(1, 'Garden')], [{ x: 0, y: 0 }], 'Ideas (1)', true);
+		expect(header.id).toBe(IDEA_HEADER);
+		expect(card).toMatchObject({ id: 'idea-1', type: 'idea', data: { text: 'Idea 1', project: 'Garden' } });
+		const [, plain] = ideaFlowNodes([idea(1, 'Garden')], [{ x: 0, y: 0 }], 'Ideas (1)', false);
+		expect(plain.data.project).toBeUndefined();
+		expect(ideaFlowNodes([], [], 'Ideas (0)', true)).toEqual([]);
 	});
 });

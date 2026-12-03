@@ -1,6 +1,7 @@
 import type { Edge, Node as FlowNode } from '@xyflow/svelte';
 import { dependencyKey, type DependencyData, type TaskDependency } from './dependencies';
 import type { Node as AppNode, Permission } from './types';
+import type { Idea } from './types-misc';
 
 export const NODE_W = 170;
 export const H_GAP = 30;
@@ -117,6 +118,56 @@ export function ideaColumn(
 		header: { x, y: minY },
 		items: Array.from({ length: count }, (_, i) => ({ x, y: minY + (i + 1) * IDEA_GAP }))
 	};
+}
+
+/** Ideas for a map of several projects: those in no project first, then grouped by project name (stable within). */
+export function sortIdeasByProject(ideas: Idea[]): Idea[] {
+	return [...ideas].sort((a, b) => {
+		if (!a.project || !b.project) return (a.project ? 1 : 0) - (b.project ? 1 : 0);
+		return a.project.name.localeCompare(b.project.name) || a.project.id - b.project.id;
+	});
+}
+
+/** An idea card (node type `idea`, drawn by `MindmapIdeaNode.svelte`). */
+export type IdeaFlowNode = FlowNode<{ text: string; fullText: string; project?: string }, 'idea'>;
+
+/**
+ * The ideas column right of the tree: a header (`headerLabel`) and one card per idea, none of them movable,
+ * linkable or selectable. `withProject` puts each idea's project name on its card (for a map of several projects).
+ */
+export function ideaFlowNodes(
+	ideas: Idea[],
+	treePositions: Iterable<{ x: number; y: number }>,
+	headerLabel: string,
+	withProject: boolean
+): FlowNode[] {
+	if (!ideas.length) return [];
+	const col = ideaColumn(treePositions, ideas.length);
+	const fixed = { width: NODE_W, deletable: false, draggable: false, connectable: false, selectable: false };
+	const box = `width:${NODE_W}px;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;`;
+	return [
+		{
+			...fixed,
+			id: IDEA_HEADER,
+			position: col.header,
+			data: { label: headerLabel },
+			style: 'background:transparent;border:none;font-weight:600;color:#b45309;' + box
+		},
+		...ideas.map((idea, i): IdeaFlowNode => ({
+			...fixed,
+			id: `${IDEA_NODE}${idea.id}`,
+			type: 'idea',
+			position: col.items[i],
+			data: {
+				text: idea.text.split('\n', 1)[0],
+				fullText: idea.text,
+				project: withProject ? idea.project?.name : undefined
+			},
+			style:
+				'background:#fffbeb;color:#111;border-radius:6px;padding:6px 12px;border:1px dashed #f59e0b;font-size:12px;text-align:center;' +
+				box
+		}))
+	];
 }
 
 /** The part of a DOM element `flowNodeIdAt` needs (duck-typed, so it also runs outside a browser). */

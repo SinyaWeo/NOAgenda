@@ -133,7 +133,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'views.mindmap.pageTitle': 'Myšlenková mapa | {app}',
 	'views.mindmap.title': 'Myšlenková mapa',
 	'views.mindmap.subtitle':
-		'Všechny projekty a úkoly · Dvojklikem otevřete · Přetažením na jiný uzel změníte nadřazenou položku · Tažením z tečky pod úkolem na jiný úkol jej necháte čekat',
+		'Všechny projekty, úkoly a nápady · Dvojklikem otevřete · Přetažením na jiný uzel změníte nadřazenou položku · Tažením z tečky pod úkolem na jiný úkol jej necháte čekat',
 	'views.mindmap.noProjects': 'Zatím žádné projekty.',
 	'views.mindmap.createProject': 'Začněte vytvořením projektu',
 	'views.mindmap.nodeFallback': 'Uzel {id}',
