@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Project } from '#lib/types.js';
-import { ancestors, descendantIds, projectDeadline, projectOptions, projectTree } from './project-tree.js';
+import {
+	ancestors,
+	descendantIds,
+	filterProjectTree,
+	projectDeadline,
+	projectOptions,
+	projectTree
+} from './project-tree.js';
 
 const p = (id: number, parentId: number | null = null): Project =>
 	({ id, type: 'project', name: `P${id}`, parentId, createdAt: '', updatedAt: '' }) as Project;
@@ -62,5 +69,25 @@ describe('projectDeadline', () => {
 	it('a timed deadline beats a whole day on the same day', () => {
 		const list = [dated(1, null, '2030-01-10T12:00:00Z'), dated(2, 1, '2030-01-10T15:00:00Z', true)];
 		expect(projectDeadline(list, 2, 'UTC')?.projectId).toBe(2);
+	});
+});
+
+describe('filterProjectTree', () => {
+	const named = (id: number, name: string, parentId: number | null = null): Project =>
+		({ id, type: 'project', name, parentId, createdAt: '', updatedAt: '' }) as Project;
+	const projects = [named(1, 'Work'), named(2, 'Website', 1), named(3, 'Přehled', 2), named(4, 'Home')];
+
+	it('keeps everything for an empty query', () => {
+		expect(filterProjectTree(projects, '  ').map((r) => r.project.id)).toEqual([1, 2, 3, 4]);
+	});
+
+	it('keeps the matches and the projects above them, in tree order', () => {
+		expect(filterProjectTree(projects, 'preh').map((r) => [r.project.id, r.depth])).toEqual([
+			[1, 0],
+			[2, 1],
+			[3, 2]
+		]);
+		expect(filterProjectTree(projects, 'HOME').map((r) => r.project.id)).toEqual([4]);
+		expect(filterProjectTree(projects, 'nothing')).toEqual([]);
 	});
 });

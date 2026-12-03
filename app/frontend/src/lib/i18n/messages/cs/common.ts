@@ -16,6 +16,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'common.next': 'Další',
 	'common.apply': 'Použít',
 	'common.close': 'Zavřít',
+	'common.undo': 'Vrátit',
 	'common.clear': 'Vymazat',
 	'common.no': 'Ne',
 	'common.none': 'Žádné',

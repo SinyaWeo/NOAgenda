@@ -61,6 +61,24 @@ export function ancestors(projects: Project[], id: number): Project[] {
 	return out;
 }
 
+/**
+ * `projectTree` narrowed to the projects whose name contains `query` (case and accents ignored), plus the
+ * projects above each match so the match keeps its place. An empty query keeps everything.
+ */
+export function filterProjectTree(projects: Project[], query: string): ProjectTreeRow[] {
+	const rows = projectTree(projects);
+	const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
+	const q = fold(query.trim());
+	if (!q) return rows;
+	const keep = new Set<number>();
+	for (const { project } of rows) {
+		if (!fold(project.name ?? project.title ?? '').includes(q)) continue;
+		keep.add(project.id);
+		for (const a of ancestors(projects, project.id)) keep.add(a.id);
+	}
+	return rows.filter((r) => keep.has(r.project.id));
+}
+
 /** Options for a project `<select>`, in tree order with each level indented. */
 export function projectOptions(projects: Project[]): { id: number; label: string }[] {
 	return projectTree(projects).map(({ project, depth }) => ({

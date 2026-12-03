@@ -13,6 +13,7 @@ export const messages = {
 	'common.next': 'Next',
 	'common.apply': 'Apply',
 	'common.close': 'Close',
+	'common.undo': 'Undo',
 	'common.clear': 'Clear',
 	'common.no': 'No',
 	'common.none': 'None',
