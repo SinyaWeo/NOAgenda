@@ -139,6 +139,9 @@ export interface TemplateNode {
 	start?: TemplateDayTime;
 	due?: TemplateDayTime;
 	repeatAfter?: number | null;
+	/** A checklist task: its item titles, in order. */
+	isChecklist?: boolean;
+	checklist?: string[];
 	labels: { title: string; color: string | null }[];
 	children: TemplateNode[];
 }

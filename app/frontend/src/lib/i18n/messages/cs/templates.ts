@@ -25,6 +25,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'templates.confirmDelete': 'Smazat šablonu „{name}“? Projekty a úkoly z ní vytvořené zůstanou.',
 	'templates.deleted': 'Šablona smazána.',
 	'templates.deleteFailed': 'Šablonu se nepodařilo smazat.',
+	'templates.checklistItems': 'Položky checklistu',
 	'templates.repeats': 'opakuje se',
 	'templates.dueDay': '{day}. den',
 	'templates.use.title': 'Použít šablonu „{name}“',

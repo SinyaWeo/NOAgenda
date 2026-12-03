@@ -22,6 +22,7 @@ export const messages = {
 	'templates.confirmDelete': 'Delete the template “{name}”? Projects and tasks made from it stay.',
 	'templates.deleted': 'Template deleted.',
 	'templates.deleteFailed': 'Could not delete the template.',
+	'templates.checklistItems': 'Checklist items',
 	'templates.repeats': 'repeats',
 	'templates.dueDay': 'day {day}',
 	'templates.use.title': 'Use template “{name}”',

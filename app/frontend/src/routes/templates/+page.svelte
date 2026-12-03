@@ -103,6 +103,19 @@
 				{#if n.repeatAfter}
 					<span class="text-xs text-gray-500 dark:text-gray-400">· {t('templates.repeats')}</span>
 				{/if}
+				{#if n.checklist?.length}
+					<ul class="list-none m-0 pl-4" aria-label={t('templates.checklistItems')}>
+						{#each n.checklist as item, itemIdx (itemIdx)}
+							<li class="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400 py-0.5">
+								<span
+									class="inline-block w-3 h-3 rounded-sm border border-gray-400 dark:border-gray-500 shrink-0"
+									aria-hidden="true"
+								></span>
+								{item}
+							</li>
+						{/each}
+					</ul>
+				{/if}
 				{#if n.children.length}{@render tree(n.children)}{/if}
 			</li>
 		{/each}
