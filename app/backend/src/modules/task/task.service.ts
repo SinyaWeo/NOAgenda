@@ -7,6 +7,7 @@ import { NodeService, NodeFilter, type ProjectDeadline } from '../node/node.serv
 import { Node, NodeType, NodeStatus } from '../node/node.entity';
 import { normalizeParentRefs } from '../node/node-payload';
 import { occurrencesBetween } from '../node/node-recurrence';
+import type { ChecklistCount } from '../node/node-checklist';
 
 // Re-export the shape consumers expect
 export type Task = Node;
@@ -49,7 +50,12 @@ export interface TaskOccurrence {
  * (the strictest due date of that project and the projects above it; null: none). A task due after it is
  * allowed, the UI only warns.
  */
-export type TaskWithProject = Node & { projectId: number | null; projectDeadline: ProjectDeadline | null };
+export type TaskWithProject = Node & {
+  projectId: number | null;
+  projectDeadline: ProjectDeadline | null;
+  /** Ticked/total items of a checklist task (null for a text task). */
+  checklistCount: ChecklistCount | null;
+};
 
 @Injectable()
 export class TaskService {
@@ -85,17 +91,21 @@ export class TaskService {
     return this.withProject(tasks, filter?.userId);
   }
 
-  /** Add `projectId` and `projectDeadline` to each task (deadlines worked out in the user's time zone). */
+  /**
+   * Add `projectId`, `projectDeadline` (worked out in the user's time zone) and `checklistCount` to each task.
+   */
   async withProject<T extends Node>(tasks: T[], userId?: number): Promise<(T & TaskWithProject)[]> {
     if (!tasks.length) return [];
     const projects = await this.nodeService.projectIdsOf(tasks.map((t) => t.id));
     const timeZone = await this.nodeService.userTimeZone(userId);
     const deadlines = await this.nodeService.projectDeadlines([...new Set(projects.values())], timeZone);
+    const counts = await this.nodeService.checklistCounts(tasks);
     return tasks.map((t) => {
       const projectId = projects.get(t.id) ?? null;
       return Object.assign(t, {
         projectId,
         projectDeadline: projectId != null ? (deadlines.get(projectId) ?? null) : null,
+        checklistCount: counts.get(t.id) ?? null,
       });
     });
   }

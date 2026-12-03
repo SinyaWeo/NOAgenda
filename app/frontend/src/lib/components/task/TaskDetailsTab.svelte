@@ -25,6 +25,8 @@
 	import { showToast } from '#lib/toast.svelte.js';
 	import { projectOptions } from '#lib/project-tree.js';
 	import RepeatHistory from './RepeatHistory.svelte';
+	import ChecklistEditor from './ChecklistEditor.svelte';
+	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import RepeatFields from './RepeatFields.svelte';
 	import InlineText from '#lib/components/InlineText.svelte';
 	import EditableValue from '#lib/components/EditableValue.svelte';
@@ -212,6 +214,31 @@
 			.join(', ')
 	);
 
+	/**
+	 * Switch between a text description and a checklist. The server converts one into the other (lines ⇄ items),
+	 * so the user confirms first unless an empty description is all there is.
+	 */
+	async function setChecklist(on: boolean) {
+		if (on === !!task.isChecklist) return;
+		// Items may have been added since the task loaded, so going back to text always asks.
+		if (!on || task.description?.trim()) {
+			const ok = await confirmDialog(
+				on ? t('tasks.checklist.confirmToChecklist') : t('tasks.checklist.confirmToText'),
+				{ confirmLabel: t('tasks.checklist.switch') }
+			);
+			if (!ok) return;
+		}
+		await onUpdate({ isChecklist: on });
+	}
+
+	const MODE_BUTTON = 'px-2 py-0.5 text-xs font-medium first:rounded-l-md last:rounded-r-md';
+	const modeClass = (active: boolean) =>
+		`${MODE_BUTTON} ${
+			active
+				? 'bg-gray-200 text-gray-900 dark:bg-gray-600 dark:text-white'
+				: 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white'
+		}`;
+
 	const repeatSummary = $derived.by(() => {
 		void locale.current; // re-runs when the language changes
 		return describeRepeat(task);
@@ -242,16 +269,46 @@
 	<div class="flex flex-col md:flex-row gap-6">
 		<div class="flex-1 min-w-0">
 			<div class="mb-4">
-				<p class={LABEL}>{t('common.field.description')}</p>
-				<div class="text-sm text-gray-700 dark:text-gray-300">
-					<InlineText
-						value={task.description ?? ''}
-						multiline
-						label={t('tasks.details.editDescription')}
-						emptyText={t('tasks.details.noDescription')}
-						onSave={(v) => onUpdate({ description: v })}
-					/>
+				<div class="flex items-center justify-between gap-2 mb-1">
+					<p class="{LABEL} mb-0">
+						{task.isChecklist ? t('tasks.checklist.title') : t('common.field.description')}
+					</p>
+					<div
+						class="inline-flex border border-gray-200 dark:border-gray-600 rounded-md"
+						role="group"
+						aria-label={t('tasks.checklist.mode')}
+					>
+						<button
+							type="button"
+							class={modeClass(!task.isChecklist)}
+							aria-pressed={!task.isChecklist}
+							onclick={() => setChecklist(false)}
+						>
+							{t('tasks.checklist.modeText')}
+						</button>
+						<button
+							type="button"
+							class={modeClass(!!task.isChecklist)}
+							aria-pressed={!!task.isChecklist}
+							onclick={() => setChecklist(true)}
+						>
+							{t('tasks.checklist.modeChecklist')}
+						</button>
+					</div>
 				</div>
+				{#if task.isChecklist}
+					<ChecklistEditor taskId={task.id} version={task.updatedAt} onComplete={() => onStatus('done')} />
+				{:else}
+					<div class="text-sm text-gray-700 dark:text-gray-300">
+						<InlineText
+							value={task.description ?? ''}
+							multiline
+							label={t('tasks.details.editDescription')}
+							emptyText={t('tasks.details.noDescription')}
+							onSave={(v) => onUpdate({ description: v })}
+						/>
+					</div>
+				{/if}
 			</div>
 
 			<div class="mb-4">

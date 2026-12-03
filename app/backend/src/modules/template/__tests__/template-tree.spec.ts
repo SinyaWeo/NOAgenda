@@ -11,6 +11,7 @@ const input = (root: Node, over: Partial<SnapshotInput> = {}): SnapshotInput => 
   root,
   labels: new Map(),
   reminders: new Map(),
+  checklists: new Map(),
   relations: [],
   buckets: new Map(),
   timeZone: 'Europe/Prague',
@@ -180,10 +181,24 @@ describe('plan', () => {
   });
 });
 
+describe('checklists', () => {
+  const task = n({ id: 1, type: NodeType.TASK, title: 'Evening', isChecklist: true });
+  it('snapshots a checklist task with its items, as format version 2', () => {
+    const tree = buildTree(input(task, { checklists: new Map([[1, ['Water', 'Read']]]) }));
+    expect(tree.version).toBe(2);
+    expect(tree.root).toMatchObject({ isChecklist: true, checklist: ['Water', 'Read'] });
+  });
+  it('leaves text tasks without a checklist, and translates item titles with the rest', () => {
+    expect(buildTree(input(n({ id: 2, type: NodeType.TASK, title: 'Plain' }))).root.checklist).toBeUndefined();
+    const tree = buildTree(input(task, { checklists: new Map([[1, ['Water']]]) }));
+    expect(mapTexts(tree, (t) => t.toUpperCase()).root.checklist).toEqual(['WATER']);
+  });
+});
+
 describe('built-in templates', () => {
   it.each(BUILTIN_TEMPLATES.map((b) => [b.key, b]))('%s is well formed', (_key, b) => {
     const nodes = walk(b.tree);
-    expect(nodes[0].node.type).toBe('project');
+    expect(nodes[0].node.type).toBe(b.tree.kind);
     for (const r of b.tree.relations) {
       expect(nodes[r.from]?.node.type).toBe('task');
       expect(nodes[r.to]?.node.type).toBe('task');

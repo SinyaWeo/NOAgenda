@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChecklistCount from '#lib/components/task/ChecklistCount.svelte';
 	import type { Task } from '#lib/types.js';
 	import type { StatusChangeHandler } from '#lib/types-views.js';
 	import { Card, Progressbar } from 'flowbite-svelte';
@@ -60,6 +61,7 @@
 							>
 								{task.title}
 							</a>
+							<ChecklistCount {task} class="ml-1.5" />
 						</div>
 						<div class="shrink-0 flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
 							<span

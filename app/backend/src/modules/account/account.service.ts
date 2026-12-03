@@ -262,6 +262,18 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
          FROM team_members m JOIN teams t ON t.id = m.teamId WHERE m.userId = ?`,
       [userId],
     );
+    const exportedNodeIds = [...ownedIds, ...elsewhere.map((n) => Number(n.id))];
+    const checklistItems: Record<string, unknown>[] = [];
+    for (let i = 0; i < exportedNodeIds.length; i += 500) {
+      const part = exportedNodeIds.slice(i, i + 500);
+      checklistItems.push(
+        ...(await q(
+          `SELECT id, nodeId, title, done, position, doneAt, createdAt FROM checklist_items
+            WHERE nodeId IN (${part.map(() => '?').join(',')}) ORDER BY nodeId, position, id`,
+          part,
+        )),
+      );
+    }
     const filters = (
       await q('SELECT id, name, description, filters, createdAt FROM saved_filters WHERE userId = ?', [userId])
     ).map((f) => ({ ...f, filters: parseJson(f.filters) }));
@@ -272,6 +284,7 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
       profile,
       ownedProjectsAndTasks: owned,
       tasksCreatedInOtherProjects: elsewhere,
+      checklistItems,
       comments: await q('SELECT id, content, nodeId, createdAt FROM comments WHERE authorId = ? ORDER BY id', [userId]),
       attachments: await q('SELECT id, filename, nodeId, createdAt FROM attachments WHERE uploaderId = ? ORDER BY id', [
         userId,

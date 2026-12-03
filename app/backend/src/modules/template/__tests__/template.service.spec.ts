@@ -14,6 +14,8 @@ import { BUILTIN_TEMPLATES } from '../template.builtins';
 import { MAX_TEMPLATES_PER_USER, TEMPLATE_WRONG_PARENT, type TemplateTree } from '../template.types';
 
 import { Comment } from '../../comment/comment.entity';
+import { ChecklistItem } from '../../checklist-item/checklist-item.entity';
+import { walk } from '../template-tree';
 
 type Row = Record<string, unknown>;
 
@@ -256,8 +258,25 @@ describe('TemplateService.instantiate', () => {
     for (const b of BUILTIN_TEMPLATES) {
       const { svc, db } = build();
       await svc.instantiate(svc.builtinTree(b.key, 'en'), 5, { startDate: '2027-01-04' });
-      expect(db.rows(Node).length).toBeGreaterThan(1);
+      expect(db.rows(Node).length).toBe(walk(b.tree).length);
     }
+  });
+
+  it('creates a checklist task with its items, unticked and in order', async () => {
+    const { svc, db } = build();
+    await svc.instantiate(svc.builtinTree('daily-checklist', 'en'), 5, { startDate: '2027-01-04' });
+    const [task] = db.rows(Node);
+    expect(task).toMatchObject({ type: NodeType.TASK, isChecklist: true, repeatAfter: 1 });
+    const items = db.rows(ChecklistItem);
+    expect(items).toHaveLength(5);
+    expect(items[0]).toMatchObject({ nodeId: task.id, title: 'en:template.checklist.water', position: 1, done: false });
+  });
+
+  it('does not make a project a checklist, and reads a version 1 tree without checklists', async () => {
+    const { svc, db } = build();
+    await svc.instantiate(projectTree, 5, {});
+    expect(db.rows(Node).every((r) => r.isChecklist === false)).toBe(true);
+    expect(db.rows(ChecklistItem)).toEqual([]);
   });
 });
 

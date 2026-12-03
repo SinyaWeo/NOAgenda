@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChecklistCount from '#lib/components/task/ChecklistCount.svelte';
 	import { onMount } from 'svelte';
 	import { apiGetAuth, apiGet } from '#lib/api.js';
 	import { authSession, initializeAuth } from '#lib/auth.svelte.js';
@@ -207,6 +208,7 @@
 								class="text-sm truncate text-gray-800 dark:text-gray-200 hover:underline"
 							>
 								{task.title}
+								<ChecklistCount {task} class="ml-1" />
 								<span class="text-xs text-red-500 shrink-0 ml-2">
 									{formatTaskDate(task.dueDate, task.dueHasTime)}
 								</span>

@@ -1,4 +1,4 @@
-import { streakOf } from './task-completion.service';
+import { streakOf, successRateOf, SUCCESS_WINDOW } from './task-completion.service';
 
 const at = (completed: string, due?: string) => ({
   completedAt: new Date(completed),
@@ -19,5 +19,22 @@ describe('streakOf', () => {
   it('a completion without a due date is on time, and an empty history has no streak', () => {
     expect(streakOf([at('2026-03-10T10:00:00Z')])).toBe(1);
     expect(streakOf([])).toBe(0);
+  });
+});
+
+describe('successRateOf', () => {
+  const cycle = (itemsDone: number | null, itemsTotal: number | null) => ({ itemsDone, itemsTotal });
+  it('is ticked items over all items of the checklist cycles', () => {
+    expect(successRateOf([cycle(3, 5), cycle(5, 5)])).toBe(0.8);
+  });
+  it('skips cycles without a checklist and is null when none had items', () => {
+    expect(successRateOf([cycle(null, null), cycle(1, 2)])).toBe(0.5);
+    expect(successRateOf([cycle(null, null)])).toBeNull();
+    expect(successRateOf([cycle(0, 0)])).toBeNull();
+    expect(successRateOf([])).toBeNull();
+  });
+  it(`looks at the latest ${SUCCESS_WINDOW} checklist cycles only`, () => {
+    const rows = [...Array(SUCCESS_WINDOW).fill(cycle(1, 1)), cycle(0, 1)];
+    expect(successRateOf(rows)).toBe(1);
   });
 });

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChecklistCount from '#lib/components/task/ChecklistCount.svelte';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { formatTaskDate } from '#lib/dates.js';
 	import type { Task } from '#lib/types.js';
@@ -26,6 +27,7 @@
 				>
 					{task.title}
 				</a>
+				<ChecklistCount {task} />
 				<span class="inline-flex items-center text-xs font-semibold shrink-0" data-status={task.status}>
 					{t(`common.status.${task.status ?? 'open'}` as MessageKey)}
 				</span>

@@ -34,6 +34,15 @@
     "exercise": "Exercise",
     "tomorrow": "Plan tomorrow"
   },
+  "checklist": {
+    "name": "Daily checklist",
+    "description": "One task that repeats every day with a short checklist; its history shows how much of the list you get done.",
+    "water": "Drink enough water",
+    "move": "30 minutes of movement",
+    "read": "Read for 20 minutes",
+    "tidy": "Tidy up for 10 minutes",
+    "sleep": "In bed by 23:00"
+  },
   "import": {
     "defaultName": "Imported project"
   }

@@ -95,8 +95,12 @@ export interface Node {
 	repeatUntil?: string | null;
 	/** Occurrences left, the current one included. */
 	repeatCount?: number | null;
-	/** Whether each new cycle unticks the done subtasks (on unless the task opts out). */
+	/** Whether each new cycle unticks the done subtasks and checklist items (on unless the task opts out). */
 	repeatResetSubtasks?: boolean;
+	/** Checklist mode: the body is a list of tick-box items (`/tasks/:id/checklist`) instead of the description. */
+	isChecklist?: boolean;
+	/** Tasks from GET /tasks and /tasks/:id: ticked/total items of a checklist task (null for a text task). */
+	checklistCount?: ChecklistCount | null;
 	position?: number | null;
 	isArchived?: boolean;
 	ownerId?: number | null;
@@ -123,6 +127,27 @@ export interface Node {
 	updatedAt: string;
 }
 export type Task = Node;
+
+export interface ChecklistCount {
+	done: number;
+	total: number;
+}
+
+/** One tick-box line of a checklist task (not a node: no dates or assignees). */
+export interface ChecklistItem {
+	id: number;
+	nodeId: number;
+	title: string;
+	done: boolean;
+	position: number;
+	doneAt: string | null;
+}
+
+/** What every checklist write answers: the item (null after a delete) and where the whole list stands. */
+export interface ChecklistWriteResult extends ChecklistCount {
+	item: ChecklistItem | null;
+	allDone: boolean;
+}
 
 /** A project's due date as a deadline; `projectId` says which project it comes from. */
 export interface ProjectDeadline {
@@ -361,5 +386,15 @@ export interface CompletionHistory {
 	total: number;
 	/** Latest completions in a row made on time. */
 	streak: number;
-	items: { id: number; completedAt: string; dueDate: string | null; completedBy: number | null }[];
+	/** Checklist tasks: items ticked out of all items over the latest cycles (0..1); null otherwise. */
+	successRate: number | null;
+	items: {
+		id: number;
+		completedAt: string;
+		dueDate: string | null;
+		completedBy: number | null;
+		/** Checklist tasks: items ticked when this cycle was completed, out of `itemsTotal`. */
+		itemsDone: number | null;
+		itemsTotal: number | null;
+	}[];
 }

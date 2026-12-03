@@ -11,6 +11,7 @@ describe('TaskService', () => {
     projectIdsOf: jest.Mock;
     projectDeadlines: jest.Mock;
     userTimeZone: jest.Mock;
+    checklistCounts: jest.Mock;
   };
   const deadline = { date: new Date('2030-01-10T12:00:00Z'), hasTime: false, projectId: 9 };
 
@@ -32,6 +33,7 @@ describe('TaskService', () => {
       // Project 10 sits under project 9, whose due date is the stricter one.
       projectDeadlines: jest.fn(async () => new Map([[10, deadline]])),
       userTimeZone: jest.fn(async () => 'UTC'),
+      checklistCounts: jest.fn(async () => new Map()),
     };
     const module: TestingModule = await Test.createTestingModule({
       providers: [TaskService, { provide: NodeService, useValue: nodes }],

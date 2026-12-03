@@ -40,6 +40,28 @@ export const messages = {
 	// Details tab
 	'tasks.details.editDescription': 'Edit description',
 	'tasks.details.noDescription': 'No description',
+	// Checklist mode
+	'tasks.checklist.mode': 'Task content',
+	'tasks.checklist.modeText': 'Text',
+	'tasks.checklist.modeChecklist': 'Checklist',
+	'tasks.checklist.confirmToChecklist': 'Turn the description into a checklist? Each line becomes an item.',
+	'tasks.checklist.confirmToText':
+		'Turn the checklist into text? Each item becomes a line of the description and the ticks are lost.',
+	'tasks.checklist.switch': 'Switch',
+	'tasks.checklist.title': 'Checklist',
+	'tasks.checklist.empty': 'No items yet.',
+	'tasks.checklist.addPlaceholder': 'Add an item and press Enter',
+	'tasks.checklist.addLabel': 'New checklist item',
+	'tasks.checklist.itemLabel': 'Checklist item',
+	'tasks.checklist.editItem': 'Edit item',
+	'tasks.checklist.deleteItem': 'Delete item',
+	'tasks.checklist.moveUp': 'Move up',
+	'tasks.checklist.moveDown': 'Move down',
+	'tasks.checklist.loadFailed': 'Could not load the checklist.',
+	'tasks.checklist.count': '{done}/{total}',
+	'tasks.checklist.countLabel': '{done} of {total} checklist items done',
+	'tasks.checklist.completePrompt': 'Every item is ticked. Complete the task?',
+	'tasks.checklist.complete': 'Complete',
 	'tasks.details.overdue': 'Overdue',
 	'tasks.details.editRepeat': 'Edit repetition',
 	'tasks.details.change': 'Click to change',
@@ -138,7 +160,7 @@ export const messages = {
 	'tasks.repeat.end.until': 'On date',
 	'tasks.repeat.end.count': 'After',
 	'tasks.repeat.occurrences': 'more times, this one included',
-	'tasks.repeat.resetSubtasks': 'Untick the subtasks for each new cycle',
+	'tasks.repeat.resetSubtasks': 'Untick subtasks and checklist items for each new cycle',
 	'tasks.repeat.hint':
 		'When you mark the task done it reopens with the next due date, until the series ends. The date is worked out in the time zone set in your profile.',
 	'tasks.repeat.nextCycle': 'Done. This task repeats: next due {date}.',
@@ -172,6 +194,9 @@ export const messages = {
 	'tasks.repeat.history.late': 'late',
 	'tasks.repeat.history.dueFor': 'due {date}',
 	'tasks.repeat.history.loadFailed': 'Could not load the history.',
+	'tasks.repeat.history.items': '{done}/{total} items',
+	'tasks.repeat.history.successRate': '{rate}% of checklist items done',
+	'tasks.repeat.history.recent': 'Checklist items done in the latest cycles',
 	'tasks.details.afterProjectDeadline': 'After the project deadline ({date})',
 	'tasks.repeat.untilProjectDeadline': 'Repeats until the project deadline ({date})'
 } as const;

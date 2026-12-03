@@ -25,6 +25,7 @@
 		'comment.deleted',
 		'task.assignee_changed',
 		'task.label_changed',
+		'task.checklist_changed',
 		'task.relation_changed',
 		'task.attachment_changed'
 	];

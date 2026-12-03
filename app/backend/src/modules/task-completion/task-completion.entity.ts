@@ -21,4 +21,11 @@ export class TaskCompletion extends BaseEntity {
   /** The due date this cycle was completed for (null if the task had none). */
   @Column({ type: 'datetime', nullable: true })
   dueDate?: Date | null;
+
+  /** For a checklist task: items ticked when this cycle was completed, out of `itemsTotal` (null otherwise). */
+  @Column({ type: 'int', nullable: true })
+  itemsDone?: number | null;
+
+  @Column({ type: 'int', nullable: true })
+  itemsTotal?: number | null;
 }

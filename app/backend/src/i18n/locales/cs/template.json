@@ -34,6 +34,15 @@
     "exercise": "Cvičení",
     "tomorrow": "Naplánovat zítřek"
   },
+  "checklist": {
+    "name": "Denní checklist",
+    "description": "Jeden úkol, který se opakuje každý den, s krátkým checklistem; historie ukazuje, kolik z něj zvládáte.",
+    "water": "Vypít dost vody",
+    "move": "30 minut pohybu",
+    "read": "Číst 20 minut",
+    "tidy": "10 minut uklízet",
+    "sleep": "Do 23:00 v posteli"
+  },
   "import": {
     "defaultName": "Importovaný projekt"
   }

@@ -119,6 +119,12 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.server.mfaOwnReset': 'Své vlastní dvoufázové ověření změníte v nastavení účtu',
 	'errors.server.demoDisabled': 'V ukázkové verzi je tato akce vypnutá',
 	'errors.server.relatedToItself': 'Položka nemůže souviset sama se sebou.',
+	'errors.server.checklistFull': 'Checklist může mít nejvýše 200 položek.',
+	'errors.server.notChecklist': 'Tento úkol není checklist.',
+	'errors.server.checklistOrder':
+		'Checklist se mezitím změnil. Načtěte stránku znovu a zkuste to ještě jednou.',
+	'errors.server.onlyTasksChecklist': 'Checklist může být jen úkol.',
+	'errors.server.checklistBulk': 'Režim checklistu přepínejte u každého úkolu zvlášť.',
 	'errors.server.taskRelationType': 'Úkol lze propojit jen s jiným úkolem.',
 	'errors.server.projectRelationType': 'Projekt lze propojit jen s jiným projektem.',
 	'errors.server.subprojectAfterParent': 'Podprojekt nemůže mít termín později než projekt nad ním.',

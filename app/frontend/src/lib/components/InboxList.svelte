@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChecklistCount from '#lib/components/task/ChecklistCount.svelte';
 	import { onMount } from 'svelte';
 	import { Checkbox, Dropdown, DropdownItem } from 'flowbite-svelte';
 	import { CheckOutline, FolderArrowRightOutline, ForwardOutline, InboxOutline } from 'flowbite-svelte-icons';
@@ -134,6 +135,7 @@
 					>
 						{item.text}
 					</a>
+					<ChecklistCount task={item.task} class="ml-1" />
 					{#if item.task.dueDate}
 						<span class="text-xs text-gray-500 dark:text-gray-400 ml-2">
 							{formatTaskDate(item.task.dueDate, item.task.dueHasTime)}

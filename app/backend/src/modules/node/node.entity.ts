@@ -103,6 +103,10 @@ export class Node extends BaseEntity {
   @Column({ default: true })
   repeatResetSubtasks!: boolean;
 
+  /** A task whose body is a list of tick-box items (`checklist_items`) instead of the description. Tasks only. */
+  @Column({ default: false })
+  isChecklist!: boolean;
+
   @Column({ nullable: true, type: 'datetime' })
   startDate?: Date;
 

@@ -27,6 +27,16 @@ import { daysBeforeAt, fromZoned, safeTimeZone, toZoned } from '../../common/zon
 import { earliestDeadline, exceedsDeadline, type Deadline } from '../../common/deadline';
 import { KanbanBucket } from '../kanban-bucket/kanban-bucket.entity';
 import { Translator } from '../../i18n/translator.service';
+import {
+  checklistCounts,
+  checklistTitles,
+  itemsToText,
+  linesToItems,
+  ONLY_TASKS_CHECKLIST,
+  replaceChecklist,
+  untickChecklists,
+  type ChecklistCount,
+} from './node-checklist';
 
 /** The statuses every project keeps a Kanban bucket for, in board order. */
 export const BUCKET_STATUSES = [NodeStatus.OPEN, NodeStatus.IN_PROGRESS, NodeStatus.DONE] as const;
@@ -459,6 +469,8 @@ export class NodeService {
     const existing = await this.nodeRepository.findOne({ where: { id } });
     // Dropping a task into a bucket sets its status first, so a "done" bucket completes a repeating task too.
     const data = this.applyTimeFlags(existing, await this.applyBucketRules(existing, input));
+    // Switching between text and checklist turns description lines into items or items into lines.
+    const checklist = existing ? await this.checklistSwitch(m, existing, data) : null;
     let change = data;
     let shiftMs: number | null = null;
     let completed: Node | null = null;
@@ -494,15 +506,28 @@ export class NodeService {
     ) {
       change = { ...change, inbox: false };
     }
-    await this.nodeRepository.update(id, change);
+    if (checklist) {
+      await m.transaction(async (tm) => {
+        await tm.getRepository(Node).update(id, change);
+        await replaceChecklist(tm, id, checklist.items);
+      });
+    } else {
+      await this.nodeRepository.update(id, change);
+    }
     if (change.status !== undefined) await this.releaseMismatchedBuckets(m, [id]);
     if (existing && change.parentId !== undefined && change.parentId !== existing.parentId) {
       await this.releaseForeignSubtreeBuckets(m, [id]);
     }
-    if (completed) await this.recordCompletion(m, completed, data, actorId);
+    if (completed) {
+      const counts = await this.checklistCountsOf(m, [{ ...completed, ...change } as Node]);
+      await this.recordCompletion(m, completed, data, actorId, counts.get(id));
+    }
     if (cycled && existing) {
       await this.rearmReminders(m, [id], shiftMs);
-      if (this.resetsSubtasks(existing, data)) await this.reopenSubtasks(m, [id]);
+      if (this.resetsSubtasks(existing, data)) {
+        await this.reopenSubtasks(m, [id]);
+        if (existing.isChecklist) await untickChecklists(m, [id]);
+      }
     }
     if (change.dueDate !== undefined) await this.realignRelativeReminders(m, [id]);
     const node = await this.findById(id);
@@ -511,6 +536,44 @@ export class NodeService {
       this.announce('updated', node, undefined, { actorId: actorId ?? null, changes });
     }
     return node;
+  }
+
+  /**
+   * When `data` switches a task between text and checklist mode: the items it ends up with (none when
+   * going back to text) and the description set on `data` (cleared, or the items as lines). Null: no switch.
+   * Only tasks can be checklists.
+   */
+  private async checklistSwitch(
+    m: EntityManager,
+    existing: Node,
+    data: Partial<Node>,
+  ): Promise<{ items: string[] } | null> {
+    if (data.isChecklist === undefined) return null;
+    if (existing.type !== NodeType.TASK) {
+      if (data.isChecklist) throw new BadRequestException(ONLY_TASKS_CHECKLIST);
+      delete data.isChecklist;
+      return null;
+    }
+    if (!!data.isChecklist === !!existing.isChecklist) {
+      delete data.isChecklist;
+      return null;
+    }
+    const description = data.description !== undefined ? data.description : existing.description;
+    if (data.isChecklist) {
+      data.description = '';
+      return { items: linesToItems(description) };
+    }
+    data.description = itemsToText(description, await checklistTitles(m, existing.id));
+    return { items: [] };
+  }
+
+  /** Item counts of the checklist tasks among `nodes` (at their current state, so before any reset). */
+  private async checklistCountsOf(m: EntityManager, nodes: Node[]): Promise<Map<number, ChecklistCount>> {
+    const ids = nodes.filter((n) => n.isChecklist).map((n) => n.id);
+    const counts = await checklistCounts(m, ids);
+    // A checklist task without items still records 0/0, so its cycles are told apart from text tasks.
+    for (const id of ids) if (!counts.has(id)) counts.set(id, { done: 0, total: 0 });
+    return counts;
   }
 
   /** Is saving `change` over `existing` the completion of a task that repeats (whether or not it goes on)? */
@@ -562,14 +625,18 @@ export class NodeService {
   }
 
   /** One row in the task's completion history: when it was ticked off, by whom, and which due date it was for. */
-  private async recordCompletion(m: EntityManager, task: Node, change: Partial<Node>, actorId?: number): Promise<void> {
+  private async recordCompletion(
+    m: EntityManager,
+    task: Node,
+    change: Partial<Node>,
+    actorId?: number,
+    items?: ChecklistCount,
+  ): Promise<void> {
     const due = change.dueDate !== undefined ? change.dueDate : task.dueDate;
-    await m.query('INSERT INTO task_completions (nodeId, completedAt, completedBy, dueDate) VALUES (?, ?, ?, ?)', [
-      task.id,
-      new Date(),
-      actorId ?? null,
-      due ?? null,
-    ]);
+    await m.query(
+      'INSERT INTO task_completions (nodeId, completedAt, completedBy, dueDate, itemsDone, itemsTotal) VALUES (?, ?, ?, ?, ?, ?)',
+      [task.id, new Date(), actorId ?? null, due ?? null, items?.done ?? null, items?.total ?? null],
+    );
   }
 
   /** A new cycle starts with a clean slate: done subtasks (at any depth) are open again. Callers check `resetsSubtasks`. */
@@ -619,6 +686,8 @@ export class NodeService {
     // Bulk edits never place tasks in a bucket; moving them elsewhere takes them out of theirs.
     const data: Partial<Node> = { ...input };
     delete data.bucketId;
+    // Switching modes converts each task's body, which is a per-task edit.
+    if (data.isChecklist !== undefined) throw new BadRequestException('Switch checklist mode one task at a time');
     // A cleared date loses its time of day (a flag on its own is ignored: the dates differ per node).
     if (data.dueDate === null) data.dueHasTime = false;
     else if (data.dueDate === undefined) delete data.dueHasTime;
@@ -642,6 +711,8 @@ export class NodeService {
         const r = recurrenceOnCompletion(node, data, new Date(), timeZone, deadlines.get(node.id) ?? null);
         if (r) cycles.set(node.id, r);
       }
+      // Counted before anything is unticked: each completed cycle keeps the items done at that moment.
+      const itemCounts = await this.checklistCountsOf(m, repeating);
       const plain = ids.filter((id) => !cycles.has(id));
       if (plain.length) await repo.update(plain, data);
       for (const [id, r] of cycles) {
@@ -650,7 +721,13 @@ export class NodeService {
         await this.rearmReminders(m, [id], shiftMs);
       }
       const resetting = repeating.filter((n) => cycles.has(n.id) && this.resetsSubtasks(n, data)).map((n) => n.id);
-      if (resetting.length) await this.reopenSubtasks(m, resetting);
+      if (resetting.length) {
+        await this.reopenSubtasks(m, resetting);
+        await untickChecklists(
+          m,
+          repeating.filter((n) => n.isChecklist && resetting.includes(n.id)).map((n) => n.id),
+        );
+      }
       if (data.status !== undefined) await this.releaseMismatchedBuckets(m, ids);
       if (data.parentId !== undefined) await this.releaseForeignSubtreeBuckets(m, ids);
       // Same as `update`: moved under a parent or completed means sorted out of the Inbox.
@@ -660,7 +737,7 @@ export class NodeService {
       if (data.dueDate !== undefined || cycles.size) {
         await this.realignRelativeReminders(m, data.dueDate !== undefined ? ids : [...cycles.keys()]);
       }
-      for (const node of repeating) await this.recordCompletion(m, node, data, actorId);
+      for (const node of repeating) await this.recordCompletion(m, node, data, actorId, itemCounts.get(node.id));
     });
     const nodes = await this.nodeRepository.find({
       where: { id: In(ids) },
@@ -876,7 +953,17 @@ export class NodeService {
       userId,
     );
     if (copy.type === NodeType.PROJECT) await this.copyBuckets(original.id, copy.id);
+    // A checklist copy starts with the same items, all unticked.
+    if (copy.isChecklist) {
+      const m = this.nodeRepository.manager;
+      await replaceChecklist(m, copy.id, await checklistTitles(m, original.id));
+    }
     return copy;
+  }
+
+  /** Done/total items of the checklist tasks among `nodes` (for list counters). */
+  async checklistCounts(nodes: Node[]): Promise<Map<number, ChecklistCount>> {
+    return this.checklistCountsOf(this.nodeRepository.manager, nodes);
   }
 
   async getTaskStats(projectIds: number[]): Promise<Record<number, { total: number; done: number }>> {

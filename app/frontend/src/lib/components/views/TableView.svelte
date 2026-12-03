@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChecklistCount from '#lib/components/task/ChecklistCount.svelte';
 	import { t, fmt, type MessageKey } from '#lib/i18n/index.js';
 	import { formatTaskDate } from '#lib/dates.js';
 	import type { Task } from '#lib/types.js';
@@ -35,6 +36,7 @@
 						<a href="/tasks/{task.id}" class="font-medium text-gray-800 dark:text-gray-200 hover:underline">
 							{task.title}
 						</a>
+						<ChecklistCount {task} class="ml-1.5" />
 					</TableBodyCell>
 					{#if projectNames}<TableBodyCell class="text-gray-500 dark:text-gray-400">
 							{(task.parentId != null && projectNames[task.parentId]) || '—'}

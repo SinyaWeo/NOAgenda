@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChecklistCount from '#lib/components/task/ChecklistCount.svelte';
 	import type { Task } from '#lib/types.js';
 	import type { KanbanColumn, StatusChangeHandler } from '#lib/types-views.js';
 	import { taskProjectId } from '#lib/project-groups.js';
@@ -83,6 +84,7 @@
 						>
 							{task.title}
 						</a>
+						<ChecklistCount {task} class="ml-1" />
 						{#if pid != null && projectNames[pid]}<a
 								href="/projects/{pid}"
 								class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5 hover:underline"

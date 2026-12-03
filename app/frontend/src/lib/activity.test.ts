@@ -22,6 +22,26 @@ const entry = (over: Partial<ActivityEntry>): ActivityEntry => ({
 });
 
 describe('describeActivity', () => {
+	it('describes checklist changes: added, renamed, removed, ticked and unticked', () => {
+		const ck = (changes: Record<string, unknown>) =>
+			describeActivity(entry({ action: 'task.checklist_changed', changes }), en);
+		expect(ck({ item: { from: null, to: 'Water' } })).toBe(
+			'alice added checklist item “Water” to “Write docs”'
+		);
+		expect(ck({ item: { from: 'Water', to: 'Tea' } })).toBe(
+			'alice renamed checklist item “Water” to “Tea” in “Write docs”'
+		);
+		expect(ck({ item: { from: 'Tea', to: null } })).toBe(
+			'alice removed checklist item “Tea” from “Write docs”'
+		);
+		expect(ck({ item: { from: 'Tea', to: 'Tea' }, done: { from: false, to: true } })).toBe(
+			'alice ticked “Tea” in “Write docs”'
+		);
+		expect(ck({ item: { from: 'Tea', to: 'Tea' }, done: { from: true, to: false } })).toBe(
+			'alice unticked “Tea” in “Write docs”'
+		);
+	});
+
 	it('names the actor and the item', () => {
 		expect(describeActivity(entry({ action: 'task.created' }), en)).toBe('alice created task “Write docs”');
 	});

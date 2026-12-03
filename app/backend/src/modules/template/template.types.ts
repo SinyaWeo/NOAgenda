@@ -43,6 +43,9 @@ export interface TemplateNode {
   repeatUntil?: DayTime;
   repeatCount?: number | null;
   repeatResetSubtasks?: boolean;
+  /** Task only (format version 2): a checklist task, with its item titles (created unticked). */
+  isChecklist?: boolean;
+  checklist?: string[];
   /** `builtinKey` marks a built-in label (its `title` is then only the English fallback). */
   labels: TemplateLabel[];
   /** Imports only (`UseOptions.imported`); templates always start open with no progress or comments. */
@@ -54,9 +57,12 @@ export interface TemplateNode {
   children: TemplateNode[];
 }
 
+/** The format written now. 2 added checklists; a stored version 1 tree is still read as it is. */
+export const TEMPLATE_VERSION = 2;
+
 /** What a template stores. Nodes are referred to by their index in a pre-order walk (`walk`). */
 export interface TemplateTree {
-  version: 1;
+  version: 1 | typeof TEMPLATE_VERSION;
   kind: TemplateKind;
   root: TemplateNode;
   relations: { from: number; to: number; kind: RelationKind }[];

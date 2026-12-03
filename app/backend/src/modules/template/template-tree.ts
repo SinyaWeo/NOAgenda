@@ -7,6 +7,7 @@ import {
   MAX_TEMPLATE_DEPTH,
   MAX_TEMPLATE_NODES,
   TEMPLATE_TOO_LARGE,
+  TEMPLATE_VERSION,
   type DayTime,
   type TemplateBucket,
   type TemplateLabel,
@@ -21,6 +22,8 @@ export interface SnapshotInput {
   root: SourceNode;
   labels: Map<number, TemplateLabel[]>;
   reminders: Map<number, { daysBefore: number; atTime: string }[]>;
+  /** Item titles of the checklist tasks, in order. */
+  checklists: Map<number, string[]>;
   relations: { nodeId: number; relatedId: number; kind: RelationKind }[];
   /** Each project's buckets in board order. */
   buckets: Map<number, (TemplateBucket & { id: number })[]>;
@@ -109,12 +112,16 @@ export function buildTree(input: SnapshotInput): TemplateTree {
       out.repeatCount = n.repeatCount ?? null;
     }
     if (n.repeatResetSubtasks === false) out.repeatResetSubtasks = false;
+    if (!isProject && n.isChecklist) {
+      out.isChecklist = true;
+      out.checklist = input.checklists.get(n.id) ?? [];
+    }
     out.children = childrenOf(n).map((c) => convert(c, below));
     return out;
   };
 
   const tree: TemplateTree = {
-    version: 1,
+    version: TEMPLATE_VERSION,
     kind: root.type === NodeType.PROJECT ? 'project' : 'task',
     root: convert(root, null),
     relations: [],
@@ -169,6 +176,7 @@ export function mapTexts(tree: TemplateTree, fn: (text: string) => string): Temp
     description: n.description ? fn(n.description) : n.description,
     ...(n.buckets ? { buckets: n.buckets.map((b) => ({ ...b, title: fn(b.title) })) } : {}),
     labels: n.labels.map((l) => (l.builtinKey ? l : { ...l, title: fn(l.title) })),
+    ...(n.checklist ? { checklist: n.checklist.map(fn) } : {}),
     children: n.children.map(map),
   });
   return { ...tree, root: map(tree.root) };

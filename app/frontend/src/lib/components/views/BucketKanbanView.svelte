@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChecklistCount from '#lib/components/task/ChecklistCount.svelte';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import type { KanbanBucket, NodeStatus, Task } from '#lib/types.js';
 	import { BUCKET_STATUSES, effectiveBucketId, isLastOfStatus } from '#lib/kanban.js';
@@ -169,6 +170,7 @@
 		<a href="/tasks/{task.id}" class="font-medium text-sm text-gray-800 dark:text-gray-200 hover:underline">
 			{task.title}
 		</a>
+		<ChecklistCount {task} class="ml-1" />
 		{#if task.dueDate}<div class="text-xs text-gray-500 dark:text-gray-400">
 				{formatTaskDate(task.dueDate, task.dueHasTime)}
 			</div>{/if}

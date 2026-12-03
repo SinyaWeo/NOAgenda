@@ -1,6 +1,6 @@
 import { RepeatMode } from '../node/node.entity';
 import { RelationKind } from '../task-relation/task-relation.entity';
-import type { TemplateNode, TemplateTree } from './template.types';
+import { TEMPLATE_VERSION, type TemplateNode, type TemplateTree } from './template.types';
 
 /**
  * Starter templates every user sees. Texts are message keys (`src/i18n/locales/<lang>/template.json`),
@@ -34,7 +34,12 @@ const daily = (time: string): Partial<TemplateNode> => ({
   repeatAfter: 1,
 });
 
-const tree = (root: TemplateNode): TemplateTree => ({ version: 1, kind: 'project', root, relations: [] });
+const tree = (root: TemplateNode): TemplateTree => ({
+  version: TEMPLATE_VERSION,
+  kind: 'project',
+  root,
+  relations: [],
+});
 
 export interface BuiltinTemplate {
   key: string;
@@ -102,6 +107,26 @@ export const BUILTIN_TEMPLATES: readonly BuiltinTemplate[] = [
         task('template.daily.tomorrow', daily('21:00')),
       ]),
     ),
+  },
+  {
+    key: 'daily-checklist',
+    description: 'template.checklist.description',
+    tree: {
+      version: TEMPLATE_VERSION,
+      kind: 'task',
+      root: task('template.checklist.name', {
+        ...daily('20:00'),
+        isChecklist: true,
+        checklist: [
+          'template.checklist.water',
+          'template.checklist.move',
+          'template.checklist.read',
+          'template.checklist.tidy',
+          'template.checklist.sleep',
+        ],
+      }),
+      relations: [],
+    },
   },
 ];
 

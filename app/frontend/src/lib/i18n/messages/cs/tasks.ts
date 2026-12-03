@@ -40,6 +40,28 @@ export const messages: Record<keyof typeof en, Message> = {
 
 	'tasks.details.editDescription': 'Upravit popis',
 	'tasks.details.noDescription': 'Bez popisu',
+	// Checklist mode
+	'tasks.checklist.mode': 'Obsah úkolu',
+	'tasks.checklist.modeText': 'Text',
+	'tasks.checklist.modeChecklist': 'Checklist',
+	'tasks.checklist.confirmToChecklist': 'Převést popis na checklist? Každý řádek se stane položkou.',
+	'tasks.checklist.confirmToText':
+		'Převést checklist na text? Každá položka se stane řádkem popisu a zaškrtnutí se ztratí.',
+	'tasks.checklist.switch': 'Převést',
+	'tasks.checklist.title': 'Checklist',
+	'tasks.checklist.empty': 'Zatím žádné položky.',
+	'tasks.checklist.addPlaceholder': 'Napište položku a stiskněte Enter',
+	'tasks.checklist.addLabel': 'Nová položka checklistu',
+	'tasks.checklist.itemLabel': 'Položka checklistu',
+	'tasks.checklist.editItem': 'Upravit položku',
+	'tasks.checklist.deleteItem': 'Smazat položku',
+	'tasks.checklist.moveUp': 'Posunout nahoru',
+	'tasks.checklist.moveDown': 'Posunout dolů',
+	'tasks.checklist.loadFailed': 'Checklist se nepodařilo načíst.',
+	'tasks.checklist.count': '{done}/{total}',
+	'tasks.checklist.countLabel': 'Splněno {done} z {total} položek checklistu',
+	'tasks.checklist.completePrompt': 'Všechny položky jsou zaškrtnuté. Dokončit úkol?',
+	'tasks.checklist.complete': 'Dokončit',
 	'tasks.details.overdue': 'Po termínu',
 	'tasks.details.editRepeat': 'Upravit opakování',
 	'tasks.details.change': 'Kliknutím změníte',
@@ -137,7 +159,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'tasks.repeat.end.until': 'K datu',
 	'tasks.repeat.end.count': 'Po',
 	'tasks.repeat.occurrences': 'dalších opakováních, včetně tohoto',
-	'tasks.repeat.resetSubtasks': 'Při každém opakování odškrtnout podúkoly',
+	'tasks.repeat.resetSubtasks': 'Při každém opakování odškrtnout podúkoly a položky checklistu',
 	'tasks.repeat.hint':
 		'Když úkol označíte jako hotový, znovu se otevře s dalším termínem, dokud řada neskončí. Datum se počítá v časovém pásmu nastaveném ve vašem profilu.',
 	'tasks.repeat.nextCycle': 'Hotovo. Úkol se opakuje: další termín {date}.',
@@ -209,6 +231,9 @@ export const messages: Record<keyof typeof en, Message> = {
 	'tasks.repeat.history.late': 'pozdě',
 	'tasks.repeat.history.dueFor': 'termín {date}',
 	'tasks.repeat.history.loadFailed': 'Historii se nepodařilo načíst.',
+	'tasks.repeat.history.items': '{done}/{total} položek',
+	'tasks.repeat.history.successRate': 'Splněno {rate} % položek checklistu',
+	'tasks.repeat.history.recent': 'Splněné položky checklistu v posledních cyklech',
 	'tasks.details.afterProjectDeadline': 'Po termínu projektu ({date})',
 	'tasks.repeat.untilProjectDeadline': 'Opakuje se do termínu projektu ({date})'
 };

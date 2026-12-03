@@ -10,6 +10,7 @@ import { TaskRelation, type RelationKind } from '../task-relation/task-relation.
 import { TaskReminder } from '../task-reminder/task-reminder.entity';
 import { TaskAssignee } from '../task-assignee/task-assignee.entity';
 import { Comment } from '../comment/comment.entity';
+import { ChecklistItem, MAX_CHECKLIST_ITEMS, MAX_CHECKLIST_TITLE } from '../checklist-item/checklist-item.entity';
 import { SUPPORTED_LANGUAGES, Translator } from '../../i18n/translator.service';
 import { daysBeforeAt, safeTimeZone, toZoned } from '../../common/zoned-time';
 import { Template } from './template.entity';
@@ -158,6 +159,16 @@ export class TemplateService {
       reminders.set(Number(r.nodeId), list);
     }
 
+    const checklists = new Map<number, string[]>();
+    const checklistIds = all.filter((n) => n.type === NodeType.TASK && n.isChecklist).map((n) => n.id);
+    if (checklistIds.length) {
+      const rows = await m.getRepository(ChecklistItem).find({
+        where: { nodeId: In(checklistIds) },
+        order: { position: 'ASC', id: 'ASC' },
+      });
+      for (const r of rows) checklists.set(r.nodeId, [...(checklists.get(r.nodeId) ?? []), r.title]);
+    }
+
     const relations: { nodeId: number; relatedId: number; kind: RelationKind }[] = (
       await m
         .getRepository(TaskRelation)
@@ -184,7 +195,7 @@ export class TemplateService {
     }
 
     const { timeZone } = await this.userSettings(userId);
-    return buildTree({ root, labels, reminders, relations, buckets, timeZone });
+    return buildTree({ root, labels, reminders, checklists, relations, buckets, timeZone });
   }
 
   /** The tree of a built-in, its texts in `language`. */
@@ -258,6 +269,7 @@ export class TemplateService {
                 }
               : {}),
             repeatResetSubtasks: n.repeatResetSubtasks !== false,
+            isChecklist: !isProject && n.isChecklist === true,
             bucketId: bucket?.id ?? null,
           }),
         );
@@ -270,6 +282,17 @@ export class TemplateService {
         await m.getRepository(TaskAssignee).insert(tasks.map((t) => ({ node: { id: t.id }, user: { id: userId } })));
 
       await this.attachLabels(m, userId, planned, created);
+
+      const items = planned.flatMap((p) =>
+        p.node.type === 'task' && p.node.isChecklist
+          ? (p.node.checklist ?? [])
+              .map((t) => t.trim().slice(0, MAX_CHECKLIST_TITLE))
+              .filter((t) => t.length > 0)
+              .slice(0, MAX_CHECKLIST_ITEMS)
+              .map((title, i) => ({ nodeId: created[p.index].id, title, position: i + 1, done: false }))
+          : [],
+      );
+      if (items.length) await m.getRepository(ChecklistItem).insert(items);
 
       const relations = tree.relations.filter((r) => created[r.from] && created[r.to] && r.from !== r.to);
       if (relations.length)

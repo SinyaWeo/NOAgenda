@@ -33,6 +33,7 @@ import { ProjectUserModule } from './modules/project-user/project-user.module';
 import { ProjectTeamModule } from './modules/project-team/project-team.module';
 import { TaskReminderModule } from './modules/task-reminder/task-reminder.module';
 import { TaskCompletionModule } from './modules/task-completion/task-completion.module';
+import { ChecklistItemModule } from './modules/checklist-item/checklist-item.module';
 import { SavedFilterModule } from './modules/saved-filter/saved-filter.module';
 import { TemplateModule } from './modules/template/template.module';
 import { CalendarFeedModule } from './modules/calendar-feed/calendar-feed.module';
@@ -107,6 +108,7 @@ import { MailModule } from './modules/mail/mail.module';
     ProjectTeamModule,
     TaskReminderModule,
     TaskCompletionModule,
+    ChecklistItemModule,
     SavedFilterModule,
     TemplateModule,
     CalendarFeedModule,

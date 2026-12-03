@@ -148,6 +148,23 @@ s, _ = call('GET', COMP, None, A); check('alice reads completion history', s, 20
 s, _ = call('GET', COMP, None, Bt); check('bob cannot read completion history of alice\'s task', s, 404)
 s, _ = call('GET', '/tasks/abc/completions', None, A); check('completion history id is validated', s, 400)
 
+# --- 3b'. checklist items follow the task's access (404 without it)
+s, ck = call('POST', '/tasks', {'title': 'secret checklist', 'projectId': pid, 'isChecklist': True}, A); check('alice creates a checklist task', s, 201)
+CK = f'/tasks/{ck["id"]}/checklist'
+s, ci = call('POST', CK, {'title': 'secret item'}, A); check('alice adds a checklist item', (s, ci['total']), (201, 1))
+CKI = f'{CK}/{ci["item"]["id"]}'
+for name, m, path, body in [
+    ('bob lists checklist', 'GET', CK, None),
+    ('bob adds checklist item', 'POST', CK, {'title': 'x'}),
+    ('bob ticks checklist item', 'PATCH', CKI, {'done': True}),
+    ('bob deletes checklist item', 'DELETE', CKI, None),
+    ('bob reorders checklist', 'PUT', f'{CK}/order', {'ids': [ci['item']['id']]}),
+]:
+    s, _ = call(m, path, body, Bt); check(name + ' denied', s, 404)
+s, ok = call('POST', '/tasks', {'title': 'other checklist', 'isChecklist': True}, A)
+s, _ = call('PATCH', f'/tasks/{ok["id"]}/checklist/{ci["item"]["id"]}', {'done': True}, A); check('an item of another task is 404', s, 404)
+s, _ = call('POST', '/projects', {'name': 'no checklist', 'isChecklist': True}, A); check('a project cannot be a checklist', s, 400)
+
 # --- 3c. Dependencies (Gantt, mind map) and rescheduling follow the same rules
 s, g2 = call('POST', '/tasks', {'title': 'after secret', 'projectId': pid, 'startDate': '2026-03-02T11:00:00.000Z', 'dueDate': '2026-03-04T11:00:00.000Z'}, A)
 gid = g2['id']
@@ -294,6 +311,14 @@ s, _ = call('GET', f'/nodes/{pid}/tree', None, Bt); check('bob(read) can read tr
 s, shared = call('GET', OCC, None, Bt); check('bob(read) sees the shared cycles', (s, len([o for o in shared if o['taskId'] == rt['id']])), (200, 3))
 s, _ = call('GET', COMP, None, Bt); check('bob(read) reads completion history', s, 200)
 s, _ = call('PUT', f'/tasks/{tid}', {'title': 'x'}, Bt); check('bob(read) cannot edit', s, 403)
+s, _ = call('GET', CK, None, Bt); check('bob(read) reads the checklist', s, 200)
+for name, m, path, body in [
+    ('add', 'POST', CK, {'title': 'x'}),
+    ('tick', 'PATCH', CKI, {'done': True}),
+    ('delete', 'DELETE', CKI, None),
+    ('reorder', 'PUT', f'{CK}/order', {'ids': [ci['item']['id']]}),
+]:
+    s, _ = call(m, path, body, Bt); check(f'bob(read) cannot {name} checklist items', s, 403)
 s, gd = call('GET', DEPS, None, Bt); check('bob(read) sees the arrow but may not edit', (s, len(gd['dependencies']), gd['editable']), (200, 1, []))
 s, _ = call('POST', '/tasks/schedule', SCHED, Bt); check('bob(read) cannot reschedule', s, 403)
 s, _ = call('POST', '/comments', {'content': 'hi', 'taskId': tid}, Bt); check('bob(read) cannot comment', s, 403)
@@ -305,6 +330,7 @@ s, _ = call('PUT', f'/projects/{pid}/buckets/{bks[0]["id"]}', {'title': 'x'}, Bt
 s, _ = call('GET', f'/projects/{pid}/buckets', None, C); check('carol cannot read buckets', s, 404)
 s, _ = call('PUT', f'/projects/{pid}/users/{bid}', {'permission': 'write'}, A); check('alice upgrades bob to write', s, [200, 204])
 s, r = call('PUT', f'/tasks/{tid}', {'title': 'edited by bob'}, Bt); check('bob(write) can edit', s, 200)
+s, r = call('PATCH', CKI, {'done': True}, Bt); check('bob(write) ticks a checklist item', (s, r['allDone']), (200, True))
 s, gd = call('GET', DEPS, None, Bt); check('bob(write) may edit both bars', (s, sorted(gd['editable'])), (200, sorted([tid, gid])))
 s, _ = call('POST', '/tasks/schedule', SCHED, Bt); check('bob(write) can reschedule', s, 200)
 s, _ = call('POST', f'/projects/{pid}/buckets', {'title': 'x', 'status': 'open'}, Bt); check('bob(write) cannot add buckets', s, 403)

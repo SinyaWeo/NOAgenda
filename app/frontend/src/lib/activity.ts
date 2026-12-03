@@ -86,6 +86,16 @@ export function describeActivity(e: ActivityEntry, t: Translate): string {
 				? say('label.added', { label: labelTitleOf(c.to, c.toKey, t) })
 				: say('label.removed', { label: labelTitleOf(c?.from, c?.fromKey, t) });
 		}
+		case 'task.checklist_changed': {
+			const item = change(e, 'item');
+			const done = change(e, 'done');
+			const from = typeof item?.from === 'string' ? item.from : '';
+			const to = typeof item?.to === 'string' ? item.to : '';
+			if (done) return say(done.to ? 'checklist.checked' : 'checklist.unchecked', { item: to });
+			if (!from) return say('checklist.added', { item: to });
+			if (!to) return say('checklist.removed', { item: from });
+			return say('checklist.renamed', { from, item: to });
+		}
 		case 'task.relation_changed':
 		case 'project.relation_changed': {
 			const c = change(e, 'relation');

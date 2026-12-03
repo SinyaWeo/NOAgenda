@@ -67,6 +67,12 @@ export const messages: Record<keyof typeof en, Message> = {
 	'activity.shareLink.expires': 'Platnost do {date}',
 	'activity.action.label.added': '{actor}: přidán štítek {label} k „{title}“',
 	'activity.action.label.removed': '{actor}: odebrán štítek {label} z „{title}“',
+	'activity.action.checklist.added': '{actor}: přidána položka checklistu „{item}“ do „{title}“',
+	'activity.action.checklist.removed': '{actor}: odebrána položka checklistu „{item}“ z „{title}“',
+	'activity.action.checklist.renamed':
+		'{actor}: položka checklistu „{from}“ přejmenována na „{item}“ v „{title}“',
+	'activity.action.checklist.checked': '{actor}: zaškrtnuto „{item}“ v „{title}“',
+	'activity.action.checklist.unchecked': '{actor}: odškrtnuto „{item}“ v „{title}“',
 	'activity.action.relation.added': '{actor}: přidán vztah u „{title}“: {kind} „{other}“',
 	'activity.action.relation.removed': '{actor}: odebrán vztah u „{title}“: {kind} „{other}“',
 	'activity.action.attachment.added': '{actor}: přiložena příloha {file} k „{title}“',

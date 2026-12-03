@@ -4,6 +4,7 @@ import { BUCKET_STATUSES } from '../node/node.service';
 import { dayDiff, toZoned, type Zoned } from '../../common/zoned-time';
 import {
   MAX_TEMPLATE_DEPTH,
+  TEMPLATE_VERSION,
   type TemplateBucket,
   type TemplateNode,
   type TemplateTree,
@@ -135,7 +136,7 @@ export function toTemplateTree(
     return out;
   };
 
-  const tree: TemplateTree = { version: 1, kind: 'project', root: convert(root, null), relations: [] };
+  const tree: TemplateTree = { version: TEMPLATE_VERSION, kind: 'project', root: convert(root, null), relations: [] };
   const a = anchor as Day | null;
   return {
     tree,

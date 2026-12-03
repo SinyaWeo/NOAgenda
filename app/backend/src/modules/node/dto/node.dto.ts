@@ -157,6 +157,11 @@ export class TaskCreateDto extends NodeCommonDto {
   @IsOptional()
   @IsBoolean()
   inbox?: boolean;
+
+  /** Checklist mode: the body is a list of items instead of the description (switching converts one into the other). */
+  @IsOptional()
+  @IsBoolean()
+  isChecklist?: boolean;
 }
 
 export class TaskUpdateDto extends NodeCommonDto {
@@ -170,6 +175,11 @@ export class TaskUpdateDto extends NodeCommonDto {
   @IsOptional()
   @IsBoolean()
   inbox?: boolean;
+
+  /** Checklist mode: the body is a list of items instead of the description (switching converts one into the other). */
+  @IsOptional()
+  @IsBoolean()
+  isChecklist?: boolean;
 }
 
 export class ProjectCreateDto extends NodeCommonDto {
