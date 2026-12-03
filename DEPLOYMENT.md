@@ -191,6 +191,14 @@ to Caddy on loopback. Traffic: browser -(https)-> Apache -> Caddy `127.0.0.1:808
    reaching clients (it normally is: `docker/preflight.sh remote` checks it).
    Then `a2ensite example.net`, `certbot --apache -d example.net`, `apachectl configtest`, `systemctl reload apache2`.
    Other vhosts are unaffected. Make sure they all serve HTTPS with a valid certificate too (`certbot certificates`).
+3. Post-quantum TLS (hybrid `X25519MLKEM768` key exchange; no certificate change needed): Apache's `mod_ssl` must use
+   OpenSSL 3.5 or newer (`openssl version`; e.g. Debian 13). Older releases such as Debian 12 or
+   Ubuntu 24.04 cannot offer it, so upgrade the OS instead of building OpenSSL yourself. With 3.5+ it is on by default;
+   if `SSLOpenSSLConfCmd Curves`/`Groups` is set anywhere (`grep -rn SSLOpenSSLConfCmd /etc/apache2/ /etc/letsencrypt/`),
+   put the hybrid first: `SSLOpenSSLConfCmd Groups X25519MLKEM768:X25519:prime256v1:secp384r1`. Check with an OpenSSL 3.5+
+   client (e.g. `docker run --rm alpine:3.22 sh -c 'apk add -q openssl && openssl s_client ...'`):
+   `openssl s_client -connect example.net:443 -servername example.net -tls1_3 -groups X25519MLKEM768 -brief </dev/null`
+   must print `Negotiated TLS1.3 group: X25519MLKEM768`. (When Caddy terminates TLS itself, it is on by default.)
 
 ## Several instances on one host (e.g. production plus a public demo)
 
