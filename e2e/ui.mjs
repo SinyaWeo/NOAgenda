@@ -229,9 +229,25 @@ await page.waitForSelector(`a:has-text("Inbox two ${run}")`);
 ok('the Inbox page lists the tasks and the idea', (await text()).includes(`Inbox one ${run}`) && (await text()).includes(`Idea ${run}`) && (await text()).includes(`Single ${run}`));
 ok('a line without +Project goes to the Inbox, one with it does not', (await text()).includes(`Plain task ${run}`) && !(await text()).includes(`Token task ${run}`));
 ok('the second line of a single task is not a task of its own', (await page.locator('a[href^="/tasks/"]', { hasText: 'its description' }).count()) === 0);
-await page.locator('li', { hasText: `Inbox two ${run}` }).locator('button[aria-label="Mark as sorted"]').click();
-await page.waitForSelector(`a:has-text("Inbox two ${run}")`, { state: 'detached' });
-ok('"Mark as sorted" takes a task out of the Inbox', !(await text()).includes(`Inbox two ${run}`));
+// Sorting: every action is in words and says where the item went; Undo puts it back.
+const inboxRow = (s) => page.locator('li', { has: page.locator(`a:has-text("${s}")`) });
+const keepTask = async (s) => {
+  await inboxRow(s).locator('button[aria-label="More actions"]').click();
+  await page.locator('button:visible', { hasText: 'Keep as a personal task' }).click();
+  await page.waitForSelector(`a:has-text("${s}")`, { state: 'detached' });
+};
+await keepTask(`Inbox two ${run}`);
+ok('"Keep as a personal task" takes a task out of the Inbox', !(await text()).includes(`Inbox two ${run}`));
+ok('...and the toast says where it went', (await text()).includes('you will find it under Tasks'));
+await page.locator('[role=alert] button:visible', { hasText: 'Undo' }).click();
+await page.waitForSelector(`a:has-text("Inbox two ${run}")`);
+ok('Undo puts it back in the Inbox', (await text()).includes(`Inbox two ${run}`));
+await keepTask(`Inbox two ${run}`);
+await inboxRow(`Inbox one ${run}`).locator('button[aria-label="Move to project"]').click();
+await page.locator('input[placeholder="Search projects"]:visible').fill('UI Proj');
+await page.locator('button:visible', { hasText: 'UI Project' }).first().click();
+await page.waitForSelector(`a:has-text("Inbox one ${run}")`, { state: 'detached' });
+ok('"Move to project" with a search moves the task into the project', (await text()).includes('Moved to UI Project'));
 
 // ---------- labels: friendly duplicate error
 await page.goto(BASE + '/labels');
