@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { apiGetAuth, apiPatchAuth } from '#lib/api.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t } from '#lib/i18n/index.js';
 	import {
 		canMove,
 		findDropTarget,
+		flowNodeHref,
+		flowNodeIdAt,
 		IDEA_HEADER,
 		IDEA_NODE,
 		ideaColumn,
@@ -213,6 +216,18 @@
 		}
 	}
 
+	/**
+	 * Double-clicking a project, task or idea opens it. Runs in the capture phase: the pane's zoom handler
+	 * would otherwise take a double-click on a node that cannot be dragged and zoom in instead.
+	 */
+	function openNode(event: MouseEvent) {
+		const id = flowNodeIdAt(event.target);
+		const href = id === null ? null : flowNodeHref(id, byId);
+		if (!href) return;
+		event.stopPropagation();
+		void goto(href);
+	}
+
 	onMount(() => {
 		void loadMindmapTree(projectId);
 	});
@@ -226,6 +241,7 @@
 			fitView
 			fitViewOptions={{ padding: 0.1 }}
 			minZoom={0.05}
+			ondblclickcapture={openNode}
 			onnodedragstop={onMmNodeDragStop}
 			connectionRadius={60}
 			isValidConnection={deps.isValidConnection}

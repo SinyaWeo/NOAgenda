@@ -3,7 +3,8 @@
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { errMessage } from '#lib/errors.js';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { apiGetAuth, apiPostAuth, apiPutAuth, apiDeleteAuth } from '#lib/api.js';
 	import { getCurrentUser } from '#lib/auth.svelte.js';
@@ -32,6 +33,8 @@
 	/** Bumped on every save, so an open history reloads. */
 	let historyVersion = $state(0);
 	let showDone = $state(false);
+	/** The idea opened from elsewhere (`/ideas#idea-<id>`, e.g. by double-clicking it on the mind map). */
+	let highlightId = $state<number | null>(null);
 
 	const openIdeas = $derived(ideas.filter((i) => !i.done));
 	const doneIdeas = $derived(ideas.filter((i) => i.done));
@@ -122,7 +125,19 @@
 			error = errMessage(e);
 		}
 		loading = false;
+		await revealLinkedIdea();
 	});
+
+	/** Scroll to and highlight the idea named in the URL fragment, if it is on the page. */
+	async function revealLinkedIdea() {
+		const id = Number(/^#idea-(\d+)$/.exec(page.url.hash)?.[1]);
+		const idea = ideas.find((i) => i.id === id);
+		if (!idea) return;
+		if (idea.done) showDone = true;
+		highlightId = idea.id;
+		await tick();
+		document.getElementById(`idea-${idea.id}`)?.scrollIntoView({ block: 'center' });
+	}
 </script>
 
 <PageHeader title={t('ideas.title')} subtitle={t('ideas.subtitle')} />
@@ -194,7 +209,12 @@
 {/if}
 
 {#snippet ideaCard(idea: Idea)}
-	<Card class="max-w-none p-4 flex flex-col gap-3">
+	<Card
+		id="idea-{idea.id}"
+		class="max-w-none p-4 flex flex-col gap-3 scroll-mt-4 {highlightId === idea.id
+			? 'ring-2 ring-primary-500'
+			: ''}"
+	>
 		<div class="flex items-start justify-between gap-2 text-xs text-gray-500 dark:text-gray-400">
 			<span class="min-w-0 truncate">
 				{#if !idea.isMine}

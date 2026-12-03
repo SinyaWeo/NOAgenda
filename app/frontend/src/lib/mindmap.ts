@@ -119,6 +119,24 @@ export function ideaColumn(
 	};
 }
 
+/** The part of a DOM element `flowNodeIdAt` needs (duck-typed, so it also runs outside a browser). */
+type Closest = { closest?: (selector: string) => { dataset: DOMStringMap } | null };
+
+/** The id of the map node an event happened on (its element or anything inside it), or null off the nodes. */
+export function flowNodeIdAt(target: EventTarget | null): string | null {
+	return (target as Closest | null)?.closest?.('.svelte-flow__node')?.dataset.id ?? null;
+}
+
+/** Where opening a map node leads: its project or task page, or the idea on the Ideas page; null for anything else. */
+export function flowNodeHref(id: string, byId: Map<number, AppNode>): string | null {
+	if (id === IDEA_HEADER) return null;
+	if (id.startsWith(IDEA_NODE)) return `/ideas#idea-${id.slice(IDEA_NODE.length)}`;
+	const node = byId.get(Number(id));
+	if (node?.type === 'project') return `/projects/${node.id}`;
+	if (node?.type === 'task') return `/tasks/${node.id}`;
+	return null;
+}
+
 /** The project a node belongs to (itself for a project), or null for a personal task tree. Cycle-safe. */
 export function projectOf(id: number, byId: Map<number, AppNode>): AppNode | null {
 	const seen = new Set<number>();

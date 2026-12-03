@@ -18,6 +18,8 @@
 		canDropOn,
 		canMove,
 		findDropTarget,
+		flowNodeHref,
+		flowNodeIdAt,
 		isDependencyEdge,
 		layoutForest,
 		NODE_W,
@@ -173,6 +175,18 @@
 		}
 	}
 
+	/**
+	 * Double-clicking a project, task or idea opens it. Runs in the capture phase: the pane's zoom handler
+	 * would otherwise take a double-click on a node that cannot be dragged and zoom in instead.
+	 */
+	function openNode(event: MouseEvent) {
+		const id = flowNodeIdAt(event.target);
+		const href = id === null ? null : flowNodeHref(id, byId);
+		if (!href) return;
+		event.stopPropagation();
+		void goto(href);
+	}
+
 	onMount(async () => {
 		if (authSession.status === 'unauthenticated') {
 			goto('/user/login');
@@ -219,6 +233,7 @@
 				fitView
 				fitViewOptions={{ padding: 0.1 }}
 				minZoom={0.05}
+				ondblclickcapture={openNode}
 				onnodedragstop={handleNodeDragStop}
 				connectionRadius={60}
 				isValidConnection={deps.isValidConnection}

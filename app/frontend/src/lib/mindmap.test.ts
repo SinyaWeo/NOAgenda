@@ -7,6 +7,9 @@ import {
 	dependencyEdges,
 	dependencyOfEdge,
 	findDropTarget,
+	flowNodeHref,
+	flowNodeIdAt,
+	IDEA_HEADER,
 	IDEA_GAP,
 	ideaColumn,
 	isIdeaNode,
@@ -145,5 +148,34 @@ describe('ideaColumn', () => {
 	it('tells idea nodes from tree nodes', () => {
 		expect(isIdeaNode({ id: 'idea-7' })).toBe(true);
 		expect(isIdeaNode({ id: '7' })).toBe(false);
+	});
+});
+
+describe('opening a map node', () => {
+	const node = (id: number, type: AppNode['type']) => ({ id, type, createdAt: '', updatedAt: '' }) as AppNode;
+	const byId = new Map<number, AppNode>([
+		[1, node(1, 'project')],
+		[2, node(2, 'task')]
+	]);
+
+	it('links projects, tasks and ideas to their pages', () => {
+		expect(flowNodeHref('1', byId)).toBe('/projects/1');
+		expect(flowNodeHref('2', byId)).toBe('/tasks/2');
+		expect(flowNodeHref('idea-7', byId)).toBe('/ideas#idea-7');
+	});
+
+	it('opens nothing for the ideas header or an unknown node', () => {
+		expect(flowNodeHref(IDEA_HEADER, byId)).toBeNull();
+		expect(flowNodeHref('99', byId)).toBeNull();
+	});
+
+	it('finds the node an event happened inside', () => {
+		const inNode = {
+			closest: (sel: string) => (sel === '.svelte-flow__node' ? { dataset: { id: '2' } } : null)
+		};
+		const offNode = { closest: () => null };
+		expect(flowNodeIdAt(inNode as unknown as EventTarget)).toBe('2');
+		expect(flowNodeIdAt(offNode as unknown as EventTarget)).toBeNull();
+		expect(flowNodeIdAt(null)).toBeNull();
 	});
 });

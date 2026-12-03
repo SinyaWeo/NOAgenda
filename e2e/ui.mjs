@@ -325,6 +325,24 @@ ok('dropping a Kanban card on "No status" clears its status', (await api(page, `
 await page.getByRole('listitem').filter({ hasText: 'Daily standup' }).dragTo(page.getByRole('group', { name: 'To do' }));
 await inColumn('To do').waitFor();
 
+// MindMap: double-clicking a task, the project or an idea opens it.
+const mapIdea = (await api(page, '/ideas', 'POST', { text: `Map idea ${run}`, projectId: Number(projectId) })).body;
+const mapNode = (name) => page.locator('.svelte-flow__node').filter({ hasText: name });
+await page.goto(`${BASE}/projects/${projectId}?view=mindmap`);
+await mapNode('Daily standup').dblclick();
+await page.waitForURL(new RegExp(`/tasks/${repeatId}$`));
+ok('double-clicking a task on the MindMap opens it', true);
+await page.goto(`${BASE}/projects/${projectId}?view=mindmap`);
+await mapNode(`Map idea ${run}`).dblclick();
+await page.waitForURL(new RegExp(`/ideas#idea-${mapIdea.id}$`));
+await page.locator(`#idea-${mapIdea.id}.ring-2`).waitFor();
+ok('double-clicking an idea on the MindMap shows it highlighted on the Ideas page', true);
+await page.goto(`${BASE}/mindmap`);
+await mapNode('UI Project').first().dblclick();
+await page.waitForURL(new RegExp(`/projects/${projectId}$`));
+ok('double-clicking a project on the global MindMap opens it', true);
+await api(page, `/ideas/${mapIdea.id}`, 'DELETE');
+
 // Subproject: created from the parent's page, linked both ways.
 await page.goto(`${BASE}/projects/${projectId}`);
 await page.click('a:has-text("New subproject")');
