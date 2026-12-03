@@ -14,7 +14,7 @@
 
 	/**
 	 * One input for everything: Enter is a new line, the buttons decide what it becomes: one task (with several
-	 * lines, the first is its title and the rest its description), one task per line, or the whole text as one
+	 * lines, the first is its title and the whole text, first line included, its description), one task per line, or the whole text as one
 	 * idea. The project comes only from a `+Project` token (a task: on its own line; an idea: the first one in the
 	 * text); without one the result goes to the Inbox. Ctrl/Cmd+Enter is the first button (one task).
 	 */
@@ -71,16 +71,18 @@
 		);
 	}
 
-	/** One task: the first line (quick add tokens included) is the title, the lines below it the description. */
+	/**
+	 * One task: the first line (quick add tokens read) is the title; with several lines the description is that
+	 * title followed by the lines below the first.
+	 */
 	async function addSingleTask() {
 		const [first] = parsedLines;
 		if (!first) return;
-		const description = text
+		const rest = text
 			.trim()
 			.split(/\r\n|\r|\n/)
-			.slice(1)
-			.join('\n')
-			.trim();
+			.slice(1);
+		const description = multiline ? [first.title, ...rest].join('\n').trim() : '';
 		const kept = text;
 		await createTasks([{ line: first, ...(description ? { description } : {}) }], () => kept);
 	}
