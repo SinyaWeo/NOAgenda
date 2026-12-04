@@ -35,6 +35,9 @@ describe('ProjectController', () => {
             assertWrite: jest.fn(),
             assertAdmin: jest.fn(),
             assertCanModify: jest.fn(),
+            assertCanArchive: jest.fn(),
+            assertCanUnarchive: jest.fn(),
+            archivedRoot: jest.fn(async () => null),
             assertCanUseAsParent: jest.fn(),
             assertProjectParent: jest.fn(),
             assertCanReparent: jest.fn(),
@@ -75,7 +78,7 @@ describe('ProjectController', () => {
       .spyOn(service, 'findById')
       .mockResolvedValue({ id: 4, name: 'P' } as Awaited<ReturnType<ProjectService['findById']>>);
     const res = await controller.findById(4, { user: { userId: 7 } } as Parameters<ProjectController['findById']>[1]);
-    expect(res).toMatchObject({ id: 4, access: 'admin', canRemove: false });
+    expect(res).toMatchObject({ id: 4, access: 'admin', canRemove: false, archivedRoot: null });
   });
 
   it('edit, archive and delete use the shared node rules, not an owner-only check', async () => {
@@ -89,7 +92,8 @@ describe('ProjectController', () => {
     });
     await controller.update(4, { name: 'Renamed' }, req);
     await controller.archive(4, req);
-    expect(access.assertCanModify).toHaveBeenCalledTimes(2);
+    expect(access.assertCanModify).toHaveBeenCalledTimes(1);
+    expect(access.assertCanArchive).toHaveBeenCalledTimes(1);
     expect(access.assertCanRemove).not.toHaveBeenCalled();
     access.assertCanRemove.mockRejectedValueOnce(new ForbiddenException());
     await expect(controller.remove(4, req)).rejects.toBeInstanceOf(ForbiddenException);
@@ -101,7 +105,7 @@ describe('ProjectController', () => {
       { id: 1, name: 'Mine', ownerId: 7 },
       { id: 2, name: 'Shared', ownerId: 9 },
     ] as Awaited<ReturnType<ProjectService['findAll']>>);
-    const res = await controller.findAll(req);
+    const res = await controller.findAll(req, {});
     expect(res.find((p) => p.id === 1)?.owner).toBeUndefined();
     expect(res.find((p) => p.id === 2)?.owner).toEqual({ id: 9, username: 'u9', name: 'User 9' });
   });

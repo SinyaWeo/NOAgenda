@@ -17,7 +17,7 @@ import { NodeService, NodeFilter } from './node.service';
 import { NodeAccessService } from './node-access.service';
 import { Permission } from '../project-user/project-user.entity';
 import { normalizeParentRefs } from './node-payload';
-import { NodeCreateDto, NodeUpdateDto, NodeMoveDto, NodeListQueryDto } from './dto/node.dto';
+import { archiveScope, NodeCreateDto, NodeUpdateDto, NodeMoveDto, NodeListQueryDto } from './dto/node.dto';
 import { Node, NodeType } from './node.entity';
 
 /** A node as returned to the client; projects also carry the caller's permission on them. */
@@ -42,7 +42,7 @@ export class NodeController {
     if (q.order) filter.order = q.order;
     if (q.page) filter.page = q.page;
     if (q.limit) filter.limit = q.limit;
-    if (q.includeArchived === 'true') filter.includeArchived = true;
+    filter.archived = archiveScope(q);
     const nodes: NodeWithAccess[] = await this.nodeService.findAll(filter);
     const projects = nodes.filter((n) => n.type === NodeType.PROJECT);
     if (projects.length) {
@@ -140,7 +140,7 @@ export class NodeController {
   async archive(@Param('id') id: number, @Request() req: AuthRequest): Promise<Node> {
     const existing = await this.nodeService.findById(Number(id));
     if (!existing) throw new NotFoundException();
-    await this.access.assertCanModify(req.user.userId, existing);
+    await this.access.assertCanArchive(req.user.userId, existing);
     const node = await this.nodeService.archive(Number(id), req.user.userId);
     if (!node) throw new NotFoundException();
     return node;
@@ -150,7 +150,7 @@ export class NodeController {
   async unarchive(@Param('id') id: number, @Request() req: AuthRequest): Promise<Node> {
     const existing = await this.nodeService.findById(Number(id));
     if (!existing) throw new NotFoundException();
-    await this.access.assertCanModify(req.user.userId, existing);
+    await this.access.assertCanUnarchive(req.user.userId, existing);
     const node = await this.nodeService.unarchive(Number(id), req.user.userId);
     if (!node) throw new NotFoundException();
     return node;

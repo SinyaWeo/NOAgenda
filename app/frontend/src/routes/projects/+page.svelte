@@ -2,9 +2,11 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { errMessage } from '#lib/errors.js';
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
 	import { apiGetAuth } from '#lib/api.js';
 	import type { Project } from '#lib/types.js';
-	import { Alert, Button, Card, Progressbar } from 'flowbite-svelte';
+	import { Alert, Button, Card, Checkbox, Progressbar } from 'flowbite-svelte';
 	import { t } from '#lib/i18n/index.js';
 	import { FolderOutline, PlusOutline } from 'flowbite-svelte-icons';
 	import { projectTree, type ProjectTreeRow } from '#lib/project-tree.js';
@@ -15,6 +17,16 @@
 	let taskStats = $state<Record<number, { total: number; done: number }>>({});
 	let loading = $state(true);
 	let error = $state('');
+	/** Archived projects (and what is inside them) are left out unless asked for; kept in the URL (`?archived=1`). */
+	const showArchived = $derived(page.url.searchParams.get('archived') === '1');
+
+	async function setShowArchived(on: boolean) {
+		const url = new URL(page.url.href);
+		if (on) url.searchParams.set('archived', '1');
+		else url.searchParams.delete('archived');
+		await goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
+		await load();
+	}
 	/** Top-level projects as cards, each with its subprojects (any depth, in tree order) listed inside. */
 	const groups = $derived.by(() => {
 		const out: { project: Project; below: ProjectTreeRow[] }[] = [];
@@ -25,10 +37,10 @@
 		return out;
 	});
 
-	onMount(async () => {
+	async function load() {
 		try {
 			const [ps, stats] = await Promise.all([
-				apiGetAuth<Project[]>('/projects'),
+				apiGetAuth<Project[]>(showArchived ? '/projects?includeArchived=true' : '/projects'),
 				apiGetAuth<Record<number, { total: number; done: number }>>('/projects/stats').catch(() => ({}))
 			]);
 			projects = ps;
@@ -38,11 +50,20 @@
 		} finally {
 			loading = false;
 		}
-	});
+	}
+
+	onMount(load);
 </script>
 
 <PageHeader title={t('projects.title')}>
 	{#snippet actions()}
+		<Checkbox
+			checked={showArchived}
+			onchange={(e) => setShowArchived((e.currentTarget as HTMLInputElement).checked)}
+			class="text-sm"
+		>
+			{t('archive.showArchived')}
+		</Checkbox>
 		<Button href="/projects/new"><PlusOutline class="w-4 h-4 mr-1" />{t('projects.new')}</Button>
 	{/snippet}
 </PageHeader>

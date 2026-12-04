@@ -15,16 +15,22 @@ const reminder = (over: Record<string, unknown> = {}, node: Record<string, unkno
   ...over,
 });
 
-function build(due: object[], claimResults: number[] = []) {
+function build(due: object[], claimResults: number[] = [], archivedAbove: number[] = []) {
   const repo: Mocks = {
     find: jest.fn(async () => due),
     update: jest.fn(async () => ({ affected: claimResults.shift() ?? 1 })),
+  };
+  // archivedRootsOf: an archived project above the given tasks
+  const manager: Mocks = {
+    query: jest.fn(async (_sql: string, ids: number[]) =>
+      ids.filter((id) => archivedAbove.includes(id)).map((start) => ({ start, id: 1, type: 'project', title: 'P' })),
+    ),
   };
   const notifications: Mocks = { notify: jest.fn(async () => undefined) };
   const assignees: Mocks = { findByTask: jest.fn(async () => [{ user: { id: 9 } }, { user: { id: 10 } }]) };
   return {
     svc: new TaskReminderService(
-      asMock<Repository<TaskReminder>>(repo),
+      asMock<Repository<TaskReminder>>({ ...repo, manager }),
       asMock<NotificationService>(notifications),
       asMock<TaskAssigneeService>(assignees),
     ),
@@ -72,6 +78,12 @@ describe('TaskReminderService.sendDue', () => {
     ]);
     expect(await svc.sendDue()).toBe(0);
     expect(repo.update).toHaveBeenCalledTimes(2);
+    expect(notifications.notify).not.toHaveBeenCalled();
+  });
+
+  it('does not announce reminders for tasks inside an archived project', async () => {
+    const { svc, notifications } = build([reminder({ id: 3 }, { id: 30 })], [], [30]);
+    expect(await svc.sendDue()).toBe(0);
     expect(notifications.notify).not.toHaveBeenCalled();
   });
 

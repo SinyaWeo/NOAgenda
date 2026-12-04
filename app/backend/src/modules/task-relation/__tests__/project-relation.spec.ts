@@ -40,6 +40,7 @@ describe('ProjectRelationController', () => {
       assertRead: jest.fn(),
       assertCanModify: jest.fn(),
       level: jest.fn(async () => Access.READ),
+      archivedRoot: jest.fn(async () => null),
     };
     events = { emit: jest.fn() };
     controller = new ProjectRelationController(

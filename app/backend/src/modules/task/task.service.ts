@@ -3,7 +3,7 @@
  * All existing TaskController routes continue to work unchanged.
  */
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { NodeService, NodeFilter, type ProjectDeadline } from '../node/node.service';
+import { NodeService, NodeFilter, type ArchiveScope, type ProjectDeadline } from '../node/node.service';
 import { Node, NodeType, NodeStatus } from '../node/node.entity';
 import { normalizeParentRefs } from '../node/node-payload';
 import { occurrencesBetween } from '../node/node-recurrence';
@@ -30,6 +30,8 @@ export interface TaskFilter {
   overdue?: boolean;
   /** Only tasks in the user's Inbox (`userId` is required for it). */
   inbox?: boolean;
+  /** Archived tasks and tasks below archived nodes (default: hidden, `NodeFilter.archived`). */
+  archived?: ArchiveScope;
 }
 
 /** A future cycle of a repeating task (read-only: the task itself holds only its current cycle). */
@@ -86,6 +88,7 @@ export class TaskService {
     if (filter?.includeUndated) nodeFilter.includeUndated = true;
     if (filter?.excludeDone) nodeFilter.excludeDone = true;
     if (filter?.inbox && filter.userId !== undefined) nodeFilter.inboxOf = filter.userId;
+    if (filter?.archived) nodeFilter.archived = filter.archived;
     if (filter?.overdue) nodeFilter.overdue = await this.nodeService.overdueBounds(filter.userId);
     const tasks = await this.nodeService.findAll(nodeFilter);
     return this.withProject(tasks, filter?.userId);

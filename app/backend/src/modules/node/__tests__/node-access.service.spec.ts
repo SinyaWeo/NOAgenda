@@ -1,9 +1,16 @@
 import { asMock } from '../../../common/__tests__/test-utils';
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Access, NodeAccessService } from '../node-access.service';
 import { NodeType } from '../node.entity';
 
-type N = { id: number; type: NodeType; ownerId?: number | null; createdBy?: number | null; parentId?: number | null };
+type N = {
+  id: number;
+  type: NodeType;
+  ownerId?: number | null;
+  createdBy?: number | null;
+  parentId?: number | null;
+  isArchived?: boolean;
+};
 
 function build(nodes: N[], grants: Record<number, string[]> = {}, assigned: [number, number][] = []) {
   const repo = {
@@ -16,32 +23,41 @@ function build(nodes: N[], grants: Record<number, string[]> = {}, assigned: [num
     manager: {
       // args: [projectId, userId, projectId, userId]
       query: jest.fn(async (sql: string, args: number[]) =>
-        sql.includes('ownerId')
-          ? // projectAncestors: each start project and every project above it
+        sql.includes('isArchived')
+          ? // archivedRootsOf: archived nodes at or above each start node, nearest first
             args.flatMap((start) => {
-              const out: { start: number; id: number; ownerId: number | null }[] = [];
-              let cur = nodes.find((n) => n.id === start && n.type === NodeType.PROJECT);
-              while (cur) {
-                out.push({ start, id: cur.id, ownerId: cur.ownerId ?? null });
-                cur = nodes.find((n) => n.id === cur?.parentId && n.type === NodeType.PROJECT);
+              const out: { start: number; id: number; type: string; title: null; name: null }[] = [];
+              for (let cur = nodes.find((n) => n.id === start); cur; cur = nodes.find((n) => n.id === cur?.parentId)) {
+                if (cur.isArchived) out.push({ start, id: cur.id, type: cur.type, title: null, name: null });
               }
               return out;
             })
-          : sql.includes('WITH RECURSIVE')
-            ? // projectIdsOf: the closest project above each start node
+          : sql.includes('ownerId')
+            ? // projectAncestors: each start project and every project above it
               args.flatMap((start) => {
-                let cur = nodes.find((n) => n.id === start);
-                while (cur && cur.type !== NodeType.PROJECT) cur = nodes.find((n) => n.id === cur?.parentId);
-                return cur ? [{ start, projectId: cur.id }] : [];
+                const out: { start: number; id: number; ownerId: number | null }[] = [];
+                let cur = nodes.find((n) => n.id === start && n.type === NodeType.PROJECT);
+                while (cur) {
+                  out.push({ start, id: cur.id, ownerId: cur.ownerId ?? null });
+                  cur = nodes.find((n) => n.id === cur?.parentId && n.type === NodeType.PROJECT);
+                }
+                return out;
               })
-            : sql.includes('task_assignees')
-              ? assigned.filter(([t, u]) => t === args[0] && u === args[1]).map(() => ({ 1: 1 }))
-              : // grants: [userId, ...projectIds]
-                args
-                  .slice(1)
-                  .flatMap((projectId) =>
-                    (grants[projectId * 1000 + args[0]] ?? []).map((permission) => ({ projectId, permission })),
-                  ),
+            : sql.includes('WITH RECURSIVE')
+              ? // projectIdsOf: the closest project above each start node
+                args.flatMap((start) => {
+                  let cur = nodes.find((n) => n.id === start);
+                  while (cur && cur.type !== NodeType.PROJECT) cur = nodes.find((n) => n.id === cur?.parentId);
+                  return cur ? [{ start, projectId: cur.id }] : [];
+                })
+              : sql.includes('task_assignees')
+                ? assigned.filter(([t, u]) => t === args[0] && u === args[1]).map(() => ({ 1: 1 }))
+                : // grants: [userId, ...projectIds]
+                  args
+                    .slice(1)
+                    .flatMap((projectId) =>
+                      (grants[projectId * 1000 + args[0]] ?? []).map((permission) => ({ projectId, permission })),
+                    ),
       ),
     },
   };
@@ -347,5 +363,45 @@ describe('NodeAccessService', () => {
     const svc = build([project(10, OTHER)]);
     await expect(svc.assertCanUseAsParent(ME, 10)).rejects.toBeInstanceOf(NotFoundException);
     await expect(svc.assertCanUseAsParent(ME, null)).resolves.toBeUndefined();
+  });
+  describe('an archived node and everything below it is read-only', () => {
+    const archived = (n: N): N => ({ ...n, isArchived: true });
+    const tree = () =>
+      build(
+        [archived(project(10, ME)), project(12, ME, 10), task(11, 10, OTHER), task(13, 12, OTHER), project(20, ME)],
+        {},
+      );
+
+    it('still reads, but refuses writes to the archived node and anything inside', async () => {
+      const svc = tree();
+      await expect(svc.assertRead(ME, 11)).resolves.toBeUndefined();
+      await expect(svc.assertWrite(ME, 11)).rejects.toBeInstanceOf(ConflictException);
+      await expect(svc.assertWrite(ME, 13)).rejects.toBeInstanceOf(ConflictException);
+      await expect(svc.assertProject(ME, 10, Access.ADMIN)).rejects.toBeInstanceOf(ConflictException);
+      await expect(svc.assertProject(ME, 12, Access.WRITE)).rejects.toBeInstanceOf(ConflictException);
+      await expect(svc.assertWrite(ME, 20)).resolves.toBeUndefined();
+    });
+
+    it('refuses creating or moving anything into it', async () => {
+      const svc = tree();
+      await expect(svc.assertCanUseAsParent(ME, 10)).rejects.toBeInstanceOf(ConflictException);
+      await expect(svc.assertCanReparent(ME, [11], 20)).resolves.toBeUndefined(); // the caller also checks the node itself
+      await expect(svc.assertCanReparent(ME, [20], 12)).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('unarchives only at the archived root, and archives only outside an archive', async () => {
+      const svc = tree();
+      const node = (id: number, type = NodeType.PROJECT) =>
+        ({ id, type }) as Parameters<typeof svc.assertCanArchive>[1];
+      await expect(svc.assertCanUnarchive(ME, node(10))).resolves.toBeUndefined();
+      await expect(svc.assertCanUnarchive(ME, node(12))).rejects.toBeInstanceOf(ConflictException);
+      await expect(svc.assertCanArchive(ME, node(11, NodeType.TASK))).rejects.toBeInstanceOf(ConflictException);
+      await expect(svc.assertCanArchive(ME, node(20))).resolves.toBeUndefined();
+    });
+
+    it('still answers 404, not 409, to someone who cannot see it', async () => {
+      const svc = tree();
+      await expect(svc.assertWrite(OTHER, 11)).rejects.toBeInstanceOf(NotFoundException);
+    });
   });
 });

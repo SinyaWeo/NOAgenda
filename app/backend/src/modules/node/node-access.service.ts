@@ -1,10 +1,16 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Node, NodeType } from './node.entity';
 import { Permission } from '../project-user/project-user.entity';
 import { sqlRunner } from '../../common/sql';
-import { projectAncestors, projectIdsOf } from './node-sql';
+import { type ArchivedRoot, archivedRootsOf, projectAncestors, projectIdsOf } from './node-sql';
 
 /** Access levels, ordered. */
 export enum Access {
@@ -45,7 +51,14 @@ const PROTECTED_NODE_FIELDS = [
   'deletedBy',
   // The creator's Inbox flag: set and cleared only by the dedicated paths (task create/update, ideas).
   'inbox',
+  // Changed only through the archive/unarchive endpoints (an archived subtree is read-only).
+  'isArchived',
 ] as const;
+
+/** Message of the 409 a change to an archived node (or anything below one) gets. */
+export const ARCHIVED_MESSAGE = 'This item is archived. Restore it before making changes.';
+/** Message of the 409 when unarchiving something whose archived parent keeps it read-only. */
+export const ARCHIVED_PARENT_MESSAGE = 'This item is inside an archived project. Restore that project instead.';
 
 /**
  * Single source of truth for "who may do what to a node (project or task)".
@@ -181,14 +194,53 @@ export class NodeAccessService {
     this.check(await this.level(userId, node.id, true), needed);
   }
 
+  /** Restoring a trashed node: refused while it would land inside an archived (read-only) subtree. */
+  async assertCanRestore(node: Node): Promise<void> {
+    const root = await this.archivedRoot(node.id);
+    if (root && root.id !== node.id) throw new ConflictException(ARCHIVED_MESSAGE);
+  }
+
+  /** The archived node that makes this one read-only (itself or the topmost archived one above it), or null. */
+  async archivedRoot(nodeId: number): Promise<ArchivedRoot | null> {
+    const roots = await archivedRootsOf(sqlRunner(this.nodeRepository.manager), [nodeId]);
+    return roots.get(nodeId) ?? null;
+  }
+
+  /** 409 when the node is archived or sits below an archived node: an archived subtree is read-only. */
+  async assertNotArchived(nodeId: number): Promise<void> {
+    if (await this.archivedRoot(nodeId)) throw new ConflictException(ARCHIVED_MESSAGE);
+  }
+
+  /** Archiving: the rights of `assertCanModify`, and the node must not already be in an archived subtree. */
+  async assertCanArchive(userId: number, node: Node): Promise<void> {
+    this.check(await this.level(userId, node.id), this.modifyLevel(node));
+    await this.assertNotArchived(node.id);
+  }
+
+  /**
+   * Unarchiving: the rights of `assertCanModify`; only the archived root itself can be unarchived
+   * (a node below an archived project stays read-only until that project is restored).
+   */
+  async assertCanUnarchive(userId: number, node: Node): Promise<void> {
+    this.check(await this.level(userId, node.id), this.modifyLevel(node));
+    const root = await this.archivedRoot(node.id);
+    if (root && root.id !== node.id) throw new ConflictException(ARCHIVED_PARENT_MESSAGE);
+  }
+
+  private modifyLevel(node: Pick<Node, 'type'>): Access {
+    return node.type === NodeType.PROJECT ? Access.ADMIN : Access.WRITE;
+  }
+
   /**
    * 404 when the node does not exist *or* the user cannot see it (so ids cannot be probed),
-   * 403 only when the user can see it but lacks the needed level.
+   * 403 only when the user can see it but lacks the needed level. A write (WRITE or ADMIN) to an
+   * archived node or anything below one is a 409: an archived subtree is read-only until it is restored.
    */
   async assert(userId: number, nodeId: number, needed: Access): Promise<void> {
     const node = await this.nodeRepository.findOne({ where: { id: nodeId }, select: { id: true } });
     if (!node) throw new NotFoundException();
     this.check(await this.level(userId, nodeId), needed);
+    if (needed >= Access.WRITE) await this.assertNotArchived(node.id);
   }
 
   /** Like assert(), but the node must be a *project* (404 for tasks / unknown / invisible ids). */
@@ -199,6 +251,7 @@ export class NodeAccessService {
     });
     if (!node || node.type !== NodeType.PROJECT) throw new NotFoundException();
     this.check(await this.level(userId, node.id), needed);
+    if (needed >= Access.WRITE) await this.assertNotArchived(node.id);
   }
 
   private check(level: Access, needed: Access): void {
@@ -217,12 +270,12 @@ export class NodeAccessService {
   }
 
   /**
-   * Needed access to modify/archive a node: ADMIN for a project (owner, ancestor owner or a
+   * Needed access to modify a node (archive: `assertCanArchive`/`assertCanUnarchive`): ADMIN for a project (owner, ancestor owner or a
    * Manager grant), WRITE for a task. Deleting and moving a project need more: `assertCanRemove`,
    * `assertCanReparent`.
    */
   async assertCanModify(userId: number, node: Node): Promise<void> {
-    await this.assert(userId, node.id, node.type === NodeType.PROJECT ? Access.ADMIN : Access.WRITE);
+    await this.assert(userId, node.id, this.modifyLevel(node));
   }
 
   /**

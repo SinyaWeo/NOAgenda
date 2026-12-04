@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { apiDeleteAuth, apiGetAuth, apiPostAuth, apiPutAuth } from '#lib/api.js';
+	import { apiDeleteAuth, apiGetAuth, apiPatchAuth, apiPostAuth, apiPutAuth } from '#lib/api.js';
 	import { loadOnParamChange } from '#lib/param-loader.svelte.js';
 	import { Alert, Button, ButtonGroup, Card, Checkbox, Input, Select } from 'flowbite-svelte';
 	import {
@@ -34,6 +34,7 @@
 		type RelationCandidateGroup
 	} from '#lib/types-task.js';
 	import RelationsEditor from '#lib/components/RelationsEditor.svelte';
+	import ArchivedNotice from '#lib/components/ArchivedNotice.svelte';
 
 	type ProjectViewMode = 'list' | 'kanban' | 'table' | 'gantt' | 'calendar' | 'mindmap';
 	const VIEWS: { id: ProjectViewMode; label: MessageKey }[] = [
@@ -71,13 +72,19 @@
 	/** Every project the user can see: for the parent breadcrumb and the subproject list. */
 	let allProjects = $state<Project[]>([]);
 	const parents = $derived(project ? ancestors(allProjects, project.id) : []);
-	const subprojects = $derived(project ? allProjects.filter((p) => p.parentId === project?.id) : []);
-	const canWrite = $derived(project?.access === 'write' || project?.access === 'admin');
+	// Subprojects archived themselves show only on the Archive page.
+	const subprojects = $derived(
+		project ? allProjects.filter((p) => p.parentId === project?.id && !p.isArchived) : []
+	);
+	/** Archived itself or inside an archived project: read-only until that one is restored (the backend refuses changes). */
+	const archived = $derived(!!project?.archivedRoot);
+	const canWrite = $derived(!archived && (project?.access === 'write' || project?.access === 'admin'));
 	/** Project managers arrange the board; everyone else gets it read-only. */
-	const canManageBuckets = $derived(project?.access === 'admin');
+	const canManageBuckets = $derived(!archived && project?.access === 'admin');
 	/** Relations to other projects (blocks / blocked by / related ...); Managers and owners change them. */
 	let relations = $state<TaskRelation[]>([]);
-	const canEditRelations = $derived(project?.access === 'admin');
+	const canEditRelations = $derived(!archived && project?.access === 'admin');
+	let restoring = $state(false);
 	const relationCandidates = $derived<RelationCandidateGroup[]>([
 		{ key: 'projects', label: null, options: projectOptions(allProjects) }
 	]);
@@ -119,7 +126,8 @@
 			apiGetAuth<Project>(`/projects/${id}`),
 			apiGetAuth<Task[]>(`/tasks?projectId=${id}`),
 			apiGetAuth<KanbanBucket[]>(`/projects/${id}/buckets`).catch((): KanbanBucket[] => []),
-			apiGetAuth<Project[]>('/projects').catch((): Project[] => []),
+			// Archived ones too, so an archived project still shows what is inside it (and its breadcrumb).
+			apiGetAuth<Project[]>('/projects?includeArchived=true').catch((): Project[] => []),
 			apiGetAuth<TaskRelation[]>(`/projects/${id}/relations`).catch((): TaskRelation[] => []),
 			loadIdeas(id)
 		]);
@@ -257,6 +265,22 @@
 	// Reloads when only the project id changes, not just on first mount.
 	const pageLoad = loadOnParamChange(() => page.params.id ?? '', loadProject);
 
+	/** Unarchive this project: it and everything inside become visible and editable again. */
+	async function restoreProject() {
+		if (!project || restoring) return;
+		restoring = true;
+		try {
+			await apiPatchAuth(`/projects/${project.id}/unarchive`, {});
+			project = await apiGetAuth<Project>(`/projects/${project.id}`);
+			tasks = await apiGetAuth<Task[]>(`/tasks?projectId=${project.id}`);
+			showToast(t('archive.restored'), 'success');
+		} catch (e: unknown) {
+			showToast(errMessage(e, t('archive.restoreFailed')), 'error');
+		} finally {
+			restoring = false;
+		}
+	}
+
 	async function quickAdd(e: SubmitEvent) {
 		e.preventDefault();
 		if (!newTaskTitle.trim() || addingTask) return;
@@ -313,13 +337,15 @@
 				<h1 class="text-2xl font-bold text-gray-900 dark:text-white m-0">
 					{project.name ?? project.title}
 				</h1>
-				<Button href="/projects/{project.id}/edit" color="light" size="sm">
-					<CogOutline class="w-4 h-4 mr-1" />{t('views.project.settings')}
-				</Button>
+				{#if !archived}
+					<Button href="/projects/{project.id}/edit" color="light" size="sm">
+						<CogOutline class="w-4 h-4 mr-1" />{t('views.project.settings')}
+					</Button>
+				{/if}
 				<Button href="/projects/{project.id}/settings/activity" color="light" size="sm">
 					<ClockOutline class="w-4 h-4 mr-1" />{t('activity.project.link')}
 				</Button>
-				{#if !singleUserMode.current && project.access === 'admin'}
+				{#if !singleUserMode.current && !archived && project.access === 'admin'}
 					<Button href="/projects/{project.id}/settings/share" color="light" size="sm">
 						<ShareNodesOutline class="w-4 h-4 mr-1" />{t('projects.share.link')}
 					</Button>
@@ -349,6 +375,15 @@
 				</p>{/if}
 		</div>
 
+		{#if project.archivedRoot}
+			<ArchivedNotice
+				node={project}
+				root={project.archivedRoot}
+				onRestore={project.access === 'admin' ? restoreProject : undefined}
+				busy={restoring}
+			/>
+		{/if}
+
 		{#if relations.length || canEditRelations}
 			<div class="mb-6 max-w-2xl">
 				<RelationsEditor
@@ -376,12 +411,7 @@
 			<div class="flex flex-wrap items-center gap-2 mb-6 text-sm">
 				<span class="font-medium text-gray-700 dark:text-gray-300">{t('projects.sub.title')}:</span>
 				{#each subprojects as sub (sub.id)}
-					<a
-						href="/projects/{sub.id}"
-						class="text-primary-600 dark:text-primary-400 hover:underline {sub.isArchived
-							? 'opacity-60'
-							: ''}"
-					>
+					<a href="/projects/{sub.id}" class="text-primary-600 dark:text-primary-400 hover:underline">
 						{sub.name ?? sub.title}
 					</a>
 				{:else}
@@ -395,20 +425,22 @@
 			</div>
 		{/if}
 
-		<form onsubmit={quickAdd} class="flex gap-2 mb-6 w-full md:w-1/2">
-			<Input
-				type="text"
-				bind:value={newTaskTitle}
-				placeholder={t('views.project.addPlaceholder')}
-				class="flex-1"
-			/>
-			<Button type="submit" disabled={addingTask || !newTaskTitle.trim()}>
-				{addingTask ? t('views.project.adding') : t('views.project.addTask')}
-			</Button>
-			<Button type="button" color="light" disabled={addingTask || !newTaskTitle.trim()} onclick={addIdea}>
-				{t('ideas.inProject.add')}
-			</Button>
-		</form>
+		{#if !archived}
+			<form onsubmit={quickAdd} class="flex gap-2 mb-6 w-full md:w-1/2">
+				<Input
+					type="text"
+					bind:value={newTaskTitle}
+					placeholder={t('views.project.addPlaceholder')}
+					class="flex-1"
+				/>
+				<Button type="submit" disabled={addingTask || !newTaskTitle.trim()}>
+					{addingTask ? t('views.project.adding') : t('views.project.addTask')}
+				</Button>
+				<Button type="button" color="light" disabled={addingTask || !newTaskTitle.trim()} onclick={addIdea}>
+					{t('ideas.inProject.add')}
+				</Button>
+			</form>
+		{/if}
 
 		<h2 class="text-base font-semibold text-gray-900 dark:text-white mb-3">
 			{t('views.project.tasksHeading')}
@@ -478,19 +510,21 @@
 			<BucketKanbanView
 				tasks={filteredTasks}
 				{buckets}
-				onMove={moveTaskToBucket}
+				onMove={archived ? undefined : moveTaskToBucket}
 				onClearStatus={canWrite ? (id) => updateTaskStatus(id, null) : undefined}
 				onCreate={canManageBuckets ? createBucket : undefined}
 				onUpdate={canManageBuckets ? updateBucket : undefined}
 				onDelete={canManageBuckets ? deleteBucket : undefined}
 				onReorder={canManageBuckets ? reorderBucket : undefined}
 				ideas={visibleIdeas ?? undefined}
-				onConvertIdea={(ideaId, bucketId) => convertIdea({ id: ideaId }, 'task', bucketId)}
+				onConvertIdea={archived
+					? undefined
+					: (ideaId, bucketId) => convertIdea({ id: ideaId }, 'task', bucketId)}
 			/>
 		{:else if viewMode === 'table'}
 			<TableView tasks={filteredTasks} />
 		{:else if viewMode === 'gantt'}
-			<GanttView tasks={filteredTasks} onTasksChange={mergeTasks} />
+			<GanttView tasks={filteredTasks} onTasksChange={archived ? undefined : mergeTasks} />
 		{:else if viewMode === 'calendar'}
 			<CalendarView projectId={project.id} />
 		{:else if viewMode === 'mindmap'}
@@ -499,10 +533,14 @@
 			<div class="text-center py-12 text-gray-500 dark:text-gray-400">
 				<CheckCircleOutline class="w-12 h-12 mx-auto mb-3" />
 				<p>
-					{t('views.project.emptyLead')}
-					<a href="/tasks/create?projectId={project.id}" class="text-primary-600 hover:underline">
-						{t('views.project.emptyLink')}
-					</a>.
+					{#if archived}
+						{t('views.project.emptyArchived')}
+					{:else}
+						{t('views.project.emptyLead')}
+						<a href="/tasks/create?projectId={project.id}" class="text-primary-600 hover:underline">
+							{t('views.project.emptyLink')}
+						</a>.
+					{/if}
 				</p>
 			</div>
 		{:else if filteredTasks.length === 0}
@@ -542,6 +580,7 @@
 							class="text-xs rounded-full ps-2 pe-8 py-0.5 font-semibold border-0 cursor-pointer bg-transparent shrink-0"
 							data-status={task.status}
 							value={task.status ?? ''}
+							disabled={archived}
 							onchange={(e) =>
 								updateTaskStatus(
 									task.id,

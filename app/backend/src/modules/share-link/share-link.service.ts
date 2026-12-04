@@ -1,4 +1,11 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  type OnModuleInit,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { ShareLink } from './share-link.entity';
@@ -87,7 +94,7 @@ interface LiveLink {
 }
 
 @Injectable()
-export class ShareLinkService {
+export class ShareLinkService implements OnModuleInit {
   constructor(
     @InjectRepository(ShareLink)
     private readonly repo: Repository<ShareLink>,
@@ -97,6 +104,34 @@ export class ShareLinkService {
     private readonly settings: AppSettingsService,
     private readonly events: DomainEvents,
   ) {}
+
+  private readonly logger = new Logger(ShareLinkService.name);
+
+  /** Archiving a node revokes every public link on it and on everything below it (archived items are never public). */
+  onModuleInit(): void {
+    this.events.on(async (e) => {
+      const archived = e.changes?.isArchived as { to?: unknown } | undefined;
+      if (!e.name.endsWith('.updated') || archived?.to !== true) return;
+      try {
+        await this.revokeBelow(e.nodeId, e.actorId ?? null);
+      } catch (err) {
+        this.logger.warn(`Could not revoke the public links of archived node ${e.nodeId}: ${(err as Error).message}`);
+      }
+    });
+  }
+
+  /** Delete every link on the node and on everything below it, each logged like a revoke; returns how many. */
+  async revokeBelow(rootId: number, actorId: number | null): Promise<number> {
+    const ids = await subtreeIds(sqlRunner(this.nodes.manager), [rootId], 'live');
+    const links = await this.repo.find({ where: { nodeId: In(ids) } });
+    if (!links.length) return 0;
+    await this.repo.delete({ id: In(links.map((l) => l.id)) });
+    for (const link of links) {
+      const ctx = await this.access.ownerContext(link.nodeId);
+      if (ctx) this.audit('revoked', actorId, ctx, link);
+    }
+    return links.length;
+  }
 
   /** Public links are on unless an admin set `publicShareLinks` to 'false'. */
   async enabled(): Promise<boolean> {
@@ -146,6 +181,8 @@ export class ShareLinkService {
     const ctx = await this.access.ownerContext(nodeId);
     if (!ctx || !(await this.access.ownsNode(userId, nodeId))) throw new ForbiddenException();
     if (!(await this.enabled())) throw new ForbiddenException(SHARE_LINKS_DISABLED);
+    // Nothing new is published from an archived subtree (existing links keep working until revoked).
+    await this.access.assertNotArchived(nodeId);
     const expiry = expiresAt ? new Date(expiresAt) : null;
     if (expiry && !(expiry.getTime() > now.getTime())) throw new BadRequestException(SHARE_LINK_EXPIRY_PAST);
 
@@ -185,6 +222,8 @@ export class ShareLinkService {
     if (!link) return null;
     if (!(await this.enabled())) return null;
     if (!(await this.access.ownsNode(link.createdBy, link.nodeId))) return null;
+    // Archived items are never public (archiving revokes their links; this covers anything left over).
+    if (await this.access.archivedRoot(link.nodeId)) return null;
 
     const q = sqlRunner(this.nodes.manager);
     const ids = await subtreeIds(q, [link.nodeId], 'live');
@@ -196,16 +235,25 @@ export class ShareLinkService {
       order: { position: 'ASC', createdAt: 'ASC' },
     });
     if (!rows.some((n) => n.id === link.nodeId)) return null;
+    // Only nodes reachable from the root through ones that are not archived: an archived child is left out with its subtree.
+    const childrenOf = new Map<number, Node[]>();
+    for (const n of rows)
+      if (n.parentId != null) childrenOf.set(n.parentId, [...(childrenOf.get(n.parentId) ?? []), n]);
+    const reachable = new Set([link.nodeId]);
+    for (const queue = [link.nodeId]; queue.length;) {
+      for (const c of childrenOf.get(queue.pop() as number) ?? []) {
+        if (c.isArchived || reachable.has(c.id)) continue;
+        reachable.add(c.id);
+        queue.push(c.id);
+      }
+    }
 
     if (!link.lastUsedAt || now.getTime() - new Date(link.lastUsedAt).getTime() > 60_000) {
       await this.repo.update(link.id, { lastUsedAt: now });
     }
-    const present = new Set(rows.map((n) => n.id));
     return {
       rootId: link.nodeId,
-      nodes: rows
-        .filter((n) => n.id === link.nodeId || present.has(n.parentId ?? -1))
-        .map((n) => this.shared(n, n.id === link.nodeId)),
+      nodes: rows.filter((n) => reachable.has(n.id)).map((n) => this.shared(n, n.id === link.nodeId)),
       truncated,
       expiresAt: link.expiresAt,
     };
@@ -270,7 +318,7 @@ export class ShareLinkService {
   /** `project.share_link_created` / `task.share_link_revoked` etc.: activity log only, never webhooks. */
   private audit(
     what: 'created' | 'revoked',
-    actorId: number,
+    actorId: number | null,
     ctx: NonNullable<Awaited<ReturnType<NodeAccessService['ownerContext']>>>,
     link: Pick<ShareLink, 'tokenPrefix' | 'expiresAt'>,
   ): void {

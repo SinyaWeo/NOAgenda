@@ -21,7 +21,8 @@ export class NodeTrashController {
   /** Bring a deleted task or project back, with what was deleted along with it. */
   @Post(':id/restore')
   async restore(@Param('id', ParseIntPipe) id: number, @Request() req: AuthRequest): Promise<Node> {
-    await this.assertMayManage(id, req.user.userId);
+    const node = await this.assertMayManage(id, req.user.userId);
+    await this.access.assertCanRestore(node);
     return this.nodes.restore(id, req.user.userId);
   }
 

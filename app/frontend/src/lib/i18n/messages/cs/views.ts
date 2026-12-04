@@ -62,6 +62,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'views.project.count': '{shown} / {total} úkolů',
 	'views.project.emptyLead': 'Zatím tu nejsou žádné úkoly. Přidejte první výše nebo',
 	'views.project.emptyLink': 'vytvořte úkol s dalšími možnostmi',
+	'views.project.emptyArchived': 'Tento projekt nemá žádné úkoly.',
 	'views.project.noMatch': 'Aktuálním filtrům neodpovídají žádné úkoly.',
 	'views.project.filter': 'Filtr',
 	'views.project.tasksHeading': 'Úkoly projektu',

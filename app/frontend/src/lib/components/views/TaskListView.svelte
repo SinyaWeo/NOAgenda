@@ -62,6 +62,9 @@
 								{task.title}
 							</a>
 							<ChecklistCount {task} class="ml-1.5" />
+							{#if task.isArchived}<span class="text-xs font-medium tone-gray ml-1.5">
+									{t('archive.marker')}
+								</span>{/if}
 						</div>
 						<div class="shrink-0 flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
 							<span

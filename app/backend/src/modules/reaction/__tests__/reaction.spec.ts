@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ReactionController } from '../reaction.controller';
 import { ReactionService } from '../reaction.service';
 import { Reaction } from '../reaction.entity';
@@ -58,7 +58,7 @@ describe('ReactionController', () => {
   let controller: ReactionController;
   beforeEach(() => {
     service = { findAll: jest.fn(async () => []), upsert: jest.fn(async () => ({ id: 1 })), remove: jest.fn() };
-    access = { assertRead: jest.fn() };
+    access = { assertRead: jest.fn(), assertNotArchived: jest.fn() };
     controller = new ReactionController(asMock<ReactionService>(service), asMock<NodeAccessService>(access));
   });
 
@@ -85,6 +85,15 @@ describe('ReactionController', () => {
     access.assertRead.mockRejectedValue(new ForbiddenException());
     await expect(controller.findAll('project', 7, req)).rejects.toBeInstanceOf(ForbiddenException);
     expect(service.findAll).not.toHaveBeenCalled();
+  });
+
+  it('refuses reacting to (or un-reacting on) something archived', async () => {
+    access.assertNotArchived.mockRejectedValue(new ConflictException());
+    const body = { entityType: 'task', entityId: 7, reaction: '👍' };
+    await expect(controller.upsert(body, req)).rejects.toBeInstanceOf(ConflictException);
+    await expect(controller.remove(body, req)).rejects.toBeInstanceOf(ConflictException);
+    expect(service.upsert).not.toHaveBeenCalled();
+    expect(service.remove).not.toHaveBeenCalled();
   });
 
   it('upsert uses the requesting user, not a body-supplied one', async () => {

@@ -35,6 +35,7 @@
 	import TaskComments from '#lib/components/task/TaskComments.svelte';
 	import type { NewReminder } from '#lib/components/task/TaskReminderEditor.svelte';
 	import InlineText from '#lib/components/InlineText.svelte';
+	import ArchivedNotice from '#lib/components/ArchivedNotice.svelte';
 	import SaveTemplateDialog from '#lib/components/SaveTemplateDialog.svelte';
 	import ShareLinkDialog from '#lib/components/ShareLinkDialog.svelte';
 	import { publicShareLinks } from '#lib/appConfig.svelte.js';
@@ -42,6 +43,8 @@
 	import { Alert, Button } from 'flowbite-svelte';
 
 	let task = $state<Task | null>(null);
+	/** Archived itself or inside an archived node: read-only until that node is restored (the backend refuses changes). */
+	const readOnly = $derived(!!task?.archivedRoot);
 	/** Set while the "Save as template" dialog is open. */
 	let templateSource = $state<{ id: number; name: string } | null>(null);
 	/** Set while the "Public link" dialog is open. */
@@ -175,13 +178,15 @@
 			acting = false;
 		}
 	}
-	/** Archived tasks drop out of the lists but are kept; restoring brings them back. */
+	/** Archived tasks drop out of the lists and become read-only, with their subtasks; restoring brings them back. */
 	async function toggleArchive() {
 		if (!task || acting) return;
 		acting = true;
 		try {
 			const archiving = !task.isArchived;
-			task = await apiPatchAuth<Task>(`/nodes/${task.id}/${archiving ? 'archive' : 'unarchive'}`, {});
+			await apiPatchAuth<Task>(`/nodes/${task.id}/${archiving ? 'archive' : 'unarchive'}`, {});
+			// Reload: the answer has no `projectId`/`archivedRoot`, and subtasks and comments become (un)editable.
+			task = await apiGetAuth<Task>(`/tasks/${task.id}`);
 			showToast(t(archiving ? 'tasks.toast.archived' : 'tasks.toast.restored'), 'success');
 		} catch (e: unknown) {
 			fail(e);
@@ -368,22 +373,30 @@
 			}}
 		>
 			{#snippet titleContent()}
-				<InlineText
-					value={current.title ?? ''}
-					required
-					maxlength={255}
-					label={t('tasks.detail.editTitle')}
-					onSave={(v) => updateTask({ title: v })}
-				>
-					{#snippet display()}
-						<h1 class="text-2xl font-bold text-gray-900 dark:text-white m-0 break-words">{current.title}</h1>
-					{/snippet}
-				</InlineText>
+				{#if readOnly}
+					<h1 class="text-2xl font-bold text-gray-900 dark:text-white m-0 break-words">{current.title}</h1>
+				{:else}
+					<InlineText
+						value={current.title ?? ''}
+						required
+						maxlength={255}
+						label={t('tasks.detail.editTitle')}
+						onSave={(v) => updateTask({ title: v })}
+					>
+						{#snippet display()}
+							<h1 class="text-2xl font-bold text-gray-900 dark:text-white m-0 break-words">
+								{current.title}
+							</h1>
+						{/snippet}
+					</InlineText>
+				{/if}
 			{/snippet}
 			{#snippet actions()}
-				<Button color="light" size="sm" disabled={acting} onclick={duplicateTask}>
-					{t('tasks.detail.duplicate')}
-				</Button>
+				{#if !readOnly}
+					<Button color="light" size="sm" disabled={acting} onclick={duplicateTask}>
+						{t('tasks.detail.duplicate')}
+					</Button>
+				{/if}
 				<Button
 					color="light"
 					size="sm"
@@ -402,16 +415,18 @@
 						{t('share.button')}
 					</Button>
 				{/if}
-				<Button color="light" size="sm" disabled={acting} onclick={toggleArchive}>
-					{current.isArchived ? t('tasks.detail.restore') : t('tasks.detail.archive')}
-				</Button>
-				<Button color="red" outline size="sm" disabled={acting} onclick={deleteTask}>
-					{t('tasks.detail.delete')}
-				</Button>
+				{#if !readOnly}
+					<Button color="light" size="sm" disabled={acting} onclick={toggleArchive}>
+						{t('tasks.detail.archive')}
+					</Button>
+					<Button color="red" outline size="sm" disabled={acting} onclick={deleteTask}>
+						{t('tasks.detail.delete')}
+					</Button>
+				{/if}
 			{/snippet}
 		</PageHeader>
-		{#if task.isArchived}
-			<Alert color="yellow" class="mb-4">{t('tasks.detail.archivedNotice')}</Alert>
+		{#if task.archivedRoot}
+			<ArchivedNotice node={task} root={task.archivedRoot} onRestore={toggleArchive} busy={acting} />
 		{/if}
 
 		<!-- Tabs navigation -->
@@ -434,54 +449,57 @@
 			{/each}
 		</div>
 
-		{#if activeTab === 'details'}
-			<TaskDetailsTab
-				{task}
-				{taskLabels}
-				{allLabels}
-				{assignees}
-				{assignable}
-				onAssign={assignTo}
-				onAddLabel={addLabel}
-				onRemoveLabel={removeLabel}
-				onStatus={updateStatus}
-				onPercentDone={updatePercentDone}
-				onDefer={deferDueDate}
-				onUpdate={updateTask}
-				{subtasks}
-				{relations}
-				onAddSubtask={addSubtask}
-				onAddRelation={addRelation}
-				onDeleteRelation={deleteRelation}
-				{reminders}
-				onAddReminder={addReminder}
-				onDeleteReminder={deleteReminder}
-				{attachments}
-				onDownload={downloadAttachment}
-				onUpload={uploadAttachment}
-				onDeleteAttachment={deleteAttachment}
-			/>
-			<TaskComments
-				taskId={task.id}
-				{comments}
-				currentUserId={authSession.user?.id}
-				onPostComment={postComment}
-				onDeleteComment={deleteComment}
-			/>
-		{:else}
-			<TaskActivityTab
-				taskId={task.id}
-				activityVersion={[
-					task.updatedAt,
-					comments.length,
-					attachments.length,
-					taskLabels.length,
-					relations.length,
-					assignees.length
-				].join('-')}
-				onRestored={(restored) => (task = restored)}
-			/>
-		{/if}
+		<!-- An archived task is read-only: a disabled fieldset turns off every control inside (links still work). -->
+		<fieldset disabled={readOnly} class="min-w-0" data-testid="task-body">
+			{#if activeTab === 'details'}
+				<TaskDetailsTab
+					{task}
+					{taskLabels}
+					{allLabels}
+					{assignees}
+					{assignable}
+					onAssign={assignTo}
+					onAddLabel={addLabel}
+					onRemoveLabel={removeLabel}
+					onStatus={updateStatus}
+					onPercentDone={updatePercentDone}
+					onDefer={deferDueDate}
+					onUpdate={updateTask}
+					{subtasks}
+					{relations}
+					onAddSubtask={addSubtask}
+					onAddRelation={addRelation}
+					onDeleteRelation={deleteRelation}
+					{reminders}
+					onAddReminder={addReminder}
+					onDeleteReminder={deleteReminder}
+					{attachments}
+					onDownload={downloadAttachment}
+					onUpload={uploadAttachment}
+					onDeleteAttachment={deleteAttachment}
+				/>
+				<TaskComments
+					taskId={task.id}
+					{comments}
+					currentUserId={authSession.user?.id}
+					onPostComment={postComment}
+					onDeleteComment={deleteComment}
+				/>
+			{:else}
+				<TaskActivityTab
+					taskId={task.id}
+					activityVersion={[
+						task.updatedAt,
+						comments.length,
+						attachments.length,
+						taskLabels.length,
+						relations.length,
+						assignees.length
+					].join('-')}
+					onRestored={(restored) => (task = restored)}
+				/>
+			{/if}
+		</fieldset>
 	</div>
 {:else}
 	<p class="text-gray-500 dark:text-gray-400">{t('tasks.detail.notFound')}</p>
@@ -489,5 +507,5 @@
 
 <SaveTemplateDialog source={templateSource} onclose={() => (templateSource = null)} />
 {#if shareSource}
-	<ShareLinkDialog source={shareSource} onclose={() => (shareSource = null)} />
+	<ShareLinkDialog source={shareSource} canCreate={!readOnly} onclose={() => (shareSource = null)} />
 {/if}

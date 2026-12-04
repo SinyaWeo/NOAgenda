@@ -21,7 +21,7 @@
 		pastProjectDeadline
 	} from '#lib/dates.js';
 	import { userTimeZone } from '#lib/auth.svelte.js';
-	import { apiGetAuth } from '#lib/api.js';
+	import { API_BASE, apiGetAuth } from '#lib/api.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { projectOptions } from '#lib/project-tree.js';
 	import RepeatHistory from './RepeatHistory.svelte';
@@ -736,13 +736,18 @@
 							{#each attachments as att (att.id)}
 								<li class="flex items-start gap-1.5 text-sm">
 									<PaperClipOutline class="w-4 h-4 mt-0.5 text-gray-500 dark:text-gray-400 shrink-0" />
-									<button
-										type="button"
-										class="min-w-0 break-all text-left bg-transparent border-0 p-0 cursor-pointer text-primary-600 dark:text-primary-400 hover:underline"
-										onclick={() => onDownload(att.id, att.filename)}
+									<!-- A link, not a button: it stays usable on a read-only (archived) task, whose controls are disabled. -->
+									<a
+										href="{API_BASE}/attachments/{att.id}/download"
+										download={att.filename}
+										class="min-w-0 break-all text-primary-600 dark:text-primary-400 hover:underline"
+										onclick={(e) => {
+											e.preventDefault(); // the file needs the session token: fetched and saved by onDownload
+											onDownload(att.id, att.filename);
+										}}
 									>
 										{att.filename}
-									</button>
+									</a>
 									{#if editing === 'attachments'}
 										<button
 											type="button"

@@ -127,9 +127,13 @@ export class CommentController {
     await this.audit('comment.deleted', comment, req.user.userId);
   }
 
-  /** Only the author changes a comment: 403 for others who can read the task, 404 for anyone else. */
+  /** Only the author changes a comment (not on an archived task: 409): 403 for others who can read the task, 404 for anyone else. */
   private async assertAuthor(comment: Comment, userId: number): Promise<void> {
-    if (comment.author?.id === userId) return;
+    if (comment.author?.id === userId) {
+      // An archived task (or one inside an archived project) is read-only, its comments included.
+      if (comment.node?.id != null) await this.access.assertNotArchived(comment.node.id);
+      return;
+    }
     const canSee = comment.node?.id != null && (await this.access.level(userId, comment.node.id)) >= Access.READ;
     throw canSee ? new ForbiddenException() : new NotFoundException();
   }

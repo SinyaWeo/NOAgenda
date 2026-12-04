@@ -16,8 +16,10 @@
 		/** The project or task to share. Render the dialog only while it should be open. */
 		source: { id: number; type: 'project' | 'task' };
 		onclose: () => void;
+		/** False for an archived item: its existing links can still be revoked, but no new one is made. */
+		canCreate?: boolean;
 	}
-	let { source, onclose }: Props = $props();
+	let { source, onclose, canCreate = true }: Props = $props();
 
 	let info = $state<ShareLinksOfNode | null>(null);
 	let loading = $state(true);
@@ -130,14 +132,18 @@
 		{/if}
 
 		{#if info.enabled}
-			<form onsubmit={create} class="flex flex-wrap gap-3 items-end">
-				<div class="flex-1 min-w-40">
-					<Label for="share-expiry" class="mb-1">{t('share.expiry')}</Label>
-					<Input id="share-expiry" type="date" min={today} bind:value={expiryDay} />
-				</div>
-				<Button type="submit" disabled={busy} data-testid="share-create">{t('share.create')}</Button>
-			</form>
-			<p class="text-xs text-gray-500 dark:text-gray-400 m-0">{t('share.expiryHint')}</p>
+			{#if canCreate}
+				<form onsubmit={create} class="flex flex-wrap gap-3 items-end">
+					<div class="flex-1 min-w-40">
+						<Label for="share-expiry" class="mb-1">{t('share.expiry')}</Label>
+						<Input id="share-expiry" type="date" min={today} bind:value={expiryDay} />
+					</div>
+					<Button type="submit" disabled={busy} data-testid="share-create">{t('share.create')}</Button>
+				</form>
+				<p class="text-xs text-gray-500 dark:text-gray-400 m-0">{t('share.expiryHint')}</p>
+			{:else}
+				<p class="text-sm text-gray-500 dark:text-gray-400 m-0">{t('share.archived')}</p>
+			{/if}
 		{/if}
 
 		{#if info.links.length}

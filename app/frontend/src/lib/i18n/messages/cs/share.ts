@@ -14,6 +14,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'share.expiry': 'Platnost do (nepovinné)',
 	'share.expiryHint': 'Odkaz přestane fungovat na konci tohoto dne.',
 	'share.create': 'Vytvořit odkaz',
+	'share.archived':
+		'Tato položka je archivovaná, takže nový veřejný odkaz vytvořit nelze. Stávající odkazy níže lze stále zrušit.',
 	'share.confirm.multiUser':
 		'Kdokoli, kdo odkaz dostane, uvidí tento {item} a vše v něm, bez přihlášení. Vytvořte ho, jen pokud pravidla vaší organizace dovolují sdílet tento obsah mimo aplikaci. Vytvoření odkazu se zapíše do historie aktivit pod vaším jménem.',
 	'share.confirm.singleUser':

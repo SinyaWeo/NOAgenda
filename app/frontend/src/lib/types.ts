@@ -120,6 +120,11 @@ export interface Node {
 	canRemove?: boolean;
 	/** Projects from GET /projects and /projects/:id: who owns it, when that is not the current user. */
 	owner?: UserSummary;
+	/**
+	 * GET /tasks/:id and /projects/:id: the archived node that makes this one read-only (itself or the
+	 * topmost archived one above it), or null. Only that node can be unarchived.
+	 */
+	archivedRoot?: ArchivedRoot | null;
 	/** Present on GET /tasks/:id and GET /nodes/:id. */
 	parent?: Node | null;
 	children?: Node[];
@@ -127,6 +132,13 @@ export interface Node {
 	updatedAt: string;
 }
 export type Task = Node;
+
+/** An archived node: it and everything below it are hidden from lists and read-only. */
+export interface ArchivedRoot {
+	id: number;
+	type: NodeType;
+	title: string | null;
+}
 
 export interface ChecklistCount {
 	done: number;

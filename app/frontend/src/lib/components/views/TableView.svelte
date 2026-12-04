@@ -37,6 +37,9 @@
 							{task.title}
 						</a>
 						<ChecklistCount {task} class="ml-1.5" />
+						{#if task.isArchived}<span class="text-xs font-medium tone-gray ml-1.5">
+								{t('archive.marker')}
+							</span>{/if}
 					</TableBodyCell>
 					{#if projectNames}<TableBodyCell class="text-gray-500 dark:text-gray-400">
 							{(task.parentId != null && projectNames[task.parentId]) || '—'}

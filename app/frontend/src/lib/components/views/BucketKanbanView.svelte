@@ -13,7 +13,8 @@
 	interface Props {
 		tasks: Task[];
 		buckets: KanbanBucket[];
-		onMove: BucketMoveHandler;
+		/** Left out: cards cannot be moved (a read-only board, e.g. an archived project). */
+		onMove?: BucketMoveHandler;
 		/** Clear a task's status (dropped on / moved to the "No status" column); omit to make that column read-only. */
 		onClearStatus?: (taskId: number) => void | Promise<void>;
 		/** Bucket management: omit all of these for a read-only board. */
@@ -114,7 +115,7 @@
 	function moveTo(taskId: number, target: ColumnId) {
 		if (columnOf.get(taskId) === target) return;
 		if (target === NO_STATUS) void onClearStatus?.(taskId);
-		else void onMove(taskId, target);
+		else void onMove?.(taskId, target);
 	}
 
 	async function run(fn: () => void | Promise<void>) {
@@ -163,8 +164,8 @@
 	<div
 		class={['board-card mb-2', { 'board-card-dragging': draggingId === task.id }]}
 		role="listitem"
-		draggable="true"
-		ondragstart={(e) => onDragStart(e, task)}
+		draggable={!!onMove}
+		ondragstart={onMove ? (e) => onDragStart(e, task) : undefined}
 		ondragend={onDragEnd}
 	>
 		<a href="/tasks/{task.id}" class="font-medium text-sm text-gray-800 dark:text-gray-200 hover:underline">
@@ -174,23 +175,25 @@
 		{#if task.dueDate}<div class="text-xs text-gray-500 dark:text-gray-400">
 				{formatTaskDate(task.dueDate, task.dueHasTime)}
 			</div>{/if}
-		<div class="flex justify-end -mb-1">
-			<button
-				type="button"
-				id="kanban-move-{task.id}"
-				class="p-0.5 rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-				title={t('views.kanban.moveTo')}
-				aria-label={t('views.kanban.moveTo')}
-			>
-				<DotsHorizontalOutline class="w-4 h-4" />
-			</button>
-		</div>
-		<Dropdown triggeredBy="#kanban-move-{task.id}" placement="bottom-end" class="w-48">
-			{#if onClearStatus}
-				{@render moveItem(task.id, NO_STATUS, t('views.kanban.noStatus'))}
-			{/if}
-			{#each buckets as b (b.id)}{@render moveItem(task.id, b.id, b.title)}{/each}
-		</Dropdown>
+		{#if onMove}
+			<div class="flex justify-end -mb-1">
+				<button
+					type="button"
+					id="kanban-move-{task.id}"
+					class="p-0.5 rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+					title={t('views.kanban.moveTo')}
+					aria-label={t('views.kanban.moveTo')}
+				>
+					<DotsHorizontalOutline class="w-4 h-4" />
+				</button>
+			</div>
+			<Dropdown triggeredBy="#kanban-move-{task.id}" placement="bottom-end" class="w-48">
+				{#if onClearStatus}
+					{@render moveItem(task.id, NO_STATUS, t('views.kanban.noStatus'))}
+				{/if}
+				{#each buckets as b (b.id)}{@render moveItem(task.id, b.id, b.title)}{/each}
+			</Dropdown>
+		{/if}
 	</div>
 {/snippet}
 

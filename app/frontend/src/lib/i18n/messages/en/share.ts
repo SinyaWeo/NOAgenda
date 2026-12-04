@@ -12,6 +12,8 @@ export const messages = {
 	'share.expiry': 'Expires after (optional)',
 	'share.expiryHint': 'The link stops working at the end of this day.',
 	'share.create': 'Create link',
+	'share.archived':
+		'This item is archived, so no new public link can be made. Existing links below can still be revoked.',
 	'share.confirm.multiUser':
 		'Anyone who gets this link will see this {item} and everything in it, without signing in. Create it only if your organization’s rules allow sharing this content outside the app. Creating the link is recorded in the activity log under your name.',
 	'share.confirm.singleUser':

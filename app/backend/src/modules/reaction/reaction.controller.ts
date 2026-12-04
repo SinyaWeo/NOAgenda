@@ -48,6 +48,7 @@ export class ReactionController {
     @Request() req: AuthRequest,
   ): Promise<Reaction> {
     const id = await this.check(req.user.userId, body?.entityType, body?.entityId);
+    await this.access.assertNotArchived(id); // an archived subtree is read-only, reactions included
     if (typeof body.reaction !== 'string' || !body.reaction.trim() || body.reaction.length > 100) {
       throw new BadRequestException('reaction is required (max 100 characters)');
     }
@@ -61,6 +62,7 @@ export class ReactionController {
     @Request() req: AuthRequest,
   ): Promise<void> {
     const id = await this.check(req.user.userId, body?.entityType, body?.entityId);
+    await this.access.assertNotArchived(id);
     if (typeof body.reaction !== 'string' || !body.reaction.trim()) {
       throw new BadRequestException('reaction is required');
     }

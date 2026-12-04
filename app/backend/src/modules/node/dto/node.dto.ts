@@ -322,6 +322,23 @@ export class PagedQueryDto {
   limit?: number;
 }
 
+/** Query parameters choosing which archived nodes a list shows (`NodeFilter.archived`). */
+export class ArchiveQueryDto {
+  /** Kept for older clients: `true` is the same as `archived=include`. */
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  includeArchived?: string;
+
+  @IsOptional()
+  @IsIn(['hide', 'include', 'only'])
+  archived?: 'hide' | 'include' | 'only';
+}
+
+/** The archive scope a list query asks for (default: hide archived nodes and what is below them). */
+export function archiveScope(q: ArchiveQueryDto): 'hide' | 'include' | 'only' {
+  return q.archived ?? (q.includeArchived === 'true' ? 'include' : 'hide');
+}
+
 export class NodeListQueryDto extends PagedQueryDto {
   @IsOptional()
   @IsEnum(NodeType)
@@ -335,9 +352,21 @@ export class NodeListQueryDto extends PagedQueryDto {
   @IsOptional()
   @IsIn(['true', 'false'])
   includeArchived?: string;
+
+  @IsOptional()
+  @IsIn(['hide', 'include', 'only'])
+  archived?: 'hide' | 'include' | 'only';
 }
 
 export class TaskListQueryDto extends PagedQueryDto {
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  includeArchived?: string;
+
+  @IsOptional()
+  @IsIn(['hide', 'include', 'only'])
+  archived?: 'hide' | 'include' | 'only';
+
   @IsOptional()
   @Type(() => Number)
   @IsInt()

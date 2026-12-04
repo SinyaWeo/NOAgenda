@@ -1,6 +1,8 @@
 import type { Type } from '@nestjs/common';
 import { ArgumentMetadata, BadRequestException, ValidationPipe } from '@nestjs/common';
 import {
+  ArchiveQueryDto,
+  archiveScope,
   TaskCreateDto,
   TaskUpdateDto,
   NodeListQueryDto,
@@ -126,6 +128,15 @@ describe('list query DTOs', () => {
     await expect(
       pipe.transform({ parentId: 'null', type: 'project', includeArchived: 'true' }, query(NodeListQueryDto)),
     ).resolves.toBeDefined();
+  });
+
+  it('accepts only known archive scopes and maps the older includeArchived flag', async () => {
+    await rejects({ archived: 'all' }, query(TaskListQueryDto));
+    await rejects({ includeArchived: 'yes' }, query(ArchiveQueryDto));
+    await expect(pipe.transform({ archived: 'only' }, query(TaskListQueryDto))).resolves.toBeDefined();
+    expect(archiveScope({})).toBe('hide');
+    expect(archiveScope({ includeArchived: 'true' })).toBe('include');
+    expect(archiveScope({ archived: 'only', includeArchived: 'true' })).toBe('only');
   });
 });
 

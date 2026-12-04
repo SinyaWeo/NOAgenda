@@ -25,7 +25,12 @@ describe('TaskRelationController', () => {
       wouldCreateCycle: jest.fn(async () => false),
     };
     tasks = { findById: jest.fn(async (id: number) => ({ id, type: NodeType.TASK })) };
-    access = { assertRead: jest.fn(), assertWrite: jest.fn(), level: jest.fn(async () => Access.READ) };
+    access = {
+      assertRead: jest.fn(),
+      assertWrite: jest.fn(),
+      level: jest.fn(async () => Access.READ),
+      archivedRoot: jest.fn(async () => null),
+    };
     controller = new TaskRelationController(
       asMock<TaskRelationService>(service),
       asMock<TaskService>(tasks),
@@ -42,6 +47,18 @@ describe('TaskRelationController', () => {
   it('findAll asserts read on the task', async () => {
     await controller.findAll(7, req);
     expect(access.assertRead).toHaveBeenCalledWith(2, 7);
+  });
+
+  it('findAll hides archived other ends, except those in the same archive', async () => {
+    service.findByTask.mockResolvedValue([
+      { id: 1, node: { id: 7 }, relatedNode: { id: 8 } },
+      { id: 2, node: { id: 7 }, relatedNode: { id: 9 } },
+    ]);
+    const root = (id: number) => ({ id, type: 'project', title: 'P' });
+    access.archivedRoot.mockImplementation(async (id: number) => (id === 8 ? root(50) : null));
+    expect((await controller.findAll(7, req)).map((r) => r.id)).toEqual([2]);
+    access.archivedRoot.mockImplementation(async (id: number) => (id === 8 || id === 7 ? root(50) : null));
+    expect((await controller.findAll(7, req)).map((r) => r.id)).toEqual([1, 2]);
   });
 
   it('findAll hides relations whose other end the user cannot read', async () => {

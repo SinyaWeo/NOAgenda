@@ -59,6 +59,7 @@ export const messages = {
 	'views.project.count': '{shown} / {total} tasks',
 	'views.project.emptyLead': 'No tasks yet. Add one above or',
 	'views.project.emptyLink': 'create with more options',
+	'views.project.emptyArchived': 'This project has no tasks.',
 	'views.project.noMatch': 'No tasks match the current filters.',
 	'views.project.filter': 'Filter',
 	'views.project.tasksHeading': 'Project tasks',

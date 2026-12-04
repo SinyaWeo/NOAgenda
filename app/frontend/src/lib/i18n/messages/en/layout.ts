@@ -48,6 +48,7 @@ export const messages = {
 	'layout.nav.activity': 'Activity',
 	'layout.nav.templates': 'Templates',
 	'layout.nav.trash': 'Trash',
+	'layout.nav.archive': 'Archive',
 	'layout.nav.auditLog': 'Audit log',
 	'layout.nav.admin': 'Admin',
 	'layout.nav.adminOverview': 'Overview',

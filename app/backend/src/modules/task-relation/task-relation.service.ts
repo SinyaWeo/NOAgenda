@@ -22,7 +22,10 @@ export function dependencyEdge(
   return null;
 }
 
-/** The relations of `nodeId` whose other end the user can read (the rest stay hidden). */
+/**
+ * The relations of `nodeId` whose other end the user can read (the rest stay hidden). An archived other end
+ * is hidden too (archived items show only on the Archive page), unless it is in the same archive as `nodeId`.
+ */
 export async function visibleRelations(
   access: NodeAccessService,
   userId: number,
@@ -30,9 +33,12 @@ export async function visibleRelations(
   relations: TaskRelation[],
 ): Promise<TaskRelation[]> {
   const visible: TaskRelation[] = [];
+  const ownArchive = (await access.archivedRoot(nodeId))?.id;
   for (const r of relations) {
     const otherId = Number(r.node?.id) === Number(nodeId) ? r.relatedNode?.id : r.node?.id;
-    if (otherId != null && (await access.level(userId, otherId)) >= Access.READ) visible.push(r);
+    if (otherId == null || (await access.level(userId, otherId)) < Access.READ) continue;
+    const otherArchive = (await access.archivedRoot(otherId))?.id;
+    if (otherArchive === undefined || otherArchive === ownArchive) visible.push(r);
   }
   return visible;
 }

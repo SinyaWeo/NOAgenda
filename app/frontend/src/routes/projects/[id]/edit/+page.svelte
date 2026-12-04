@@ -37,6 +37,8 @@
 	let canRemove = $state(false);
 	/** Sharing is managed (and the share list seen) by Managers and owners only. */
 	let canShare = $state(false);
+	/** Archived itself or inside an archived project: read-only (existing public links can still be revoked). */
+	let archived = $state(false);
 	/** Every project the user can see; the picker offers those they may write to, minus this one and its subprojects. */
 	let allProjects = $state<Project[]>([]);
 	const parentOptions = $derived.by(() => {
@@ -67,7 +69,9 @@
 			loadedParentId = p.parentId != null ? String(p.parentId) : '';
 			parentId = loadedParentId;
 			canRemove = p.canRemove === true;
-			canShare = p.access === 'admin';
+			// Sharing of an archived project (or one inside an archived project) cannot change.
+			archived = !!p.archivedRoot;
+			canShare = p.access === 'admin' && !archived;
 			allProjects = all;
 		}
 	);
@@ -251,5 +255,5 @@
 
 <SaveTemplateDialog source={templateSource} onclose={() => (templateSource = null)} />
 {#if shareSource}
-	<ShareLinkDialog source={shareSource} onclose={() => (shareSource = null)} />
+	<ShareLinkDialog source={shareSource} canCreate={!archived} onclose={() => (shareSource = null)} />
 {/if}

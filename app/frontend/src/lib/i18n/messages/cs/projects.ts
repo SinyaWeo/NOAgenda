@@ -57,9 +57,10 @@ export const messages: Record<keyof typeof en, Message> = {
 	'projects.archive.status': 'Stav:',
 	'projects.archive.statusArchived': 'Archivovaný',
 	'projects.archive.statusActive': 'Aktivní',
-	'projects.archive.archivedNote': 'Tento projekt je skrytý v hlavním seznamu a lze jej kdykoli obnovit.',
+	'projects.archive.archivedNote':
+		'Tento projekt i vše v něm je jen pro čtení a skryté ze seznamů. Najdete ho na stránce Archiv a můžete ho kdykoli obnovit.',
 	'projects.archive.activeNote':
-		'Archivací se projekt skryje ze seznamu aktivních projektů, jeho data zůstanou zachována.',
+		'Archivací se projekt i vše v něm skryje ze seznamů a bude jen pro čtení, dokud ho neobnovíte. Nic se nesmaže.',
 	'projects.archive.restore': 'Obnovit projekt',
 	'projects.archive.restoring': 'Obnovuji…',
 	'projects.archive.archive': 'Archivovat projekt',

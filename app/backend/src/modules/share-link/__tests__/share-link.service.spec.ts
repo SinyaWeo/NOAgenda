@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { Repository } from 'typeorm';
 import { ShareLinkService, type SharedView } from '../share-link.service';
 import { SHARE_LINKS_DISABLED, SHARE_TOKEN_PREFIX } from '../share-link.constants';
@@ -21,6 +21,8 @@ type Opts = {
   subtree?: number[];
   nodes?: Partial<Node>[];
   ctx?: object | null;
+  archivedRoot?: object | null;
+  links?: object[];
 };
 
 function build(opts: Opts = {}) {
@@ -29,7 +31,7 @@ function build(opts: Opts = {}) {
       ? { id: 7, nodeId: 10, createdBy: ME, expiresAt: null, lastUsedAt: null, tokenPrefix: 'nos_bbbb' }
       : opts.link;
   const repo = {
-    find: jest.fn(async () => []),
+    find: jest.fn(async () => opts.links ?? []),
     findOneBy: jest.fn(async () => link),
     delete: jest.fn(async () => ({})),
     update: jest.fn(async () => ({})),
@@ -47,12 +49,14 @@ function build(opts: Opts = {}) {
       : opts.ctx;
   const access = {
     assertRead: jest.fn(async () => undefined),
+    assertNotArchived: jest.fn(async () => undefined),
+    archivedRoot: jest.fn(async () => opts.archivedRoot ?? null),
     ownsNode: jest.fn(async () => opts.owns ?? true),
     ownerContext: jest.fn(async () => ctx),
   };
   const settings = { get: jest.fn(async () => (opts.setting === undefined ? null : opts.setting)) };
   const emitted: DomainEvent[] = [];
-  const events = { emit: jest.fn((e: DomainEvent) => emitted.push(e)) };
+  const events = { emit: jest.fn((e: DomainEvent) => emitted.push(e)), on: jest.fn() };
   const svc = new ShareLinkService(
     asMock<Repository<ShareLink>>(repo),
     asMock<Repository<Node>>(nodes),
@@ -99,6 +103,14 @@ describe('ShareLinkService', () => {
         auditOnly: true,
         changes: { link: { prefix: res.rawToken.slice(0, 8), expiresAt: null } },
       });
+    });
+
+    it('makes no new link inside an archived subtree', async () => {
+      const { svc, repo, access, emitted } = build();
+      access.assertNotArchived.mockRejectedValueOnce(new ConflictException());
+      await expect(svc.create(ME, 10, undefined, NOW)).rejects.toBeInstanceOf(ConflictException);
+      expect(repo.save).not.toHaveBeenCalled();
+      expect(emitted).toHaveLength(0);
     });
 
     it('a task gets a task event; a personal task names its creator as owner', async () => {
@@ -178,6 +190,45 @@ describe('ShareLinkService', () => {
     });
   });
 
+  describe('archiving', () => {
+    it('revokes every link on the archived node and below it, each logged as revoked', async () => {
+      const links = [
+        { id: 7, nodeId: 10, createdBy: ME, tokenPrefix: 'nos_aaaa', expiresAt: null },
+        { id: 8, nodeId: 11, createdBy: ME, tokenPrefix: 'nos_bbbb', expiresAt: null },
+      ];
+      const { svc, repo, emitted } = build({ subtree: [11], links });
+      expect(await svc.revokeBelow(10, ME)).toBe(2);
+      expect(repo.delete).toHaveBeenCalledWith({ id: expect.objectContaining({ value: [7, 8] }) });
+      expect(emitted.map((e) => [e.name, e.actorId])).toEqual([
+        ['project.share_link_revoked', ME],
+        ['project.share_link_revoked', ME],
+      ]);
+    });
+
+    it('runs when a node is archived, not on other updates', async () => {
+      const { svc } = build();
+      const events = (svc as unknown as { events: { on: jest.Mock } }).events;
+      const revoke = jest.spyOn(svc, 'revokeBelow').mockResolvedValue(0);
+      svc.onModuleInit();
+      const handler = events.on.mock.calls[0][0] as (e: object) => Promise<void>;
+      await handler({ name: 'task.updated', nodeId: 5, actorId: ME, changes: { title: { from: 'a', to: 'b' } } });
+      await handler({
+        name: 'task.updated',
+        nodeId: 5,
+        actorId: ME,
+        changes: { isArchived: { from: true, to: false } },
+      });
+      expect(revoke).not.toHaveBeenCalled();
+      await handler({
+        name: 'project.updated',
+        nodeId: 5,
+        actorId: ME,
+        changes: { isArchived: { from: false, to: true } },
+      });
+      expect(revoke).toHaveBeenCalledWith(5, ME);
+    });
+  });
+
   describe('view', () => {
     const tree = [
       node(10, 5, { type: NodeType.PROJECT, name: 'Garden', title: undefined, ownerId: ME, createdBy: ME }),
@@ -197,6 +248,14 @@ describe('ShareLinkService', () => {
       for (const hidden of ['ownerId', 'createdBy', 'inbox', 'bucketId', 'repeat']) expect(json).not.toContain(hidden);
       expect(repo.manager.query.mock.calls[0][1]).toEqual([sha256(TOKEN), NOW]);
       expect(repo.update).toHaveBeenCalledWith(7, { lastUsedAt: NOW });
+    });
+
+    it('an archived node is never shown, and archived nodes below it are left out with their subtree', async () => {
+      expect(await build({ archivedRoot: { id: 10 }, subtree: [11, 12], nodes: tree }).svc.view(TOKEN, NOW)).toBeNull();
+      // 12 (under the archived 11) comes first, as rows are not in tree order
+      const withArchived = [tree[0], node(12, 11), node(11, 10, { isArchived: true }), node(13, 10)];
+      const view = (await build({ subtree: [11, 12, 13], nodes: withArchived }).svc.view(TOKEN, NOW)) as SharedView;
+      expect(view.nodes.map((n) => n.id).sort()).toEqual([10, 13]);
     });
 
     it('a malformed token is not even looked up', async () => {

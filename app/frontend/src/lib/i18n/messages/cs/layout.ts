@@ -48,6 +48,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'layout.nav.activity': 'Aktivita',
 	'layout.nav.templates': 'Šablony',
 	'layout.nav.trash': 'Koš',
+	'layout.nav.archive': 'Archiv',
 	'layout.nav.auditLog': 'Auditní záznam',
 	'layout.nav.admin': 'Správa',
 	'layout.nav.adminOverview': 'Přehled',

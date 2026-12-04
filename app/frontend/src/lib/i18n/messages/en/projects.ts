@@ -51,9 +51,9 @@ export const messages = {
 	'projects.archive.statusArchived': 'Archived',
 	'projects.archive.statusActive': 'Active',
 	'projects.archive.archivedNote':
-		'This project is hidden from the main list and can be restored at any time.',
+		'This project and everything in it are read-only and hidden from lists. Find it on the Archive page; restore it at any time.',
 	'projects.archive.activeNote':
-		'Archiving will hide this project from active listings while preserving its data.',
+		'Archiving hides this project and everything in it from lists and makes them read-only until you restore it. Nothing is deleted.',
 	'projects.archive.restore': 'Restore Project',
 	'projects.archive.restoring': 'Restoring…',
 	'projects.archive.archive': 'Archive Project',

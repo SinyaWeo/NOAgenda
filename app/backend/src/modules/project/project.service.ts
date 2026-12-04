@@ -3,7 +3,7 @@
  * All existing ProjectController routes continue to work unchanged.
  */
 import { Injectable } from '@nestjs/common';
-import { NodeService } from '../node/node.service';
+import { type ArchiveScope, NodeService } from '../node/node.service';
 import { Node, NodeType } from '../node/node.entity';
 
 // Re-export the shape consumers expect
@@ -13,8 +13,8 @@ export type Project = Node;
 export class ProjectService {
   constructor(private readonly nodeService: NodeService) {}
 
-  async findAll(userId: number, includeArchived = false): Promise<Node[]> {
-    return this.nodeService.findAll({ userId, type: NodeType.PROJECT, includeArchived });
+  async findAll(userId: number, archived: ArchiveScope = 'hide'): Promise<Node[]> {
+    return this.nodeService.findAll({ userId, type: NodeType.PROJECT, archived });
   }
 
   async findById(id: number): Promise<Node | null> {

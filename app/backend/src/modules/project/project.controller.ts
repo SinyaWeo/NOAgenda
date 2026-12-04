@@ -17,8 +17,9 @@ import { ProjectService } from './project.service';
 import { Node } from '../node/node.entity';
 import { Permission } from '../project-user/project-user.entity';
 import { Access, NodeAccessService } from '../node/node-access.service';
+import type { ArchivedRoot } from '../node/node-sql';
 import { normalizeParentRefs } from '../node/node-payload';
-import { ProjectCreateDto, ProjectUpdateDto } from '../node/dto/node.dto';
+import { ArchiveQueryDto, archiveScope, ProjectCreateDto, ProjectUpdateDto } from '../node/dto/node.dto';
 import { ProjectTeamService } from '../project-team/project-team.service';
 import { AppSettingsService } from '../app-settings/app-settings.service';
 import { NOT_IN_SINGLE_USER_MODE } from '../../common/guards/single-user-mode.guard';
@@ -30,7 +31,12 @@ import { auditShareChange } from '../project-user/share-audit';
 /** Who owns a project, as shown to the people it is shared with. */
 type OwnerSummary = Pick<User, 'id' | 'username' | 'name' | 'avatarUrl'>;
 /** A project as returned to the caller: their permission, and the owner when it is someone else. */
-type ProjectView = Node & { access?: Permission; canRemove?: boolean; owner?: OwnerSummary };
+type ProjectView = Node & {
+  access?: Permission;
+  canRemove?: boolean;
+  owner?: OwnerSummary;
+  archivedRoot?: ArchivedRoot | null;
+};
 
 @Controller('projects')
 export class ProjectController {
@@ -55,11 +61,8 @@ export class ProjectController {
   }
 
   @Get()
-  async findAll(
-    @Request() req: AuthRequest,
-    @Query('includeArchived') includeArchived?: string,
-  ): Promise<ProjectView[]> {
-    const projects = await this.projectService.findAll(req.user.userId, includeArchived === 'true');
+  async findAll(@Request() req: AuthRequest, @Query() q: ArchiveQueryDto): Promise<ProjectView[]> {
+    const projects = await this.projectService.findAll(req.user.userId, archiveScope(q));
     return this.withOwners(projects, req.user.userId);
   }
 
@@ -79,6 +82,8 @@ export class ProjectController {
     project.access = (await this.access.projectPermissions(req.user.userId, [project])).get(project.id);
     // Deleting and moving a project are for its owner (or an owner above it), not for a Manager grant.
     project.canRemove = await this.access.ownsProjectTree(req.user.userId, project.id);
+    // An archived project (or one inside an archived project) is read-only until that one is restored.
+    project.archivedRoot = await this.access.archivedRoot(project.id);
     return (await this.withOwners([project], req.user.userId))[0];
   }
 
@@ -157,7 +162,7 @@ export class ProjectController {
   async archive(@Param('id') id: number, @Request() req: AuthRequest): Promise<Node> {
     const project = await this.projectService.findById(id);
     if (!project) throw new NotFoundException();
-    await this.access.assertCanModify(req.user.userId, project);
+    await this.access.assertCanArchive(req.user.userId, project);
     const updated = await this.projectService.archive(id, req.user.userId);
     if (!updated) throw new NotFoundException();
     return updated;
@@ -167,7 +172,7 @@ export class ProjectController {
   async unarchive(@Param('id') id: number, @Request() req: AuthRequest): Promise<Node> {
     const project = await this.projectService.findById(id);
     if (!project) throw new NotFoundException();
-    await this.access.assertCanModify(req.user.userId, project);
+    await this.access.assertCanUnarchive(req.user.userId, project);
     const updated = await this.projectService.unarchive(id, req.user.userId);
     if (!updated) throw new NotFoundException();
     return updated;

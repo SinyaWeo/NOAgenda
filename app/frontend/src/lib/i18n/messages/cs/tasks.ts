@@ -6,8 +6,6 @@ export const messages: Record<keyof typeof en, Message> = {
 	'tasks.detail.back': 'Zpět',
 	'tasks.detail.duplicate': 'Duplikovat',
 	'tasks.detail.archive': 'Archivovat',
-	'tasks.detail.restore': 'Obnovit',
-	'tasks.detail.archivedNotice': 'Tento úkol je archivován. V seznamech je skrytý, dokud ho neobnovíte.',
 	'tasks.detail.delete': 'Smazat',
 	'tasks.detail.confirmDelete': 'Přesunout tento úkol i s podúkoly do koše? Z koše ho půjde obnovit.',
 	'tasks.toast.deleted': 'Úkol byl přesunut do koše',

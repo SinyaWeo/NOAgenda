@@ -183,8 +183,8 @@ const notePath = path.join(tmp, 'note.txt');
 fs.writeFileSync(notePath, 'attachment from the browser');
 await page.click('button[aria-label="Edit attachments"]'); // attachments sit in the Details tab's side column
 await page.setInputFiles('input[type=file]', notePath);
-await page.waitForSelector('button:has-text("note.txt")');
-const [dl] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("note.txt")')]);
+await page.waitForSelector('a:has-text("note.txt")');
+const [dl] = await Promise.all([page.waitForEvent('download'), page.click('a:has-text("note.txt")')]);
 const dlPath = await dl.path();
 ok('attachment uploaded and downloaded with auth (blob download)', fs.readFileSync(dlPath, 'utf8') === 'attachment from the browser' && dl.suggestedFilename() === 'note.txt');
 
@@ -374,6 +374,57 @@ await page.waitForSelector(`select[aria-label="Project"] option[value="${subId}"
 await page.selectOption('select[aria-label="Project"]', subId);
 await toast(page, 'Task moved');
 ok('a task can be moved to another project', String((await api(page, `/tasks/${taskUrl.split('/').pop()}`)).body.parentId) === subId);
+
+// Archive: an archived project and everything in it leave the lists, turn read-only, and come back from the Archive page.
+const arch = (await api(page, '/projects', 'POST', { name: `Archive me ${run}` })).body;
+const archTask = (await api(page, '/tasks', 'POST', { title: `Archived task ${run}`, projectId: arch.id })).body;
+await page.goto(`${BASE}/projects/${arch.id}/settings/archive`);
+await page.click('button:has-text("Archive Project")');
+await page.waitForFunction(() => document.body.innerText.includes('Project archived.'));
+await page.goto(`${BASE}/tasks`);
+await page.waitForSelector('select[aria-label="Change status"]');
+ok('a task in an archived project leaves the task list', !(await text()).includes(`Archived task ${run}`));
+await page.getByLabel('Show archived').check();
+await page.waitForFunction((s) => document.body.innerText.includes(s), `Archived task ${run}`);
+ok('..."Show archived" brings it back', true);
+await page.goto(`${BASE}/projects`);
+await page.waitForSelector('a[href="/projects/new"]');
+ok('an archived project leaves the project list', !(await text()).includes(`Archive me ${run}`));
+await page.getByLabel('Show archived').check();
+await page.waitForFunction((s) => document.body.innerText.includes(s), `Archive me ${run}`);
+ok('..."Show archived" on the projects page shows it', true);
+await page.goto(`${BASE}/projects/${arch.id}`);
+await page.waitForSelector('[data-testid=archived-notice]');
+ok('the archived project says it is read-only and offers no task entry', !(await visible('input[placeholder^="Add a task"]')) && (await page.locator(`a[href="/tasks/${archTask.id}"]`).count()) > 0);
+await page.goto(`${BASE}/tasks/${archTask.id}`);
+await page.waitForSelector('[data-testid=archived-notice]');
+ok('a task inside it is read-only and points to the archived project',
+  (await page.locator('fieldset[data-testid=task-body] input[placeholder="Add a comment…"]').isDisabled()) && (await page.locator('[data-testid=archived-notice]').innerText()).includes(`Archive me ${run}`));
+ok('...and the backend refuses changes to it', (await api(page, `/tasks/${archTask.id}`, 'PUT', { title: 'changed' })).status === 409);
+await page.goto(`${BASE}/archive`);
+const archRow = page.locator('li[data-archive-type=project]', { hasText: `Archive me ${run}` });
+await archRow.waitFor();
+ok('the Archive page lists the archived project', true);
+await archRow.getByRole('button', { name: 'Restore' }).click();
+await toast(page, 'Restored');
+await archRow.waitFor({ state: 'detached' });
+await page.goto(`${BASE}/tasks/${archTask.id}`);
+await page.waitForSelector('h1');
+ok('restored: the task is editable again', !(await visible('[data-testid=archived-notice]')) && !(await page.locator('fieldset[data-testid=task-body] input[placeholder="Add a comment…"]').isDisabled()));
+await page.getByRole('button', { name: 'Archive', exact: true }).click();
+await page.waitForSelector('[data-testid=archived-notice] button:has-text("Restore")');
+ok('a task archived on its own page turns read-only', await page.locator('fieldset[data-testid=task-body] input[placeholder="Add a comment…"]').isDisabled());
+await page.click('[data-testid=archived-notice] button:has-text("Restore")');
+await page.waitForSelector('[data-testid=archived-notice]', { state: 'detached' });
+ok('...and its Restore button brings it back', true);
+// The first task (with note.txt) archived: its files can still be downloaded.
+const noteTaskId = taskUrl.split('/').pop();
+await api(page, `/nodes/${noteTaskId}/archive`, 'PATCH', {});
+await page.goto(taskUrl);
+await page.waitForSelector('[data-testid=archived-notice]');
+const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('a:has-text("note.txt")')]);
+ok('an archived task still lets you download its files', fs.readFileSync(await dl2.path(), 'utf8') === 'attachment from the browser');
+await api(page, `/nodes/${noteTaskId}/unarchive`, 'PATCH', {});
 
 // Sharing: a second (verified) user gets read access through the Share page.
 const USER2 = `ro${run}`, EMAIL2 = `${USER2}@example.com`;

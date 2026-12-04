@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import ArchivedNotice from '#lib/components/ArchivedNotice.svelte';
 	import { errMessage } from '#lib/errors.js';
 	import { page } from '$app/state';
 	import { apiGetAuth, apiPatchAuth } from '#lib/api.js';
@@ -28,7 +29,8 @@
 		success = '';
 		try {
 			const endpoint = p.isArchived ? `/projects/${p.id}/unarchive` : `/projects/${p.id}/archive`;
-			const updated = await apiPatchAuth<Project>(endpoint, {});
+			await apiPatchAuth<Project>(endpoint, {});
+			const updated = await apiGetAuth<Project>(`/projects/${p.id}`);
 			project = updated;
 			success = updated.isArchived ? t('projects.archive.doneArchived') : t('projects.archive.doneRestored');
 		} catch (e: unknown) {
@@ -61,7 +63,10 @@
 				{project.isArchived ? t('projects.archive.statusArchived') : t('projects.archive.statusActive')}
 			</strong>
 		</p>
-		{#if project.isArchived}
+		{#if project.archivedRoot && project.archivedRoot.id !== project.id}
+			<!-- Inside an archived project: only that one can be restored. -->
+			<ArchivedNotice node={project} root={project.archivedRoot} />
+		{:else if project.isArchived}
 			<p class="text-gray-500 dark:text-gray-400 text-sm mb-4">
 				{t('projects.archive.archivedNote')}
 			</p>

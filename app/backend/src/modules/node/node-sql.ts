@@ -39,6 +39,53 @@ export const VISIBLE_TO_USER_SQL = `node.id IN (
   SELECT id FROM tree
 )`;
 
+/**
+ * Condition for a query builder over `node`: the node is archived itself or sits below an archived node
+ * (archive covers a whole subtree, but only the archived root carries `isArchived`). Live rows only.
+ */
+export const UNDER_ARCHIVED_SQL = `node.id IN (
+  WITH RECURSIVE arch (id) AS (
+    SELECT a.id FROM nodes a WHERE a.isArchived = true AND a.deletedAt IS NULL
+    UNION
+    SELECT c.id FROM nodes c JOIN arch t ON c.parentId = t.id WHERE c.type <> 'idea' AND c.deletedAt IS NULL
+  )
+  SELECT id FROM arch
+)`;
+
+/** An archived node that makes others read-only: the node itself or one above it. */
+export interface ArchivedRoot {
+  id: number;
+  type: string;
+  title: string | null;
+}
+
+/**
+ * For each given node, the topmost archived node among itself and its ancestors (an archived subtree
+ * is read-only, and only that root can be unarchived). Nodes outside any archive are not in the result.
+ * Sees trashed rows too (a node restored from the trash lands back under its old parents). Cycle-safe.
+ */
+export async function archivedRootsOf(q: SqlRunner, ids: number[]): Promise<Map<number, ArchivedRoot>> {
+  const out = new Map<number, ArchivedRoot>();
+  for (const part of chunks(ids)) {
+    const rows = await q<{ start: number; id: number; type: string; title: string | null; name: string | null }>(
+      `WITH RECURSIVE up (start, id, parentId, isArchived, depth) AS (
+         SELECT n.id, n.id, n.parentId, n.isArchived, 0 FROM nodes n WHERE n.id IN (${marks(part.length)})
+         UNION ALL
+         SELECT u.start, p.id, p.parentId, p.isArchived, u.depth + 1 FROM up u JOIN nodes p ON p.id = u.parentId
+          WHERE u.depth < ${MAX_TREE_DEPTH}
+       )
+       SELECT up.start, n.id, n.type, n.title, n.name FROM up JOIN nodes n ON n.id = up.id
+        WHERE up.isArchived = true ORDER BY up.depth ASC`,
+      part,
+    );
+    // Ordered from the node upwards: the last one seen per start is the topmost.
+    for (const r of rows) {
+      out.set(Number(r.start), { id: Number(r.id), type: r.type, title: r.title ?? r.name ?? null });
+    }
+  }
+  return out;
+}
+
 /** Which rows a subtree walk follows: only live ones, all of them (trashed too), or those trashed at exactly this moment. */
 export type SubtreeScope = 'live' | 'all' | Date;
 

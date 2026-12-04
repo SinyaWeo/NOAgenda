@@ -20,6 +20,7 @@ import {
   subtreeIds,
   trashedBefore,
   unmarkTrashed,
+  UNDER_ARCHIVED_SQL,
   VISIBLE_TO_USER_SQL,
 } from './node-sql';
 import { isRecurring, recurrenceOnCompletion } from './node-recurrence';
@@ -52,6 +53,9 @@ export function dueAfterDeadlineMessage(tasks: number, subprojects: number): str
   return `Due after the project deadline: ${tasks} tasks, ${subprojects} subprojects`;
 }
 
+/** Which archived nodes a list shows (see `NodeFilter.archived`). */
+export type ArchiveScope = 'hide' | 'include' | 'only';
+
 export interface NodeFilter {
   userId?: number;
   type?: NodeType;
@@ -62,7 +66,12 @@ export interface NodeFilter {
   order?: 'ASC' | 'DESC';
   page?: number;
   limit?: number;
-  includeArchived?: boolean;
+  /**
+   * Archived nodes (and everything below an archived node): `hide` (default) leaves them out; a list
+   * of one parent's children (`parentId`) then hides only children archived themselves, so an opened
+   * archived project still shows what is inside. `include` keeps them; `only` lists archived nodes themselves.
+   */
+  archived?: ArchiveScope;
   priority?: number;
   dueBefore?: Date;
   dueAfter?: Date;
@@ -107,8 +116,10 @@ export class NodeService {
       qb.andWhere(VISIBLE_TO_USER_SQL, { uid: filter.userId });
     }
 
-    if (!filter.includeArchived && (filter.type === NodeType.PROJECT || filter.type === undefined)) {
-      qb.andWhere('(node.type != :pt OR node.isArchived = false)', { pt: NodeType.PROJECT });
+    const archived = filter.archived ?? 'hide';
+    if (archived === 'only') qb.andWhere('node.isArchived = true');
+    else if (archived === 'hide') {
+      qb.andWhere(filter.parentId != null ? 'node.isArchived = false' : `NOT ${UNDER_ARCHIVED_SQL}`);
     }
 
     if (filter.parentId !== undefined) {
@@ -186,7 +197,8 @@ export class NodeService {
   /** Ideas hanging under a node are private to their creator, so they are never part of a node's children. */
   async findChildren(parentId: number): Promise<Node[]> {
     return this.nodeRepository.find({
-      where: { parentId, type: Not(NodeType.IDEA) },
+      // Archived children are shown only on the Archive page (their own subtree comes with them when opened).
+      where: { parentId, type: Not(NodeType.IDEA), isArchived: false },
       order: { position: 'ASC', createdAt: 'DESC' },
     });
   }

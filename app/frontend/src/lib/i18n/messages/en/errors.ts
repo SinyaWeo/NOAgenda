@@ -115,6 +115,8 @@ export const messages = {
 	'errors.server.mfaOwnReset': 'Change your own two-factor authentication in your account settings',
 	'errors.server.demoDisabled': 'This action is disabled on the demo',
 	'errors.server.relatedToItself': 'An item cannot be related to itself.',
+	'errors.server.archived': 'This item is archived. Restore it before making changes.',
+	'errors.server.archivedParent': 'This item is inside an archived project. Restore that project instead.',
 	'errors.server.checklistFull': 'A checklist can hold at most 200 items.',
 	'errors.server.notChecklist': 'This task is not a checklist.',
 	'errors.server.checklistOrder': 'The checklist changed in the meantime. Reload the page and try again.',

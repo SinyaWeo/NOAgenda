@@ -3,6 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, LessThanOrEqual, Repository } from 'typeorm';
 import { TaskReminder } from './task-reminder.entity';
 import { NodeStatus } from '../node/node.entity';
+import { archivedRootsOf } from '../node/node-sql';
+import { sqlRunner } from '../../common/sql';
 import { NotificationService } from '../notification/notification.service';
 import { TaskAssigneeService } from '../task-assignee/task-assignee.service';
 
@@ -82,8 +84,9 @@ export class TaskReminderService implements OnModuleInit, OnModuleDestroy {
         const claimed = await this.repo.update({ id: reminder.id, sentAt: IsNull() }, { sentAt: new Date() });
         if (claimed.affected !== 1) continue; // another run took it
         const task = reminder.node;
-        // No point reminding about finished or archived work.
+        // No point reminding about finished or archived work (also when a project above it is archived).
         if (!task || task.status === NodeStatus.DONE || task.isArchived) continue;
+        if ((await archivedRootsOf(sqlRunner(this.repo.manager), [task.id])).has(task.id)) continue;
         const recipients =
           reminder.createdBy != null
             ? [reminder.createdBy]

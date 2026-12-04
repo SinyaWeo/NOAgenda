@@ -21,7 +21,7 @@
 	import CalendarView from '#lib/components/views/CalendarView.svelte';
 	import GanttView from '#lib/components/views/GanttView.svelte';
 	import CriteriaEditor from '#lib/components/views/CriteriaEditor.svelte';
-	import { Alert, Badge, Button, ButtonGroup, Input, Select } from 'flowbite-svelte';
+	import { Alert, Badge, Button, ButtonGroup, Checkbox, Input, Select } from 'flowbite-svelte';
 	import {
 		CheckCircleOutline,
 		ChevronLeftOutline,
@@ -60,6 +60,8 @@
 		Object.entries(projectNames).map(([id, name]) => ({ id: Number(id), name }))
 	);
 	const chips = $derived(describeCriteria(criteria));
+	/** Archived tasks (and tasks inside archived projects) are left out unless asked for (`?archived=1`). */
+	const showArchived = $derived(page.url.searchParams.get('archived') === '1');
 
 	const VIEWS: { id: TaskViewMode; label: MessageKey }[] = [
 		{ id: 'list', label: 'views.mode.list' },
@@ -105,6 +107,17 @@
 		});
 	}
 
+	/** Switch "Show archived" (kept in the URL) and load the list again from its first page. */
+	async function setShowArchived(on: boolean) {
+		const params = new URLSearchParams(page.url.searchParams.toString());
+		if (on) params.set('archived', '1');
+		else params.delete('archived');
+		const qs = params.toString();
+		await goto(`${page.url.pathname}${qs ? `?${qs}` : ''}`, { replace: true, reset: false });
+		currentPage = 1;
+		await loadTasks();
+	}
+
 	function setView(v: TaskViewMode) {
 		setParams({ view: v });
 	}
@@ -115,6 +128,7 @@
 		error = '';
 		try {
 			const q = criteriaToQuery(criteria);
+			if (showArchived) q.set('includeArchived', 'true');
 			q.set('sort', sort);
 			q.set('order', order);
 			let rows: Task[];
@@ -322,6 +336,13 @@
 
 <PageHeader title={t('views.tasks.title')}>
 	{#snippet actions()}
+		<Checkbox
+			checked={showArchived}
+			onchange={(e) => setShowArchived((e.currentTarget as HTMLInputElement).checked)}
+			class="text-sm"
+		>
+			{t('archive.showArchived')}
+		</Checkbox>
 		<Button href="/tasks/create"><PlusOutline class="w-4 h-4 mr-1" />{t('views.tasks.create')}</Button>
 	{/snippet}
 </PageHeader>

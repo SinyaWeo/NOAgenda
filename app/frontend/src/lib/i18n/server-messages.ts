@@ -38,6 +38,8 @@ const EXACT: Record<string, MessageKey> = {
 	'A task cannot start after it is due': 'errors.server.startAfterDue',
 	'These items are already related that way': 'errors.server.relationExists',
 	'A task cannot be related to itself': 'errors.server.relatedToItself',
+	'This item is archived. Restore it before making changes.': 'errors.server.archived',
+	'This item is inside an archived project. Restore that project instead.': 'errors.server.archivedParent',
 	'A project cannot be related to itself': 'errors.server.relatedToItself',
 	'A checklist can hold at most 200 items': 'errors.server.checklistFull',
 	'This task is not a checklist': 'errors.server.notChecklist',

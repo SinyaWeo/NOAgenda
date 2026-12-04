@@ -119,6 +119,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.server.mfaOwnReset': 'Své vlastní dvoufázové ověření změníte v nastavení účtu',
 	'errors.server.demoDisabled': 'V ukázkové verzi je tato akce vypnutá',
 	'errors.server.relatedToItself': 'Položka nemůže souviset sama se sebou.',
+	'errors.server.archived': 'Tato položka je archivovaná. Před úpravami ji obnovte.',
+	'errors.server.archivedParent': 'Tato položka je v archivovaném projektu. Obnovte místo ní ten projekt.',
 	'errors.server.checklistFull': 'Checklist může mít nejvýše 200 položek.',
 	'errors.server.notChecklist': 'Tento úkol není checklist.',
 	'errors.server.checklistOrder':

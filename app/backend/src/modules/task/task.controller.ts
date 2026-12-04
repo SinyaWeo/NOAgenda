@@ -32,6 +32,7 @@ import {
   TaskOccurrencesQueryDto,
   TaskPositionDto,
   ScheduleDto,
+  archiveScope,
 } from '../node/dto/node.dto';
 
 const MAX_OCCURRENCE_RANGE_MS = 100 * 24 * 3600 * 1000;
@@ -73,6 +74,7 @@ export class TaskController {
     if (q.excludeDone === 'true') filter.excludeDone = true;
     if (q.overdue === 'true') filter.overdue = true;
     if (q.inbox === 'true') filter.inbox = true;
+    filter.archived = archiveScope(q);
     return this.taskService.findAll(filter);
   }
 
@@ -93,7 +95,8 @@ export class TaskController {
     const task = await this.taskService.findById(Number(id));
     if (!task) throw new NotFoundException();
     const [withProject] = await this.taskService.withProject([task], req.user.userId);
-    return withProject;
+    // The archived node that makes this task read-only (itself or one above it), so the UI can say so.
+    return Object.assign(withProject, { archivedRoot: await this.access.archivedRoot(task.id) });
   }
 
   @Post()
