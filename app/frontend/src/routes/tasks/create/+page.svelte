@@ -4,7 +4,8 @@
 	import { dateTimeToIso, exceedsDeadline, formatTaskDate } from '#lib/dates.js';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { apiPostAuth, apiGetAuth } from '#lib/api.js';
+	import { apiGetAuth } from '#lib/api.js';
+	import { apiWriteQueued, isQueued } from '#lib/outbox.svelte.js';
 	import { getCurrentUser, userTimeZone } from '#lib/auth.svelte.js';
 	import { onMount } from 'svelte';
 	import { Alert, Button, Card, Input, Label, Select, Textarea } from 'flowbite-svelte';
@@ -85,7 +86,7 @@
 		error = '';
 		try {
 			const pid = projectId;
-			const task = await apiPostAuth<Task>('/tasks', {
+			const task = await apiWriteQueued<Task>('POST', '/tasks', {
 				title,
 				description,
 				...(pid ? { project: { id: pid } } : {}),
@@ -93,6 +94,11 @@
 				priority: Number(priority),
 				assigneeId
 			});
+			// Offline it waits on this device (apiWriteQueued said so): go back to where it will appear.
+			if (isQueued(task)) {
+				goto(pid ? `/projects/${pid}` : '/tasks');
+				return;
+			}
 			showToast(t('tasks.toast.created'), 'success');
 			goto(`/tasks/${task.id}`);
 		} catch (e: unknown) {

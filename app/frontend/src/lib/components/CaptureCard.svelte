@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { apiPostAuth } from '#lib/api.js';
+	import { apiWriteQueued, isQueued } from '#lib/outbox.svelte.js';
 	import { userTimeZone } from '#lib/auth.svelte.js';
 	import { Button, Card, Textarea } from 'flowbite-svelte';
 	import QuickAddSuggestions from '#lib/components/QuickAddSuggestions.svelte';
@@ -103,10 +104,12 @@
 		adding = true;
 		let done = 0;
 		let toInbox = false;
+		let queued = false;
 		try {
 			for (const { line, description } of items) {
 				const target = line.projectId;
-				const created = await apiPostAuth<Task>('/tasks', {
+				// Offline the task waits on this device; its labels need its id, so they are left out then.
+				const created = await apiWriteQueued<Task>('POST', '/tasks', {
 					title: line.title,
 					...(description ? { description } : {}),
 					...(target ? { project: { id: target } } : { inbox: true }),
@@ -122,10 +125,15 @@
 				});
 				done++;
 				if (!target) toInbox = true;
+				if (isQueued(created)) {
+					queued = true;
+					continue;
+				}
 				for (const labelId of line.labelIds) await apiPostAuth(`/tasks/${created.id}/labels`, { labelId });
 			}
 			text = '';
-			showToast(toInbox ? t('dashboard.quickAdd.addedToInbox') : t('dashboard.quickAdd.added'));
+			// Queued: apiWriteQueued has already said it waits for a connection.
+			if (!queued) showToast(toInbox ? t('dashboard.quickAdd.addedToInbox') : t('dashboard.quickAdd.added'));
 		} catch (e: unknown) {
 			text = remaining(done);
 			showToast(errMessage(e, t('dashboard.quickAdd.failed')), 'error');
@@ -142,12 +150,13 @@
 		if (!value || adding) return;
 		adding = true;
 		try {
-			await apiPostAuth('/ideas', {
+			const created = await apiWriteQueued('POST', '/ideas', {
 				text: value,
 				...(ideaProject ? { projectId: ideaProject } : { inbox: true })
 			});
 			text = '';
-			showToast(ideaProject ? t('dashboard.quickAdd.ideaAdded') : t('dashboard.quickAdd.addedToInbox'));
+			if (!isQueued(created))
+				showToast(ideaProject ? t('dashboard.quickAdd.ideaAdded') : t('dashboard.quickAdd.addedToInbox'));
 			onadded?.();
 		} catch (e: unknown) {
 			showToast(errMessage(e, t('dashboard.quickAdd.ideaFailed')), 'error');

@@ -55,7 +55,11 @@
 		<li>a sign-in cookie (<code>noa_rt</code>, HttpOnly, valid up to 30 days) that keeps you signed in;</li>
 		<li>
 			a short-lived access token (15 minutes) and a few preferences (e.g. sidebar state, theme) in your
-			browser's local storage.
+			browser's local storage;
+		</li>
+		<li>
+			copies of what you recently opened (such as your projects, tasks and ideas) and changes you made while
+			offline that are not sent yet, in your browser's storage, so the app can be used without a connection.
 		</li>
 	</ul>
 	<p>Because these are essential, no cookie consent banner is shown. They are removed when you sign out.</p>

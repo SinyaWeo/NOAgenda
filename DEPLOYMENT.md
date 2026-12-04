@@ -467,6 +467,7 @@ advice, so have them reviewed before you accept real users.
 | `JWT_SECRET` | `.env.production` | Required, **>= 32 chars** (backend refuses to start otherwise) |
 | `SECRETS_KEY` | `.env.production` | Required in production: `openssl rand -base64 32`. Encrypts secrets stored in the database; comma-separated list during a rotation, newest first. Not in backups: keep a copy apart (see "Secrets at rest") |
 | `PUBLIC_ORIGIN` | optional | Only for a non-default origin, e.g. a non-standard port |
+| `API_INTERNAL_URL` | frontend (compose sets it) | How the frontend server reaches the API for the installable app's name (`/manifest.webmanifest`). Compose sets `http://backend:3000`; default `http://localhost:3000` |
 | `DB_SYNCHRONIZE` / `DB_MIGRATIONS_RUN` | backend | Defaults: sync off + migrations on in production |
 | `TRUST_PROXY` | `.env.production` | Reverse-proxy hops in front of the backend so rate limits see real client IPs. Default 1 (Caddy); use 2 for Apache -> Caddy |
 | `BIND_ADDR`, `HTTP_PORT`, `HTTPS_PORT` | `.env.edge` | Where the shared Caddy publishes. Defaults `0.0.0.0` / 80 / 443; proxy mode: `127.0.0.1` / 8080 / 8443 |

@@ -19,7 +19,7 @@
 	}
 </script>
 
-<div class="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
+<div class="min-h-dvh flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
 	<Card class="w-full max-w-md" data-testid="mfa-gate">
 		<div class="text-center mb-4">
 			<ShieldCheckOutline class="w-10 h-10 mx-auto mb-2 text-primary-600 dark:text-primary-400" />

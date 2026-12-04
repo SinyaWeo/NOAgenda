@@ -180,7 +180,7 @@
 				<button
 					type="button"
 					id="kanban-move-{task.id}"
-					class="p-0.5 rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+					class="p-0.5 pointer-coarse:p-2 pointer-coarse:-m-1.5 rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
 					title={t('views.kanban.moveTo')}
 					aria-label={t('views.kanban.moveTo')}
 				>
@@ -219,7 +219,7 @@
 				<button
 					type="button"
 					id="kanban-idea-{idea.id}"
-					class="p-0.5 rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+					class="p-0.5 pointer-coarse:p-2 pointer-coarse:-m-1.5 rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
 					title={t('ideas.inProject.convertInto')}
 					aria-label={t('ideas.inProject.convertInto')}
 				>

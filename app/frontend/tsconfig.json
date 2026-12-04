@@ -1,7 +1,7 @@
 {
 	"extends": "$app/tsconfig",
 	"include": ["src", "*"],
-	"exclude": ["build", "node_modules"],
+	"exclude": ["build", "node_modules", "src/service-worker"],
 	"compilerOptions": {
 		"rewriteRelativeImportExtensions": true,
 		"allowJs": true,

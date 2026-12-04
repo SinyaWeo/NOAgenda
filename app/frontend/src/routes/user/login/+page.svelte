@@ -132,7 +132,7 @@
 	}
 </script>
 
-<div class="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
+<div class="min-h-dvh flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
 	<Card class="w-full max-w-md">
 		<div class="text-center mb-6">
 			<div class="flex justify-center mb-3"><Logo size={64} /></div>

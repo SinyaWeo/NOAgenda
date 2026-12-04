@@ -21,6 +21,10 @@ export const messages = {
 	'views.calendar.repeats': 'Upcoming cycle of a repeating task',
 	'views.calendar.legend':
 		'Dimmed entries are upcoming cycles of repeating tasks. Drag a task to another day to reschedule it.',
+	'views.calendar.legendAgenda':
+		'Dimmed entries are upcoming cycles of repeating tasks. Open a task to change its due date.',
+	'views.calendar.agendaEmpty': 'Nothing is due in this period.',
+	'views.calendar.agendaEmptyDay': 'Nothing due today.',
 	'views.calendar.loadFailed': 'Could not load the calendar',
 	'views.calendar.moveFailed': 'Could not reschedule the task',
 	'views.calendar.moved': 'Rescheduled',

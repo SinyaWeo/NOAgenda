@@ -38,6 +38,8 @@ export default defineConfig({
 					'frame-ancestors': ['none']
 				}
 			},
+			// The service worker (src/service-worker) is registered by lib/pwa.svelte.ts, which also offers updates.
+			serviceWorker: { register: false },
 			// Options below are forwarded to @sveltejs/vite-plugin-svelte.
 			dynamicCompileOptions: ({ filename }) =>
 				filename.includes('node_modules') ? undefined : { runes: true }

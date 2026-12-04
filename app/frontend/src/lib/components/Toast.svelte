@@ -16,7 +16,7 @@
 	};
 </script>
 
-<div class="fixed bottom-5 right-5 z-9999 flex flex-col gap-2 items-end pointer-events-none">
+<div class="toast-stack fixed z-9999 flex flex-col gap-2 items-end pointer-events-none">
 	{#each toasts as toast (toast.id)}
 		<div
 			class="pointer-events-auto flex items-center gap-3 min-w-65 max-w-sm px-4 py-3 rounded-lg border shadow-lg text-sm font-medium {colorClasses[

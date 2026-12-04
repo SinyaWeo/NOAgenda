@@ -4,11 +4,22 @@
 	import MfaEnrollGate from '#lib/components/mfa/MfaEnrollGate.svelte';
 	import { mfaGate } from '#lib/mfa.svelte.js';
 	import { appName, loadAppName } from '#lib/appName.svelte.js';
+	import { registerServiceWorker } from '#lib/pwa.svelte.js';
 	import { isMultiUserPage, loadAppConfig, singleUserMode } from '#lib/appConfig.svelte.js';
 	import '../assets/app.css';
 	import { onMount } from 'svelte';
 	import type { Snippet } from 'svelte';
-	import { authSession, clearAuthSession, initializeAuth, logout as signOut } from '#lib/auth.svelte.js';
+	import {
+		authSession,
+		clearAuthSession,
+		initializeAuth,
+		logout as signOut,
+		revalidateSession
+	} from '#lib/auth.svelte.js';
+	import { network, watchNetwork } from '#lib/network.svelte.js';
+	import { flushOutbox, outbox } from '#lib/outbox.svelte.js';
+	import { confirmDialog } from '#lib/confirm.svelte.js';
+	import OfflineBanner from '#lib/components/layout/OfflineBanner.svelte';
 	import { isAdmin } from '#lib/roles.js';
 	import ToastContainer from '#lib/components/Toast.svelte';
 	import Sidebar from '#lib/components/layout/Sidebar.svelte';
@@ -86,6 +97,7 @@
 	onMount(() => {
 		void loadAppName();
 		void loadAppConfig();
+		void registerServiceWorker();
 		const mq = window.matchMedia('(max-width: 767px)');
 		const sync = () => {
 			isMobile = mq.matches;
@@ -103,10 +115,21 @@
 		};
 		window.addEventListener('storage', onStorage);
 
-		initializeAuth();
+		// Back online: check the session opened offline, then send the changes made meanwhile.
+		const stopWatching = watchNetwork(async () => {
+			await revalidateSession();
+			if (authSession.status === 'authenticated') await flushOutbox();
+		});
+
+		void (async () => {
+			await initializeAuth();
+			if (authSession.status === 'authenticated' && network.online && outbox.entries.length)
+				await flushOutbox();
+		})();
 		return () => {
 			mq.removeEventListener('change', sync);
 			window.removeEventListener('storage', onStorage);
+			stopWatching();
 		};
 	});
 
@@ -143,6 +166,15 @@
 	});
 
 	async function logout() {
+		// Changes made offline and not sent yet are deleted with the session: ask first.
+		const pending = outbox.entries.length;
+		if (
+			pending &&
+			!(await confirmDialog(t('offline.logoutConfirm', { count: pending }), {
+				confirmLabel: t('offline.logoutAnyway')
+			}))
+		)
+			return;
 		signingOut = true; // an explicit logout should not be remembered as a "come back here" redirect
 		try {
 			await signOut();
@@ -157,6 +189,7 @@
 	<link rel="icon" href="/favicon.ico" sizes="48x48" />
 	<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
 	<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+	<link rel="manifest" href="/manifest.webmanifest" />
 	<title
 		>{pageTitle
 			? t('layout.titleWithApp', { title: pageTitle, app: appName.current })
@@ -208,9 +241,12 @@
 						</UserMenu>
 					</div>
 				</header>
+				<OfflineBanner />
 
 				<!-- Page content -->
-				<div class="flex-1 p-3 sm:p-6 overflow-auto text-gray-900 dark:text-gray-100">
+				<div
+					class="flex-1 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:p-6 sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] overflow-auto text-gray-900 dark:text-gray-100"
+				>
 					<div class="page-narrow h-full">
 						{@render children?.()}
 					</div>
@@ -223,7 +259,7 @@
 		<!-- Protected page and no session (yet): show nothing of the page. The guard above
 		     redirects to sign-in once it is known that there is no session. -->
 		<div
-			class="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900 text-gray-400 dark:text-gray-500"
+			class="min-h-dvh flex items-center justify-center bg-gray-50 dark:bg-gray-900 text-gray-400 dark:text-gray-500"
 			role="status"
 		>
 			<p>{authSession.status === 'loading' ? t('common.loading') : t('layout.redirecting')}</p>

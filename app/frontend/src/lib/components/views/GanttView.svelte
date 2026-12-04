@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Task } from '#lib/types.js';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { CalendarMonthOutline, CloseOutline } from 'flowbite-svelte-icons';
 	import { goto } from '$app/navigation';
 	import { isOverdue } from './util';
@@ -58,7 +59,9 @@
 	type Zoom = keyof typeof ZOOMS;
 	const ROW = 40;
 	const HEADER = 48;
-	const TITLE_W = 220;
+	// Narrower title column on phones, so the chart itself keeps most of the width.
+	const narrow = new MediaQuery('max-width: 639px');
+	const titleW = $derived(narrow.current ? 120 : 220);
 	const BAR_TOP = 10;
 	const BAR_H = 20;
 	/** Width of the resize grips at both ends of a bar. */
@@ -450,7 +453,7 @@
 	<div
 		class="flex border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden bg-white dark:bg-gray-800"
 	>
-		<div class="shrink-0 border-r border-gray-200 dark:border-gray-700" style="width:{TITLE_W}px">
+		<div class="shrink-0 border-r border-gray-200 dark:border-gray-700" style="width:{titleW}px">
 			<div
 				class="px-3 flex items-center text-xs font-semibold uppercase text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700"
 				style="height:{HEADER}px"
@@ -629,11 +632,11 @@
 							{/if}
 							{#if b.width >= 3 * GRIP}
 								<span
-									class="absolute inset-y-0 left-0 cursor-ew-resize bg-black/0 group-hover:bg-black/20"
+									class="absolute inset-y-0 left-0 cursor-ew-resize bg-black/0 group-hover:bg-black/20 pointer-coarse:bg-black/20"
 									style="width:{GRIP}px"
 								></span>
 								<span
-									class="absolute inset-y-0 right-0 cursor-ew-resize bg-black/0 group-hover:bg-black/20"
+									class="absolute inset-y-0 right-0 cursor-ew-resize bg-black/0 group-hover:bg-black/20 pointer-coarse:bg-black/20"
 									style="width:{GRIP}px"
 								></span>
 							{/if}

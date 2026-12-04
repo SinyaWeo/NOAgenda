@@ -107,7 +107,11 @@
 		</Badge>
 	{/if}
 </button>
-<Dropdown triggeredBy="#notif-btn" placement="bottom-end" class="w-80 max-h-[420px] overflow-y-auto">
+<Dropdown
+	triggeredBy="#notif-btn"
+	placement="bottom-end"
+	class="w-80 max-w-[calc(100vw-1rem)] max-h-[min(420px,70dvh)] overflow-y-auto"
+>
 	<div class="flex items-center justify-between px-4 py-2 border-b border-gray-200 dark:border-gray-600">
 		<strong class="text-sm text-gray-900 dark:text-white">{t('layout.notifications.title')}</strong>
 		<button

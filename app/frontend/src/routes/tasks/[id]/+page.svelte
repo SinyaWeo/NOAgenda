@@ -433,14 +433,15 @@
 		<div
 			role="tablist"
 			aria-label={t('tasks.detail.tabsLabel')}
-			class="flex gap-1 mb-4 border-b border-gray-200 dark:border-gray-700"
+			class="flex gap-1 mb-4 border-b border-gray-200 dark:border-gray-700 overflow-x-auto"
 		>
 			{#each [{ id: 'details', label: 'tasks.tab.details' }, { id: 'activity', label: 'tasks.tab.activity' }] as tab (tab.id)}
 				<button
 					role="tab"
 					aria-selected={activeTab === tab.id}
 					onclick={() => setTab(tab.id as Tab)}
-					class="px-4 py-2 text-sm font-medium border-b-2 transition-colors {activeTab === tab.id
+					class="px-4 py-2 text-sm font-medium border-b-2 transition-colors shrink-0 whitespace-nowrap {activeTab ===
+					tab.id
 						? 'border-primary-600 text-primary-600 dark:text-primary-400 dark:border-primary-400'
 						: 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}"
 				>

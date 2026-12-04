@@ -2,7 +2,8 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { untrack } from 'svelte';
 	import { onMount } from 'svelte';
-	import { apiGetAuth, apiPostAuth, apiPutAuth, MAX_PAGE_SIZE } from '#lib/api.js';
+	import { apiGetAuth, apiPostAuth, MAX_PAGE_SIZE } from '#lib/api.js';
+	import { apiWriteQueued, isQueued } from '#lib/outbox.svelte.js';
 	import { getCurrentUser } from '#lib/auth.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { cleanCriteria, criteriaToQuery, describeCriteria, needsClientDueFilter } from '#lib/filters.js';
@@ -325,7 +326,11 @@
 	async function updateTaskStatus(taskId: number, status: NodeStatus | null) {
 		try {
 			const before = tasks.find((t) => t.id === taskId)?.status;
-			const updated = await apiPutAuth<Task>(`/tasks/${taskId}`, { status });
+			const updated = await apiWriteQueued<Task>('PUT', `/tasks/${taskId}`, { status });
+			if (isQueued(updated)) {
+				tasks = tasks.map((t) => (t.id === taskId ? { ...t, status } : t));
+				return;
+			}
 			tasks = tasks.map((t) => (t.id === taskId ? { ...t, ...updated } : t));
 			if (!announceRecurrence(status, before, updated)) showToast(t('views.toast.statusUpdated'), 'success');
 		} catch (e: unknown) {

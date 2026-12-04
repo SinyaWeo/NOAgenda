@@ -20,7 +20,9 @@ const USER = `ui${run}`, EMAIL = `${USER}@example.com`, PW = 'browser test pass 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra = '') => { cond ? pass++ : fail++; console.log((cond ? 'PASS ' : 'FAIL ') + name + (cond ? '' : `  ${extra}`)); };
 
-const browser = await chromium.launch();
+// The stack's certificate comes from a throwaway CA: ignoreHTTPSErrors covers pages, but Chromium only registers a
+// service worker over a certificate it trusts, so certificate errors are ignored for the whole browser too.
+const browser = await chromium.launch({ args: ['--ignore-certificate-errors'] });
 const ctx = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'en-US', timezoneId: 'Europe/Prague', viewport: { width: 1280, height: 900 }, acceptDownloads: true });
 const page = await ctx.newPage();
 const problems = [];
@@ -695,6 +697,36 @@ await idDialog.getByText('No linked accounts.').waitFor();
 ok('SSO admin: an admin unlinks another user’s provider account', true);
 await page.keyboard.press('Escape');
 
+// ---------- installable app, offline reads and changes queued offline
+const manifest = await page.evaluate(async () => (await fetch('/manifest.webmanifest')).json());
+ok('PWA: the manifest names the instance and can be installed',
+  !!manifest.name && manifest.display === 'standalone' && manifest.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable'),
+  JSON.stringify(manifest).slice(0, 200));
+const offTitle = `Offline tick ${run}`;
+const offCreated = await api(page, '/tasks', 'POST', { title: offTitle, projectId: Number(projectId), status: 'open' });
+ok('offline test task created', offCreated.status === 201, JSON.stringify(offCreated).slice(0, 200));
+const offTask = offCreated.body;
+await page.goto(BASE + '/tasks');
+await page.waitForSelector(`a:has-text("${offTitle}")`);
+const swReady = await page.evaluate(() => Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((r) => setTimeout(() => r(false), 15000))]));
+ok('PWA: the service worker installs', swReady);
+await page.reload(); // the first load installs the worker; from now on it controls the page
+await page.waitForSelector(`a:has-text("${offTitle}")`);
+ok('PWA: the service worker controls the app', await page.evaluate(() => !!navigator.serviceWorker.controller));
+await ctx.setOffline(true);
+await page.reload();
+await page.waitForSelector('[data-testid="offline-banner"]');
+ok('offline: the app starts without a connection and says so', true);
+ok('offline: the tasks seen before are shown from this device', await page.locator(`a:has-text("${offTitle}")`).isVisible());
+const offRow = page.locator(`a:has-text("${offTitle}")`).locator('xpath=ancestor::*[.//select[@aria-label="Change status"]][1]');
+await offRow.locator('select[aria-label="Change status"]').selectOption('done');
+await page.waitForFunction(() => document.body.innerText.includes('It will be sent when you are back online'));
+ok('offline: ticking a task done is kept on this device', /1 change is waiting to be sent/.test(await text()), (await text()).slice(0, 300));
+await ctx.setOffline(false);
+await page.waitForFunction(() => document.body.innerText.includes('offline change was sent'), null, { timeout: 45000 });
+ok('back online: the change made offline is saved', (await api(page, `/tasks/${offTask.id}`)).body.status === 'done');
+ok('back online: the offline notice is gone', !(await page.locator('[data-testid="offline-banner"]').isVisible()));
+
 // ---------- mobile layout
 const mobile = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'en-US', viewport: { width: 375, height: 812 }, storageState: await ctx.storageState() });
 const m = await mobile.newPage(); watch(m); m.setDefaultTimeout(15000);
@@ -739,6 +771,26 @@ for (const path of ['/dashboard', '/tasks', '/projects', `/projects/${projectId}
   ok(`mobile: no horizontal page scroll on ${path}`, over <= 1, `overflow ${over}px`);
 }
 
+// Touch phone: cards change status from their menu (no dragging), the calendar lists days, nothing scrolls sideways.
+const touch = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'en-US', viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, storageState: await ctx.storageState() });
+const tp = await touch.newPage(); watch(tp); tp.setDefaultTimeout(15000);
+const touchTask = (await api(page, '/tasks', 'POST', { title: `Touch card ${run}`, projectId: Number(projectId), status: 'open' })).body;
+await tp.goto(BASE + '/tasks?view=kanban');
+const touchCard = tp.getByRole('listitem').filter({ hasText: `Touch card ${run}` });
+await touchCard.getByRole('button', { name: 'Change status' }).tap();
+await touchCard.getByRole('button', { name: 'In progress', exact: true }).tap();
+await tp.getByRole('group', { name: 'In progress' }).getByRole('link', { name: `Touch card ${run}` }).waitFor();
+ok('touch: a status board card moves with its menu', (await api(tp, `/tasks/${touchTask.id}`)).body.status === 'in_progress');
+await tp.goto(`${BASE}/projects/${projectId}?view=calendar`);
+await tp.waitForSelector('[data-testid="calendar-agenda"]');
+ok('touch: the calendar lists days instead of a 7-column grid', !(await tp.locator('.calendar-grid').count()));
+for (const p of [`/tasks/${touchTask.id}`, `/projects/${projectId}?view=calendar`, `/projects/${projectId}?view=gantt`, `/projects/${projectId}?view=kanban`]) {
+  await tp.goto(BASE + p); await tp.waitForSelector('main#main-content'); await tp.waitForTimeout(300);
+  const over = await tp.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  ok(`touch: no horizontal page scroll on ${p}`, over <= 1, `overflow ${over}px`);
+}
+await touch.close();
+
 // ---------- logout
 await page.goto(BASE + '/dashboard');
 await page.waitForSelector('button[aria-label="Account menu"]');
@@ -751,6 +803,8 @@ await page.waitForURL(/\/user\/login/);
 ok('after logout protected pages need a new sign-in', true);
 const stillRt = (await ctx.cookies()).find((c) => c.name === 'noa_rt');
 ok('logout removed the refresh cookie', !stillRt);
+ok('logout deleted the data kept for offline use', await page.evaluate(async () =>
+  (await caches.keys()).every((k) => !k.startsWith('noa-data-')) && !Object.keys(localStorage).some((k) => k.startsWith('noa.outbox.'))));
 
 // ---------- no CSP violations or script errors anywhere
 ok('no Content-Security-Policy violations or uncaught errors in any page', problems.length === 0, problems.slice(0, 5).join(' | '));

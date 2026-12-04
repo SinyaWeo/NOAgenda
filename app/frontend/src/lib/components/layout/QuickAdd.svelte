@@ -12,7 +12,7 @@
 <button
 	type="button"
 	id="quick-add-btn"
-	class="w-7 h-7 rounded-full bg-primary-600 text-white border-0 cursor-pointer flex items-center justify-content-center hover:opacity-85 transition-opacity"
+	class="w-7 h-7 pointer-coarse:w-10 pointer-coarse:h-10 rounded-full bg-primary-600 text-white border-0 cursor-pointer flex items-center justify-content-center hover:opacity-85 transition-opacity"
 	title={t('layout.quickAdd.title')}
 	aria-label={t('layout.quickAdd.label')}
 >

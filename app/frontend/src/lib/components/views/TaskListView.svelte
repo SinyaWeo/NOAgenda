@@ -46,7 +46,7 @@
 						{#if onToggle}
 							<input
 								type="checkbox"
-								class="w-4 h-4 shrink-0 cursor-pointer"
+								class="w-4 h-4 pointer-coarse:w-6 pointer-coarse:h-6 shrink-0 cursor-pointer"
 								checked={selected.includes(task.id)}
 								onchange={() => onToggle(task.id)}
 								aria-label={t('views.bulk.select', { title: task.title ?? '' })}
@@ -90,7 +90,7 @@
 									: '—'}
 							</span>
 							<select
-								class="text-xs rounded-full ps-2 pe-8 py-0.5 font-semibold border-0 cursor-pointer bg-transparent"
+								class="text-xs rounded-full ps-2 pe-8 py-0.5 pointer-coarse:py-2 font-semibold border-0 cursor-pointer bg-transparent"
 								data-status={task.status}
 								value={task.status}
 								onchange={(e) =>

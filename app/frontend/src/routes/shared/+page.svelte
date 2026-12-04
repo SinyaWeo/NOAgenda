@@ -123,7 +123,7 @@
 	</ul>
 {/snippet}
 
-<div class="min-h-screen bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
+<div class="min-h-dvh bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
 	<div class="max-w-3xl mx-auto px-4 py-6 sm:py-10">
 		<header class="flex items-center gap-2 mb-6">
 			<Logo size={28} />

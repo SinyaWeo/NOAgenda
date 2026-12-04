@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const me = { id: 1, username: 'alice', language: 'cs' };
 vi.mock('#lib/api.js', () => ({
 	getToken: () => 'token',
-	refreshAccessToken: async () => true,
+	refreshAccessToken: async () => 'ok',
 	clearToken: () => {},
 	endServerSession: async () => {},
 	apiFetchAuth: async () => new Response(JSON.stringify(me), { status: 200 })

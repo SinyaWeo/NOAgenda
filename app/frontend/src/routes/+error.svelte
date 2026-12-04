@@ -33,7 +33,7 @@
 <svelte:head><title>{t('layout.titleWithApp', { title, app: appName.current })}</title></svelte:head>
 
 <div
-	class="min-h-screen flex flex-col items-center justify-center gap-2 p-8 text-center bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100"
+	class="min-h-dvh flex flex-col items-center justify-center gap-2 p-8 text-center bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100"
 	role="alert"
 >
 	<ExclamationCircleOutline class="w-16 h-16 text-red-500 mb-2" aria-hidden="true" />

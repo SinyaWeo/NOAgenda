@@ -11,6 +11,7 @@ import { messages as inbox } from './inbox';
 import { messages as labels } from './labels';
 import { messages as layout } from './layout';
 import { messages as legal } from './legal';
+import { messages as offline } from './offline';
 import { messages as plugins } from './plugins';
 import { messages as projects } from './projects';
 import { messages as settings } from './settings';
@@ -36,6 +37,7 @@ export const en = {
 	...labels,
 	...layout,
 	...legal,
+	...offline,
 	...plugins,
 	...projects,
 	...settings,

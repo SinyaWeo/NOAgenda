@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { apiGetAuth, apiPutAuth, MAX_PAGE_SIZE } from '#lib/api.js';
 	import { userTimeZone } from '#lib/auth.svelte.js';
 	import {
@@ -196,7 +197,55 @@
 	}
 
 	const name = (task: Task) => task.title ?? task.name ?? '';
+
+	// Phones: seven columns of about 50px cannot show titles, so the days with tasks are listed instead.
+	const narrow = new MediaQuery('max-width: 639px');
+	const agendaDays = $derived(
+		days.filter(
+			(k) => (mode === 'week' || keyParts(k).month === focusMonth) && (byDay.get(k)?.length || k === todayKey)
+		)
+	);
 </script>
+
+{#snippet chip(entry: Entry)}
+	{@const entryProject =
+		entry.kind === 'task' ? taskProjectId(entry.task, projectNames) : entry.occurrence.projectId}
+	{#if entry.kind === 'task'}
+		<a
+			href="/tasks/{entry.task.id}"
+			class={[
+				'calendar-task-chip',
+				{
+					'calendar-task-overdue': isOverdue(entry.task),
+					'calendar-task-done': entry.task.status === 'done'
+				}
+			]}
+			data-status={isOverdue(entry.task) ? 'overdue' : entry.task.status}
+			data-priority={entry.task.priority}
+			draggable={narrow.current ? undefined : 'true'}
+			title={name(entry.task)}
+			ondragstart={(e) => onDragStart(e, entry.task)}
+			ondragend={onDragEnd}
+		>
+			{#if timed(entry)}<span class="calendar-task-time">{fmt.time(entry.date)}</span>{/if}
+			{name(entry.task)}
+		</a>
+	{:else}
+		<a
+			href="/tasks/{entry.occurrence.taskId}"
+			class="calendar-task-chip calendar-task-future"
+			data-priority={entry.occurrence.priority}
+			title="{entry.occurrence.title ?? ''} — {t('views.calendar.repeats')}"
+		>
+			<span aria-hidden="true">↻</span>
+			{#if timed(entry)}<span class="calendar-task-time">{fmt.time(entry.date)}</span>{/if}
+			{entry.occurrence.title ?? ''}
+		</a>
+	{/if}
+	{#if entryProject != null && projectNames[entryProject]}
+		<a href="/projects/{entryProject}" class="calendar-task-project">{projectNames[entryProject]}</a>
+	{/if}
+{/snippet}
 
 <div class="flex items-center justify-between gap-3 mb-3 flex-wrap">
 	<div class="flex items-center gap-2">
@@ -219,82 +268,68 @@
 	</ButtonGroup>
 </div>
 
-<div class="calendar-grid" role="grid" aria-label={title}>
-	{#each headers as h (h)}
-		<div class="calendar-day-header" role="columnheader">{h}</div>
-	{/each}
-	{#each days as key (key)}
-		{@const entries = byDay.get(key) ?? []}
-		{@const shown = mode === 'week' ? entries : entries.slice(0, MAX_CHIPS)}
-		<div
-			class={[
-				'calendar-day',
-				{
-					'calendar-day-other': mode === 'month' && keyParts(key).month !== focusMonth,
-					'calendar-day-today': key === todayKey,
-					'calendar-day-over': overDay === key,
-					'calendar-day-tall': mode === 'week'
-				}
-			]}
-			role="gridcell"
-			tabindex="-1"
-			aria-label={fmt.dateLong(keyToDate(key))}
-			ondragover={(e) => onDragOver(e, key)}
-			ondragleave={(e) => {
-				if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) overDay = null;
-			}}
-			ondrop={(e) => onDrop(e, key)}
-		>
-			<div class="calendar-day-num">{keyParts(key).day}</div>
-			{#each shown as entry (entry.kind + entry.id + entry.date)}
-				{@const entryProject =
-					entry.kind === 'task' ? taskProjectId(entry.task, projectNames) : entry.occurrence.projectId}
-				{#if entry.kind === 'task'}
-					<a
-						href="/tasks/{entry.task.id}"
-						class={[
-							'calendar-task-chip',
-							{
-								'calendar-task-overdue': isOverdue(entry.task),
-								'calendar-task-done': entry.task.status === 'done'
-							}
-						]}
-						data-status={isOverdue(entry.task) ? 'overdue' : entry.task.status}
-						data-priority={entry.task.priority}
-						draggable="true"
-						title={name(entry.task)}
-						ondragstart={(e) => onDragStart(e, entry.task)}
-						ondragend={onDragEnd}
-					>
-						{#if timed(entry)}<span class="calendar-task-time">{fmt.time(entry.date)}</span>{/if}
-						{name(entry.task)}
-					</a>
+{#if narrow.current}
+	<div class="calendar-agenda" aria-label={title} data-testid="calendar-agenda">
+		{#each agendaDays as key (key)}
+			{@const entries = byDay.get(key) ?? []}
+			<section class={['calendar-agenda-day', { 'calendar-day-today': key === todayKey }]}>
+				<h3 class="calendar-agenda-date">{fmt.dateLong(keyToDate(key))}</h3>
+				{#each entries as entry (entry.kind + entry.id + entry.date)}
+					{@render chip(entry)}
 				{:else}
-					<a
-						href="/tasks/{entry.occurrence.taskId}"
-						class="calendar-task-chip calendar-task-future"
-						data-priority={entry.occurrence.priority}
-						title="{entry.occurrence.title ?? ''} — {t('views.calendar.repeats')}"
-					>
-						<span aria-hidden="true">↻</span>
-						{#if timed(entry)}<span class="calendar-task-time">{fmt.time(entry.date)}</span>{/if}
-						{entry.occurrence.title ?? ''}
-					</a>
+					<p class="text-xs text-gray-500 dark:text-gray-400 m-0">{t('views.calendar.agendaEmptyDay')}</p>
+				{/each}
+			</section>
+		{:else}
+			<p class="text-sm text-gray-500 dark:text-gray-400">{t('views.calendar.agendaEmpty')}</p>
+		{/each}
+	</div>
+{:else}
+	<div class="calendar-grid" role="grid" aria-label={title}>
+		{#each headers as h (h)}
+			<div class="calendar-day-header" role="columnheader">{h}</div>
+		{/each}
+		{#each days as key (key)}
+			{@const entries = byDay.get(key) ?? []}
+			{@const shown = mode === 'week' ? entries : entries.slice(0, MAX_CHIPS)}
+			<div
+				class={[
+					'calendar-day',
+					{
+						'calendar-day-other': mode === 'month' && keyParts(key).month !== focusMonth,
+						'calendar-day-today': key === todayKey,
+						'calendar-day-over': overDay === key,
+						'calendar-day-tall': mode === 'week'
+					}
+				]}
+				role="gridcell"
+				tabindex="-1"
+				aria-label={fmt.dateLong(keyToDate(key))}
+				ondragover={(e) => onDragOver(e, key)}
+				ondragleave={(e) => {
+					if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) overDay = null;
+				}}
+				ondrop={(e) => onDrop(e, key)}
+			>
+				<div class="calendar-day-num">{keyParts(key).day}</div>
+				{#each shown as entry (entry.kind + entry.id + entry.date)}
+					{@render chip(entry)}
+				{/each}
+				{#if shown.length < entries.length}
+					<button type="button" class="calendar-more" onclick={() => showWeekOf(key)}>
+						{t('views.calendar.more', { count: entries.length - shown.length })}
+					</button>
 				{/if}
-				{#if entryProject != null && projectNames[entryProject]}
-					<a href="/projects/{entryProject}" class="calendar-task-project">{projectNames[entryProject]}</a>
-				{/if}
-			{/each}
-			{#if shown.length < entries.length}
-				<button type="button" class="calendar-more" onclick={() => showWeekOf(key)}>
-					{t('views.calendar.more', { count: entries.length - shown.length })}
-				</button>
-			{/if}
-		</div>
-	{/each}
-</div>
+			</div>
+		{/each}
+	</div>
+{/if}
 
 <p class="text-xs text-gray-500 dark:text-gray-400 mt-3">
-	{filtered ? t('views.calendar.filtersNote') : t('views.calendar.legend')}
+	{filtered
+		? t('views.calendar.filtersNote')
+		: narrow.current
+			? t('views.calendar.legendAgenda')
+			: t('views.calendar.legend')}
 </p>
 {#if loadError}<p class="text-xs text-red-600 mt-1">{t('views.calendar.loadFailed')}</p>{/if}

@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { apiDeleteAuth, apiGetAuth, apiPatchAuth, apiPostAuth, apiPutAuth } from '#lib/api.js';
+	import { apiWriteQueued, isQueued } from '#lib/outbox.svelte.js';
 	import { loadOnParamChange } from '#lib/param-loader.svelte.js';
 	import { Alert, Button, ButtonGroup, Card, Checkbox, Input, Select } from 'flowbite-svelte';
 	import {
@@ -162,7 +163,7 @@
 
 	async function setIdeaDone(idea: Idea) {
 		try {
-			await apiPutAuth<Idea>(`/ideas/${idea.id}`, { done: true });
+			await apiWriteQueued<Idea>('PUT', `/ideas/${idea.id}`, { done: true });
 			ideas = ideas.filter((i) => i.id !== idea.id);
 		} catch (e: unknown) {
 			showToast(errMessage(e, t('ideas.saveFailed')), 'error');
@@ -326,7 +327,11 @@
 	async function updateTaskStatus(taskId: number, status: NodeStatus | null) {
 		try {
 			const before = tasks.find((t) => t.id === taskId)?.status;
-			const updated = await apiPutAuth<Task>(`/tasks/${taskId}`, { status });
+			const updated = await apiWriteQueued<Task>('PUT', `/tasks/${taskId}`, { status });
+			if (isQueued(updated)) {
+				tasks = tasks.map((t) => (t.id === taskId ? { ...t, status } : t));
+				return;
+			}
 			tasks = tasks.map((t) => (t.id === taskId ? updated : t));
 			if (!announceRecurrence(status, before, updated)) showToast(t('views.toast.statusUpdated'), 'success');
 		} catch (e: unknown) {

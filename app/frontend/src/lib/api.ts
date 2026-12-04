@@ -4,6 +4,8 @@ import { t } from './i18n/translate';
 import { localizeServerMessage } from './i18n/server-messages';
 import { needsStepUp, requestStepUp } from './stepUp.svelte';
 import { mfaGate, needsMfaEnrollment } from './mfa.svelte';
+import { isNetworkError, markOffline, markOnline, markStale } from './network.svelte';
+import { cacheGet, cachePut, clearOfflineData } from './offline-cache';
 
 /** Where the admin re-enters their password (see `StepUpDialog.svelte`). */
 export const STEP_UP_PATH = '/user/step-up';
@@ -78,6 +80,7 @@ export async function apiError(res: Response, fallback?: string): Promise<ApiErr
 /** The session is gone (refresh failed): clear it and go to the login page, remembering where we were. */
 export function sessionExpired(): Error {
 	clearToken();
+	void clearOfflineData();
 	if (typeof window !== 'undefined') {
 		const here = window.location.pathname + window.location.search;
 		const onLogin = window.location.pathname.startsWith('/user/login');
@@ -113,8 +116,10 @@ export async function apiFetch(path: string, options: RequestInit = {}) {
 		// 4xx are normal outcomes (validation, permission, expired token that is retried): callers handle
 		// them. Only server errors are worth a console line.
 		if (response.status >= 500) console.error('API error:', response.status, response.statusText, url);
+		markOnline();
 		return response;
 	} catch (err) {
+		if (isNetworkError(err)) markOffline();
 		// Never log request options/body: they can contain credentials.
 		console.error('Network/API fetch error:', err, url);
 		throw err;
@@ -126,17 +131,41 @@ async function readBody<T>(res: Response): Promise<T> {
 	return text ? JSON.parse(text) : ({} as T);
 }
 
-/** One JSON request: attaches the Bearer token when `auth`, and turns failures into ApiError. */
+/** The error for a change that could not be sent because there is no connection. */
+export const offlineError = () => new ApiError(t('errors.offline'), 0);
+
+/**
+ * One JSON request: attaches the Bearer token when `auth`, and turns failures into ApiError.
+ * Signed-in reads keep a copy (`offline-cache.ts`) and fall back to it when there is no connection; a change
+ * made without a connection fails with `offlineError()` (only `apiWriteQueued` keeps some for later).
+ */
 async function call<T>(auth: boolean, method: string, path: string, body?: unknown): Promise<T> {
 	const init: RequestInit = { method };
 	if (body !== undefined) {
 		init.headers = { 'Content-Type': 'application/json' };
 		init.body = JSON.stringify(body);
 	}
-	const res = auth ? await apiFetchAuth(path, init) : await apiFetch(path, init);
+	const offlineCopy = auth && method === 'GET';
+	let res: Response;
+	try {
+		res = auth ? await apiFetchAuth(path, init) : await apiFetch(path, init);
+	} catch (err) {
+		if (!isNetworkError(err)) throw err;
+		if (offlineCopy) {
+			const saved = await cacheGet<T>(path);
+			if (saved) {
+				markStale(saved.savedAt);
+				return saved.body;
+			}
+			throw err;
+		}
+		throw method === 'GET' ? err : offlineError();
+	}
 	if (auth && res.status === 401) throw sessionExpired();
 	if (!res.ok) throw await apiError(res);
-	return readBody<T>(res);
+	const data = await readBody<T>(res);
+	if (offlineCopy) void cachePut(path, data);
+	return data;
 }
 
 /** Helper: POST JSON and return parsed response or throw */
@@ -182,32 +211,42 @@ export function clearToken() {
 // --- Session refresh ---
 // The access token is short-lived (minutes). The long-lived credential is an
 // httpOnly refresh cookie that scripts cannot read; the backend rotates it on use.
-let refreshInFlight: Promise<boolean> | null = null;
+/** `ok`: new access token; `rejected`: no valid session; `offline`: the server could not be asked. */
+export type RefreshResult = 'ok' | 'rejected' | 'offline';
+
+let refreshInFlight: Promise<RefreshResult> | null = null;
 let lastRefreshFailure = 0;
 
 /**
  * Exchange the refresh cookie for a new access token. Concurrent callers share one
- * request (the cookie rotates, so parallel refreshes would race). Returns false when
- * there is no valid session.
+ * request (the cookie rotates, so parallel refreshes would race). Only `rejected`
+ * means there is no valid session: `offline` says nothing about it.
  */
-export function refreshAccessToken(): Promise<boolean> {
+export function refreshAccessToken(): Promise<RefreshResult> {
 	if (refreshInFlight) return refreshInFlight;
 	// Don't hammer the server while logged out.
-	if (Date.now() - lastRefreshFailure < 10_000) return Promise.resolve(false);
-	refreshInFlight = (async () => {
+	if (Date.now() - lastRefreshFailure < 10_000) return Promise.resolve('rejected');
+	refreshInFlight = (async (): Promise<RefreshResult> => {
+		let res: Response;
 		try {
-			const res = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' });
+			res = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' });
+		} catch (err) {
+			if (isNetworkError(err)) markOffline();
+			return 'offline';
+		}
+		markOnline();
+		try {
 			if (!res.ok) {
 				lastRefreshFailure = Date.now();
-				return false;
+				return 'rejected';
 			}
 			const data = (await res.json()) as { access_token?: string };
-			if (!data.access_token) return false;
+			if (!data.access_token) return 'rejected';
 			setToken(data.access_token);
 			lastRefreshFailure = 0;
-			return true;
+			return 'ok';
 		} catch {
-			return false;
+			return 'rejected';
 		}
 	})().finally(() => {
 		refreshInFlight = null;
@@ -239,7 +278,7 @@ export async function apiFetchAuth(path: string, options: RequestInit = {}) {
 	};
 	if (!getToken() && !isAuthEndpoint) await refreshAccessToken();
 	let res = await send();
-	if (res.status === 401 && !isAuthEndpoint && (await refreshAccessToken())) res = await send();
+	if (res.status === 401 && !isAuthEndpoint && (await refreshAccessToken()) === 'ok') res = await send();
 	// An admin change needs the password again (step-up): ask for it, then send the request once more.
 	if (path !== STEP_UP_PATH && (await needsStepUp(res)) && (await requestStepUp())) res = await send();
 	// The account must set up 2FA first (e.g. a team just started requiring it): show the setup instead.

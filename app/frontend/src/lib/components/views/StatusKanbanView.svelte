@@ -6,11 +6,13 @@
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { formatTaskDate } from '#lib/dates.js';
 	import { isOverdue } from './util';
+	import { Dropdown, DropdownItem } from 'flowbite-svelte';
+	import { CheckOutline, DotsHorizontalOutline } from 'flowbite-svelte-icons';
 
 	interface Props {
 		tasks: Task[];
 		columns: KanbanColumn[];
-		/** Called when a card is dropped on another column; omit for a read-only board. */
+		/** Called when a card is dropped on another column or moved with its menu; omit for a read-only board. */
 		onStatusChange?: StatusChangeHandler;
 		projectNames?: Record<number, string>;
 	}
@@ -46,6 +48,11 @@
 		const task = tasks.find((x) => x.id === draggingId);
 		onDragEnd();
 		if (task && (task.status ?? null) !== key) onStatusChange?.(task.id, key);
+	}
+
+	/** The card's menu: the same move without dragging (touch screens, keyboard). */
+	function moveTo(task: Task, key: KanbanColumn['key']) {
+		if ((task.status ?? null) !== key) onStatusChange?.(task.id, key);
 	}
 </script>
 
@@ -100,6 +107,31 @@
 						{#if task.priority && task.priority > 0}<div class="text-xs mt-0.5" data-priority={task.priority}>
 								{t(`common.priority.${task.priority}` as MessageKey)}
 							</div>{/if}
+						{#if onStatusChange}
+							<div class="flex justify-end -mb-1">
+								<button
+									type="button"
+									id="status-move-{task.id}"
+									class="p-0.5 pointer-coarse:p-2 pointer-coarse:-m-1.5 rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+									title={t('views.changeStatus')}
+									aria-label={t('views.changeStatus')}
+								>
+									<DotsHorizontalOutline class="w-4 h-4" />
+								</button>
+							</div>
+							<Dropdown triggeredBy="#status-move-{task.id}" placement="bottom-end" class="w-48">
+								{#each columns as target (colId(target.key))}
+									{@const current = (task.status ?? null) === target.key}
+									<DropdownItem
+										class="flex items-center gap-2 text-sm {current ? 'font-semibold' : ''}"
+										aria-current={current ? 'true' : undefined}
+										onclick={() => moveTo(task, target.key)}
+									>
+										<CheckOutline class="w-3.5 h-3.5 shrink-0 {current ? '' : 'invisible'}" />{target.label}
+									</DropdownItem>
+								{/each}
+							</Dropdown>
+						{/if}
 					</div>
 				{/each}
 				{#if !colTasks.length}

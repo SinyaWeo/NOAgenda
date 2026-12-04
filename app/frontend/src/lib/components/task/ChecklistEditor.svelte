@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { t } from '#lib/i18n/index.js';
 	import { apiDeleteAuth, apiGetAuth, apiPatchAuth, apiPostAuth, apiPutAuth } from '#lib/api.js';
+	import { apiWriteQueued, isQueued } from '#lib/outbox.svelte.js';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { errMessage } from '#lib/errors.js';
@@ -75,7 +76,10 @@
 		// Shown at once; put back if the save fails.
 		replace({ ...item, done: checked });
 		try {
-			const result = await apiPatchAuth<ChecklistWriteResult>(`${base}/${item.id}`, { done: checked });
+			const result = await apiWriteQueued<ChecklistWriteResult>('PATCH', `${base}/${item.id}`, {
+				done: checked
+			});
+			if (isQueued(result)) return;
 			if (result.item) replace(result.item);
 			if (checked && result.allDone) {
 				const ok = await confirmDialog(t('tasks.checklist.completePrompt'), {
@@ -125,7 +129,7 @@
 	}
 
 	const ICON_BUTTON =
-		'p-1 rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 disabled:opacity-30 disabled:hover:text-gray-400';
+		'p-1 pointer-coarse:p-2 rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 disabled:opacity-30 disabled:hover:text-gray-400';
 </script>
 
 {#if failed}
@@ -162,7 +166,9 @@
 								onSave={(v) => rename(item, v)}
 							/>
 						</div>
-						<div class="flex items-center gap-0.5 shrink-0 opacity-60 group-hover:opacity-100">
+						<div
+							class="flex items-center gap-0.5 shrink-0 opacity-60 group-hover:opacity-100 pointer-coarse:opacity-100"
+						>
 							<button
 								type="button"
 								class={ICON_BUTTON}

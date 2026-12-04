@@ -7,6 +7,7 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { apiGetAuth, apiPostAuth, apiPutAuth, apiDeleteAuth } from '#lib/api.js';
+	import { apiWriteQueued, isQueued } from '#lib/outbox.svelte.js';
 	import { getCurrentUser } from '#lib/auth.svelte.js';
 	import type { Idea, IdeaTarget, Team } from '#lib/types-misc.js';
 	import { showToast } from '#lib/toast.svelte.js';
@@ -45,7 +46,8 @@
 
 	async function setDone(idea: Idea, done: boolean) {
 		try {
-			replace(await apiPutAuth<Idea>(`/ideas/${idea.id}`, { done }));
+			const saved = await apiWriteQueued<Idea>('PUT', `/ideas/${idea.id}`, { done });
+			replace(isQueued(saved) ? { ...idea, done } : saved);
 		} catch (e: unknown) {
 			showToast(errMessage(e, t('ideas.saveFailed')), 'error');
 		}

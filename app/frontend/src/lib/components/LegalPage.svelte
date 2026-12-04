@@ -9,7 +9,7 @@
 
 <svelte:head><title>{t('layout.titleWithApp', { title, app: appName.current })}</title></svelte:head>
 
-<div class="min-h-screen bg-gray-50 dark:bg-gray-900 text-gray-800 dark:text-gray-200">
+<div class="min-h-dvh bg-gray-50 dark:bg-gray-900 text-gray-800 dark:text-gray-200">
 	<div class="max-w-3xl mx-auto px-4 py-8">
 		<p class="text-sm mb-6">
 			<a href="/" class="text-primary-600 dark:text-primary-400 hover:underline">← NOAgenda</a>

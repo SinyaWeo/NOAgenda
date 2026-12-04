@@ -29,7 +29,7 @@
 
 <svelte:head><title>{t('auth.verify.pageTitle', { app: appName.current })}</title></svelte:head>
 
-<div class="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
+<div class="min-h-dvh flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
 	<Card class="w-full max-w-md">
 		<div class="text-center mb-6">
 			<h1 class="text-2xl font-bold text-gray-900 dark:text-white">{appName.current}</h1>

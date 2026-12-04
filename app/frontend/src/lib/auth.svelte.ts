@@ -3,6 +3,9 @@ import { effectiveZone } from './calendar';
 import { isLocale } from './i18n/core';
 import { setLocale } from './i18n/locale.svelte';
 import { mfaGate } from './mfa.svelte';
+import { isNetworkError, markStale } from './network.svelte';
+import { cacheGet, cachePut, clearOfflineData, lastCacheUser, setCacheUser } from './offline-cache';
+import { loadOutbox } from './outbox.svelte';
 import type { User } from './types';
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
@@ -38,11 +41,43 @@ export function patchCurrentUser(patch: Partial<User>): void {
 
 let refreshPromise: Promise<User | null> | null = null;
 
-export async function refreshCurrentUser(): Promise<User | null> {
-	// No access token (e.g. it was cleared or expired long ago): a valid refresh cookie can still restore the session.
-	if (!getToken() && !(await refreshAccessToken())) {
+/** The server answered with the signed-in account: remember it (and its offline copy) for this browser. */
+async function signedIn(user: User): Promise<User> {
+	await setCacheUser(user.id);
+	loadOutbox(user.id);
+	void cachePut('/users/me', user);
+	setSession('authenticated', user);
+	return user;
+}
+
+/**
+ * The server cannot be reached: open the session of the account that used this browser last, from its saved
+ * copy, so its saved data can be read offline. The server checks the session again once it can be reached
+ * (`revalidateSession`).
+ */
+async function restoreOffline(): Promise<User | null> {
+	const last = lastCacheUser();
+	const saved = last === null ? null : await cacheGet<User>('/users/me', last);
+	if (!saved || !getToken()) {
 		setSession('unauthenticated', null);
 		return null;
+	}
+	await setCacheUser(saved.body.id);
+	loadOutbox(saved.body.id);
+	markStale(saved.savedAt);
+	setSession('authenticated', saved.body);
+	return saved.body;
+}
+
+export async function refreshCurrentUser(): Promise<User | null> {
+	// No access token (e.g. it was cleared or expired long ago): a valid refresh cookie can still restore the session.
+	if (!getToken()) {
+		const refreshed = await refreshAccessToken();
+		if (refreshed === 'rejected') {
+			setSession('unauthenticated', null);
+			return null;
+		}
+		if (refreshed === 'offline') return restoreOffline();
 	}
 
 	authSession.status = 'loading';
@@ -50,14 +85,16 @@ export async function refreshCurrentUser(): Promise<User | null> {
 		try {
 			const res = await apiFetchAuth('/users/me');
 			if (!res.ok) {
-				if (res.status === 401) clearToken();
+				if (res.status === 401) {
+					clearToken();
+					void clearOfflineData();
+				}
 				setSession('unauthenticated', null);
 				return null;
 			}
-			const user = await res.json();
-			setSession('authenticated', user);
-			return user;
-		} catch (_) {
+			return await signedIn((await res.json()) as User);
+		} catch (err) {
+			if (isNetworkError(err)) return restoreOffline();
 			setSession('unauthenticated', null);
 			return null;
 		} finally {
@@ -66,6 +103,21 @@ export async function refreshCurrentUser(): Promise<User | null> {
 	})();
 
 	return refreshPromise;
+}
+
+/**
+ * Back online: check that the session opened offline is still valid, without the loading screen. A session
+ * that ended meanwhile signs out; a failure to reach the server keeps things as they are.
+ */
+export async function revalidateSession(): Promise<void> {
+	if (authSession.status !== 'authenticated') return;
+	try {
+		const res = await apiFetchAuth('/users/me');
+		if (res.status === 401) clearAuthSession();
+		else if (res.ok) await signedIn((await res.json()) as User);
+	} catch {
+		// still offline
+	}
 }
 
 export async function initializeAuth(): Promise<User | null> {
@@ -81,6 +133,8 @@ export async function logout(): Promise<void> {
 
 export function clearAuthSession() {
 	clearToken();
+	void clearOfflineData();
+	loadOutbox(null);
 	setSession('unauthenticated', null);
 }
 

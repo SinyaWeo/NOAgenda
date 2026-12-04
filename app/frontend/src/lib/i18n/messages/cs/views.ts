@@ -24,6 +24,10 @@ export const messages: Record<keyof typeof en, Message> = {
 	'views.calendar.repeats': 'Nadcházející opakování úkolu',
 	'views.calendar.legend':
 		'Zeslabené položky jsou nadcházející opakování opakovaných úkolů. Přetažením úkolu na jiný den změníte jeho termín.',
+	'views.calendar.legendAgenda':
+		'Zeslabené položky jsou nadcházející opakování opakovaných úkolů. Termín změníte v detailu úkolu.',
+	'views.calendar.agendaEmpty': 'V tomto období nic nemá termín.',
+	'views.calendar.agendaEmptyDay': 'Dnes nic nemá termín.',
 	'views.calendar.loadFailed': 'Kalendář se nepodařilo načíst',
 	'views.calendar.moveFailed': 'Termín úkolu se nepodařilo změnit',
 	'views.calendar.moved': 'Termín změněn',

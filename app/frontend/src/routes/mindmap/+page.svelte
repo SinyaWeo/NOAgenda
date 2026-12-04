@@ -249,7 +249,7 @@
 			</a>
 		</div>
 	{:else}
-		<div class="flex-1" style="height:calc(100vh - 80px)">
+		<div class="flex-1" style="height:calc(100dvh - 80px)">
 			<SvelteFlow
 				bind:nodes
 				bind:edges
