@@ -1,9 +1,9 @@
 <script lang="ts">
 	import ChecklistCount from '#lib/components/task/ChecklistCount.svelte';
-	import ProjectPickerMenu from '#lib/components/ProjectPickerMenu.svelte';
+	import MoveToProjectButton from '#lib/components/MoveToProjectButton.svelte';
 	import { onMount } from 'svelte';
 	import { Dropdown, DropdownItem } from 'flowbite-svelte';
-	import { DotsHorizontalOutline, FolderArrowRightOutline, InboxOutline } from 'flowbite-svelte-icons';
+	import { DotsHorizontalOutline, InboxOutline } from 'flowbite-svelte-icons';
 	import { apiGetAuth, apiPostAuth, apiPutAuth } from '#lib/api.js';
 	import { errMessage } from '#lib/errors.js';
 	import { showToast } from '#lib/toast.svelte.js';
@@ -184,19 +184,9 @@
 					</p>
 				{/if}
 			</div>
-			<button
-				type="button"
+			<MoveToProjectButton
 				id="inbox-move-{k}"
-				class="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-primary-700 hover:bg-gray-100 dark:text-primary-400 dark:hover:bg-gray-700"
-				title={t('inbox.moveHint')}
-				aria-label={t('inbox.moveTo')}
-			>
-				<FolderArrowRightOutline class="w-4 h-4" />
-				<span class="hidden sm:inline">{t('inbox.moveTo')}</span>
-			</button>
-			<ProjectPickerMenu
 				{projects}
-				triggeredBy="#inbox-move-{k}"
 				bind:isOpen={move.get, move.set}
 				onpick={(p) => moveTo(item, p)}
 			/>

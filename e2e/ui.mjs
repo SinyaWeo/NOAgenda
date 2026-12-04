@@ -352,6 +352,26 @@ ok('double-clicking a project on the global MindMap opens it', true);
 await api(page, `/ideas/${mapIdea.id}`, 'DELETE');
 await api(page, `/ideas/${looseIdea.id}`, 'DELETE');
 
+// Ideas page: each card has only "Move to project" and "More actions", like an Inbox row.
+const cardIdea = (await api(page, '/ideas', 'POST', { text: `Card idea ${run}` })).body;
+await page.goto(`${BASE}/ideas`);
+const ideaCard = page.locator(`#idea-${cardIdea.id}`);
+await ideaCard.waitFor();
+const cardButtons = await ideaCard.locator('button').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label') ?? b.innerText.trim()));
+ok('an idea card shows only "Move to project" and "More actions" buttons', cardButtons.includes('Move to project') && cardButtons.includes('More actions') && !cardButtons.some((b) => /^(Edit|Share|History|Convert|Delete)$/.test(b)), JSON.stringify(cardButtons));
+await ideaCard.locator('button[aria-label="Move to project"]').click();
+await page.locator('input[placeholder="Search projects"]:visible').fill('UI Proj');
+await page.locator('button:visible', { hasText: 'UI Project' }).first().click();
+await ideaCard.locator('a', { hasText: 'UI Project' }).waitFor();
+ok('"Move to project" files the idea under the project', (await text()).includes('Idea moved to UI Project'));
+await page.locator('[role=alert] button:visible', { hasText: 'Undo' }).click();
+await ideaCard.locator('a', { hasText: 'UI Project' }).waitFor({ state: 'detached' });
+ok('...and Undo takes it out again', (await api(page, `/ideas?projectId=${projectId}`)).body.every((i) => i.id !== cardIdea.id));
+await ideaCard.locator('button[aria-label="More actions"]').click();
+await page.locator('button:visible', { hasText: 'Convert to Task' }).click();
+await ideaCard.waitFor({ state: 'detached' });
+ok('More actions → Convert to Task replaces the idea card', (await text()).includes('Idea converted to a task'));
+
 // Subproject: created from the parent's page, linked both ways.
 await page.goto(`${BASE}/projects/${projectId}`);
 await page.click('a:has-text("New subproject")');

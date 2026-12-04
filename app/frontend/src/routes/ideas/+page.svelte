@@ -11,7 +11,8 @@
 	import type { Idea, IdeaTarget, Team } from '#lib/types-misc.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import type { Project } from '#lib/types.js';
-	import { Alert, Button, Card, Checkbox, Dropdown, DropdownItem, Select, Textarea } from 'flowbite-svelte';
+	import { Alert, Button, Card, Checkbox, Select, Textarea } from 'flowbite-svelte';
+	import IdeaActions from '#lib/components/IdeaActions.svelte';
 	import TaskVersionHistory from '#lib/components/task/TaskVersionHistory.svelte';
 	import { LightbulbOutline } from 'flowbite-svelte-icons';
 	import { t, fmt } from '#lib/i18n/index.js';
@@ -38,7 +39,9 @@
 
 	const openIdeas = $derived(ideas.filter((i) => !i.done));
 	const doneIdeas = $derived(ideas.filter((i) => i.done));
-	const ideaTargets: IdeaTarget[] = ['task', 'project'];
+
+	/** Where an idea can be moved: any open project but its own. */
+	const moveTargets = (idea: Idea) => projects.filter((p) => !p.isArchived && p.id !== idea.project?.id);
 
 	async function setDone(idea: Idea, done: boolean) {
 		try {
@@ -56,6 +59,40 @@
 		} catch (e: unknown) {
 			showToast(errMessage(e, t('ideas.convertFailed')), 'error');
 		}
+	}
+
+	/** File the idea under `project` (or take it out of its project with null), with Undo. */
+	async function moveIdea(idea: Idea, project: Project | null) {
+		try {
+			replace(await apiPutAuth<Idea>(`/ideas/${idea.id}`, { projectId: project?.id ?? null }));
+			const undo = {
+				label: t('common.undo'),
+				run: async () => {
+					try {
+						// Moving clears the Inbox flag, so put that back too.
+						const back = { projectId: idea.project?.id ?? null, ...(idea.inbox ? { inbox: true } : {}) };
+						replace(await apiPutAuth<Idea>(`/ideas/${idea.id}`, back));
+					} catch (e: unknown) {
+						showToast(errMessage(e, t('ideas.saveFailed')), 'error');
+					}
+				}
+			};
+			const message = project ? t('ideas.moved', { project: project.name ?? '' }) : t('ideas.unfiled');
+			showToast(message, 'success', undefined, undo);
+		} catch (e: unknown) {
+			showToast(errMessage(e, t('ideas.saveFailed')), 'error');
+		}
+	}
+
+	function startEdit(idea: Idea) {
+		editId = idea.id;
+		editText = idea.text;
+	}
+
+	/** Open or close the history or share panel under a card. */
+	function toggle(panel: 'history' | 'share', id: number) {
+		if (panel === 'history') historyId = historyId === id ? null : id;
+		else shareId = shareId === id ? null : id;
 	}
 
 	function replace(updated: Idea) {
@@ -247,52 +284,48 @@
 						class="shrink-0 mt-1"
 					/>
 				{/if}
-				<p
-					class="whitespace-pre-wrap break-words m-0 {idea.done
-						? 'line-through text-gray-400 dark:text-gray-500'
-						: 'text-gray-900 dark:text-white'}"
-				>
-					{idea.text}
-				</p>
-			</div>
-			{#if idea.isMine}
-				{#if idea.sharedTeamIds.length}
-					<p class="text-xs text-gray-500 dark:text-gray-400">
-						{t('ideas.sharedWithCount', { count: idea.sharedTeamIds.length })}
-					</p>
-				{/if}
-				<div class="flex gap-2 flex-wrap mt-auto">
-					<Button
-						size="xs"
-						color="light"
+				{#if idea.isMine && !idea.done}
+					<button
+						type="button"
+						class="text-left whitespace-pre-wrap break-words cursor-text text-gray-900 dark:text-white"
+						title={t('ideas.clickToEdit')}
 						onclick={() => {
-							editId = idea.id;
-							editText = idea.text;
+							// Selecting text to copy it is not a request to edit.
+							if (!window.getSelection()?.toString()) startEdit(idea);
 						}}
 					>
-						{t('common.edit')}
-					</Button>
-					{#if !singleUserMode.current}
-						<Button size="xs" color="light" onclick={() => (shareId = shareId === idea.id ? null : idea.id)}>
-							{t('ideas.share')}
-						</Button>
-					{/if}
-					<Button
-						size="xs"
-						color="light"
-						onclick={() => (historyId = historyId === idea.id ? null : idea.id)}
+						{idea.text}
+					</button>
+				{:else}
+					<p
+						class="whitespace-pre-wrap break-words m-0 {idea.done
+							? 'line-through text-gray-400 dark:text-gray-500'
+							: 'text-gray-900 dark:text-white'}"
 					>
-						{t('tasks.history.title')}
-					</Button>
-					<Button size="xs" color="light" id="idea-convert-{idea.id}">{t('ideas.convert')}</Button>
-					<Dropdown triggeredBy="#idea-convert-{idea.id}" placement="bottom-start" class="w-48">
-						{#each ideaTargets as to (to)}
-							<DropdownItem onclick={() => convert(idea, to)}>{t(`ideas.convertTo.${to}`)}</DropdownItem>
-						{/each}
-					</Dropdown>
-					<Button size="sm" color="red" outline onclick={() => deleteIdea(idea.id)}>
-						{t('common.delete')}
-					</Button>
+						{idea.text}
+					</p>
+				{/if}
+			</div>
+			{#if idea.isMine}
+				<div class="flex items-center gap-2 mt-auto">
+					{#if idea.sharedTeamIds.length}
+						<p class="text-xs text-gray-500 dark:text-gray-400 m-0">
+							{t('ideas.sharedWithCount', { count: idea.sharedTeamIds.length })}
+						</p>
+					{/if}
+					<div class="ml-auto">
+						<IdeaActions
+							{idea}
+							projects={moveTargets(idea)}
+							onMove={(p) => moveIdea(idea, p)}
+							onConvert={(to) => convert(idea, to)}
+							onUnfile={() => moveIdea(idea, null)}
+							onEdit={() => startEdit(idea)}
+							onShare={singleUserMode.current ? undefined : () => toggle('share', idea.id)}
+							onHistory={() => toggle('history', idea.id)}
+							onDelete={() => deleteIdea(idea.id)}
+						/>
+					</div>
 				</div>
 				{#if historyId === idea.id}
 					<div class="border-t border-gray-100 dark:border-gray-700 pt-2">

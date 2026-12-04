@@ -1,8 +1,10 @@
 <script lang="ts">
-	import { Card, Checkbox, Dropdown, DropdownItem } from 'flowbite-svelte';
+	import IdeaActions from '#lib/components/IdeaActions.svelte';
+	import { Card, Checkbox } from 'flowbite-svelte';
 	import { LightbulbOutline } from 'flowbite-svelte-icons';
 	import { fmt, t } from '#lib/i18n/index.js';
 	import type { Idea, IdeaTarget } from '#lib/types-misc.js';
+	import type { Project } from '#lib/types.js';
 
 	interface Props {
 		/** The project's open ideas the viewer can see (their own and those shared with their teams). */
@@ -11,10 +13,12 @@
 		onDone: (idea: Idea) => void | Promise<void>;
 		/** Turn one of the viewer's own ideas into a task (in this project) or a new project. */
 		onConvert: (idea: Idea, to: IdeaTarget) => void | Promise<void>;
+		/** Where an idea can be moved (other open projects). */
+		projects: Project[];
+		/** File one of the viewer's own ideas under another project, or take it out of this one (null). */
+		onMove: (idea: Idea, project: Project | null) => void | Promise<void>;
 	}
-	let { ideas, onDone, onConvert }: Props = $props();
-
-	const targets: IdeaTarget[] = ['task', 'project'];
+	let { ideas, onDone, onConvert, projects, onMove }: Props = $props();
 </script>
 
 <section class="mb-4" aria-labelledby="project-ideas-title">
@@ -55,18 +59,15 @@
 						<time datetime={idea.createdAt}>{fmt.date(idea.createdAt)}</time>
 					</span>
 					{#if idea.isMine}
-						<button
-							type="button"
-							id="project-idea-convert-{idea.id}"
-							class="text-xs text-primary-600 dark:text-primary-400 hover:underline shrink-0"
-						>
-							{t('ideas.convert')}
-						</button>
-						<Dropdown triggeredBy="#project-idea-convert-{idea.id}" placement="bottom-end" class="w-48">
-							{#each targets as to (to)}
-								<DropdownItem onclick={() => onConvert(idea, to)}>{t(`ideas.convertTo.${to}`)}</DropdownItem>
-							{/each}
-						</Dropdown>
+						<IdeaActions
+							{idea}
+							idPrefix="project-idea"
+							{projects}
+							onMove={(p) => onMove(idea, p)}
+							onConvert={(to) => onConvert(idea, to)}
+							onUnfile={() => onMove(idea, null)}
+							openHref="/ideas#idea-{idea.id}"
+						/>
 					{/if}
 				</div>
 			{/each}

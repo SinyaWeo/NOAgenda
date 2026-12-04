@@ -169,6 +169,29 @@
 		}
 	}
 
+	/** File an own idea under another project, or take it out of this one (null); it leaves this list. */
+	async function moveIdea(idea: Idea, target: Project | null) {
+		const from = Number(page.params.id);
+		try {
+			await apiPutAuth<Idea>(`/ideas/${idea.id}`, { projectId: target?.id ?? null });
+			ideas = ideas.filter((i) => i.id !== idea.id);
+			const message = target ? t('ideas.moved', { project: target.name ?? '' }) : t('ideas.unfiled');
+			showToast(message, 'success', undefined, {
+				label: t('common.undo'),
+				run: async () => {
+					try {
+						await apiPutAuth<Idea>(`/ideas/${idea.id}`, { projectId: from });
+						if (Number(page.params.id) === from) ideas = await loadIdeas(String(from));
+					} catch (e: unknown) {
+						showToast(errMessage(e, t('ideas.saveFailed')), 'error');
+					}
+				}
+			});
+		} catch (e: unknown) {
+			showToast(errMessage(e, t('ideas.saveFailed')), 'error');
+		}
+	}
+
 	/** Convert an own idea; a task lands in this project (and in `bucketId`, when it was dropped on the board). */
 	async function convertIdea(idea: Pick<Idea, 'id'>, to: IdeaTarget, bucketId?: number) {
 		const id = page.params.id;
@@ -503,6 +526,8 @@
 				ideas={visibleIdeas}
 				onDone={setIdeaDone}
 				onConvert={(idea, to) => convertIdea(idea, to)}
+				projects={allProjects.filter((p) => !p.isArchived && p.id !== project?.id)}
+				onMove={moveIdea}
 			/>
 		{/if}
 
