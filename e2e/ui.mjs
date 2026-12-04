@@ -702,6 +702,10 @@ const manifest = await page.evaluate(async () => (await fetch('/manifest.webmani
 ok('PWA: the manifest names the instance and can be installed',
   !!manifest.name && manifest.display === 'standalone' && manifest.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable'),
   JSON.stringify(manifest).slice(0, 200));
+// Home-screen icons are read from the page as sent, before any script runs (Firefox for Android): not from <svelte:head>.
+const rawHtml = await page.evaluate(async () => (await fetch('/dashboard')).text());
+ok('PWA: the page as sent links the manifest and a large icon',
+  /<link rel="manifest" href="\/manifest\.webmanifest"/.test(rawHtml) && /<link rel="icon"[^>]*sizes="512x512"/.test(rawHtml));
 const offTitle = `Offline tick ${run}`;
 const offCreated = await api(page, '/tasks', 'POST', { title: offTitle, projectId: Number(projectId), status: 'open' });
 ok('offline test task created', offCreated.status === 201, JSON.stringify(offCreated).slice(0, 200));
