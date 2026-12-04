@@ -103,18 +103,21 @@
 			const openIdeas = sortIdeasByProject(ideas.filter((i) => !i.done));
 
 			byId = new Map([...projects, ...tasks].map((n) => [n.id, n]));
+			// Subprojects hang under their parent project (first), then the tasks.
 			const byParent = new Map<number, AppNode[]>();
-			for (const t of tasks) {
-				if (t.parentId === undefined || t.parentId === null) continue;
-				if (!byParent.has(t.parentId)) byParent.set(t.parentId, []);
-				byParent.get(t.parentId)?.push(t);
+			for (const n of [...projects, ...tasks]) {
+				if (n.parentId == null || !byId.has(n.parentId)) continue;
+				if (!byParent.has(n.parentId)) byParent.set(n.parentId, []);
+				byParent.get(n.parentId)?.push(n);
 			}
+			// A project is a root unless its parent project is on the map too (then it is drawn under it).
+			const roots = projects.filter((p) => p.parentId == null || !byId.has(p.parentId));
 
 			const graphNodes: FlowNode[] = [];
 			const graphEdges: Edge[] = [];
 
 			const childrenOf = (n: AppNode) => byParent.get(Number(n.id)) ?? [];
-			const positions = layoutForest(projects, childrenOf, (n) => Number(n.id));
+			const positions = layoutForest(roots, childrenOf, (n) => Number(n.id));
 
 			// Emit nodes/edges in tree order; an edge is only drawn for children laid out directly
 			// below this parent (cycles/duplicates are skipped by the layout).
@@ -132,7 +135,7 @@
 					walk(c);
 				}
 			};
-			projects.forEach(walk);
+			roots.forEach(walk);
 
 			home = new Map(graphNodes.map((n) => [n.id, n.position]));
 			// Every open idea the user can see, in one column right of all trees, labelled with its project.
