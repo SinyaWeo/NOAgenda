@@ -7,9 +7,17 @@ import { TaskAssignee } from '../task-assignee/task-assignee.entity';
 import { TeamModule } from '../team/team.module';
 import { UserModule } from '../user/user.module';
 import { NotificationModule } from '../notification/notification.module';
+import { IdempotencyModule } from '../idempotency/idempotency.module';
 
 @Module({
-  imports: [NodeModule, TeamModule, UserModule, NotificationModule, TypeOrmModule.forFeature([TaskAssignee])],
+  imports: [
+    NodeModule,
+    TeamModule,
+    UserModule,
+    NotificationModule,
+    IdempotencyModule,
+    TypeOrmModule.forFeature([TaskAssignee]),
+  ],
   providers: [TaskService],
   controllers: [TaskController],
   exports: [TaskService],

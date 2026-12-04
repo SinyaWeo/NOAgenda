@@ -14,6 +14,7 @@ import {
   HttpCode,
   HttpStatus,
   Request,
+  Headers,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -24,6 +25,7 @@ import { TaskAssignee } from '../task-assignee/task-assignee.entity';
 import { TeamService } from '../team/team.service';
 import { UserService } from '../user/user.service';
 import { NotificationService } from '../notification/notification.service';
+import { IDEMPOTENCY_HEADER, IdempotencyService } from '../idempotency/idempotency.service';
 import {
   TaskCreateDto,
   TaskUpdateDto,
@@ -47,6 +49,7 @@ export class TaskController {
     private readonly teams: TeamService,
     private readonly users: UserService,
     private readonly notifications: NotificationService,
+    private readonly idempotency: IdempotencyService,
   ) {}
 
   /** Load a node and require it to be a task: /tasks/* must never act on projects. */
@@ -99,8 +102,24 @@ export class TaskController {
     return Object.assign(withProject, { archivedRoot: await this.access.archivedRoot(task.id) });
   }
 
+  /** With an `Idempotency-Key` (a change queued offline), sending it again returns the task created the first time. */
   @Post()
-  async create(@Body() body: TaskCreateDto, @Request() req: AuthRequest): Promise<Node> {
+  create(
+    @Body() body: TaskCreateDto,
+    @Request() req: AuthRequest,
+    @Headers(IDEMPOTENCY_HEADER) key?: string,
+  ): Promise<Node> {
+    return this.idempotency.once(
+      req.user.userId,
+      'task',
+      key,
+      () => this.createTask(body, req),
+      (task) => task.id,
+      (id) => this.requireTask(id),
+    );
+  }
+
+  private async createTask(body: TaskCreateDto, req: AuthRequest): Promise<Node> {
     const { assigneeId, inbox, ...rest } = body;
     const data = this.taskService.normalizeTaskPayload(this.access.sanitize(rest));
     await this.access.assertCanUseAsParent(req.user.userId, data.parentId);

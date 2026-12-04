@@ -17,7 +17,7 @@
 		revalidateSession
 	} from '#lib/auth.svelte.js';
 	import { network, watchNetwork } from '#lib/network.svelte.js';
-	import { flushOutbox, outbox } from '#lib/outbox.svelte.js';
+	import { flushOutbox, outbox, syncOutbox } from '#lib/outbox.svelte.js';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import OfflineBanner from '#lib/components/layout/OfflineBanner.svelte';
 	import { isAdmin } from '#lib/roles.js';
@@ -109,6 +109,8 @@
 		// Sign-in state is shared between tabs through localStorage: follow a logout (or login)
 		// done in another tab instead of staying "signed in" until the next failing request.
 		const onStorage = (e: StorageEvent) => {
+			// Changes queued or sent offline in another window: show the same count here.
+			if (e.key?.startsWith('noa.outbox.')) syncOutbox();
 			if (e.key !== 'access_token') return;
 			if (!e.newValue && authSession.status === 'authenticated') clearAuthSession();
 			else if (e.newValue && authSession.status === 'unauthenticated') void initializeAuth();

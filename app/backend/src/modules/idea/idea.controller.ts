@@ -1,6 +1,7 @@
 import { MultiUserOnly } from '../../common/decorators/multi-user-only.decorator';
 import type { AuthRequest } from '../../common/auth-user';
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, Query, Request } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, ParseIntPipe, Post, Put, Query, Request } from '@nestjs/common';
+import { IDEMPOTENCY_HEADER, IdempotencyService } from '../idempotency/idempotency.service';
 import { RevisionPage } from '../node-revision/node-revision.service';
 import { IdeaService, IdeaTrashEntry, IdeaView } from './idea.service';
 import {
@@ -15,7 +16,10 @@ import {
 
 @Controller('ideas')
 export class IdeaController {
-  constructor(private readonly ideas: IdeaService) {}
+  constructor(
+    private readonly ideas: IdeaService,
+    private readonly idempotency: IdempotencyService,
+  ) {}
 
   @Get()
   list(@Request() req: AuthRequest, @Query() q: IdeaListQueryDto): Promise<IdeaView[]> {
@@ -27,9 +31,22 @@ export class IdeaController {
     return this.ideas.listTrashed(req.user.userId);
   }
 
+  /** With an `Idempotency-Key` (a change queued offline), sending it again returns the idea created the first time. */
   @Post()
-  create(@Body() body: IdeaCreateDto, @Request() req: AuthRequest): Promise<IdeaView> {
-    return this.ideas.create(req.user.userId, body);
+  create(
+    @Body() body: IdeaCreateDto,
+    @Request() req: AuthRequest,
+    @Headers(IDEMPOTENCY_HEADER) key?: string,
+  ): Promise<IdeaView> {
+    const userId = req.user.userId;
+    return this.idempotency.once(
+      userId,
+      'idea',
+      key,
+      () => this.ideas.create(userId, body),
+      (idea) => idea.id,
+      (id) => this.ideas.get(userId, id),
+    );
   }
 
   @Put(':id')

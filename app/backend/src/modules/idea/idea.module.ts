@@ -9,6 +9,7 @@ import { IdeaController } from './idea.controller';
 import { TaskAssignee } from '../task-assignee/task-assignee.entity';
 import { TaskModule } from '../task/task.module';
 import { ProjectModule } from '../project/project.module';
+import { IdempotencyModule } from '../idempotency/idempotency.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { ProjectModule } from '../project/project.module';
     NodeRevisionModule,
     TaskModule,
     ProjectModule,
+    IdempotencyModule,
   ],
   providers: [IdeaService],
   exports: [IdeaService],

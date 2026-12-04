@@ -7,6 +7,7 @@ import { TaskAssignee } from '../../task-assignee/task-assignee.entity';
 import { TeamService } from '../../team/team.service';
 import { UserService } from '../../user/user.service';
 import { NotificationService } from '../../notification/notification.service';
+import { IdempotencyService } from '../../idempotency/idempotency.service';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
@@ -38,6 +39,7 @@ describe('TaskController', () => {
         { provide: TeamService, useValue: { isSelfOrManagedTeamMember: jest.fn() } },
         { provide: UserService, useValue: { assertActive: jest.fn() } },
         { provide: NotificationService, useValue: { notify: jest.fn() } },
+        { provide: IdempotencyService, useValue: { once: jest.fn((_u, _s, _k, create: () => unknown) => create()) } },
         {
           provide: TaskService,
           useValue: { findAll: jest.fn(), findById: jest.fn(), reschedule: jest.fn(async () => []) },

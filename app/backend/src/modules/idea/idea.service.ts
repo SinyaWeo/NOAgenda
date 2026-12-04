@@ -280,6 +280,11 @@ export class IdeaService {
     return this.one(userId, id);
   }
 
+  /** One idea as the caller sees it (404 when they cannot). */
+  get(userId: number, id: number): Promise<IdeaView> {
+    return this.one(userId, id);
+  }
+
   private async one(userId: number, id: number): Promise<IdeaView> {
     const [idea] = await this.list(userId, { id });
     if (!idea) throw new NotFoundException();

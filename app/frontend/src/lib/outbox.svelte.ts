@@ -1,4 +1,4 @@
-import { ApiError, apiFetchAuth, apiPatchAuth, apiPostAuth, apiPutAuth } from './api';
+import { ApiError, apiFetchAuth, apiSendAuth } from './api';
 import { t } from './i18n/translate';
 import { isNetworkError, network } from './network.svelte';
 import { isQueueable, parseOutbox, replayOutcome, type OutboxEntry, type QueueMethod } from './outbox';
@@ -9,8 +9,10 @@ import { showToast } from './toast.svelte';
  * localStorage, so they survive a reload; deleted with the account's other offline data at sign-out
  * (`clearOfflineData`). Which changes may wait is decided in `outbox.ts`.
  *
- * Known limit: if the answer to a sent creation is lost after the server saved it, the change stays queued
- * and the task or idea is created twice on the next try.
+ * Sent at most once: every change gets its own key before its first try, sent as `Idempotency-Key`, so the
+ * server answers a repeat with what it created the first time (`IdempotencyService`) — e.g. when the answer was
+ * lost while the connection came back. Windows of the app (an installed app and a browser tab) share the queue
+ * and take turns sending it (Web Locks), each reading the stored queue afresh before every step.
  */
 export const outbox = $state<{ entries: OutboxEntry[] }>({ entries: [] });
 
@@ -30,10 +32,21 @@ function save(): void {
 /** Load the queue of the signed-in account (null: nobody, empty queue). */
 export function loadOutbox(id: number | null): void {
 	userId = id;
+	syncOutbox();
+}
+
+/** Read the stored queue again (another window may have added to it or sent some of it). */
+export function syncOutbox(): void {
 	outbox.entries =
-		id === null || typeof localStorage === 'undefined'
+		userId === null || typeof localStorage === 'undefined'
 			? []
-			: parseOutbox(localStorage.getItem(STORAGE_PREFIX + id));
+			: parseOutbox(localStorage.getItem(STORAGE_PREFIX + userId));
+}
+
+/** Run `fn` while no other window of the app works on this account's queue (without Web Locks: as it is). */
+function exclusive<T>(fn: () => Promise<T>): Promise<T> {
+	if (typeof navigator === 'undefined' || !navigator.locks) return fn();
+	return navigator.locks.request(`noa-outbox-${userId}`, fn);
 }
 
 /** Answer of `apiWriteQueued` when the change was queued instead of sent. */
@@ -42,11 +55,9 @@ export type Queued = typeof QUEUED;
 
 export const isQueued = (v: unknown): v is Queued => v === QUEUED;
 
-function send<T>(method: QueueMethod, path: string, body: unknown): Promise<T> {
-	if (method === 'POST') return apiPostAuth<T>(path, body);
-	if (method === 'PUT') return apiPutAuth<T>(path, body);
-	return apiPatchAuth<T>(path, body);
-}
+/** The request headers of a change: creations carry their key, so a repeat cannot create twice. */
+const headersFor = (method: QueueMethod, key: string): Record<string, string> =>
+	method === 'POST' ? { 'Idempotency-Key': key } : {};
 
 /**
  * Send a change that may wait for a connection (see `outbox.ts`): online it is sent as usual and its answer
@@ -58,18 +69,25 @@ export async function apiWriteQueued<T>(
 	path: string,
 	body: unknown
 ): Promise<T | Queued> {
-	if (!isQueueable(method, path, body)) return send<T>(method, path, body);
+	// The same key for the first try and every repeat: if the first try reached the server but its answer
+	// was lost, the queued copy then returns that result instead of creating another.
+	const id = crypto.randomUUID();
+	if (!isQueueable(method, path, body)) return apiSendAuth<T>(method, path, body, headersFor(method, id));
+	syncOutbox();
 	if (network.online && outbox.entries.length) await flushOutbox();
 	// Nothing waiting: just try (offline, fetch fails at once). Else queue behind the earlier changes.
 	if (!outbox.entries.length) {
 		try {
-			return await send<T>(method, path, body);
+			return await apiSendAuth<T>(method, path, body, headersFor(method, id));
 		} catch (err) {
 			if (!(err instanceof ApiError && err.status === 0)) throw err;
 		}
 	}
-	outbox.entries.push({ id: crypto.randomUUID(), method, path, body, createdAt: Date.now() });
-	save();
+	await exclusive(async () => {
+		syncOutbox();
+		outbox.entries.push({ id, method, path, body, createdAt: Date.now() });
+		save();
+	});
 	showToast(t('offline.queued'), 'info');
 	return QUEUED;
 }
@@ -82,27 +100,32 @@ export function flushOutbox(): Promise<void> {
 	flushing = (async () => {
 		let sent = 0;
 		let dropped = 0;
-		while (outbox.entries.length) {
-			const entry = outbox.entries[0];
-			let status: number | 'network';
-			try {
-				const res = await apiFetchAuth(entry.path, {
-					method: entry.method,
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify(entry.body)
-				});
-				status = res.status;
-			} catch (err) {
-				if (!isNetworkError(err)) throw err;
-				status = 'network';
+		await exclusive(async () => {
+			for (;;) {
+				// Another window may have sent some meanwhile: always work on the stored queue.
+				syncOutbox();
+				const entry = outbox.entries[0];
+				if (!entry) break;
+				let status: number | 'network';
+				try {
+					const res = await apiFetchAuth(entry.path, {
+						method: entry.method,
+						headers: { 'Content-Type': 'application/json', ...headersFor(entry.method, entry.id) },
+						body: JSON.stringify(entry.body)
+					});
+					status = res.status;
+				} catch (err) {
+					if (!isNetworkError(err)) throw err;
+					status = 'network';
+				}
+				const outcome = replayOutcome(status);
+				if (outcome === 'retry' || outcome === 'signedOut') break;
+				outbox.entries = outbox.entries.filter((e) => e.id !== entry.id);
+				save();
+				if (outcome === 'done') sent++;
+				else dropped++;
 			}
-			const outcome = replayOutcome(status);
-			if (outcome === 'retry' || outcome === 'signedOut') break;
-			outbox.entries.shift();
-			save();
-			if (outcome === 'done') sent++;
-			else dropped++;
-		}
+		});
 		if (dropped) showToast(t('offline.syncFailed', { count: dropped }), 'error', 10_000);
 		// The page shows the changes already; a reload brings the server's own version (e.g. new task ids).
 		if (sent)

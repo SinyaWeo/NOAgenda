@@ -713,6 +713,10 @@ ok('PWA: the service worker installs', swReady);
 await page.reload(); // the first load installs the worker; from now on it controls the page
 await page.waitForSelector(`a:has-text("${offTitle}")`);
 ok('PWA: the service worker controls the app', await page.evaluate(() => !!navigator.serviceWorker.controller));
+// A second window of the app (an installed app next to a browser tab): it shares the queue and must not send it again.
+const page2 = await ctx.newPage(); watch(page2); page2.setDefaultTimeout(15000);
+await page2.goto(BASE + '/tasks');
+await page2.waitForSelector(`a:has-text("${offTitle}")`);
 await ctx.setOffline(true);
 await page.reload();
 await page.waitForSelector('[data-testid="offline-banner"]');
@@ -722,9 +726,33 @@ const offRow = page.locator(`a:has-text("${offTitle}")`).locator('xpath=ancestor
 await offRow.locator('select[aria-label="Change status"]').selectOption('done');
 await page.waitForFunction(() => document.body.innerText.includes('It will be sent when you are back online'));
 ok('offline: ticking a task done is kept on this device', /1 change is waiting to be sent/.test(await text()), (await text()).slice(0, 300));
+const offNew = `Offline new ${run}`;
+await page.goto(BASE + '/dashboard');
+const offCapture = page.locator('textarea[aria-label^="Tasks, ideas, notes"]');
+await offCapture.fill(offNew);
+await page.keyboard.press('Control+Enter');
+await page.waitForFunction(() => /2 changes are waiting to be sent/.test(document.body.innerText));
+ok('offline: a quick-added task waits on this device', true);
 await ctx.setOffline(false);
-await page.waitForFunction(() => document.body.innerText.includes('offline change was sent'), null, { timeout: 45000 });
+const inboxCopies = async () => (await api(page, '/tasks?inbox=true')).body.filter((x) => x.title === offNew).length;
+const syncEnd = Date.now() + 45000;
+while (Date.now() < syncEnd && ((await api(page, `/tasks/${offTask.id}`)).body.status !== 'done' || (await inboxCopies()) === 0)) await page.waitForTimeout(500);
+await page.waitForTimeout(3000); // let both windows finish whatever they send
 ok('back online: the change made offline is saved', (await api(page, `/tasks/${offTask.id}`)).body.status === 'done');
+ok('back online: a task created offline is saved once, with two windows open', (await inboxCopies()) === 1, `${await inboxCopies()} copies`);
+await page2.close();
+// The same creation sent three times with one key (two at the same moment) is saved once.
+const idemIds = await page.evaluate(async (title) => {
+  const key = crypto.randomUUID();
+  const send = async () => (await (await fetch('/api/tasks', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + localStorage.getItem('access_token'), 'idempotency-key': key },
+    body: JSON.stringify({ title, inbox: true }),
+  })).json()).id;
+  const [a, b] = await Promise.all([send(), send()]);
+  return [a, b, await send()];
+}, `Idempotent ${run}`);
+ok('a creation sent again with the same key is saved once', !!idemIds[0] && idemIds.every((x) => x === idemIds[0]), JSON.stringify(idemIds));
 ok('back online: the offline notice is gone', !(await page.locator('[data-testid="offline-banner"]').isVisible()));
 
 // ---------- mobile layout

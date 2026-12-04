@@ -139,10 +139,16 @@ export const offlineError = () => new ApiError(t('errors.offline'), 0);
  * Signed-in reads keep a copy (`offline-cache.ts`) and fall back to it when there is no connection; a change
  * made without a connection fails with `offlineError()` (only `apiWriteQueued` keeps some for later).
  */
-async function call<T>(auth: boolean, method: string, path: string, body?: unknown): Promise<T> {
-	const init: RequestInit = { method };
+async function call<T>(
+	auth: boolean,
+	method: string,
+	path: string,
+	body?: unknown,
+	extraHeaders: Record<string, string> = {}
+): Promise<T> {
+	const init: RequestInit = { method, headers: { ...extraHeaders } };
 	if (body !== undefined) {
-		init.headers = { 'Content-Type': 'application/json' };
+		init.headers = { ...extraHeaders, 'Content-Type': 'application/json' };
 		init.body = JSON.stringify(body);
 	}
 	const offlineCopy = auth && method === 'GET';
@@ -309,4 +315,11 @@ export const apiGetAuth = <T>(path: string) => call<T>(true, 'GET', path);
 export const apiPostAuth = <T>(path: string, body: unknown) => call<T>(true, 'POST', path, body);
 export const apiPutAuth = <T>(path: string, body: unknown) => call<T>(true, 'PUT', path, body);
 export const apiPatchAuth = <T>(path: string, body: unknown) => call<T>(true, 'PATCH', path, body);
+/** A signed-in change with extra request headers (e.g. `Idempotency-Key`, see `outbox.svelte.ts`). */
+export const apiSendAuth = <T>(
+	method: string,
+	path: string,
+	body: unknown,
+	headers: Record<string, string>
+) => call<T>(true, method, path, body, headers);
 export const apiDeleteAuth = async (path: string): Promise<void> => void (await call(true, 'DELETE', path));
