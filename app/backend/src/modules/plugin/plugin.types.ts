@@ -67,6 +67,22 @@ export interface PluginDefinition {
   channel?: {
     send(message: ChannelMessage, settings: FieldValues, admin: FieldValues): Promise<void>;
   };
+  /**
+   * A destination the plugin links itself (e.g. a chat bound through a one-time code), never typed in by the
+   * user. Such a plugin shows in the user's settings even without user fields, and can only be switched on
+   * while connected. The plugin brings its own endpoint for connecting.
+   */
+  account?: {
+    status(userId: number): Promise<AccountStatus>;
+    /** Forget the link (the user pressed Disconnect). */
+    disconnect(userId: number): Promise<void>;
+  };
+}
+
+export interface AccountStatus {
+  connected: boolean;
+  /** What the destination is called, for the user to recognise it (e.g. "@ann"). */
+  label: string | null;
 }
 
 export const NOTIFICATION_TYPES: readonly NotificationType[] = [

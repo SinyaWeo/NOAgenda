@@ -58,12 +58,28 @@ export const messages: Record<keyof typeof en, Message> = {
 	'plugins.channels.disconnect': 'Odpojit',
 	'plugins.channels.confirmDisconnect': 'Odpojit {name}? Uložená adresa bude smazána.',
 	'plugins.channels.disconnected': '{name} odpojen',
+	'plugins.channels.confirmDisconnectAccount': 'Odpojit {name}? Upozornění tam přestanou chodit.',
+	'plugins.channels.connect': 'Propojit {name}',
+	'plugins.channels.connectedAs': 'Propojeno s {label}.',
+	'plugins.channels.connectedNoLabel': 'Propojeno.',
+	'plugins.channels.notConnected': 'Zatím nepropojeno.',
+	'plugins.channels.waiting':
+		'Otevřete odkaz a v chatu klikněte na Start. Stránka se po propojení sama aktualizuje. Odkaz platí 15 minut a jen jednou.',
+	'plugins.channels.openLink': 'Otevřít odkaz',
+	'plugins.channels.linkExpired': 'Platnost odkazu vypršela. Klikněte na Propojit a získáte nový.',
+	'plugins.channels.nowConnected': '{name} propojen',
 	'plugins.type.task_assigned': 'Jsem přiřazen(a) k úkolu',
 	'plugins.type.task_comment': 'Někdo okomentuje můj úkol',
 	'plugins.type.task_reminder': 'Připomínky',
 	'plugins.type.project_added': 'Jsem přidán(a) do projektu',
 	'plugins.type.project_transferred': 'Je mi předán projekt',
 	'plugins.type.project_transferred_away': 'Můj projekt je předán někomu jinému',
+	'plugins.telegram.name': 'Telegram',
+	'plugins.telegram.description':
+		'Posílá upozornění a připomínky každého uživatele do jeho vlastního chatu s botem tohoto serveru v Telegramu.',
+	'plugins.telegram.field.botToken.label': 'Token bota',
+	'plugins.telegram.field.botToken.help':
+		'V Telegramu otevřete @BotFather, vytvořte bota příkazem /newbot a vložte sem token, který vám dá. Ověří se u Telegramu, uloží se šifrovaně a znovu se nezobrazí.',
 	'plugins.sso.name': 'Jednotné přihlášení (OpenID Connect)',
 	'plugins.sso.description':
 		'Přihlášení přes Google, Microsoft Entra ID, Keycloak nebo jiného poskytovatele OpenID Connect. Poskytovatele přidáte ve Správě → Jednotné přihlášení.'

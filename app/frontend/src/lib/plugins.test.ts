@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fieldChanges, pluginName, pluginText, textKey } from './plugins';
+import { accountLinkPath, fieldChanges, pluginName, pluginText, textKey } from './plugins';
 import type { PluginFieldView } from './types-misc';
 
 const fields: PluginFieldView[] = [
@@ -27,5 +27,12 @@ describe('pluginText', () => {
 		expect(textKey('chat-webhook')).toBe('chatWebhook');
 		expect(pluginName({ key: 'chat-webhook', name: 'x' })).toBe('Chat webhook');
 		expect(pluginText('plugins.someday.name', 'Someday plugin')).toBe('Someday plugin');
+	});
+});
+
+describe('accountLinkPath', () => {
+	it('points at the plugin’s own connect endpoint', () => {
+		expect(accountLinkPath('telegram')).toBe('/user/plugins/telegram/link');
+		expect(pluginName({ key: 'telegram', name: 'x' })).toBe('Telegram');
 	});
 });

@@ -26,6 +26,7 @@ import { WebhookModule } from './modules/webhook/webhook.module';
 import { PluginModule } from './modules/plugin/plugin.module';
 import { ChatWebhookPluginModule } from './modules/plugins/chat-webhook/chat-webhook.module';
 import { SsoPluginModule } from './modules/plugins/sso/sso.module';
+import { TelegramPluginModule } from './modules/plugins/telegram/telegram.module';
 import { TaskAssigneeModule } from './modules/task-assignee/task-assignee.module';
 import { TaskLabelModule } from './modules/task-label/task-label.module';
 import { TaskRelationModule } from './modules/task-relation/task-relation.module';
@@ -101,6 +102,7 @@ import { MailModule } from './modules/mail/mail.module';
     // Built-in plugins (each registers itself with the PluginRegistry; off until an admin switches it on).
     ChatWebhookPluginModule,
     SsoPluginModule,
+    TelegramPluginModule,
     TaskAssigneeModule,
     TaskLabelModule,
     TaskRelationModule,

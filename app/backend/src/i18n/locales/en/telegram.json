@@ -1,0 +1,8 @@
+{
+  "linked": "Connected. {app} will send notifications for {name} to this chat. Send /stop to disconnect.",
+  "invalid_code": "This link has expired or was already used. In {app}, open Settings → Notification channels and press Connect Telegram again.",
+  "help": "This bot sends you notifications from {app}. To connect, open Settings → Notification channels in {app} and press Connect Telegram. Send /stop to disconnect.",
+  "stopped": "Disconnected. You will not get notifications from {app} here any more.",
+  "not_connected": "This chat is not connected to {app}.",
+  "not_private": "Only a private chat with this bot can be connected to {app}."
+}

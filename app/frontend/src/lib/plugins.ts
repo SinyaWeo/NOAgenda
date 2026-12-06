@@ -46,3 +46,9 @@ export function fieldChanges(
 	}
 	return out;
 }
+
+/** Where a plugin that links the destination itself (`account`, e.g. Telegram) hands out a one-time connect link. */
+export const accountLinkPath = (pluginKey: string) => `/user/plugins/${encodeURIComponent(pluginKey)}/link`;
+
+/** How often the settings page checks whether the user finished connecting in the other app. */
+export const ACCOUNT_POLL_MS = 3000;

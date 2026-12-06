@@ -120,6 +120,8 @@ export interface UserPlugin {
 	enabled: boolean;
 	types: NotificationType[];
 	fields: PluginFieldView[];
+	/** Plugins that link the destination themselves (e.g. Telegram): whether it is linked, and to what. */
+	account: { connected: boolean; label: string | null } | null;
 	lastDeliveryAt: string | null;
 	lastError: string | null;
 }

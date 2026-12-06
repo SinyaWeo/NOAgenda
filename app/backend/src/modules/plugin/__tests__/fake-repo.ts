@@ -1,11 +1,14 @@
 /** A tiny in-memory stand-in for a TypeORM repository: enough for the plugin services' queries. */
 type Row = Record<string, unknown> & { id: number };
 
+/** TypeORM `In(...)` / `LessThan(...)` operators, as far as the tests use them. */
+type Operator = { _type: string; _value: unknown };
+const isOperator = (v: unknown): v is Operator => !!v && typeof v === 'object' && '_type' in v;
+
 const matches = (row: Row, where: Record<string, unknown>) =>
   Object.entries(where).every(([k, v]) => {
-    if (v && typeof v === 'object' && '_type' in v && (v as { _type: string })._type === 'in') {
-      return ((v as unknown as { _value: unknown[] })._value ?? []).includes(row[k]);
-    }
+    if (isOperator(v) && v._type === 'in') return ((v._value as unknown[]) ?? []).includes(row[k]);
+    if (isOperator(v) && v._type === 'lessThan') return (row[k] as number | Date) < (v._value as number | Date);
     return row[k] === v;
   });
 
@@ -21,6 +24,7 @@ export function fakeRepo<T extends Row>(initial: Partial<T>[] = []) {
   return {
     rows,
     find: jest.fn(async (opts: { where?: unknown } = {}) => rows.filter(where(opts.where)).map((r) => ({ ...r }))),
+    findBy: jest.fn(async (w: unknown) => rows.filter(where(w)).map((r) => ({ ...r }))),
     findOneBy: jest.fn(async (w: unknown) => {
       const r = rows.find(where(w));
       return r ? { ...r } : null;
@@ -37,8 +41,9 @@ export function fakeRepo<T extends Row>(initial: Partial<T>[] = []) {
       return { affected: 1 };
     }),
     delete: jest.fn(async (criteria: Record<string, unknown>) => {
-      for (const r of rows.filter(where(criteria))) rows.splice(rows.indexOf(r), 1);
-      return { affected: 1 };
+      const hit = rows.filter(where(criteria));
+      for (const r of hit) rows.splice(rows.indexOf(r), 1);
+      return { affected: hit.length };
     }),
   };
 }

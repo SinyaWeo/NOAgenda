@@ -205,3 +205,59 @@ describe('PluginService (per user)', () => {
     expect(b.settings.rows.map((r) => r.userId)).toEqual([8]);
   });
 });
+
+describe('PluginService (plugins that link the destination themselves)', () => {
+  function linked() {
+    const connected = new Set<number>();
+    const account = {
+      status: jest.fn(async (userId: number) => ({
+        connected: connected.has(userId),
+        label: connected.has(userId) ? '@ann' : null,
+      })),
+      disconnect: jest.fn(async (userId: number) => void connected.delete(userId)),
+    };
+    const b = build(definition({ adminFields: [], userFields: [], account }));
+    return { ...b, account, connected };
+  }
+
+  it('is offered without user fields, and cannot be switched on until connected', async () => {
+    const b = linked();
+    await b.svc.sync();
+    await b.svc.adminUpdate('demo-channel', { enabled: true });
+    expect(await b.svc.publicList()).toHaveLength(1);
+    const [view] = await b.svc.userList(7);
+    expect(view).toMatchObject({ configured: false, account: { connected: false, label: null } });
+    await expect(b.svc.userUpdate(7, 'demo-channel', { enabled: true })).rejects.toThrow(/Connect/);
+    // Choosing types while off is fine.
+    expect((await b.svc.userUpdate(7, 'demo-channel', { enabled: false, types: ['task_reminder'] })).types).toEqual([
+      'task_reminder',
+    ]);
+  });
+
+  it('switches on when linked keeping the chosen types, off when the link is lost, and disconnects on remove', async () => {
+    const b = linked();
+    await b.svc.sync();
+    await b.svc.adminUpdate('demo-channel', { enabled: true });
+    await b.svc.userUpdate(7, 'demo-channel', { enabled: false, types: ['task_reminder'] });
+    b.connected.add(7);
+    await b.svc.accountLinked(7, 'demo-channel');
+    let [view] = await b.svc.userList(7);
+    expect(view).toMatchObject({
+      enabled: true,
+      types: ['task_reminder'],
+      account: { connected: true, label: '@ann' },
+    });
+    // First link of another user: every type.
+    b.connected.add(8);
+    await b.svc.accountLinked(8, 'demo-channel');
+    expect((await b.svc.userList(8))[0].types).toHaveLength(6);
+
+    await b.svc.accountLost(7, 'demo-channel', 'blocked');
+    [view] = await b.svc.userList(7);
+    expect(view).toMatchObject({ enabled: false, lastError: 'blocked', types: ['task_reminder'] });
+
+    await b.svc.userRemove(8, 'demo-channel');
+    expect(b.account.disconnect).toHaveBeenCalledWith(8);
+    expect(b.settings.rows.map((r) => r.userId)).toEqual([7]);
+  });
+});

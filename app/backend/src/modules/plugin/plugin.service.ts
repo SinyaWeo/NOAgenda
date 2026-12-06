@@ -4,7 +4,13 @@ import { In, Repository } from 'typeorm';
 import { Plugin } from './plugin.entity';
 import { UserPluginSetting } from './user-plugin-setting.entity';
 import { PluginRegistry } from './plugin-registry.service';
-import { NOTIFICATION_TYPES, type FieldValues, type PluginDefinition, type PluginField } from './plugin.types';
+import {
+  NOTIFICATION_TYPES,
+  type AccountStatus,
+  type FieldValues,
+  type PluginDefinition,
+  type PluginField,
+} from './plugin.types';
 import { secretBox } from '../../common/secret-box';
 import { isDemoMode } from '../../common/demo-users';
 import type { NotificationType } from '../notification/notification.entity';
@@ -39,6 +45,8 @@ export interface UserPluginView {
   enabled: boolean;
   types: NotificationType[];
   fields: FieldView[];
+  /** Plugins that link the destination themselves: whether it is linked, and to what. */
+  account: AccountStatus | null;
   lastDeliveryAt: Date | null;
   lastError: string | null;
 }
@@ -187,7 +195,7 @@ export class PluginService implements OnApplicationBootstrap {
       name: def.name,
       description: def.description,
       enabled: row.enabled,
-      hasUserSettings: def.userFields.length > 0,
+      hasUserSettings: hasUserSettings(def),
       isChannel: !!def.channel,
       fields: this.view(def.adminFields, values),
     };
@@ -232,13 +240,17 @@ export class PluginService implements OnApplicationBootstrap {
     const keys = await this.enabledKeys();
     return keys
       .map((k) => this.def(k))
-      .filter((d) => d.userFields.length > 0)
+      .filter(hasUserSettings)
       .map((d) => ({ key: d.key, name: d.name, description: d.description, isChannel: !!d.channel }));
   }
 
   // ---- per user
 
-  private userView(def: PluginDefinition, row: UserPluginSetting | null): UserPluginView {
+  private async userView(
+    def: PluginDefinition,
+    userId: number,
+    row: UserPluginSetting | null,
+  ): Promise<UserPluginView> {
     const values = row ? this.userValues(def, row) : {};
     return {
       key: def.key,
@@ -249,6 +261,7 @@ export class PluginService implements OnApplicationBootstrap {
       enabled: row?.enabled ?? false,
       types: row ? parseTypes(row.types) : [...NOTIFICATION_TYPES],
       fields: this.view(def.userFields, values),
+      account: def.account ? await def.account.status(userId) : null,
       lastDeliveryAt: row?.lastDeliveryAt ?? null,
       lastError: row?.lastError ?? null,
     };
@@ -265,16 +278,18 @@ export class PluginService implements OnApplicationBootstrap {
 
   /** The user's settings for every enabled plugin that has some. */
   async userList(userId: number): Promise<UserPluginView[]> {
-    const keys = (await this.enabledKeys()).filter((k) => this.def(k).userFields.length > 0);
+    const keys = (await this.enabledKeys()).filter((k) => hasUserSettings(this.def(k)));
     if (!keys.length) return [];
     const rows = await this.userSettings.find({ where: { userId, pluginKey: In(keys) } });
-    return keys.map((k) => this.userView(this.def(k), rows.find((r) => r.pluginKey === k) ?? null));
+    return Promise.all(
+      keys.map((k) => this.userView(this.def(k), userId, rows.find((r) => r.pluginKey === k) ?? null)),
+    );
   }
 
   private async enabledUserPlugin(key: string): Promise<{ def: PluginDefinition; admin: FieldValues }> {
     const def = this.def(key);
     const admin = await this.enabledConfig(key);
-    if (!admin || !def.userFields.length) throw new NotFoundException('This plugin is not available');
+    if (!admin || !hasUserSettings(def)) throw new NotFoundException('This plugin is not available');
     return { def, admin };
   }
 
@@ -294,6 +309,9 @@ export class PluginService implements OnApplicationBootstrap {
     if (enabled) {
       const missing = this.missingRequired(def.userFields, values);
       if (missing.length) throw new BadRequestException(`Fill in before switching it on: ${missing.join(', ')}`);
+      if (def.account && !(await def.account.status(userId)).connected) {
+        throw new BadRequestException('Connect it before switching it on');
+      }
     }
     if (changes.settings) await def.validateUser?.(this.withDefaults(def.userFields, values), admin);
     const types = changes.types ? normaliseTypes(changes.types) : row ? parseTypes(row.types) : [...NOTIFICATION_TYPES];
@@ -306,13 +324,43 @@ export class PluginService implements OnApplicationBootstrap {
     };
     if (row) await this.userSettings.update(row.id, data);
     else await this.userSettings.save(this.userSettings.create({ userId, pluginKey: key, ...data }));
-    return this.userView(def, await this.userSettings.findOneBy({ userId, pluginKey: key }));
+    return this.userView(def, userId, await this.userSettings.findOneBy({ userId, pluginKey: key }));
   }
 
-  /** Forget the user's settings for a plugin (disconnect). */
+  /** Forget the user's settings for a plugin (disconnect), and the destination a plugin linked itself. */
   async userRemove(userId: number, key: string): Promise<void> {
-    this.def(key);
+    const def = this.def(key);
+    await def.account?.disconnect(userId);
     await this.userSettings.delete({ userId, pluginKey: key });
+  }
+
+  /**
+   * A plugin linked the user's destination itself (`account`): switch the channel on, keeping the types the
+   * user chose before (all of them the first time), and forget the outcome of deliveries to an older link.
+   */
+  async accountLinked(userId: number, key: string): Promise<void> {
+    this.def(key);
+    const row = await this.userSettings.findOneBy({ userId, pluginKey: key });
+    const data = { enabled: true, lastError: null, lastDeliveryAt: null };
+    if (row) await this.userSettings.update(row.id, data);
+    else
+      await this.userSettings.save(
+        this.userSettings.create({ userId, pluginKey: key, types: NOTIFICATION_TYPES.join(','), ...data }),
+      );
+  }
+
+  /**
+   * The plugin lost the user's link (they blocked the bot, or unlinked from the other side): switch the channel
+   * off and say why, keeping the chosen types for when they connect again.
+   */
+  async accountLost(userId: number, key: string, reason: string): Promise<void> {
+    const row = await this.userSettings.findOneBy({ userId, pluginKey: key });
+    if (!row) return;
+    await this.userSettings.update(row.id, {
+      enabled: false,
+      lastDeliveryAt: new Date(),
+      lastError: truncate(reason),
+    });
   }
 
   /** The user's settings row and decrypted values for an enabled channel, for a test message. */
@@ -336,7 +384,7 @@ export class PluginService implements OnApplicationBootstrap {
   async recordDelivery(id: number, error: string | null): Promise<void> {
     await this.userSettings.update(id, {
       lastDeliveryAt: new Date(),
-      lastError: error ? (error.length > 255 ? error.slice(0, 254) + '…' : error) : null,
+      lastError: error ? truncate(error) : null,
     });
   }
 
@@ -350,6 +398,13 @@ export class PluginService implements OnApplicationBootstrap {
       createdAt: r.createdAt,
     }));
   }
+}
+
+const truncate = (s: string) => (s.length > 255 ? s.slice(0, 254) + '…' : s);
+
+/** Shows up in the users' settings: has fields to fill in, or a destination it links itself. */
+function hasUserSettings(def: PluginDefinition): boolean {
+  return def.userFields.length > 0 || !!def.account;
 }
 
 function parseTypes(s: string): NotificationType[] {

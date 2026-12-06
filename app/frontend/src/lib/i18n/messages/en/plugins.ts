@@ -57,12 +57,28 @@ export const messages = {
 	'plugins.channels.disconnect': 'Disconnect',
 	'plugins.channels.confirmDisconnect': 'Disconnect {name}? Its saved address is deleted.',
 	'plugins.channels.disconnected': '{name} disconnected',
+	'plugins.channels.confirmDisconnectAccount': 'Disconnect {name}? Your notifications stop going there.',
+	'plugins.channels.connect': 'Connect {name}',
+	'plugins.channels.connectedAs': 'Connected to {label}.',
+	'plugins.channels.connectedNoLabel': 'Connected.',
+	'plugins.channels.notConnected': 'Not connected yet.',
+	'plugins.channels.waiting':
+		'Open the link and press Start in the chat. This page updates once it is done. The link works for 15 minutes and only once.',
+	'plugins.channels.openLink': 'Open the link',
+	'plugins.channels.linkExpired': 'The link has expired. Press Connect to get a new one.',
+	'plugins.channels.nowConnected': '{name} connected',
 	'plugins.type.task_assigned': 'I am assigned to a task',
 	'plugins.type.task_comment': 'Someone comments on a task of mine',
 	'plugins.type.task_reminder': 'Reminders',
 	'plugins.type.project_added': 'I am added to a project',
 	'plugins.type.project_transferred': 'A project is handed to me',
 	'plugins.type.project_transferred_away': 'My project is handed to someone else',
+	'plugins.telegram.name': 'Telegram',
+	'plugins.telegram.description':
+		'Sends each person’s notifications and reminders to their own Telegram chat with this server’s bot.',
+	'plugins.telegram.field.botToken.label': 'Bot token',
+	'plugins.telegram.field.botToken.help':
+		'In Telegram, open @BotFather, create a bot with /newbot and paste the token it gives you. It is checked with Telegram, kept encrypted and not shown again.',
 	'plugins.sso.name': 'Single sign-on (OpenID Connect)',
 	'plugins.sso.description':
 		'Sign in with Google, Microsoft Entra ID, Keycloak or another OpenID Connect provider. Add the providers under Admin → Single sign-on.'

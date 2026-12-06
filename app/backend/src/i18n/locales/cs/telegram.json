@@ -1,0 +1,8 @@
+{
+  "linked": "Propojeno. Aplikace {app} sem bude posílat upozornění pro uživatele {name}. Odpojíte se příkazem /stop.",
+  "invalid_code": "Platnost odkazu vypršela nebo už byl použit. V aplikaci {app} otevřete Nastavení → Kanály upozornění a znovu klikněte na Propojit Telegram.",
+  "help": "Tento bot vám posílá upozornění z aplikace {app}. Propojíte ho v aplikaci {app} v Nastavení → Kanály upozornění tlačítkem Propojit Telegram. Odpojíte se příkazem /stop.",
+  "stopped": "Odpojeno. Upozornění z aplikace {app} sem už chodit nebudou.",
+  "not_connected": "Tento chat není propojen s aplikací {app}.",
+  "not_private": "S aplikací {app} lze propojit jen soukromý chat s tímto botem."
+}
