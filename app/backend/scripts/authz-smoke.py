@@ -78,6 +78,8 @@ s, _ = call('GET', '/admin/users', None, Bt); check('bob cannot use admin API', 
 s, _ = call('GET', '/admin/plugins', None, Bt); check('bob cannot see the plugin admin', s, 403)
 s, _ = call('PATCH', '/admin/plugins/chat-webhook', {'enabled': True}, Bt); check('bob cannot switch plugins on', s, 403)
 s, _ = call('PUT', '/user/plugins/chat-webhook', {'settings': {'url': 'https://8.8.8.8/hook'}}, Bt); check('a plugin that is off cannot be set up', s, 404)
+s, _ = call('POST', '/user/plugins/telegram/link', {}, Bt); check('no Telegram connect link while the plugin is off', s, 404)
+s, _ = call('PUT', '/user/plugins/telegram', {'enabled': True}, Bt); check('Telegram cannot be set up while the plugin is off', s, 404)
 s, _ = call('POST', '/admin/users', {'username': 'mallory', 'email': 'mallory@example.com'}, Bt); check('bob cannot add users', s, 403)
 s, g = call('POST', '/user/settings/general', {'theme': 'dark'}, Bt); check('valid settings accepted', s, [200, 201])
 
@@ -688,7 +690,11 @@ if SQL:
     s, _ = call('POST', '/user/step-up', {'password': 'wrong-password'}, D); check('step-up refuses a wrong password', s, 400)
     s, _ = call('POST', '/user/step-up', {'password': 'password123'}, D); check('an admin steps up', s, 200)
     # Plugins: the admin switches the chat webhook on; each user sets up their own, write-only address.
-    s, pl = call('GET', '/admin/plugins', None, D); check('admin lists the built-in plugins', (s, [p['key'] for p in pl]), (200, ['chat-webhook', 'sso']))
+    s, pl = call('GET', '/admin/plugins', None, D); check('admin lists the built-in plugins', (s, [p['key'] for p in pl]), (200, ['chat-webhook', 'sso', 'telegram']))
+    tg = next(p for p in pl if p['key'] == 'telegram')
+    check('the Telegram bot token is a write-only secret', [(f['key'], f['kind'], f.get('value')) for f in tg['fields']], [('botToken', 'secret', None)])
+    s, _ = call('PATCH', '/admin/plugins/telegram', {'enabled': True}, D); check('Telegram cannot be switched on without a bot token', s, 400)
+    s, _ = call('PATCH', '/admin/plugins/telegram', {'config': {'botToken': 'not-a-token'}}, D); check('a malformed bot token is refused', s, 400)
     s, _ = call('PATCH', '/admin/plugins/chat-webhook', {'config': {'allowedHosts': 'https://bad/x'}}, D); check('bad allowed hosts are refused', s, 400)
     s, pl = call('PATCH', '/admin/plugins/chat-webhook', {'enabled': True}, D); check('admin switches the chat webhook on', (s, pl.get('enabled')), (200, True))
     s, pub = call('GET', '/plugins', None, Bt); check('users see it offered', (s, [p['key'] for p in pub]), (200, ['chat-webhook']))
