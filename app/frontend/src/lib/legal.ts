@@ -6,4 +6,4 @@
 export const OPERATOR_NAME: string = (import.meta.env.VITE_OPERATOR_NAME as string) || '';
 export const CONTACT_EMAIL: string = (import.meta.env.VITE_CONTACT_EMAIL as string) || '';
 export const LEGAL_CONFIGURED = !!OPERATOR_NAME && !!CONTACT_EMAIL;
-export const LAST_UPDATED = '2026-12-04';
+export const LAST_UPDATED = '2026-12-06';

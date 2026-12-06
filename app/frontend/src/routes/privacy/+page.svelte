@@ -36,6 +36,12 @@
 			address it reported and when you last signed in with it. You can remove them under Settings.
 		</li>
 		<li>
+			<strong>Notification channels</strong> (only if you turn one on): which notifications you chose to receive
+			there and whether the last delivery worked; for a chat webhook (Slack, Discord, Teams, Mattermost) the webhook
+			address you entered, stored encrypted; for Telegram the identifier and name of the chat you linked. You can
+			turn them off or disconnect under Settings → Notification channels.
+		</li>
+		<li>
 			<strong>Public links</strong> (only if you create one): which project or task it shows, when you created it,
 			its expiry date if you set one and when it was last opened. Only a hash of the link's secret is stored, never
 			the link itself. Creating and revoking a link is recorded in the activity log.
@@ -93,6 +99,11 @@
 			such as Google or Microsoft, that provider learns that you are signing in to this service and sends us your
 			account identifier and email address. Its own privacy policy covers what it does.
 		</li>
+		<li>
+			<strong>Chat services</strong> (only if you turn on a notification channel): the notifications you chose,
+			with their text (such as a task title) and a link to the item, are sent to the service you picked (Slack,
+			Discord, Microsoft Teams, Mattermost or Telegram). Its own privacy policy covers what it does with them.
+		</li>
 		<li>We disclose data to authorities only where legally required.</li>
 	</ul>
 
@@ -109,6 +120,10 @@
 		<li>
 			Public links: until you revoke them or the item or your account is deleted (an expired link stops
 			working but stays listed under Settings → Public links until you remove it).
+		</li>
+		<li>
+			Notification channel settings and a linked Telegram chat: until you disconnect them or delete your
+			account.
 		</li>
 		<li>Backups made before deletion are overwritten on a rolling schedule of about [14] days.</li>
 		<li>Security logs: [30] days.</li>
