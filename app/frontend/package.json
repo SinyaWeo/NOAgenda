@@ -35,7 +35,7 @@
 		"flowbite-svelte": "^1.33.1",
 		"flowbite-svelte-icons": "^3.1.0",
 		"globals": "^17.14.0",
-		"prettier": "^3.10.1",
+		"prettier": "^3.10.2",
 		"prettier-plugin-svelte": "^4.2.0",
 		"svelte": "^5.59.2",
 		"svelte-check": "^4.4.2",
