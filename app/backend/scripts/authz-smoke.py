@@ -307,7 +307,7 @@ s, sub = upload('/import/csv', 'Sub.csv', CSV_IMPORT, A, {'parentId': pid, 'name
 s, got = call('GET', f'/projects/{sub["id"]}', None, A); check('the import sits under the chosen project', got.get('parentId'), pid)
 
 # --- 3h. an API token never deletes for good: the trash only with a session; comments and attachments have no trash
-s, wt = call('POST', '/tokens', {'name': 'alice script', 'scope': 'delete'}, A); check('alice makes an archive & delete token', s, 201)
+s, wt = call('POST', '/tokens', {'name': 'alice script', 'scope': 'delete'}, A); check('alice makes a delete token', s, 201)
 W = wt['rawToken']
 s, pt = call('POST', '/tasks', {'title': 'purge probe'}, W); check('the token creates a task', s, 201)
 s, pi = call('POST', '/ideas', {'text': 'purge probe idea'}, W); check('the token creates an idea', s, 201)
@@ -330,9 +330,9 @@ for what, path, restore, purge in (
     s, _ = call('DELETE', purge, None, A); check(f'with a session alice deletes {what} for good', s, [200, 204])
 s, _ = call('DELETE', f'/tokens/{wt["id"]}', None, A); check('alice deletes the token', s, [200, 204])
 
-# --- 3i. API token permissions, each including the ones before it: read, add, write, delete
+# --- 3i. API token permissions, each including the ones before it: read, add, write, archive, delete
 TK = {}
-for sc in ('read', 'add', 'write', 'delete'):
+for sc in ('read', 'add', 'write', 'archive', 'delete'):
     s, r = call('POST', '/tokens', {'name': 'scope ' + sc, 'scope': sc}, A); check(f'alice makes a token: {sc}', (s, r.get('scope')), (201, sc)); TK[sc] = r
 s, sp = call('POST', '/projects', {'name': 'scope probe'}, A); s, st = call('POST', '/tasks', {'title': 'scope probe', 'parentId': sp['id']}, A)
 s, si = call('POST', '/ideas', {'text': 'scope probe'}, A); s, sl = call('POST', '/labels', {'title': 'scope probe'}, A)
@@ -343,11 +343,11 @@ probes = [  # least permission, method, path, body; the order matters: each undo
     ('add', 'POST', '/ideas', {'text': 'added'}), ('add', 'PUT', PT + '/duplicate', None),
     ('write', 'PUT', PT, {'title': 'changed'}), ('write', 'PUT', PT, {'status': 'done'}), ('write', 'PUT', PP, {'name': 'changed'}), ('write', 'POST', '/tasks/bulk', {'ids': [st['id']], 'data': {'priority': 3}}),
     ('write', 'PATCH', f'/nodes/{st["id"]}/move', {'parentId': sp['id']}), ('write', 'POST', '/comments', {'content': 'hi', 'taskId': st['id']}), ('write', 'DELETE', PT + f'/labels/{sl["id"]}', None),
-    ('delete', 'PATCH', PP + '/archive', None), ('delete', 'PATCH', PP + '/unarchive', None), ('delete', 'PATCH', f'/nodes/{st["id"]}/archive', None), ('delete', 'PATCH', f'/nodes/{st["id"]}/unarchive', None),
+    ('archive', 'PATCH', PP + '/archive', None), ('archive', 'PATCH', PP + '/unarchive', None), ('archive', 'PATCH', f'/nodes/{st["id"]}/archive', None), ('archive', 'PATCH', f'/nodes/{st["id"]}/unarchive', None),
     ('delete', 'DELETE', PT, None), ('delete', 'POST', f'/trash/{st["id"]}/restore', None), ('delete', 'DELETE', f'/nodes/{st["id"]}', None),
     ('delete', 'DELETE', PI, None), ('delete', 'POST', PI + '/restore', None), ('delete', 'DELETE', PP, None),
 ]
-ORDER = ['read', 'add', 'write', 'delete']
+ORDER = ['read', 'add', 'write', 'archive', 'delete']
 for least, m, path, body in probes:
     k = ORDER.index(least)
     for sc in ORDER[:k]:
@@ -418,7 +418,15 @@ s, _ = upload(f'/attachments/upload?taskId={tx}', 'in.csv', 'a,b', L); check('..
 call('POST', '/tasks/bulk', {'ids': [tw, tr, tx, tp], 'data': {'priority': 4}}, L)
 check('a bulk change reaches only what it may write', [call('GET', f'/tasks/{i}', None, A)[1]['priority'] == 4 for i in (tr, tx, tp)], [False] * 3)
 
-# archive & delete in one project; the trash shows only what it can reach
+# archive in one project does not reach deleting, nor the other projects
+AR = limited('archiver', projects=[{'projectId': ld, 'scope': 'archive'}, {'projectId': lw, 'scope': 'write'}], ideas='delete')
+for m, path, want in [('PATCH', f'/nodes/{td}/archive', 200), ('PATCH', f'/nodes/{td}/unarchive', 200), ('PATCH', f'/projects/{ld}/archive', 200), ('PATCH', f'/projects/{ld}/unarchive', 200),
+                      ('DELETE', f'/tasks/{td}', 403), ('DELETE', f'/projects/{ld}', 403), ('PATCH', f'/nodes/{tw}/archive', 403), ('PATCH', f'/projects/{lw}/archive', 403), ('PATCH', f'/nodes/{tx}/archive', 404)]:
+    s, _ = call(m, path, None, AR['rawToken']); check(f'archive in one project: {m} {path}', s, want)
+s, _ = call('POST', '/tokens', {'name': 'bad', 'limited': True, 'ideas': 'archive'}, A); check('ideas cannot be archived, so no such permission', s, 400)
+call('DELETE', f'/tokens/{AR["id"]}', None, A)
+
+# delete in one project; the trash shows only what it can reach
 call('DELETE', f'/tasks/{tx}', None, A)
 s, _ = call('DELETE', f'/tasks/{td}', None, L); check('it deletes where it may', s, [200, 204])
 s, r = call('GET', '/trash', None, L); check('the trash of its projects only', (s, [e['id'] for e in items(r)]), (200, [td]))

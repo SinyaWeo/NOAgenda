@@ -441,11 +441,11 @@ advice, so have them reviewed before you accept real users.
   A unit test fails if any other route becomes public.
 - **API tokens** (Settings > API tokens): shown once, stored hashed, usable as `Authorization: Bearer noa_...`. Each has a
   permission, and each includes the ones before it: *Read* (the default), *Add* (create tasks, projects, ideas, labels and
-  checklist items), *Read & Write* (change, move, complete, comment, share) and *Archive & Delete* (also unarchive and restore
-  from the trash). In the API they are `scope`: `read`, `add`, `write`, `delete`. No token can use admin endpoints, change
+  checklist items), *Read & Write* (change, move, complete, comment, share), *Archive* (also unarchive) and *Delete* (to the
+  trash, and restore from it). In the API they are `scope`: `read`, `add`, `write`, `archive`, `delete` (no `archive` for ideas). No token can use admin endpoints, change
   passwords/emails, manage sessions or create tokens. Nor can any delete for good: emptying the trash (tasks, projects,
   ideas), deleting attachments and editing or deleting comments answer 403, so scripts that did this with a token no longer
-  work. Read & write tokens made before there were four permissions became Archive & Delete, so they keep working; a new
+  work. Read & write tokens made before there were more permissions became Delete, which includes Archive, so they keep working; a new
   `write` token cannot archive or delete.
 
   A token can also be **limited to chosen projects** (the safer choice for an AI agent), each with its own permission and a separate tick for
@@ -455,11 +455,14 @@ advice, so have them reviewed before you accept real users.
   It never gets more than its user has, and when its last project is deleted it reaches nothing. The access can be changed later
   without a new token. In the API: `POST /tokens` with `limited: true` and `projects: [{ projectId, scope, comment }]`,
   `personal: { scope, comment }`, `ideas: "read"`; `PUT /tokens/:id/access` changes it. Note that a token with *Read & Write* in
-  one project and *Archive & Delete* in another can move a task from the first to the second and delete it there (to the trash).
+  one project and *Delete* in another can move a task from the first to the second and delete it there (to the trash).
 - **MCP server** (`POST /api/mcp`, Streamable HTTP, no setup needed): AI agents connect with an API token and can list, read,
-  create and change projects, tasks, labels and ideas, and add comments. Every tool calls the normal REST API with that same token,
+  create, change, archive, delete (to the trash) and restore projects, tasks and ideas, and work with labels, comments, checklists,
+  Kanban buckets, reminders and relations, and read attached text files. Every tool calls the normal REST API with that same token,
   so an agent has exactly the token's rights: it is offered only the tools that the token's permission allows. There are no tools for
-  deleting projects, sharing, teams, files or account settings. Sessions are refused (tokens only), requests from other web
+  deleting for good, sharing, teams, uploading files or account settings. The server tells agents to say so when a tool is missing rather than
+  call the REST API themselves, but that is only advice: an agent that can run commands and read the token can do whatever the token's
+  permission allows. Sessions are refused (tokens only), requests from other web
   origins too, each token is limited to 120 requests a minute (one call per request, batches are refused), long texts are shortened in
   lists, and it is off on the demo. An admin can turn it off for everyone (Admin > Settings, "Allow AI agents"); REST access
   with tokens is not affected. The activity log shows each change under the token's name and its user. Deleting the token disconnects the

@@ -179,7 +179,7 @@ export class ProjectController {
   }
 
   @Patch(':id/archive')
-  @TokenNeeds('delete')
+  @TokenNeeds('archive')
   async archive(@Param('id') id: number, @Request() req: AuthRequest): Promise<Node> {
     const project = await this.projectService.findById(id);
     if (!project) throw new NotFoundException();
@@ -190,7 +190,7 @@ export class ProjectController {
   }
 
   @Patch(':id/unarchive')
-  @TokenNeeds('delete')
+  @TokenNeeds('archive')
   async unarchive(@Param('id') id: number, @Request() req: AuthRequest): Promise<Node> {
     const project = await this.projectService.findById(id);
     if (!project) throw new NotFoundException();

@@ -15,7 +15,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { TOKEN_SCOPES, type TokenScope } from '../../../common/token-scope';
+import { IDEA_SCOPES, TOKEN_SCOPES, type TokenScope } from '../../../common/token-scope';
 import { BAD_TOKEN_NAME, MAX_TOKEN_NAME, TOKEN_NAME } from '../token-name';
 
 /** How many projects one token can be limited to. */
@@ -42,7 +42,7 @@ export class TokenProjectDto extends TokenGrantDto {
  * `limited` is refused, so a mistake never makes a token that reaches everything.
  */
 export class TokenAccessDto {
-  /** 'read' (default), 'add' = also create, 'write' = also change, 'delete' = also archive and delete. */
+  /** 'read' (default), 'add' = also create, 'write' = also change, 'archive' = also archive, 'delete' = also delete. */
   @IsOptional()
   @IsIn(TOKEN_SCOPES)
   scope?: TokenScope;
@@ -66,7 +66,7 @@ export class TokenAccessDto {
   personal?: TokenGrantDto | null;
 
   @IsOptional()
-  @IsIn(TOKEN_SCOPES)
+  @IsIn(IDEA_SCOPES)
   ideas?: TokenScope | null;
 }
 

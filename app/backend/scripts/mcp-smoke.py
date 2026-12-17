@@ -47,14 +47,14 @@ def user(n, **profile):
     s, l = http('POST', '/auth/login', {'username': n, 'password': 'password123'}); assert s == 200, (s, l)
     jwt = l['access_token']
     tokens = {}
-    for scope in ('read', 'add', 'write', 'delete'):
+    for scope in ('read', 'add', 'write', 'archive', 'delete'):
         s, t = http('POST', '/tokens', {'name': scope, 'scope': scope}, jwt); assert s == 201, (s, t)
         tokens[scope] = t['rawToken']
     return u['id'], jwt, tokens
 
 aid, ajwt, A = user('mcpanna', timezone='Europe/Prague')
 bid, bjwt, M = user('mcpbert')
-W, R, D = A['write'], A['read'], A['delete']
+W, R, D, AR = A['write'], A['read'], A['delete'], A['archive']
 hello = {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 'smoke', 'version': '1'}}
 
 # Who may connect
@@ -74,7 +74,9 @@ check('a read-only token sees only reading tools', all(t['annotations']['readOnl
 check('a read & write token sees more', set(rt) < set(wt) and 'create_task' in wt, True)
 at, dt = names(A['add']), names(D)
 check('an add token can create but not change', (set(rt) < set(at) < set(wt), 'create_task' in at, 'update_task' in at, 'add_comment' in at), (True, True, False, False))
-check('only an archive & delete token can delete', ('delete_task' in wt, set(dt) - set(wt)), (False, {'delete_task'}))
+art = names(A['archive'])
+check('an archive token can also archive', set(art) - set(wt), {'archive_project', 'unarchive_project', 'archive_task', 'unarchive_task'})
+check('only a delete token can delete', set(dt) - set(art), {'delete_task', 'delete_bucket', 'delete_project', 'restore_from_trash', 'delete_idea', 'restore_idea'})
 check('a read-only token cannot call a write tool', tool(R, 'create_task', title='no')[0], False)
 check('a read-only token still cannot POST elsewhere', http('POST', '/tasks', {'title': 'no'}, R)[0], 403)
 
@@ -124,6 +126,65 @@ ok, i = tool(W, 'create_idea', text='Try paragliding\nsomewhere warm', inbox=Tru
 ok, r = tool(W, 'update_idea', ideaId=i['id'], projectId=p['id']); check('attach it to a project', (ok, r['project']['id']), (True, p['id']))
 check('list ideas', [x['id'] for x in tool(R, 'list_ideas')[1]['ideas']], [i['id']])
 ok, r = tool(W, 'convert_idea', ideaId=i['id'], to='task'); check('turn it into a task', (ok, tool(R, 'get_task', taskId=r['id'])[1]['title']), (True, 'Try paragliding'))
+
+# Copies, the board, reminders, relations and files
+ok, r = tool(W, 'duplicate_task', taskId=c['id']); check('duplicate a task', (ok, r['title'], r['checklist']), (True, 'Packing (copy)', {'done': 0, 'total': 2}))
+ok, r = tool(W, 'delete_checklist_item', taskId=r['id'], itemId=tool(R, 'get_task', taskId=r['id'])[1]['checklistItems'][0]['id']); check('delete a checklist item', ok, True)
+ok, r = tool(W, 'duplicate_project', projectId=p['id']); check('duplicate a project', (ok, r['name']), (True, 'Launch (copy)')); p2 = r['id']
+ok, r = tool(W, 'update_project', projectId=p2, parentProjectId=p['id']); check('move a project into another', (ok, r['parentProjectId']), (True, p['id']))
+ok, r = tool(W, 'update_project', projectId=p2, toTopLevel=True); check('...and out again', (ok, r['parentProjectId']), (True, None))
+ok, b = tool(W, 'create_bucket', projectId=p['id'], title='Review', status='in_progress', limit=3); check('add a bucket', (ok, b['status'], b['limit']), (True, 'in_progress', 3))
+ok, r = tool(W, 'update_bucket', projectId=p['id'], bucketId=b['id'], title='Checking', limit=None); check('change it', (ok, r['title'], r['limit']), (True, 'Checking', None))
+ok, card = tool(W, 'create_task', title='Card', projectId=p['id'], bucketId=b['id']); check('a task made in a bucket takes its status', (ok, card['status'], card['bucketId']), (True, 'in_progress', b['id']))
+ok, r = tool(W, 'update_task', taskId=card['id'], status='open'); ok, r = tool(W, 'update_task', taskId=card['id'], bucketId=b['id']); check('...and one placed there', (ok, r['status']), (True, 'in_progress'))
+ok, r = tool(R, 'get_project', projectId=p['id']); check('get_project shows the board', 'Checking' in [x['title'] for x in r['buckets']], True)
+check('a read & write token deletes no bucket', tool(W, 'delete_bucket', projectId=p['id'], bucketId=b['id'])[0], False)
+check('delete a bucket', tool(D, 'delete_bucket', projectId=p['id'], bucketId=b['id'])[0], True)
+ok, r = tool(W, 'add_reminder', taskId=card['id'], at='2030-06-30T09:00'); check('a reminder at a time', (ok, r['reminder']['at']), (True, '2030-06-30T09:00')); rem = r['reminder']['id']
+check('a relative reminder needs a due date', tool(W, 'add_reminder', taskId=card['id'], daysBefore=1, atTime='08:00'), (False, 'Set a due date first'))
+tool(W, 'update_task', taskId=card['id'], dueDate='2030-07-02')
+ok, r = tool(W, 'add_reminder', taskId=card['id'], daysBefore=1, atTime='08:00'); check('...then it follows it', (ok, r['reminder']['at']), (True, '2030-07-01T08:00'))
+check('delete a reminder', tool(W, 'delete_reminder', taskId=card['id'], reminderId=rem)[0], True)
+check('relate two tasks', tool(W, 'add_relation', between='tasks', id=card['id'], kind='blocks', otherId=t['id'])[0], True)
+check('a circle is refused', tool(W, 'add_relation', between='tasks', id=t['id'], kind='blocks', otherId=card['id']), (False, 'This dependency would create a cycle'))
+def upload(task, name, kind, data):
+    edge = 'smokeboundary'
+    body = (f'--{edge}\r\nContent-Disposition: form-data; name="taskId"\r\n\r\n{task}\r\n--{edge}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: {kind}\r\n\r\n').encode() + data + f'\r\n--{edge}--\r\n'.encode()
+    req = urllib.request.Request(f'{B}/attachments/upload?taskId={task}', data=body, method='POST', headers={'Content-Type': f'multipart/form-data; boundary={edge}', 'Authorization': 'Bearer ' + ajwt})
+    with urllib.request.urlopen(req) as r: return json.loads(r.read())['id']
+txt, zipped = upload(card['id'], 'notes.txt', 'text/plain', 'Příliš '.encode() + b'x' * 60000), upload(card['id'], 'a.zip', 'application/zip', b'PK\x03\x04\x00\xff')
+ok, r = tool(R, 'get_task_extras', taskId=card['id'])
+check('get_task_extras shows them', ([x['mine'] for x in r['reminders']], [(x['kind'], x['id']) for x in r['relations']], sorted(x['filename'] for x in r['attachments'])), ([True], [('blocks', t['id'])], ['a.zip', 'notes.txt']))
+check('...without paths on the server', 'uploads' in json.dumps(r), False)
+ok, r = tool(R, 'read_attachment', attachmentId=txt); check('read a text file', (ok, r['content'][:7], len(r['content']), r['pages']), (True, 'Příliš ', 50000, 2))
+check('...its next page', len(tool(R, 'read_attachment', attachmentId=txt, page=2)[1]['content']), 10007)
+check('...but not a zip', tool(R, 'read_attachment', attachmentId=zipped)[0], False)
+check('remove the relation from its other end', (tool(W, 'remove_relation', between='tasks', id=t['id'], kind='blocked_by', otherId=card['id'])[0], tool(R, 'get_task_extras', taskId=card['id'])[1]['relations']), (True, []))
+check('relate two projects', (tool(W, 'add_relation', between='projects', id=p2, kind='related', otherId=p['id'])[0], tool(R, 'get_project', projectId=p['id'])[1]['relations'][0]['id']), (True, p2))
+
+# Archive and trash
+check('a read & write token cannot archive', tool(W, 'archive_project', projectId=p2)[0], False)
+ok, inside = tool(W, 'create_task', title='Inside', projectId=p2)
+check("a task's id does not archive or delete as a project", (tool(D, 'archive_project', projectId=card['id'])[0], tool(D, 'delete_project', projectId=card['id'])[0]), (False, False))
+ok, r = tool(AR, 'archive_project', projectId=p2); check('archive a project', (ok, r.get('archived')), (True, True))
+check('...it leaves the list', p2 in [x['id'] for x in tool(R, 'list_projects')[1]['projects']], False)
+check('...and is in the archived one', [x['id'] for x in tool(R, 'list_projects', archived=True)[1]['projects']], [p2])
+check('...its tasks still listed on request', [x['id'] for x in tool(R, 'list_tasks', projectId=p2)[1]['tasks']], [inside['id']])
+check('...but read-only', tool(W, 'update_task', taskId=inside['id'], title='x')[0], False)
+check('...and not unarchived alone', tool(D, 'unarchive_task', taskId=inside['id'])[0], False)
+ok, r = tool(AR, 'unarchive_project', projectId=p2); check('unarchive it', (ok, 'archived' in r), (True, False))
+ok, r = tool(D, 'archive_task', taskId=inside['id']); check('archive a task', (ok, r.get('archived'), r['projectId']), (True, True, p2))
+check('...find it', [x['id'] for x in tool(R, 'list_tasks', archived=True)[1]['tasks']], [inside['id']])
+ok, r = tool(D, 'unarchive_task', taskId=inside['id']); check('...bring it back', (ok, 'archived' in r), (True, False))
+check('bert archives or deletes nothing of it', [tool(M['delete'], n, projectId=p2) for n in ('archive_project', 'delete_project')], [(False, 'Not found (it does not exist, or you have no access to it)')] * 2)
+check('an archive token cannot delete it', tool(AR, 'delete_project', projectId=p2)[0], False)
+check('delete a project', tool(D, 'delete_project', projectId=p2), (True, {'deleted': p2}))
+ok, r = tool(R, 'list_trash'); check('...it is in the trash', [(x['id'], x['type'], x['deletedBy']) for x in r['trash']], [(p2, 'project', 'mcpanna')])
+check('bert cannot restore it', tool(M['delete'], 'restore_from_trash', taskOrProjectId=p2)[0], False)
+ok, r = tool(D, 'restore_from_trash', taskOrProjectId=p2); check('restore it', (ok, r['type'], tool(R, 'get_task', taskId=inside['id'])[0]), (True, 'project', True))
+ok, i2 = tool(W, 'create_idea', text='Throwaway'); check('delete an idea', tool(D, 'delete_idea', ideaId=i2['id'])[0], True)
+check('...listed as deleted', i2['id'] in [x['id'] for x in tool(R, 'list_deleted_ideas')[1]['ideas']], True)
+ok, r = tool(D, 'restore_idea', ideaId=i2['id']); check('...restored', (ok, r['text']), (True, 'Throwaway'))
 
 # Another user's agent: everything is as if it did not exist
 missing = (False, 'Not found (it does not exist, or you have no access to it)')

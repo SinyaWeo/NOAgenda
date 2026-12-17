@@ -24,6 +24,14 @@ function messageOf(status: number, body: unknown): string {
   return typeof message === 'string' ? message : `Request refused (${status})`;
 }
 
+function parseJson(bytes: ArrayBuffer): unknown {
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return null; // empty or not JSON: only the status matters
+  }
+}
+
 /**
  * The app's own REST API, called over the loopback interface with the caller's API token. The MCP tools go
  * through it instead of calling services, because the access checks, validation, notifications and audit
@@ -60,7 +68,22 @@ export class McpApi {
     await this.send<unknown>('DELETE', path);
   }
 
+  /** The body of a file as text; null when it is not UTF-8 text. */
+  async getText(path: string): Promise<string | null> {
+    const bytes = await this.request('GET', path);
+    try {
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      return text.includes('\0') ? null : text;
+    } catch {
+      return null;
+    }
+  }
+
   private async send<T>(method: string, path: string, body?: object): Promise<T> {
+    return parseJson(await this.request(method, path, body)) as T;
+  }
+
+  private async request(method: string, path: string, body?: object): Promise<ArrayBuffer> {
     const res = await fetch(this.base + path, {
       method,
       headers: {
@@ -72,14 +95,8 @@ export class McpApi {
       redirect: 'error',
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    const text = await res.text();
-    let data: unknown = null;
-    try {
-      data = text ? JSON.parse(text) : null;
-    } catch {
-      // not JSON: only the status matters
-    }
-    if (!res.ok) throw new McpApiError(res.status, messageOf(res.status, data));
-    return data as T;
+    const bytes = await res.arrayBuffer();
+    if (!res.ok) throw new McpApiError(res.status, messageOf(res.status, parseJson(bytes)));
+    return bytes;
   }
 }

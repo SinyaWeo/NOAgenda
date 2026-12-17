@@ -518,7 +518,7 @@ ok('an agent lists the projects with that token', mcpRes.status === 200 && mcpTe
 // What an agent changes is in the activity log under its token's name.
 await page.getByLabel('Token Name').fill('OpenClaw');
 const scopeOptions = await page.getByLabel('Access', { exact: true }).locator('option').allInnerTexts();
-ok('a token has four permissions to choose from', scopeOptions.map((x) => x.trim()).filter(Boolean).join() === 'Read,Add,Read & Write,Archive & Delete', scopeOptions.join());
+ok('a token has five permissions to choose from', scopeOptions.map((x) => x.trim()).filter(Boolean).join() === 'Read,Add,Read & Write,Archive,Delete', scopeOptions.join());
 await page.getByLabel('Access', { exact: true }).selectOption('add');
 ok('...and the chosen one is explained', (await page.getByTestId('token-scope-hint').innerText()).includes('not change or complete anything'));
 await page.getByRole('button', { name: 'Create', exact: true }).click();

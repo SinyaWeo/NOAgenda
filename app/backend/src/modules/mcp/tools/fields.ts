@@ -50,6 +50,13 @@ const parsed = (text: string, timeZone: string, wholeDay?: 'noon' | 'start' | 'e
   return value;
 };
 
+/** The ISO instant of a moment that needs a time of day. */
+export function instant(text: string, timeZone: string): string {
+  const { iso, hasTime } = parsed(text, timeZone);
+  if (!hasTime) throw new McpInputError('Give a time too: YYYY-MM-DDTHH:MM');
+  return iso;
+}
+
 /** The ISO instant that bounds a search: a whole day counts from its start, or up to its end. */
 export const boundary = (text: string | undefined, timeZone: string, wholeDay: 'start' | 'end') =>
   text === undefined ? undefined : parsed(text, timeZone, wholeDay).iso;

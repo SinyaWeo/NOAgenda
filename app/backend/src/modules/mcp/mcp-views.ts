@@ -1,8 +1,13 @@
+import type { Attachment } from '../attachment/attachment.entity';
 import type { ChecklistItem } from '../checklist-item/checklist-item.entity';
 import type { Comment } from '../comment/comment.entity';
-import type { IdeaView } from '../idea/idea.service';
+import type { IdeaTrashEntry, IdeaView } from '../idea/idea.service';
+import type { KanbanBucket } from '../kanban-bucket/kanban-bucket.entity';
 import type { Label } from '../label/label.entity';
+import type { TrashEntry } from '../node/node-trash.service';
 import type { Node } from '../node/node.entity';
+import { RelationKind, type TaskRelation } from '../task-relation/task-relation.entity';
+import type { TaskReminder } from '../task-reminder/task-reminder.entity';
 import type { TaskWithProject } from '../task/task.service';
 import type { User } from '../user/user.entity';
 import { formatLocalDate } from './mcp-dates';
@@ -36,6 +41,7 @@ export function taskView(task: TaskJson, timeZone: string) {
     projectId,
     parentTaskId: task.parentId != null && task.parentId !== projectId ? task.parentId : null,
     percentDone: task.percentDone ?? 0,
+    ...(task.bucketId ? { bucketId: task.bucketId } : {}),
     ...(task.inbox ? { inbox: true } : {}),
     ...(task.isArchived ? { archived: true } : {}),
     ...(task.repeatAfter ? { repeats: true } : {}),
@@ -107,5 +113,73 @@ export function ideaView(idea: Json<IdeaView>, timeZone: string, max = Infinity)
     project: idea.project,
     ...(idea.inbox ? { inbox: true } : {}),
     ...(idea.isMine ? {} : { sharedBy: idea.owner?.username ?? null }),
+  };
+}
+
+export const bucketView = (bucket: KanbanBucket) => ({
+  id: bucket.id,
+  title: bucket.title,
+  status: bucket.status,
+  position: bucket.position,
+  limit: bucket.limit ?? null,
+});
+
+/** The same relation told from its other end (a `subtask` relation has no name there). */
+const FROM_OTHER_END: Record<RelationKind, string> = {
+  [RelationKind.SUBTASK]: 'parent_of',
+  [RelationKind.BLOCKS]: RelationKind.BLOCKED_BY,
+  [RelationKind.BLOCKED_BY]: RelationKind.BLOCKS,
+  [RelationKind.RELATED]: RelationKind.RELATED,
+  [RelationKind.DUPLICATE_OF]: RelationKind.DUPLICATED_BY,
+  [RelationKind.DUPLICATED_BY]: RelationKind.DUPLICATE_OF,
+};
+
+/** A relation as seen from `nodeId`, whichever end it was made from: "this one <kind> the other". */
+export function relationView(relation: TaskRelation, nodeId: number) {
+  const own = relation.node.id === nodeId;
+  const other = own ? relation.relatedNode : relation.node;
+  return {
+    kind: own ? relation.kind : FROM_OTHER_END[relation.kind],
+    id: other.id,
+    title: other.title ?? other.name ?? '',
+    status: other.status ?? null,
+  };
+}
+
+export const reminderView = (reminder: Json<TaskReminder>, timeZone: string, userId: number) => ({
+  id: reminder.id,
+  at: formatLocalDate(reminder.reminderDate, true, timeZone),
+  ...(reminder.daysBefore != null ? { daysBeforeDueDate: reminder.daysBefore } : {}),
+  sent: reminder.sentAt != null,
+  // Whoever set a reminder is the one reminded.
+  mine: reminder.createdBy === userId,
+});
+
+export const attachmentView = (file: Json<Attachment>, timeZone: string) => ({
+  id: file.id,
+  filename: file.filename,
+  bytes: file.size,
+  uploadedBy: file.uploader?.username ?? null,
+  uploadedAt: formatLocalDate(file.createdAt, true, timeZone),
+});
+
+export const trashView = (entry: Json<TrashEntry>, timeZone: string) => ({
+  id: entry.id,
+  type: entry.type,
+  title: entry.title ?? '',
+  parentId: entry.parentId,
+  deletedAt: formatLocalDate(entry.deletedAt, true, timeZone),
+  deletedBy: entry.deletedBy.username,
+  goneForGoodAt: formatLocalDate(entry.purgeAt, true, timeZone),
+});
+
+export function ideaTrashView(entry: Json<IdeaTrashEntry>, timeZone: string, max: number) {
+  const { text, shortened } = excerpt(entry.text, max);
+  return {
+    id: entry.id,
+    text,
+    ...(shortened ? { shortened } : {}),
+    deletedAt: formatLocalDate(entry.deletedAt, true, timeZone),
+    goneForGoodAt: formatLocalDate(entry.purgeAt, true, timeZone),
   };
 }

@@ -25,6 +25,7 @@
 		read: 'tone-gray',
 		add: 'tone-blue',
 		write: 'tone-yellow',
+		archive: 'tone-yellow',
 		delete: 'tone-red'
 	};
 

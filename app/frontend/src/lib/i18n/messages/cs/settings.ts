@@ -126,14 +126,17 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.tokens.scope.read': 'Čtení',
 	'settings.tokens.scope.add': 'Přidávání',
 	'settings.tokens.scope.write': 'Čtení a zápis',
-	'settings.tokens.scope.delete': 'Archivace a mazání',
+	'settings.tokens.scope.archive': 'Archivace',
+	'settings.tokens.scope.delete': 'Mazání',
 	'settings.tokens.scopeHint.read': 'Může vaše data pouze prohlížet.',
 	'settings.tokens.scopeHint.add':
 		'Může navíc vytvářet úkoly, projekty, nápady a štítky, ale nemůže nic měnit, dokončovat, komentovat, archivovat ani mazat.',
 	'settings.tokens.scopeHint.write':
 		'Může navíc měnit, přesouvat a dokončovat, komentovat a sdílet, ale nemůže archivovat ani mazat.',
+	'settings.tokens.scopeHint.archive':
+		'Může navíc měnit, komentovat, sdílet, archivovat a vracet z archivu, ale nemůže mazat.',
 	'settings.tokens.scopeHint.delete':
-		'Může navíc archivovat, přesouvat do koše a obnovovat. Volte jen tehdy, když je to opravdu potřeba.',
+		'Může všechno předchozí a navíc přesouvat do koše a obnovovat z něj. Volte jen tehdy, když je to opravdu potřeba.',
 	'settings.tokens.scope.none': 'Bez přístupu',
 	'settings.tokens.reach': 'Kam token může',
 	'settings.tokens.reachAll': 'Všude, kam mohu já',

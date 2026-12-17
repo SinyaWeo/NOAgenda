@@ -60,11 +60,13 @@ describe('what each API token scope may change', () => {
 
   it('write: nothing that archives or restores from the trash', () => {
     expect(needing('write').filter((r) => /archive|trash/.test(r))).toEqual([]);
-    expect(needing('delete').filter((r) => !r.startsWith('DELETE'))).toEqual([
+    expect(needing('archive')).toEqual([
       'PATCH /nodes/:id/archive',
       'PATCH /nodes/:id/unarchive',
       'PATCH /projects/:id/archive',
       'PATCH /projects/:id/unarchive',
+    ]);
+    expect(needing('delete').filter((r) => !r.startsWith('DELETE'))).toEqual([
       'POST /ideas/:id/restore',
       'POST /trash/:id/restore',
     ]);

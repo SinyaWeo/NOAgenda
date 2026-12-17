@@ -4,7 +4,13 @@ import { JwtAuthGuard } from '../guards/jwt-auth.guard';
 import { LIMITED_TOKENS_KEY } from '../decorators/limited-tokens.decorator';
 import { TOKEN_NEEDS_KEY } from '../decorators/token-needs.decorator';
 import { TOKEN_LIMITED, TOKEN_NO_COMMENTS, type TokenArea, type TokenLimit } from '../token-limit';
-import { TOKEN_NO_CHANGES, TOKEN_NO_DELETING, TOKEN_READ_ONLY, type TokenScope } from '../token-scope';
+import {
+  TOKEN_NO_ARCHIVING,
+  TOKEN_NO_CHANGES,
+  TOKEN_NO_DELETING,
+  TOKEN_READ_ONLY,
+  type TokenScope,
+} from '../token-scope';
 import { UserRole } from '../../modules/user/user-role.enum';
 import type { AuthUser } from '../auth-user';
 import { asMock } from './test-utils';
@@ -51,10 +57,11 @@ describe('JwtAuthGuard.handleRequest', () => {
     expect(() => guard.handleRequest(null, token('read'), null, ctx('DELETE'))).toThrow(TOKEN_READ_ONLY);
   });
   it.each<[TokenScope, TokenScope[], TokenScope[]]>([
-    ['read', [], ['read', 'add', 'write', 'delete']],
-    ['add', ['read'], ['add', 'write', 'delete']],
-    ['write', ['read', 'add'], ['write', 'delete']],
-    ['delete', ['read', 'add', 'write'], ['delete']],
+    ['read', [], ['read', 'add', 'write', 'archive', 'delete']],
+    ['add', ['read'], ['add', 'write', 'archive', 'delete']],
+    ['write', ['read', 'add'], ['write', 'archive', 'delete']],
+    ['archive', ['read', 'add', 'write'], ['archive', 'delete']],
+    ['delete', ['read', 'add', 'write', 'archive'], ['delete']],
   ])('a route marked @TokenNeeds(%s) refuses %j and takes %j, whatever its method', (needed, refused, taken) => {
     for (const m of ['POST', 'DELETE']) {
       const marked = ctx(m);
@@ -63,6 +70,12 @@ describe('JwtAuthGuard.handleRequest', () => {
         expect(() => guard.handleRequest(null, token(s), null, marked)).toThrow(ForbiddenException);
       for (const s of taken) expect(() => guard.handleRequest(null, token(s), null, marked)).not.toThrow();
     }
+  });
+  it('says whether it was archiving or deleting that was refused', () => {
+    const archive = ctx('PATCH');
+    Reflect.defineMetadata(TOKEN_NEEDS_KEY, 'archive', archive.getHandler());
+    expect(() => guard.handleRequest(null, token('write'), null, archive)).toThrow(TOKEN_NO_ARCHIVING);
+    expect(() => guard.handleRequest(null, token('archive'), null, ctx('DELETE'))).toThrow(TOKEN_NO_DELETING);
   });
   it('a token with an unknown scope is treated as read-only', () => {
     expect(() => guard.handleRequest(null, { ...token('write'), apiTokenScope: 'admin' }, null, ctx('POST'))).toThrow(

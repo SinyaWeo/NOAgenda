@@ -125,14 +125,17 @@ export const messages = {
 	'settings.tokens.scope.read': 'Read',
 	'settings.tokens.scope.add': 'Add',
 	'settings.tokens.scope.write': 'Read & Write',
-	'settings.tokens.scope.delete': 'Archive & Delete',
+	'settings.tokens.scope.archive': 'Archive',
+	'settings.tokens.scope.delete': 'Delete',
 	'settings.tokens.scopeHint.read': 'Can only view your data.',
 	'settings.tokens.scopeHint.add':
 		'Can also create tasks, projects, ideas and labels, but not change or complete anything, comment, archive or delete.',
 	'settings.tokens.scopeHint.write':
 		'Can also change, move and complete things, comment and share, but not archive or delete.',
+	'settings.tokens.scopeHint.archive':
+		'Can also change, comment, share, archive and unarchive, but not delete.',
 	'settings.tokens.scopeHint.delete':
-		'Can also archive, move to the trash and restore. Choose this only if it is really needed.',
+		'Can do all of the above, and also move things to the trash and restore them. Choose this only if it is really needed.',
 	'settings.tokens.scope.none': 'No access',
 	'settings.tokens.reach': 'What the token can reach',
 	'settings.tokens.reachAll': 'Everything I can',

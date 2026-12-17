@@ -5,7 +5,7 @@ import type { Comment } from '../../comment/comment.entity';
 import type { TaskAssignee } from '../../task-assignee/task-assignee.entity';
 import type { TaskLabel } from '../../task-label/task-label.entity';
 import { formatLocalDate } from '../mcp-dates';
-import { defineTool, McpInputError, type McpTool, type McpToolContext } from '../mcp-tool';
+import { defineTool, McpInputError, type McpTool } from '../mcp-tool';
 import {
   checklistItemView,
   commentView,
@@ -18,6 +18,7 @@ import {
 } from '../mcp-views';
 import { MAX_COMMENT_EXCERPT } from '../mcp.constants';
 import { boundary, date, dateFields, id, page, pageOf, priority, repeat, repeatFields, status } from './fields';
+import { loadTask } from './load';
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
@@ -27,13 +28,6 @@ const MAX_SUBTASKS = 50;
 /** Whole comments may be 10 000 characters each. */
 const COMMENTS_PER_PAGE = 10;
 
-/** /tasks/:id answers for any node the user can read; only a task may pass for one here. */
-async function loadTask(taskId: number, { api }: McpToolContext): Promise<TaskJson> {
-  const task = await api.get<TaskJson>(`/tasks/${taskId}`);
-  if (task.type !== 'task') throw new McpInputError(`${taskId} is a project, not a task`);
-  return task;
-}
-
 /** The deadline of the project the task is in (a later due date is allowed, but worth pointing out). */
 const projectDueDate = (task: TaskJson, timeZone: string) =>
   formatLocalDate(task.projectDeadline?.date, task.projectDeadline?.hasTime, timeZone);
@@ -41,6 +35,9 @@ const projectDueDate = (task: TaskJson, timeZone: string) =>
 const title = z.string().trim().min(1).max(255);
 const description = z.string().max(20000);
 const percentDone = z.int().min(0).max(100);
+const bucketId = id(
+  'Put it in this Kanban bucket of its project (ids in get_project); it takes the status of the bucket, so leave status out',
+);
 const checklistMode = z
   .boolean()
   .describe('Tick-box items instead of a description. Switching turns description lines into items and back.');
@@ -49,7 +46,8 @@ const listTasks = defineTool({
   name: 'list_tasks',
   title: 'List tasks',
   description:
-    'List or search the tasks the user can see, with filters that can be combined. Archived tasks are left out. ' +
+    'List or search the tasks the user can see, with filters that can be combined. Archived tasks, and tasks in ' +
+    'archived projects, are left out unless you ask for them. ' +
     'projectId and parentTaskId return only direct children: list the subtasks of a task with parentTaskId. ' +
     'Descriptions are not included, use get_task for them.',
   input: z.strictObject({
@@ -60,6 +58,10 @@ const listTasks = defineTool({
     excludeDone: z.boolean().optional().describe('Leave out completed tasks'),
     overdue: z.boolean().optional().describe('Only tasks past their due date (add excludeDone for open ones)'),
     inbox: z.boolean().optional().describe("Only unsorted tasks in the user's Inbox"),
+    archived: z
+      .literal(true)
+      .optional()
+      .describe('Only tasks archived themselves (for the tasks of an archived project give its projectId instead)'),
     priority: priority.optional(),
     dueAfter: date.optional().describe('Due on or after this day or time'),
     dueBefore: date.optional().describe('Due on or before this day or time'),
@@ -74,6 +76,7 @@ const listTasks = defineTool({
     }
     const tasks = await api.get<TaskJson[]>('/tasks', {
       ...input,
+      archived: input.archived && 'only',
       dueAfter: boundary(input.dueAfter, timeZone, 'start'),
       dueBefore: boundary(input.dueBefore, timeZone, 'end'),
     });
@@ -91,7 +94,8 @@ const getTask = defineTool({
   title: 'Get a task',
   description:
     'One task in full: description, repeat rule, labels, assignee, checklist items, the first 50 subtasks and the ' +
-    '20 newest comments. For more use list_tasks with parentTaskId, and list_comments (also for shortened ones).',
+    '20 newest comments. For more use list_tasks with parentTaskId, and list_comments (also for shortened ones); ' +
+    'reminders, relations and attached files are in get_task_extras.',
   input: z.strictObject({ taskId: id('The task') }),
   run: async ({ taskId }, ctx) => {
     const { api, timeZone, singleUser } = ctx;
@@ -149,6 +153,7 @@ const createTask = defineTool({
     startDate: date.optional(),
     dueDate: date.optional(),
     repeat: repeat.optional(),
+    bucketId: bucketId.optional(),
     inbox: z.boolean().optional().describe('Put a personal task in the Inbox, to be sorted later'),
     isChecklist: z
       .boolean()
@@ -195,6 +200,7 @@ const updateTask = defineTool({
     projectId: id('Move it to this project').optional(),
     parentTaskId: id('Move it under this task').optional(),
     toPersonal: z.literal(true).optional().describe('Move it out of its project or parent task'),
+    bucketId: bucketId.optional(),
     inbox: z.literal(false).optional().describe('false takes it out of the Inbox'),
     isChecklist: checklistMode.optional(),
   }),
@@ -219,8 +225,8 @@ const deleteTask = defineTool({
   name: 'delete_task',
   title: 'Delete a task',
   description:
-    'Move a task and its subtasks to the trash, from where the user can restore them for a limited time. ' +
-    'To finish a task use update_task with status "done" instead.',
+    'Move a task and its subtasks to the trash, from where they can be restored for a limited time ' +
+    '(restore_from_trash). To finish a task use update_task with status "done", to put it away archive_task.',
   needs: 'delete',
   destructive: true,
   input: z.strictObject({ taskId: id('The task') }),
@@ -326,6 +332,31 @@ const updateChecklistItem = defineTool({
   },
 });
 
+const deleteChecklistItem = defineTool({
+  name: 'delete_checklist_item',
+  title: 'Delete a checklist item',
+  description: 'Remove an item from a checklist for good. To tick it off use update_checklist_item instead.',
+  needs: 'write',
+  destructive: true,
+  input: z.strictObject({ taskId: id('The checklist task'), itemId: id('The item') }),
+  run: async ({ taskId, itemId }, { api }) => {
+    await api.delete(`/tasks/${taskId}/checklist/${itemId}`);
+    return { taskId, deletedItem: itemId };
+  },
+});
+
+const duplicateTask = defineTool({
+  name: 'duplicate_task',
+  title: 'Duplicate a task',
+  description: 'Copy a task next to the original, with its checklist items but without subtasks, comments and files.',
+  needs: 'add',
+  input: z.strictObject({ taskId: id('The task') }),
+  run: async ({ taskId }, ctx) => {
+    const copy = await ctx.api.put<TaskJson>(`/tasks/${taskId}/duplicate`, {});
+    return taskView(await loadTask(copy.id, ctx), ctx.timeZone);
+  },
+});
+
 export const TASK_TOOLS: McpTool[] = [
   listTasks,
   getTask,
@@ -338,4 +369,6 @@ export const TASK_TOOLS: McpTool[] = [
   changeTaskLabels,
   addChecklistItems,
   updateChecklistItem,
+  deleteChecklistItem,
+  duplicateTask,
 ];

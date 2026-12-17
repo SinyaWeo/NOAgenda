@@ -151,7 +151,7 @@ export class NodeController {
   }
 
   @Patch(':id/archive')
-  @TokenNeeds('delete')
+  @TokenNeeds('archive')
   async archive(@Param('id') id: number, @Request() req: AuthRequest): Promise<Node> {
     const existing = await this.nodeService.findById(Number(id));
     if (!existing) throw new NotFoundException();
@@ -162,7 +162,7 @@ export class NodeController {
   }
 
   @Patch(':id/unarchive')
-  @TokenNeeds('delete')
+  @TokenNeeds('archive')
   async unarchive(@Param('id') id: number, @Request() req: AuthRequest): Promise<Node> {
     const existing = await this.nodeService.findById(Number(id));
     if (!existing) throw new NotFoundException();

@@ -20,6 +20,8 @@
 		TOKEN_SCOPES.map((value) => ({ value, name: t(`settings.tokens.scope.${value}`) }))
 	);
 	const scopesOrNone = $derived([{ value: '', name: t('settings.tokens.scope.none') }, ...scopes]);
+	// Ideas cannot be archived.
+	const ideaScopes = $derived(scopesOrNone.filter((s) => s.value !== 'archive'));
 	const chosen = $derived(new Set(access.projects.map((p) => p.projectId)));
 	const shared = $derived(new Set(options.filter((o) => o.shared).map((o) => o.id)));
 	const free = $derived(
@@ -147,7 +149,7 @@
 					class="w-44"
 					bind:value={access.ideas}
 					aria-label={t('settings.tokens.accessTo', { name: t('settings.tokens.ideas') })}
-					items={scopesOrNone}
+					items={ideaScopes}
 				/>
 			</li>
 		</ul>

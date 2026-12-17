@@ -68,7 +68,7 @@ export type NodeStatus = 'open' | 'in_progress' | 'done';
 export type Permission = 'read' | 'write' | 'admin';
 export type RelationKind = 'subtask' | 'blocks' | 'blocked_by' | 'related' | 'duplicate_of' | 'duplicated_by';
 /** What an API token may do, weakest first: each includes the ones before it. */
-export const TOKEN_SCOPES = ['read', 'add', 'write', 'delete'] as const;
+export const TOKEN_SCOPES = ['read', 'add', 'write', 'archive', 'delete'] as const;
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 /** What a limited token may do in one place; commenting is separate. */
 export interface TokenGrant {

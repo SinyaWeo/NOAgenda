@@ -14,3 +14,5 @@ export const MAX_ANSWER = 200_000;
 export const MAX_LISTED_TEXT = 500;
 /** Longest comment shown with its task; list_comments gives whole ones. */
 export const MAX_COMMENT_EXCERPT = 2000;
+/** How much of a text file read_attachment gives at once. */
+export const FILE_PAGE = 50_000;

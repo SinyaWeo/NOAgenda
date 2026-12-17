@@ -25,7 +25,7 @@ A self-hosted task and project management app: projects, tasks, kanban boards, t
   taking it over) with a logged reason, also when deleting an account so shared projects are not lost
 - **Activity log**: an audit trail of changes to tasks and projects
 - **Organization**: labels, saved filters, search across tasks and projects
-- **Reminders** and **webhooks** for integrations, plus **API tokens** (read, add, read & write, or archive & delete;
+- **Reminders** and **webhooks** for integrations, plus **API tokens** (read, add, read & write, archive, or delete;
   for everything or only for chosen projects)
 - **AI agents**: a built-in MCP server (`/api/mcp`) lets OpenClaw, Claude Code and other agents work with your projects,
   tasks and ideas through an API token, with exactly that user's rights (see [DEPLOYMENT.md](DEPLOYMENT.md))
