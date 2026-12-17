@@ -1,12 +1,14 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Response } from 'express';
+import type { HttpException } from '@nestjs/common';
 import type { HttpAdapterHost } from '@nestjs/core';
 import { Client, StreamableHTTPClientTransport, type VersionNegotiationMode } from '@modelcontextprotocol/client';
 import { asMock } from '../../../common/__tests__/test-utils';
 import type { AuthRequest } from '../../../common/auth-user';
 import type { AppSettingsService } from '../../app-settings/app-settings.service';
 import type { NodeService } from '../../node/node.service';
+import { MAX_ANSWER, MCP_DISABLED, NO_BATCHES } from '../mcp.constants';
 import { MCP_TOOLS, McpService } from '../mcp.service';
 
 interface Call {
@@ -30,6 +32,7 @@ describe.each<[string, VersionNegotiationMode]>([
   let url: URL;
   let scope: 'read' | 'write';
   let singleUser: boolean;
+  let enabled: string | null;
   let calls: Call[];
   let answers: Record<string, { status?: number; body: unknown }>;
   const clients: Client[] = [];
@@ -41,7 +44,14 @@ describe.each<[string, VersionNegotiationMode]>([
       const body: unknown = raw ? JSON.parse(raw) : undefined;
       if (req.url === '/mcp') {
         const user = { userId: 7, username: 'ann', viaApiToken: true, apiTokenId: 3, apiTokenScope: scope };
-        await service.handle(asMock<AuthRequest>(Object.assign(req, { user, body, ip: '10.1.2.3' })), res as Response);
+        try {
+          await service.handle(
+            asMock<AuthRequest>(Object.assign(req, { user, body, ip: '10.1.2.3' })),
+            res as Response,
+          );
+        } catch (error) {
+          res.writeHead((error as HttpException).getStatus()).end((error as Error).message);
+        }
         return;
       }
       const { method = '', url: path = '' } = req;
@@ -59,7 +69,11 @@ describe.each<[string, VersionNegotiationMode]>([
     url = new URL(`http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`);
     service = new McpService(
       asMock<HttpAdapterHost>({ httpAdapter: { getHttpServer: () => server } }),
-      asMock<AppSettingsService>({ getAppName: async () => 'Acme Tasks', singleUserMode: async () => singleUser }),
+      asMock<AppSettingsService>({
+        getAppName: async () => 'Acme Tasks',
+        singleUserMode: async () => singleUser,
+        get: async () => enabled,
+      }),
       asMock<NodeService>({ userTimeZone: async () => 'Europe/Prague' }),
     );
   });
@@ -67,6 +81,7 @@ describe.each<[string, VersionNegotiationMode]>([
   beforeEach(() => {
     scope = 'write';
     singleUser = false;
+    enabled = null;
     calls = [];
     answers = {};
   });
@@ -141,6 +156,50 @@ describe.each<[string, VersionNegotiationMode]>([
     expect([refused.isError, textOf(refused)]).toEqual([true, 'This project is archived']);
     const broken = await client.callTool({ name: 'update_task', arguments: { taskId: 6, title: 'B' } });
     expect([broken.isError, textOf(broken)]).toEqual([true, 'The server failed to handle this request']);
+  });
+
+  const post = (body: unknown) =>
+    fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify(body),
+    });
+
+  it('is off when the administrator turned it off', async () => {
+    enabled = 'false';
+    const res = await post({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+    expect([res.status, await res.text()]).toEqual([403, MCP_DISABLED]);
+  });
+
+  it('refuses a batch, so one request is always one call', async () => {
+    const call = {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'create_label', arguments: { title: 'x' } },
+    };
+    const res = await post([call, { ...call, id: 2 }]);
+    expect([res.status, await res.text()]).toEqual([400, NO_BATCHES]);
+    expect(calls).toEqual([]);
+  });
+
+  it('shortens long ideas in a list, pages them, and gives a whole one on request', async () => {
+    const ideas = [1, 2, 3].map((n) => ({ id: n, text: 'x'.repeat(5000), isMine: true, done: false, project: null }));
+    answers['GET /ideas'] = { body: ideas };
+    const client = await connect();
+    const list = JSON.parse(textOf(await client.callTool({ name: 'list_ideas', arguments: { limit: 2, page: 2 } })));
+    expect(list).toMatchObject({ page: 2, total: 3, ideas: [{ id: 3, shortened: true }] });
+    expect(list.ideas[0].text).toHaveLength(501);
+    const whole = JSON.parse(textOf(await client.callTool({ name: 'get_idea', arguments: { ideaId: 3 } })));
+    expect(whole.text).toHaveLength(5000);
+    expect(whole).not.toHaveProperty('shortened');
+  });
+
+  it('never sends an answer that is far too long', async () => {
+    answers['GET /labels'] = { body: [{ id: 1, title: 'x'.repeat(MAX_ANSWER) }] };
+    const result = await (await connect()).callTool({ name: 'list_labels', arguments: {} });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('too long');
   });
 
   it('refuses unknown arguments before calling anything', async () => {

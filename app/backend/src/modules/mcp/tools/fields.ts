@@ -36,6 +36,14 @@ export const repeat = z
   })
   .describe('How the task repeats. Completing a repeating task reopens it with the next due date.');
 
+export const page = z.int().min(1).max(10000).default(1);
+
+/** One page of a list the REST API returns whole. */
+export function pageOf<T>(all: T[], pageNumber: number, limit: number) {
+  const start = (pageNumber - 1) * limit;
+  return { items: all.slice(start, start + limit), page: pageNumber, total: all.length };
+}
+
 const parsed = (text: string, timeZone: string, wholeDay?: 'noon' | 'start' | 'end') => {
   const value = parseLocalDate(text, timeZone, wholeDay);
   if (!value) throw new McpInputError(`"${text}" is not a valid date`);

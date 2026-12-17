@@ -75,6 +75,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.server.badParent': 'Toto umístění není platné nebo je zanořené příliš hluboko',
 	'errors.server.tokenReadOnly': 'Tento API token je jen pro čtení',
 	'errors.server.tokenNoAdmin': 'Správcovské akce vyžadují běžné přihlášení, ne API token',
+	'errors.server.tokenName': 'Název tokenu obsahuje nepovolené znaky',
 	'errors.server.tokenNoInteractive': 'Tato akce vyžaduje běžné přihlášení, ne API token',
 	'errors.server.quotaFull': 'Vaše úložiště je plné: nejprve smažte některé přílohy',
 	'errors.server.noFile': 'Nebyl nahrán žádný soubor',

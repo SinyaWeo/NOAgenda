@@ -2,18 +2,20 @@ import { z } from 'zod';
 import type { User } from '../../user/user.entity';
 import { defineTool, McpInputError, type McpTool } from '../mcp-tool';
 import { projectView, userView, type ProjectJson } from '../mcp-views';
-import { date, dateFields, id, priority, status } from './fields';
+import { date, dateFields, id, page, pageOf, priority, status } from './fields';
 
 type Stats = Record<number, { total: number; done: number }>;
 
 const listProjects = defineTool({
   name: 'list_projects',
   title: 'List projects',
-  description: 'All projects the user can see, with task counts. Archived ones are left out.',
+  description: 'The projects the user can see, with task counts. Archived ones are left out.',
   input: z.strictObject({
     search: z.string().trim().min(1).max(100).optional().describe('Text in the name or description'),
+    page,
+    limit: z.int().min(1).max(200).default(100),
   }),
-  run: async ({ search }, { api, timeZone }) => {
+  run: async ({ search, page: number, limit }, { api, timeZone }) => {
     const [projects, stats] = await Promise.all([
       api.get<ProjectJson[]>('/projects'),
       api.get<Stats>('/projects/stats'),
@@ -22,11 +24,13 @@ const listProjects = defineTool({
     const matches = projects.filter(
       (p) => !needle || `${p.name ?? ''}\n${p.description ?? ''}`.toLowerCase().includes(needle),
     );
+    const { items, ...rest } = pageOf(matches, number, limit);
     return {
-      projects: matches.map((p) => {
+      projects: items.map((p) => {
         const { description: _description, ...view } = projectView(p, timeZone);
         return { ...view, tasks: stats[p.id] ?? { total: 0, done: 0 } };
       }),
+      ...rest,
     };
   },
 });

@@ -16,12 +16,16 @@ import {
   type Json,
   type TaskJson,
 } from '../mcp-views';
-import { boundary, date, dateFields, id, priority, repeat, repeatFields, status } from './fields';
+import { MAX_COMMENT_EXCERPT } from '../mcp.constants';
+import { boundary, date, dateFields, id, page, pageOf, priority, repeat, repeatFields, status } from './fields';
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
-/** The newest comments shown with a task. */
-const MAX_COMMENTS = 50;
+/** How many of the newest comments, and of the subtasks, are shown with a task. */
+const MAX_COMMENTS = 20;
+const MAX_SUBTASKS = 50;
+/** Whole comments may be 10 000 characters each. */
+const COMMENTS_PER_PAGE = 10;
 
 /** /tasks/:id answers for any node the user can read; only a task may pass for one here. */
 async function loadTask(taskId: number, { api }: McpToolContext): Promise<TaskJson> {
@@ -61,7 +65,7 @@ const listTasks = defineTool({
     dueBefore: date.optional().describe('Due on or before this day or time'),
     sort: z.enum(['dueDate', 'priority', 'status', 'title', 'createdAt', 'updatedAt', 'position']).default('dueDate'),
     order: z.enum(['asc', 'desc']).default('asc'),
-    page: z.int().min(1).max(10000).default(1),
+    page,
     limit: z.int().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT),
   }),
   run: async (input, { api, timeZone }) => {
@@ -85,7 +89,9 @@ const listTasks = defineTool({
 const getTask = defineTool({
   name: 'get_task',
   title: 'Get a task',
-  description: 'One task in full: description, repeat rule, labels, assignee, checklist items, subtasks and comments.',
+  description:
+    'One task in full: description, repeat rule, labels, assignee, checklist items, the first 50 subtasks and the ' +
+    '20 newest comments. For more use list_tasks with parentTaskId, and list_comments (also for shortened ones).',
   input: z.strictObject({ taskId: id('The task') }),
   run: async ({ taskId }, ctx) => {
     const { api, timeZone, singleUser } = ctx;
@@ -94,7 +100,7 @@ const getTask = defineTool({
       api.get<TaskLabel[]>(`/tasks/${taskId}/labels`),
       singleUser ? [] : api.get<TaskAssignee[]>(`/tasks/${taskId}/assignees`),
       api.get<Json<Comment>[]>('/comments', { taskId }),
-      api.get<TaskJson[]>('/tasks', { parentTaskId: taskId, limit: MAX_LIMIT }),
+      api.get<TaskJson[]>('/tasks', { parentTaskId: taskId, limit: MAX_SUBTASKS + 1 }),
       task.isChecklist ? api.get<ChecklistItem[]>(`/tasks/${taskId}/checklist`) : null,
     ]);
     const byAge = [...comments].sort((a, b) => a.id - b.id);
@@ -106,10 +112,23 @@ const getTask = defineTool({
       labels: labels.map((l) => labelView(l.label)),
       ...(singleUser ? {} : { assignee: assignees[0]?.user ? userView(assignees[0].user) : null }),
       ...(checklist ? { checklistItems: checklist.map(checklistItemView) } : {}),
-      subtasks: subtasks.map((t) => taskView(t, timeZone)),
+      subtasks: subtasks.slice(0, MAX_SUBTASKS).map((t) => taskView(t, timeZone)),
+      ...(subtasks.length > MAX_SUBTASKS ? { moreSubtasks: true } : {}),
       commentCount: comments.length,
-      comments: byAge.slice(-MAX_COMMENTS).map((c) => commentView(c, timeZone)),
+      comments: byAge.slice(-MAX_COMMENTS).map((c) => commentView(c, timeZone, MAX_COMMENT_EXCERPT)),
     };
+  },
+});
+
+const listComments = defineTool({
+  name: 'list_comments',
+  title: 'List comments',
+  description: `The comments of a task in full, newest first, ${COMMENTS_PER_PAGE} per page.`,
+  input: z.strictObject({ taskId: id('The task'), page }),
+  run: async ({ taskId, page: number }, { api, timeZone }) => {
+    const comments = (await api.get<Json<Comment>[]>('/comments', { taskId })).sort((a, b) => b.id - a.id);
+    const { items, ...rest } = pageOf(comments, number, COMMENTS_PER_PAGE);
+    return { comments: items.map((c) => commentView(c, timeZone)), ...rest };
   },
 });
 
@@ -309,6 +328,7 @@ const updateChecklistItem = defineTool({
 export const TASK_TOOLS: McpTool[] = [
   listTasks,
   getTask,
+  listComments,
   createTask,
   updateTask,
   deleteTask,

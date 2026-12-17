@@ -13,6 +13,9 @@ export const demoMode = $state<{ current: boolean }>({ current: false });
 /** Owners may publish a project or task by a public read-only link (an admin can turn it off). `publicShareLinks.current`. */
 export const publicShareLinks = $state<{ current: boolean }>({ current: true });
 
+/** AI agents may connect over MCP (an admin can turn it off; always off on the demo). `mcpServer.current`. */
+export const mcpServer = $state<{ current: boolean }>({ current: false });
+
 /** Identity providers people can sign in with (single sign-on); empty while it is off. `ssoProviders.current`. */
 export const ssoProviders = $state<{ current: SsoProvider[] }>({ current: [] });
 
@@ -25,11 +28,13 @@ export async function loadAppConfig(): Promise<void> {
 			singleUserMode?: boolean;
 			demoMode?: boolean;
 			publicShareLinks?: boolean;
+			mcpEnabled?: boolean;
 			ssoProviders?: SsoProvider[];
 		} = await res.json();
 		singleUserMode.current = cfg.singleUserMode === true;
 		demoMode.current = cfg.demoMode === true;
 		publicShareLinks.current = cfg.publicShareLinks !== false;
+		mcpServer.current = cfg.mcpEnabled === true;
 		ssoProviders.current = Array.isArray(cfg.ssoProviders) ? cfg.ssoProviders : [];
 	} catch {
 		// keep the defaults

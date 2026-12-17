@@ -72,6 +72,7 @@ export const messages = {
 	'errors.server.badParent': 'That location is not valid or is nested too deeply',
 	'errors.server.tokenReadOnly': 'This API token is read-only',
 	'errors.server.tokenNoAdmin': 'Admin actions need a normal sign-in, not an API token',
+	'errors.server.tokenName': 'The token name contains characters that are not allowed',
 	'errors.server.tokenNoInteractive': 'This action needs a normal sign-in, not an API token',
 	'errors.server.quotaFull': 'Your storage quota is full: delete some attachments first',
 	'errors.server.noFile': 'No file was uploaded',

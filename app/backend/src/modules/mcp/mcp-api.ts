@@ -8,13 +8,15 @@ export class McpApiError extends Error {
   }
 }
 
+export const NOT_FOUND = 'Not found (it does not exist, or you have no access to it)';
+
 const TIMEOUT_MS = 30_000;
 
 type Query = Record<string, string | number | boolean | undefined>;
 
 /** Nest answers `{ message: string | string[] }`. */
 function messageOf(status: number, body: unknown): string {
-  if (status === 404) return 'Not found (it does not exist, or you have no access to it)';
+  if (status === 404) return NOT_FOUND;
   if (status === 429) return 'Too many requests, wait a minute and try again';
   if (status >= 500) return 'The server failed to handle this request';
   const message = (body as { message?: unknown } | null)?.message;

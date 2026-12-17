@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { InjectRepository } from '@nestjs/typeorm';
 import { LessThan, Repository, SelectQueryBuilder } from 'typeorm';
 import { DomainEvent, DomainEvents } from '../../common/domain-events';
+import { displayTokenName } from '../api-token/token-name';
 import { Node } from '../node/node.entity';
 import { NodeService } from '../node/node.service';
 import { Activity } from './activity.entity';
@@ -101,7 +102,7 @@ export class ActivityService implements OnModuleInit, OnModuleDestroy {
       projectId,
       actorId: e.actorId ?? null,
       actorName: await this.usernameOf(e.actorId),
-      apiTokenName: e.apiTokenName ?? null,
+      apiTokenName: displayTokenName(e.apiTokenName),
       ownerId: await this.ownerOf(e, projectId),
       nodeType,
       nodeTitle: typeof title === 'string' ? title.slice(0, MAX_TITLE) : null,

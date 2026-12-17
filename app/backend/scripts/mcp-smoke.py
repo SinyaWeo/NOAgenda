@@ -8,9 +8,9 @@ reach another user's data.
 
 !! Run ONLY against a disposable database: it registers users and creates data.
 
-Usage:  BASE_URL=http://127.0.0.1:3000 python3 scripts/mcp-smoke.py
+Usage:  BASE_URL=http://127.0.0.1:3000 [SQL_CMD=...] python3 scripts/mcp-smoke.py
 """
-import json, os, sys, urllib.error, urllib.request
+import json, os, subprocess, sys, urllib.error, urllib.request
 B = os.environ.get('BASE_URL', 'http://127.0.0.1:3000')
 results = []
 
@@ -145,6 +145,38 @@ s, trash = http('GET', '/trash', None, ajwt); check('...goes to the trash', t['i
 s, toks = http('GET', '/tokens', None, ajwt)
 for k in toks: http('DELETE', f"/tokens/{k['id']}", None, ajwt)
 check('a deleted token stops working', rpc(W, 'initialize', hello)[0], 401)
+
+# Limits: one call per request, no streams left open, tidy token names, short lists
+call = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'create_label', 'arguments': {'title': 'batched'}}}
+H = {'Accept': 'application/json, text/event-stream'}
+check('a batch is refused', http('POST', '/mcp', [call, {**call, 'id': 2}], M['write'], H)[0], 400)
+check('...and nothing in it ran', 'batched' in [x['title'] for x in tool(M['read'], 'list_labels')[1]['labels']], False)
+meta = {'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientInfo': {'name': 'smoke', 'version': '1'}, 'io.modelcontextprotocol/clientCapabilities': {}}
+s, r = http('POST', '/mcp', {'jsonrpc': '2.0', 'id': 1, 'method': 'subscriptions/listen', 'params': {'_meta': meta, 'notifications': {'toolsListChanged': True}}},
+            M['read'], {**H, 'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': 'subscriptions/listen'})
+check('a notification stream is refused', 'limit reached' in json.dumps(r), True)
+for bad in ('two\nlines', 'turned\u202Earound', 'x' * 61): check('a token name is refused: ' + ascii(bad)[:20], http('POST', '/tokens', {'name': bad}, bjwt)[0], 400)
+for _ in range(3): tool(M['write'], 'create_idea', text='y' * 19000)
+ok, l = tool(M['read'], 'list_ideas', limit=2); check('long ideas are shortened and paged', (len(l['ideas']), l['total'], len(l['ideas'][0]['text'])), (2, 3, 501))
+check('get_idea gives the whole text', len(tool(M['read'], 'get_idea', ideaId=l['ideas'][0]['id'])[1]['text']), 19000)
+check("another user's idea stays hidden", tool(M['read'], 'get_idea', ideaId=i['id']), missing)
+tool(M['write'], 'create_task', title='Talk'); talk = tool(M['read'], 'list_tasks')[1]['tasks'][0]['id']
+for n in range(12): tool(M['write'], 'add_comment', taskId=talk, content=f'{n} ' + 'z' * 3000)
+ok, r = tool(M['read'], 'get_task', taskId=talk); check('long comments are shortened with the task', (r['commentCount'], r['comments'][-1].get('shortened')), (12, True))
+ok, r = tool(M['read'], 'list_comments', taskId=talk, page=2); check('list_comments gives them whole', (r['total'], [c['content'][:2] for c in r['comments']], len(r['comments'][0]['content'])), (12, ['1 ', '0 '], 3002))
+
+# The administrator's switch (needs the database: SQL_CMD, as in authz-smoke.py)
+SQL = os.environ.get('SQL_CMD')
+if SQL:
+    def setting(v): subprocess.run(SQL, shell=True, input=f"INSERT INTO app_settings (`key`, value) VALUES ('mcpEnabled', '{v}') ON DUPLICATE KEY UPDATE value = '{v}';", text=True, check=True, capture_output=True)
+    setting('false')
+    check('the admin switch turns it off', rpc(M['read'], 'initialize', hello)[0], 403)
+    check('...the UI is told', http('GET', '/auth/config')[1]['mcpEnabled'], False)
+    check('...and REST still takes the token', http('GET', '/tasks', None, M['read'])[0], 200)
+    setting('true')
+    check('back on, it works again', rpc(M['read'], 'initialize', hello)[0], 200)
+else:
+    print('SKIP the admin switch (set SQL_CMD to run it)')
 
 # Per-token limit (120 a minute)
 codes = {rpc(M['read'], 'ping')[0] for _ in range(130)}

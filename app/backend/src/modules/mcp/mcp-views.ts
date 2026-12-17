@@ -13,6 +13,12 @@ export type Json<T> = { [K in keyof T]: T[K] extends Date | null | undefined ? s
 export type TaskJson = Json<Node> & Partial<Pick<TaskWithProject, 'projectId' | 'checklistCount' | 'projectDeadline'>>;
 export type ProjectJson = Json<Node> & { access?: string; owner?: Pick<User, 'id' | 'username' | 'name'> };
 
+/** The start of a long text, marked as such so an agent does not take it for the whole. */
+function excerpt(text: string, max: number): { text: string; shortened: boolean } {
+  const chars = text.length > max ? [...text.slice(0, max + 1)] : [];
+  return chars.length ? { text: `${chars.slice(0, -1).join('')}…`, shortened: true } : { text, shortened: false };
+}
+
 /** What agents get is picked field by field: short, and a column added to an entity does not leak by itself. */
 export function taskView(task: TaskJson, timeZone: string) {
   const projectId = task.projectId ?? null;
@@ -73,19 +79,27 @@ export const checklistItemView = (item: Pick<ChecklistItem, 'id' | 'title' | 'do
   done: item.done,
 });
 
-export const commentView = (comment: Json<Comment>, timeZone: string) => ({
-  id: comment.id,
-  author: comment.author?.username ?? null,
-  createdAt: formatLocalDate(comment.createdAt, true, timeZone),
-  content: comment.content,
-});
+export function commentView(comment: Json<Comment>, timeZone: string, max = Infinity) {
+  const { text, shortened } = excerpt(comment.content, max);
+  return {
+    id: comment.id,
+    author: comment.author?.username ?? null,
+    createdAt: formatLocalDate(comment.createdAt, true, timeZone),
+    content: text,
+    ...(shortened ? { shortened } : {}),
+  };
+}
 
-export const ideaView = (idea: Json<IdeaView>, timeZone: string) => ({
-  id: idea.id,
-  text: idea.text,
-  done: idea.done,
-  createdAt: formatLocalDate(idea.createdAt, true, timeZone),
-  project: idea.project,
-  ...(idea.inbox ? { inbox: true } : {}),
-  ...(idea.isMine ? {} : { sharedBy: idea.owner?.username ?? null }),
-});
+export function ideaView(idea: Json<IdeaView>, timeZone: string, max = Infinity) {
+  const { text, shortened } = excerpt(idea.text, max);
+  return {
+    id: idea.id,
+    text,
+    ...(shortened ? { shortened } : {}),
+    done: idea.done,
+    createdAt: formatLocalDate(idea.createdAt, true, timeZone),
+    project: idea.project,
+    ...(idea.inbox ? { inbox: true } : {}),
+    ...(idea.isMine ? {} : { sharedBy: idea.owner?.username ?? null }),
+  };
+}

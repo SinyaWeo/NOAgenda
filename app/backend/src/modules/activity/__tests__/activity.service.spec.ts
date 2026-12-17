@@ -64,6 +64,12 @@ describe('ActivityService.record', () => {
     ]);
   });
 
+  it('cleans a token name saved before names were checked', async () => {
+    const { svc, saved } = build();
+    await svc.record(taskEvent({ apiTokenName: `bob\n\u202E${'x'.repeat(100)}` }));
+    expect(saved[0].apiTokenName).toBe(`bob ${'x'.repeat(56)}`);
+  });
+
   it('skips an update that changed nothing', async () => {
     const { svc, repo } = build();
     await expect(svc.record(taskEvent({ changes: {} }))).resolves.toBeNull();

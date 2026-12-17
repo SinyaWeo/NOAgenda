@@ -182,6 +182,9 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.settings.publicShareLinks': 'Povolit veřejné odkazy',
 	'admin.settings.publicShareLinksHint':
 		'Vlastníci mohou zveřejnit projekt nebo úkol tajným odkazem jen pro čtení, který funguje bez účtu. Vypnutím přestanou fungovat všechny stávající odkazy najednou; po opětovném zapnutí zase fungují.',
+	'admin.settings.mcpEnabled': 'Povolit AI agenty (MCP)',
+	'admin.settings.mcpEnabledHint':
+		'Uživatelé mohou připojit AI agenty pomocí API tokenu; agent vidí a mění jen to, co jeho uživatel. Vypnutím se všichni agenti naráz odpojí. Skriptům, které používají REST API, budou API tokeny fungovat dál.',
 	'admin.users.badge.mfa': '2FA',
 	'admin.users.mfaResetTip': 'Vypnout dvoufázové ověření',
 	'admin.users.mfaResetConfirm':

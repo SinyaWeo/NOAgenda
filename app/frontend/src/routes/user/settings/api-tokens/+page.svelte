@@ -7,7 +7,7 @@
 	import { API_BASE, apiGetAuth, apiPostAuth, apiDeleteAuth } from '#lib/api.js';
 	import { Alert, Button, Card, Input, Label, Select } from 'flowbite-svelte';
 	import { ApiKeyOutline } from 'flowbite-svelte-icons';
-	import { demoMode } from '#lib/appConfig.svelte.js';
+	import { mcpServer } from '#lib/appConfig.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import type { ApiTokenInfo, TokenScope } from '#lib/types.js';
@@ -107,6 +107,7 @@
 						type="text"
 						bind:value={newTokenName}
 						placeholder={t('settings.tokens.namePlaceholder')}
+						maxlength={60}
 						required
 					/>
 				</div>
@@ -188,7 +189,7 @@
 		{/if}
 	</div>
 
-	{#if !demoMode.current}
+	{#if mcpServer.current}
 		<Card class="max-w-none self-start" data-testid="mcp-card">
 			<h2 class="text-base font-semibold text-gray-900 dark:text-white mb-3">
 				{t('settings.mcp.title')}

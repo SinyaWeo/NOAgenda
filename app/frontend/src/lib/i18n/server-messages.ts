@@ -83,6 +83,7 @@ const EXACT: Record<string, MessageKey> = {
 	'Invalid or too deeply nested parent': 'errors.server.badParent',
 	'This API token is read-only': 'errors.server.tokenReadOnly',
 	'Admin actions require an interactive login, not an API token': 'errors.server.tokenNoAdmin',
+	'The token name contains characters that are not allowed': 'errors.server.tokenName',
 	'This action requires an interactive login, not an API token': 'errors.server.tokenNoInteractive',
 	'Your storage quota is full: delete some attachments first': 'errors.server.quotaFull',
 	'No file uploaded': 'errors.server.noFile',

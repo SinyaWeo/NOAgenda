@@ -1,6 +1,6 @@
 import type { AddressInfo } from 'node:net';
 import type { Response } from 'express';
-import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { toNodeHandler, type NodeMcpRequestHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler, McpServer, type McpHttpHandler } from '@modelcontextprotocol/server';
@@ -9,6 +9,7 @@ import { APP_VERSION } from '../../common/constants/version';
 import { AppSettingsService } from '../app-settings/app-settings.service';
 import { NodeService } from '../node/node.service';
 import { McpApi } from './mcp-api';
+import { MCP_DISABLED, MCP_ENABLED_KEY, mcpEnabled, NO_BATCHES } from './mcp.constants';
 import type { McpTool } from './mcp-tool';
 import { OTHER_TOOLS } from './tools/other.tools';
 import { PROJECT_TOOLS } from './tools/project.tools';
@@ -65,7 +66,8 @@ export class McpService implements OnModuleDestroy {
         if (!caller) throw new Error('MCP request without a caller');
         return this.build(caller);
       },
-      { onerror },
+      // Clients may ask to be told when the tools change. They never do, so no stream is kept open for that.
+      { onerror, maxSubscriptions: 0 },
     );
     this.nodeHandler = toNodeHandler(this.handler, { onerror });
   }
@@ -75,6 +77,9 @@ export class McpService implements OnModuleDestroy {
   }
 
   async handle(req: AuthRequest, res: Response): Promise<void> {
+    if (!mcpEnabled(await this.settings.get(MCP_ENABLED_KEY))) throw new ForbiddenException(MCP_DISABLED);
+    // One request is one call, or the limit per token (McpGuard) would mean nothing. Batches left MCP in 2025-06-18.
+    if (Array.isArray(req.body)) throw new BadRequestException(NO_BATCHES);
     const token = req.headers.authorization?.replace(/^bearer\s+/i, '') ?? '';
     const canWrite = req.user.apiTokenScope === 'write';
     const auth = { token, clientId: `api-token-${req.user.apiTokenId}`, scopes: [canWrite ? 'write' : 'read'] };

@@ -446,7 +446,9 @@ advice, so have them reviewed before you accept real users.
   create and change projects, tasks, comments, labels and ideas. Every tool calls the normal REST API with that same token,
   so an agent has exactly the token's rights: a read-only token is offered reading tools only. There are no tools for
   deleting projects, sharing, teams, files or account settings. Sessions are refused (tokens only), requests from other web
-  origins too, each token is limited to 120 requests a minute, and it is off on the demo. The activity log shows each change under the token's name and its user. Deleting the token disconnects the
+  origins too, each token is limited to 120 requests a minute (one call per request, batches are refused), long texts are shortened in
+  lists, and it is off on the demo. An admin can turn it off for everyone (Admin > Settings, "Allow AI agents"); REST access
+  with tokens is not affected. The activity log shows each change under the token's name and its user. Deleting the token disconnects the
   agent. Examples (the address is shown in Settings > API tokens):
 
   ```bash

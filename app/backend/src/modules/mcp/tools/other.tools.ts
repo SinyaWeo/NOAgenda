@@ -6,7 +6,9 @@ import type { User } from '../../user/user.entity';
 import { formatLocalDate } from '../mcp-dates';
 import { defineTool, McpInputError, type McpTool } from '../mcp-tool';
 import { ideaView, labelView, userView, type Json } from '../mcp-views';
-import { id } from './fields';
+import { McpApiError, NOT_FOUND } from '../mcp-api';
+import { MAX_LISTED_TEXT } from '../mcp.constants';
+import { id, page, pageOf } from './fields';
 
 const getCurrentUser = defineTool({
   name: 'get_current_user',
@@ -54,14 +56,32 @@ const text = z.string().trim().min(1).max(20000);
 const listIdeas = defineTool({
   name: 'list_ideas',
   title: 'List ideas',
-  description: "The user's ideas (private notes) and those shared with their teams, open ones first.",
+  description:
+    "The user's ideas (private notes) and those shared with their teams, open ones first. " +
+    'Long texts are shortened (marked `shortened`): get_idea gives the whole one.',
   input: z.strictObject({
     projectId: id('Only ideas attached to this project').optional(),
     inbox: z.literal(true).optional().describe("Only the user's unsorted open ideas"),
+    page,
+    limit: z.int().min(1).max(200).default(50),
   }),
-  run: async (input, { api, timeZone }) => ({
-    ideas: (await api.get<Json<IdeaView>[]>('/ideas', input)).map((i) => ideaView(i, timeZone)),
-  }),
+  run: async ({ page: number, limit, ...filter }, { api, timeZone }) => {
+    const { items, ...rest } = pageOf(await api.get<Json<IdeaView>[]>('/ideas', filter), number, limit);
+    return { ideas: items.map((i) => ideaView(i, timeZone, MAX_LISTED_TEXT)), ...rest };
+  },
+});
+
+const getIdea = defineTool({
+  name: 'get_idea',
+  title: 'Get an idea',
+  description: 'One idea with its whole text.',
+  input: z.strictObject({ ideaId: id('The idea') }),
+  run: async ({ ideaId }, { api, timeZone }) => {
+    // The REST API has no route for a single idea; the list holds everything the user may see.
+    const idea = (await api.get<Json<IdeaView>[]>('/ideas')).find((i) => i.id === ideaId);
+    if (!idea) throw new McpApiError(404, NOT_FOUND);
+    return ideaView(idea, timeZone);
+  },
 });
 
 const createIdea = defineTool({
@@ -86,7 +106,7 @@ const updateIdea = defineTool({
   idempotent: true,
   input: z.strictObject({
     ideaId: id('The idea'),
-    text: text.optional().describe('Replaces the whole text'),
+    text: text.optional().describe('Replaces the whole text: read it with get_idea first, lists shorten it'),
     done: z.boolean().optional(),
     projectId: id('The project').nullable().optional().describe('Attach it to this project; null detaches it'),
   }),
@@ -113,6 +133,7 @@ export const OTHER_TOOLS: McpTool[] = [
   listLabels,
   createLabel,
   listIdeas,
+  getIdea,
   createIdea,
   updateIdea,
   convertIdea,

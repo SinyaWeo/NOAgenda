@@ -170,6 +170,9 @@ export const messages = {
 	'admin.settings.publicShareLinks': 'Allow public share links',
 	'admin.settings.publicShareLinksHint':
 		'Owners can publish a project or task by a secret read-only link that works without an account. Turning this off stops every existing link at once; they work again when it is turned back on.',
+	'admin.settings.mcpEnabled': 'Allow AI agents (MCP)',
+	'admin.settings.mcpEnabledHint':
+		'Users can connect AI agents with an API token; an agent sees and changes only what its user can. Turning this off disconnects all agents at once. API tokens keep working for scripts that use the REST API.',
 	'admin.users.badge.mfa': '2FA',
 	'admin.users.mfaResetTip': 'Switch off two-factor authentication',
 	'admin.users.mfaResetConfirm':

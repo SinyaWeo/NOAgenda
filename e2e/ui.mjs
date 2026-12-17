@@ -667,6 +667,29 @@ await page.waitForFunction((n) => document.body.innerText.includes(`${n} saved`)
 ok('SSO admin: a provider is saved after its discovery document is checked', (await text()).includes(`${IDP_NAME} saved`), (await text()).slice(0, 300));
 ok('SSO admin: the client secret is never sent back', !JSON.stringify((await api(page, '/admin/sso/providers')).body).includes('e2e-client-secret'));
 
+// The admin switch for AI agents: off refuses them at once and hides the address, on brings both back.
+const agentStatus = async () => (await fetch(mcpUrl, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${writeToken}` },
+  body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+})).status;
+const setMcp = async (on) => {
+  await page.goto(BASE + '/admin/settings');
+  await page.waitForFunction(() => document.querySelector('#app-name')?.value);
+  await page.locator('label', { has: page.getByTestId('mcp-enabled') }).or(page.getByTestId('mcp-enabled')).first().setChecked(on, { force: true });
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await page.waitForFunction(() => document.body.innerText.includes('Settings saved'));
+};
+await setMcp(false);
+const offStatus = await agentStatus();
+await page.goto(BASE + '/user/settings/api-tokens');
+await page.getByLabel('Token Name').waitFor();
+ok('the admin turns AI agents off', offStatus === 403 && (await page.getByLabel('MCP server address').count()) === 0, String(offStatus));
+await setMcp(true);
+await page.goto(BASE + '/user/settings/api-tokens');
+await page.getByLabel('MCP server address').waitFor();
+ok('...and on again', (await agentStatus()) === 200);
+
 await page.goto(BASE + '/admin/plugins');
 const ssoCard = page.locator('[data-testid=plugin-sso]');
 await ssoCard.waitFor();

@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import type { z } from 'zod';
 import { McpApi, McpApiError } from './mcp-api';
+import { MAX_ANSWER } from './mcp.constants';
 
 /** What a tool works with: the REST API as the token's owner, and that person's settings. */
 export interface McpToolContext {
@@ -43,7 +44,12 @@ export function defineTool<Input extends z.ZodObject>(def: ToolDefinition<Input>
   const write = def.write === true;
   const handle = async (input: z.output<Input>, ctx: McpToolContext, onError: (error: unknown) => void) => {
     try {
-      return { content: text(JSON.stringify(await def.run(input, ctx))) };
+      const answer = JSON.stringify(await def.run(input, ctx));
+      // Only for reading: a change has been made by now, and must not be reported as failed.
+      if (!write && answer.length > MAX_ANSWER) {
+        throw new McpInputError('The answer is too long. Ask for less: a smaller limit or narrower filters');
+      }
+      return { content: text(answer) };
     } catch (error) {
       // A refusal is an answer for the agent; anything unexpected is logged here and stays vague there.
       if (error instanceof McpApiError || error instanceof McpInputError) {
