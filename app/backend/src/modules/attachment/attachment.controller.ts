@@ -22,6 +22,7 @@ import { Attachment } from './attachment.entity';
 import { diskStorage } from 'multer';
 import { extname, resolve, basename } from 'path';
 import { existsSync, unlink } from 'fs';
+import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { NodeAccessService } from '../node/node-access.service';
 import { NodeService } from '../node/node.service';
 import { DomainEvents } from '../../common/domain-events';
@@ -226,7 +227,9 @@ export class AttachmentController {
     }
   }
 
+  /** There is no trash for attachments, so not with an API token (see NodeTrashController.purge). */
   @Delete(':id')
+  @UseGuards(NoApiTokenGuard)
   async remove(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
     const attachment = await this.attachmentService.findById(id);
     if (!attachment) throw new NotFoundException();

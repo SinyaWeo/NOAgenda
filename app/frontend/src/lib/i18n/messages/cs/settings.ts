@@ -128,7 +128,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.tokens.badge.read': 'Jen čtení',
 	'settings.tokens.badge.write': 'Čtení a zápis',
 	'settings.tokens.limits':
-		'API tokeny nikdy nemohou provádět správcovské akce ani akce týkající se zabezpečení účtu (změna hesla nebo e‑mailu, správa přihlášení či tokenů, smazání účtu), ať zvolíte jakýkoli přístup.',
+		'API tokeny nikdy nemohou provádět správcovské akce ani akce týkající se zabezpečení účtu (změna hesla nebo e‑mailu, správa přihlášení či tokenů, smazání účtu), ať zvolíte jakýkoli přístup. Nemohou ani nic trvale smazat z koše ani mazat přílohy a upravovat či mazat komentáře, protože to by už nešlo vrátit.',
 	'settings.tokens.meta': 'Vytvořeno {created} · Platí do: {expires}',
 	'settings.tokens.metaUsed': 'Vytvořeno {created} · Platí do: {expires} · Naposledy použito {used}',
 	'settings.tokens.never': 'Bez omezení',

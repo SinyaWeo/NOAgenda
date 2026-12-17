@@ -1,6 +1,20 @@
 import { MultiUserOnly } from '../../common/decorators/multi-user-only.decorator';
 import type { AuthRequest } from '../../common/auth-user';
-import { Body, Controller, Delete, Get, Headers, Param, ParseIntPipe, Post, Put, Query, Request } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Headers,
+  Param,
+  ParseIntPipe,
+  Post,
+  Put,
+  Query,
+  Request,
+  UseGuards,
+} from '@nestjs/common';
+import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { IDEMPOTENCY_HEADER, IdempotencyService } from '../idempotency/idempotency.service';
 import { RevisionPage } from '../node-revision/node-revision.service';
 import { IdeaService, IdeaTrashEntry, IdeaView } from './idea.service';
@@ -79,8 +93,9 @@ export class IdeaController {
     return this.ideas.restore(req.user.userId, id);
   }
 
-  /** Delete an idea that is in the trash for good. */
+  /** Delete an idea that is in the trash for good. Never with an API token (see NodeTrashController.purge). */
   @Delete(':id/trash')
+  @UseGuards(NoApiTokenGuard)
   purge(@Param('id', ParseIntPipe) id: number, @Request() req: AuthRequest): Promise<void> {
     return this.ideas.purge(req.user.userId, id);
   }
