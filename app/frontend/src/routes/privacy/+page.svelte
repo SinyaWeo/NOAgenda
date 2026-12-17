@@ -47,6 +47,11 @@
 			the link itself. Creating and revoking a link is recorded in the activity log.
 		</li>
 		<li>
+			<strong>API tokens</strong> (only if you create one, for example for an AI agent): its name, what it may do
+			and reach, when it was created and last used, and its expiry date if you set one. Only a hash of the token
+			and its first few characters are stored. Changes made with it are recorded in the activity log under its name.
+		</li>
+		<li>
 			<strong>Consent record:</strong> the time you accepted the Terms and this policy when registering.
 		</li>
 	</ul>
@@ -103,6 +108,14 @@
 			<strong>Chat services</strong> (only if you turn on a notification channel): the notifications you chose,
 			with their text (such as a task title) and a link to the item, are sent to the service you picked (Slack,
 			Discord, Microsoft Teams, Mattermost or Telegram). Its own privacy policy covers what it does with them.
+		</li>
+		<li>
+			<strong>AI agents and other tools you connect</strong> (only if you give one an API token): it can read whatever
+			the token allows, including what other people wrote in projects shared with you, and what it reads is sent
+			to the AI service it uses. You choose the agent and that service; its own privacy policy covers what it does
+			with the data. We do not send your data to any AI service ourselves. People you share a project with can connect
+			agents of their own, which can then read that project. You can limit or delete your tokens under Settings
+			→ API tokens; that does not remove what an agent has already read.
 		</li>
 		<li>We disclose data to authorities only where legally required.</li>
 	</ul>
