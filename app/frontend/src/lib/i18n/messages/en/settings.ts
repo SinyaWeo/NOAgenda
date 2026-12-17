@@ -127,7 +127,7 @@ export const messages = {
 	'settings.tokens.badge.read': 'Read only',
 	'settings.tokens.badge.write': 'Read & write',
 	'settings.tokens.limits':
-		'API tokens can never use admin actions or account-security actions (changing your password or email, managing sessions or tokens, deleting your account), whatever access you choose.',
+		'API tokens can never use admin actions or account-security actions (changing your password or email, managing sessions or tokens, deleting your account), whatever access you choose. They also cannot delete anything from the trash for good, delete attachments, or edit or delete comments, because that could not be undone.',
 	'settings.tokens.meta': 'Created {created} · Expires {expires}',
 	'settings.tokens.metaUsed': 'Created {created} · Expires {expires} · Last used {used}',
 	'settings.tokens.never': 'Never',

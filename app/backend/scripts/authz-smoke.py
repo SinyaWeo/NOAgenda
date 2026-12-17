@@ -306,6 +306,30 @@ s, _ = call('GET', f'/projects/{imp["id"]}', None, Bt); check('bob cannot read t
 s, sub = upload('/import/csv', 'Sub.csv', CSV_IMPORT, A, {'parentId': pid, 'name': 'Below'}); check('alice imports under her project', s, 201)
 s, got = call('GET', f'/projects/{sub["id"]}', None, A); check('the import sits under the chosen project', got.get('parentId'), pid)
 
+# --- 3h. an API token never deletes for good: the trash only with a session; comments and attachments have no trash
+s, wt = call('POST', '/tokens', {'name': 'alice script', 'scope': 'write'}, A); check('alice makes a read & write token', s, 201)
+W = wt['rawToken']
+s, pt = call('POST', '/tasks', {'title': 'purge probe'}, W); check('the token creates a task', s, 201)
+s, pi = call('POST', '/ideas', {'text': 'purge probe idea'}, W); check('the token creates an idea', s, 201)
+s, pc = call('POST', '/comments', {'content': 'purge probe', 'taskId': pt['id']}, W); check('the token comments', s, 201)
+s, pa = upload(f'/attachments/upload?taskId={pt["id"]}', 'probe.csv', 'a,b', W); check('the token attaches a file', s, 201)
+s, _ = call('PUT', f'/comments/{pc["id"]}', {'content': 'overwritten'}, W); check('the token cannot edit its owner\'s comment', s, 403)
+s, cl = call('GET', f'/comments?taskId={pt["id"]}', None, A); check('the comment text is unchanged', ('purge probe' in json.dumps(cl), 'overwritten' in json.dumps(cl)), (True, False))
+s, _ = call('PUT', f'/comments/{pc["id"]}', {'content': 'edited'}, A); check('with a session alice edits it', s, 200)
+for what, path in (('a comment', f'/comments/{pc["id"]}'), ('an attachment', f'/attachments/{pa["id"]}')):
+    s, _ = call('DELETE', path, None, W); check(f'the token cannot delete {what}', s, 403)
+    s, _ = call('DELETE', path, None, A); check(f'with a session alice deletes {what}', s, [200, 204])
+for what, path, restore, purge in (
+    ('a task', f'/tasks/{pt["id"]}', f'/trash/{pt["id"]}/restore', f'/trash/{pt["id"]}'),
+    ('an idea', f'/ideas/{pi["id"]}', f'/ideas/{pi["id"]}/restore', f'/ideas/{pi["id"]}/trash'),
+):
+    s, _ = call('DELETE', path, None, W); check(f'the token moves {what} to the trash', s, [200, 204])
+    s, _ = call('DELETE', purge, None, W); check(f'the token cannot delete {what} from the trash for good', s, 403)
+    s, _ = call('POST', restore, None, W); check(f'the token restores {what}: it was still there', s, [200, 201, 204])
+    s, _ = call('DELETE', path, None, W); check(f'the token trashes {what} again', s, [200, 204])
+    s, _ = call('DELETE', purge, None, A); check(f'with a session alice deletes {what} for good', s, [200, 204])
+s, _ = call('DELETE', f'/tokens/{wt["id"]}', None, A); check('alice deletes the token', s, [200, 204])
+
 # --- 4. sharing works & respects permission levels
 s, _ = call('POST', f'/projects/{pid}/users', {'userId': bid, 'permission': 'read'}, A); check('alice shares read with bob', s, [200, 201])
 s, _ = call('GET', f'/tasks/{tid}', None, Bt); check('bob(read) can read task', s, 200)

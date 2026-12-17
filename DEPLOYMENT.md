@@ -441,9 +441,11 @@ advice, so have them reviewed before you accept real users.
   A unit test fails if any other route becomes public.
 - **API tokens** (Settings > API tokens): shown once, stored hashed, usable as `Authorization: Bearer noa_...`. Each has a
   **scope**: *read only* (GET requests only; the default) or *read & write*. Neither can use admin endpoints, change
-  passwords/emails, manage sessions or create tokens. Tokens created before scopes existed became read & write.
+  passwords/emails, manage sessions or create tokens. Nor can they delete for good: emptying the trash (tasks, projects,
+  ideas), deleting attachments and editing or deleting comments answer 403 (adding comments is fine), so
+  scripts that did this with a token no longer work. Tokens created before scopes existed became read & write.
 - **MCP server** (`POST /api/mcp`, Streamable HTTP, no setup needed): AI agents connect with an API token and can list, read,
-  create and change projects, tasks, comments, labels and ideas. Every tool calls the normal REST API with that same token,
+  create and change projects, tasks, labels and ideas, and add comments. Every tool calls the normal REST API with that same token,
   so an agent has exactly the token's rights: a read-only token is offered reading tools only. There are no tools for
   deleting projects, sharing, teams, files or account settings. Sessions are refused (tokens only), requests from other web
   origins too, each token is limited to 120 requests a minute (one call per request, batches are refused), long texts are shortened in

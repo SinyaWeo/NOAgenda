@@ -1,5 +1,16 @@
 import type { AuthRequest } from '../../common/auth-user';
-import { Controller, Delete, Get, NotFoundException, Param, ParseIntPipe, Post, Request } from '@nestjs/common';
+import {
+  Controller,
+  Delete,
+  Get,
+  NotFoundException,
+  Param,
+  ParseIntPipe,
+  Post,
+  Request,
+  UseGuards,
+} from '@nestjs/common';
+import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { NodeAccessService } from './node-access.service';
 import { Node } from './node.entity';
 import { NodeService } from './node.service';
@@ -26,8 +37,9 @@ export class NodeTrashController {
     return this.nodes.restore(id, req.user.userId);
   }
 
-  /** Delete a trashed task or project for good. */
+  /** Delete a trashed task or project for good. Never with an API token: what a script or agent deletes stays restorable. */
   @Delete(':id')
+  @UseGuards(NoApiTokenGuard)
   async purge(@Param('id', ParseIntPipe) id: number, @Request() req: AuthRequest): Promise<void> {
     const node = await this.assertMayManage(id, req.user.userId);
     await this.access.assertCanRemove(req.user.userId, node);

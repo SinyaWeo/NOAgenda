@@ -12,7 +12,9 @@ import {
   ForbiddenException,
   BadRequestException,
   Request,
+  UseGuards,
 } from '@nestjs/common';
+import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { CommentService } from './comment.service';
 import { Comment } from './comment.entity';
 import { Access, NodeAccessService } from '../node/node-access.service';
@@ -103,7 +105,9 @@ export class CommentController {
     }
   }
 
+  /** The old text is not kept, so not with an API token (see `remove`). */
   @Put(':id')
+  @UseGuards(NoApiTokenGuard)
   async update(@Param('id') id: number, @Body() body: Partial<Comment>, @Request() req: AuthRequest): Promise<Comment> {
     const comment = await this.commentService.findById(id);
     if (!comment) throw new NotFoundException();
@@ -118,7 +122,9 @@ export class CommentController {
     return updated;
   }
 
+  /** There is no trash for comments, so not with an API token (see NodeTrashController.purge). */
   @Delete(':id')
+  @UseGuards(NoApiTokenGuard)
   async remove(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
     const comment = await this.commentService.findById(id);
     if (!comment) throw new NotFoundException();
