@@ -496,6 +496,10 @@ section {
 	transform: rotate(45deg);
 }
 
+.checks + pre {
+	margin-top: 1.5rem;
+}
+
 pre {
 	margin: 0;
 	padding: 1.1rem 1.25rem;
@@ -576,11 +580,14 @@ pre {
 }
 
 /* ---------- Breakpoints ---------- */
-@media (max-width: 719px) {
+/* Below this the menu links would wrap */
+@media (max-width: 859px) {
 	.nav a:not(.btn):not(.lang) {
 		display: none;
 	}
+}
 
+@media (max-width: 719px) {
 	.mock-board {
 		grid-template-columns: 1fr 1fr;
 	}

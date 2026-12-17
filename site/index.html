@@ -36,7 +36,7 @@
 					NOAgenda</a
 				>
 				<nav class="nav" aria-label="Main">
-					<a href="#features">Features</a><a href="#self-hosting">Self-hosting</a
+					<a href="#features">Features</a><a href="#ai-agents">AI agents</a><a href="#self-hosting">Self-hosting</a
 					><a href="#open-source">Open source</a>
 					<a class="lang" href="cs/index.html" hreflang="cs" lang="cs">CS</a>
 					<a class="btn btn-sm" href="https://demo.noagenda.app">Try the demo</a>
@@ -148,7 +148,7 @@
 								<span class="material-symbols-outlined">notifications</span>
 							</div>
 							<h3>Notifications and API</h3>
-							<p>Reminders and notifications in Telegram, Slack, Discord, Teams or Mattermost. Webhooks and API tokens for your own tools.</p>
+							<p>Reminders and notifications in Telegram, Slack, Discord, Teams or Mattermost. Webhooks and an API for your own tools.</p>
 						</div>
 						<div class="tile">
 							<div class="icon" aria-hidden="true">
@@ -203,7 +203,34 @@
 				</div>
 			</section>
 
-			<section class="alt">
+			<section id="ai-agents" class="alt">
+				<div class="wrap split">
+					<div>
+						<h2>Let your AI agent do the paperwork</h2>
+						<p class="lead">
+							A built-in MCP server lets OpenClaw, Claude Code and other agents work with your projects, tasks and ideas. You decide where they may go and what they may do.
+						</p>
+						<a class="btn btn-ghost" href="https://github.com/SinyaWeo/NOAgenda/blob/main/DEPLOYMENT.md"
+							>How to connect an agent</a
+						>
+					</div>
+					<div>
+						<ul class="checks">
+							<li>Agents can plan, update, comment, set reminders, arrange the kanban board and tidy up finished work</li>
+							<li>Five permissions: read, add, read &amp; write, archive or delete, for everything or only for chosen projects</li>
+							<li>Projects, tasks and ideas an agent deletes wait in the trash; it can never empty it</li>
+							<li>The activity log names the agent behind every change</li>
+							<li>An admin can switch agent access off for the whole server</li>
+						</ul>
+						<pre><code># for example, in Claude Code
+claude mcp add --transport http noagenda \
+  https://tasks.example.com/api/mcp \
+  --header "Authorization: Bearer noa_..."</code></pre>
+					</div>
+				</div>
+			</section>
+
+			<section>
 				<div class="wrap split">
 					<div>
 						<h2>Secure by default</h2>
@@ -236,6 +263,10 @@
 								are recorded in the activity log, and an admin can switch them off. The link's secret stays out
 								of server logs
 							</li>
+							<li>
+								API tokens limited to the projects and permissions you choose; none can reach admin or account
+								security actions
+							</li>
 							<li>Hardened containers behind Caddy with automatic HTTPS</li>
 							<li>
 								Available in English and Czech. Emails and notifications use each user's saved language.
@@ -245,7 +276,7 @@
 				</div>
 			</section>
 
-			<section id="self-hosting">
+			<section id="self-hosting" class="alt">
 				<div class="wrap split">
 					<div>
 						<h2>Self-host in minutes</h2>
@@ -264,7 +295,7 @@ docker/deploy.sh</code></pre>
 				</div>
 			</section>
 
-			<section id="open-source" class="alt">
+			<section id="open-source">
 				<div class="wrap split">
 					<div>
 						<h2>Free software, AGPL-3.0</h2>

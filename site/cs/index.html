@@ -36,7 +36,7 @@
 					NOAgenda</a
 				>
 				<nav class="nav" aria-label="Main">
-					<a href="#features">Funkce</a><a href="#self-hosting">Vlastní hosting</a
+					<a href="#features">Funkce</a><a href="#ai-agents">AI agenti</a><a href="#self-hosting">Vlastní hosting</a
 					><a href="#open-source">Open source</a>
 					<a class="lang" href="../index.html" hreflang="en" lang="en">EN</a>
 					<a class="btn btn-sm" href="https://demo.noagenda.app">Vyzkoušet demo</a>
@@ -149,7 +149,7 @@
 								<span class="material-symbols-outlined">notifications</span>
 							</div>
 							<h3>Upozornění a API</h3>
-							<p>Připomínky a upozornění do Telegramu, Slacku, Discordu, Teams nebo Mattermostu. Webhooky a API tokeny pro vlastní nástroje.</p>
+							<p>Připomínky a upozornění do Telegramu, Slacku, Discordu, Teams nebo Mattermostu. Webhooky a API pro vlastní nástroje.</p>
 						</div>
 						<div class="tile">
 							<div class="icon" aria-hidden="true">
@@ -204,7 +204,34 @@
 				</div>
 			</section>
 
-			<section class="alt">
+			<section id="ai-agents" class="alt">
+				<div class="wrap split">
+					<div>
+						<h2>Papírování nechte na AI agentovi</h2>
+						<p class="lead">
+							Díky vestavěnému MCP serveru mohou OpenClaw, Claude Code a další agenti pracovat s vašimi projekty, úkoly a nápady. Vy určujete, kam smějí a co tam smějí dělat.
+						</p>
+						<a class="btn btn-ghost" href="https://github.com/SinyaWeo/NOAgenda/blob/main/DEPLOYMENT.md"
+							>Jak připojit agenta</a
+						>
+					</div>
+					<div>
+						<ul class="checks">
+							<li>Agent může plánovat, upravovat úkoly, komentovat, nastavovat připomínky, uspořádat kanban a uklidit hotovou práci</li>
+							<li>Pět oprávnění: čtení, přidávání, čtení a zápis, archivace nebo mazání, pro všechno nebo jen pro vybrané projekty</li>
+							<li>Projekty, úkoly a nápady, které agent smaže, čekají v koši; vysypat ho nemůže</li>
+							<li>Protokol aktivity u každé změny ukáže, který agent ji provedl</li>
+							<li>Správce může přístup agentů vypnout pro celý server</li>
+						</ul>
+						<pre><code># například v Claude Code
+claude mcp add --transport http noagenda \
+  https://tasks.example.com/api/mcp \
+  --header "Authorization: Bearer noa_..."</code></pre>
+					</div>
+				</div>
+			</section>
+
+			<section>
 				<div class="wrap split">
 					<div>
 						<h2>Zabezpečení ve výchozím stavu</h2>
@@ -239,6 +266,10 @@
 								zrušit, zapisují se do historie aktivit a správce je může vypnout. Tajná část odkazu se
 								nedostane do logů serveru
 							</li>
+							<li>
+								API tokeny omezené na projekty a oprávnění, které zvolíte; žádný se nedostane ke správě ani k
+								zabezpečení účtu
+							</li>
 							<li>Zabezpečené kontejnery za Caddy s automatickým HTTPS</li>
 							<li>
 								K dispozici v češtině a angličtině. E-maily a upozornění používají jazyk uložený u každého
@@ -249,7 +280,7 @@
 				</div>
 			</section>
 
-			<section id="self-hosting">
+			<section id="self-hosting" class="alt">
 				<div class="wrap split">
 					<div>
 						<h2>Vlastní hosting za pár minut</h2>
@@ -268,7 +299,7 @@ docker/deploy.sh</code></pre>
 				</div>
 			</section>
 
-			<section id="open-source" class="alt">
+			<section id="open-source">
 				<div class="wrap split">
 					<div>
 						<h2>Svobodný software, AGPL-3.0</h2>
