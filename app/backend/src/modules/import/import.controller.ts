@@ -9,6 +9,7 @@ import {
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
+import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { memoryStorage } from 'multer';
@@ -22,6 +23,7 @@ export class ImportController {
 
   /** `POST /import/trello|todoist|vikunja|csv` with the export as the multipart field `file`. */
   @Post(':source')
+  @TokenNeeds('add')
   @Throttle({ default: { ttl: 3600000, limit: 30 } })
   @UseInterceptors(
     FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_IMPORT_FILE, files: 1 } }),

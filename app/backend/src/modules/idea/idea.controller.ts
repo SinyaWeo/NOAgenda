@@ -14,6 +14,8 @@ import {
   Request,
   UseGuards,
 } from '@nestjs/common';
+import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
+import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { IDEMPOTENCY_HEADER, IdempotencyService } from '../idempotency/idempotency.service';
 import { RevisionPage } from '../node-revision/node-revision.service';
@@ -36,17 +38,21 @@ export class IdeaController {
   ) {}
 
   @Get()
+  @LimitedTokens('ideas')
   list(@Request() req: AuthRequest, @Query() q: IdeaListQueryDto): Promise<IdeaView[]> {
     return this.ideas.list(req.user.userId, { projectId: q.projectId, inbox: q.inbox === 'true' });
   }
 
   @Get('trash')
+  @LimitedTokens('ideas')
   trash(@Request() req: AuthRequest): Promise<IdeaTrashEntry[]> {
     return this.ideas.listTrashed(req.user.userId);
   }
 
   /** With an `Idempotency-Key` (a change queued offline), sending it again returns the idea created the first time. */
   @Post()
+  @LimitedTokens('ideas')
+  @TokenNeeds('add')
   create(
     @Body() body: IdeaCreateDto,
     @Request() req: AuthRequest,
@@ -64,11 +70,13 @@ export class IdeaController {
   }
 
   @Put(':id')
+  @LimitedTokens('ideas')
   update(@Param('id') id: number, @Body() body: IdeaUpdateDto, @Request() req: AuthRequest): Promise<IdeaView> {
     return this.ideas.update(req.user.userId, Number(id), body);
   }
 
   @Post(':id/convert')
+  @LimitedTokens('ideas')
   convert(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: IdeaConvertDto,
@@ -84,11 +92,14 @@ export class IdeaController {
   }
 
   @Delete(':id')
+  @LimitedTokens('ideas')
   remove(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
     return this.ideas.remove(req.user.userId, Number(id));
   }
 
   @Post(':id/restore')
+  @LimitedTokens('ideas')
+  @TokenNeeds('delete')
   restore(@Param('id', ParseIntPipe) id: number, @Request() req: AuthRequest): Promise<IdeaView> {
     return this.ideas.restore(req.user.userId, id);
   }
@@ -101,6 +112,7 @@ export class IdeaController {
   }
 
   @Get(':id/history')
+  @LimitedTokens('ideas')
   history(
     @Param('id', ParseIntPipe) id: number,
     @Query() q: IdeaHistoryQueryDto,
@@ -110,6 +122,7 @@ export class IdeaController {
   }
 
   @Post(':id/history/:revisionId/restore')
+  @LimitedTokens('ideas')
   restoreRevision(
     @Param('id', ParseIntPipe) id: number,
     @Param('revisionId', ParseIntPipe) revisionId: number,

@@ -187,10 +187,11 @@ export class IdeaService {
     const description = text;
     let created: number;
     if (to === 'project') {
+      await this.access.assertCanUseAsParent(userId, null, NodeType.PROJECT);
       created = (await this.projects.create({ name: firstLine, description, ownerId: userId }, userId)).id;
     } else {
       const parentId = idea.parentId ?? null;
-      if (parentId != null) await this.access.assertCanUseAsParent(userId, parentId);
+      await this.access.assertCanUseAsParent(userId, parentId, NodeType.TASK);
       const task = await this.tasks.create(
         { title: firstLine, description, parentId, createdBy: userId, inbox: idea.inbox && parentId == null },
         userId,

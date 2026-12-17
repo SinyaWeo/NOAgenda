@@ -13,6 +13,7 @@ import { id, page, pageOf } from './fields';
 const getCurrentUser = defineTool({
   name: 'get_current_user',
   title: 'Who and when',
+  area: 'open',
   description:
     "The user this connection acts for, with their time zone, language and current local time. Use it to resolve 'today' or 'tomorrow'.",
   input: z.strictObject({}),
@@ -30,6 +31,7 @@ const getCurrentUser = defineTool({
 const listLabels = defineTool({
   name: 'list_labels',
   title: 'List labels',
+  area: 'open',
   description: "The labels the user can put on tasks: their own and the app's built-in ones (titles in English).",
   input: z.strictObject({}),
   run: async (_input, { api }) => ({ labels: (await api.get<Label[]>('/labels')).map(labelView) }),
@@ -38,8 +40,9 @@ const listLabels = defineTool({
 const createLabel = defineTool({
   name: 'create_label',
   title: 'Create a label',
+  area: null,
   description: 'Create a personal label. Check list_labels first: an existing one may fit.',
-  write: true,
+  needs: 'add',
   input: z.strictObject({
     title: z.string().trim().min(1).max(100),
     color: z
@@ -56,6 +59,7 @@ const text = z.string().trim().min(1).max(20000);
 const listIdeas = defineTool({
   name: 'list_ideas',
   title: 'List ideas',
+  area: 'ideas',
   description:
     "The user's ideas (private notes) and those shared with their teams, open ones first. " +
     'Long texts are shortened (marked `shortened`): get_idea gives the whole one.',
@@ -74,6 +78,7 @@ const listIdeas = defineTool({
 const getIdea = defineTool({
   name: 'get_idea',
   title: 'Get an idea',
+  area: 'ideas',
   description: 'One idea with its whole text.',
   input: z.strictObject({ ideaId: id('The idea') }),
   run: async ({ ideaId }, { api, timeZone }) => {
@@ -87,8 +92,9 @@ const getIdea = defineTool({
 const createIdea = defineTool({
   name: 'create_idea',
   title: 'Note down an idea',
+  area: 'ideas',
   description: 'Save a private note, optionally attached to a project. For something to be done, use create_task.',
-  write: true,
+  needs: 'add',
   input: z.strictObject({
     text,
     projectId: id('Attach it to this project').optional(),
@@ -100,8 +106,9 @@ const createIdea = defineTool({
 const updateIdea = defineTool({
   name: 'update_idea',
   title: 'Update an idea',
+  area: 'ideas',
   description: "Change one of the user's own ideas: its text, whether it is done, or the project it is attached to.",
-  write: true,
+  needs: 'write',
   destructive: true,
   idempotent: true,
   input: z.strictObject({
@@ -119,10 +126,11 @@ const updateIdea = defineTool({
 const convertIdea = defineTool({
   name: 'convert_idea',
   title: 'Turn an idea into a task or project',
+  area: 'ideas',
   description:
     "Turn one of the user's own ideas into a task (in the idea's project, if it has one) or a new project. " +
     'The first line becomes the title, the whole text the description, and the idea goes to the trash.',
-  write: true,
+  needs: 'write',
   destructive: true,
   input: z.strictObject({ ideaId: id('The idea'), to: z.enum(IDEA_TARGETS) }),
   run: ({ ideaId, to }, { api }) => api.post<{ type: string; id: number }>(`/ideas/${ideaId}/convert`, { to }),

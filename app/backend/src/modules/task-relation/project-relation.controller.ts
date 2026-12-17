@@ -10,6 +10,8 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
+import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
+import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { NodeAccessService } from '../node/node-access.service';
 import { NodeService } from '../node/node.service';
 import { NodeType, type Node } from '../node/node.entity';
@@ -23,6 +25,7 @@ import { AddProjectRelationDto } from './dto/project-relation.dto';
  * relations. Informational only: a blocked project is not locked. Changing them needs the same right as editing
  * the project (Manager or owner); the other project only has to be readable.
  */
+@LimitedTokens('nodes')
 @Controller('projects/:projectId/relations')
 export class ProjectRelationController {
   constructor(
@@ -90,6 +93,7 @@ export class ProjectRelationController {
   }
 
   @Delete(':kind/:relatedProjectId')
+  @TokenNeeds('write')
   async remove(
     @Param('projectId') projectId: number,
     @Param('relatedProjectId') relatedProjectId: number,

@@ -1,7 +1,11 @@
 import { asMock } from '../../../common/__tests__/test-utils';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Access, NodeAccessService } from '../node-access.service';
-import { NodeType } from '../node.entity';
+import { runInRequest } from '../../../common/request-context';
+import type { TokenGrant, TokenNeed } from '../../../common/token-limit';
+import type { TokenScope } from '../../../common/token-scope';
+import { UserRole } from '../../user/user-role.enum';
+import { type Node, NodeType } from '../node.entity';
 
 type N = {
   id: number;
@@ -182,9 +186,9 @@ describe('NodeAccessService', () => {
 
   it('rejects re-parenting a node under itself or its descendant', async () => {
     const svc = build([project(10, ME), task(11, 10, ME), task(12, 11, ME)]);
-    await expect(svc.assertCanUseAsParent(ME, 11, 11)).rejects.toBeInstanceOf(BadRequestException);
-    await expect(svc.assertCanUseAsParent(ME, 12, 11)).rejects.toBeInstanceOf(BadRequestException);
-    await expect(svc.assertCanUseAsParent(ME, 10, 12)).resolves.toBeUndefined();
+    await expect(svc.assertNoCycle(11, 11)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(svc.assertNoCycle(11, 12)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(svc.assertNoCycle(12, 10)).resolves.toBeUndefined();
   });
 
   describe('subprojects inherit access from the projects above them', () => {
@@ -402,6 +406,140 @@ describe('NodeAccessService', () => {
     it('still answers 404, not 409, to someone who cannot see it', async () => {
       const svc = tree();
       await expect(svc.assertWrite(OTHER, 11)).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe('with an API token limited to chosen projects', () => {
+    const grant = (scope: TokenScope, comment = false) => ({ scope, comment });
+    /** Run as ME with a token that has these projects, on a route that needs `need`. */
+    const as = <T>(
+      need: TokenNeed,
+      projects: Record<number, TokenGrant>,
+      fn: () => Promise<T>,
+      personal: TokenGrant | null = null,
+    ) =>
+      runInRequest(
+        {
+          user: {
+            userId: ME,
+            username: 'ann',
+            role: UserRole.USER,
+            viaApiToken: true,
+            apiTokenNeed: need,
+            apiTokenLimit: {
+              projects: new Map(Object.entries(projects).map(([id, g]) => [Number(id), g])),
+              personal,
+              ideas: null,
+            },
+          },
+        },
+        fn,
+      );
+    // 10 > 11 > 12, and 20 beside them, all mine; tasks 13 (in 12), 21 (in 20), 30 (personal).
+    const tree = () =>
+      build(
+        [
+          project(10, ME),
+          project(11, ME, 10),
+          project(12, ME, 11),
+          project(20, ME),
+          task(13, 12, ME),
+          task(21, 20, ME),
+          task(30, null, ME),
+        ],
+        { [20 * 1000 + OTHER]: ['write'] },
+      );
+
+    it('reaches the chosen project and what is below it, nothing beside or above it', async () => {
+      const svc = tree();
+      await as('write', { 11: grant('write') }, async () => {
+        expect(await svc.level(ME, 11)).toBe(Access.ADMIN);
+        expect(await svc.level(ME, 13)).toBe(Access.ADMIN);
+        for (const id of [10, 20, 21, 30])
+          await expect(svc.assertRead(ME, id)).rejects.toBeInstanceOf(NotFoundException);
+        expect([...(await svc.levels(ME, [13, 21, 30])).values()]).toEqual([Access.ADMIN, Access.NONE, Access.NONE]);
+      });
+    });
+
+    it('a token with nothing left reaches nothing', async () => {
+      const svc = tree();
+      await as('read', {}, async () => {
+        for (const id of [10, 13, 30]) expect(await svc.level(ME, id)).toBe(Access.NONE);
+      });
+    });
+
+    it('answers 403 for what it may only read, by what the route needs', async () => {
+      const svc = tree();
+      await as('add', { 10: grant('add') }, () => svc.assertWrite(ME, 13));
+      for (const need of ['write', 'delete', 'comment'] as const)
+        await as(need, { 10: grant('add') }, () =>
+          expect(svc.assertWrite(ME, 13)).rejects.toBeInstanceOf(ForbiddenException),
+        );
+      await as('comment', { 10: grant('read', true) }, () => svc.assertWrite(ME, 13));
+    });
+
+    it('the closest chosen project decides, whether it allows less or more', async () => {
+      const svc = tree();
+      const projects = { 10: grant('write'), 11: grant('read'), 12: grant('delete') };
+      await as('write', projects, async () => {
+        expect(await svc.level(ME, 10)).toBe(Access.ADMIN);
+        expect(await svc.level(ME, 11)).toBe(Access.READ);
+        expect(await svc.level(ME, 13)).toBe(Access.ADMIN);
+      });
+      expect(await as('read', projects, () => svc.tokenScopes(ME, [10, 11, 12]))).toEqual(
+        new Map([
+          [10, 'write'],
+          [11, 'read'],
+          [12, 'delete'],
+        ]),
+      );
+    });
+
+    it('does not delete, archive, restore or move a project over a subproject with less', async () => {
+      const svc = tree();
+      const whole = { id: 10, type: NodeType.PROJECT } as Node;
+      const projects = { 10: grant('delete'), 12: grant('read') };
+      for (const run of [
+        () => svc.assertCanRemove(ME, whole),
+        () => svc.assertCanArchive(ME, whole),
+        () => svc.assertCanUnarchive(ME, whole),
+        () => svc.assertTrashed(ME, whole),
+        () => svc.assertCanReparent(ME, [10], 20),
+      ])
+        await as('delete', { ...projects, 20: grant('delete') }, () =>
+          expect(run()).rejects.toBeInstanceOf(ForbiddenException),
+        );
+      await as('delete', { 10: grant('delete') }, () => svc.assertCanRemove(ME, whole));
+    });
+
+    it('never gives more than the user has, and does not change what is asked about others', async () => {
+      const svc = build([project(10, OTHER)], { [10 * 1000 + ME]: ['read'] });
+      await as('delete', { 10: grant('delete') }, async () => {
+        expect(await svc.level(ME, 10)).toBe(Access.READ);
+        expect(await svc.level(OTHER, 10)).toBe(Access.ADMIN);
+      });
+    });
+
+    it('creates or moves to the top level only personal tasks, and only with that right', async () => {
+      const svc = tree();
+      const top = (type: NodeType, personal: TokenGrant | null) =>
+        as('add', { 10: grant('delete') }, () => svc.assertCanUseAsParent(ME, null, type), personal);
+      await expect(top(NodeType.PROJECT, grant('delete'))).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(top(NodeType.TASK, null)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(top(NodeType.TASK, grant('read'))).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(top(NodeType.TASK, grant('add'))).resolves.toBeUndefined();
+      await as('write', { 10: grant('write') }, () =>
+        expect(svc.assertCanReparent(ME, [13], null)).rejects.toBeInstanceOf(ForbiddenException),
+      );
+    });
+
+    it('a reaction needs the right in the very project', async () => {
+      const svc = tree();
+      const projects = { 10: grant('read'), 20: grant('write') };
+      await as('write', projects, () => svc.assertTokenCovers(ME, 21));
+      await as('write', projects, () =>
+        expect(svc.assertTokenCovers(ME, 13)).rejects.toBeInstanceOf(ForbiddenException),
+      );
     });
   });
 });

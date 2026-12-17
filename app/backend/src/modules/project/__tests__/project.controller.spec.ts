@@ -45,6 +45,7 @@ describe('ProjectController', () => {
             ownsProjectTree: jest.fn(async () => false),
             sanitize: jest.fn((x) => x),
             assertProject: jest.fn(),
+            tokenScopes: jest.fn(async () => null),
             projectPermissions: jest.fn(async () => new Map([[4, 'admin']])),
           },
         },

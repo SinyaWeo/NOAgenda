@@ -1,8 +1,10 @@
 import type { AuthRequest } from '../../common/auth-user';
 import { Controller, Get, Param, ParseIntPipe, Request } from '@nestjs/common';
+import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
 import { NodeAccessService } from '../node/node-access.service';
 import { CompletionHistory, TaskCompletionService } from './task-completion.service';
 
+@LimitedTokens('nodes')
 @Controller('tasks')
 export class TaskCompletionController {
   constructor(

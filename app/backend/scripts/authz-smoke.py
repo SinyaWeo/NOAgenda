@@ -307,7 +307,7 @@ s, sub = upload('/import/csv', 'Sub.csv', CSV_IMPORT, A, {'parentId': pid, 'name
 s, got = call('GET', f'/projects/{sub["id"]}', None, A); check('the import sits under the chosen project', got.get('parentId'), pid)
 
 # --- 3h. an API token never deletes for good: the trash only with a session; comments and attachments have no trash
-s, wt = call('POST', '/tokens', {'name': 'alice script', 'scope': 'write'}, A); check('alice makes a read & write token', s, 201)
+s, wt = call('POST', '/tokens', {'name': 'alice script', 'scope': 'delete'}, A); check('alice makes an archive & delete token', s, 201)
 W = wt['rawToken']
 s, pt = call('POST', '/tasks', {'title': 'purge probe'}, W); check('the token creates a task', s, 201)
 s, pi = call('POST', '/ideas', {'text': 'purge probe idea'}, W); check('the token creates an idea', s, 201)
@@ -329,6 +329,141 @@ for what, path, restore, purge in (
     s, _ = call('DELETE', path, None, W); check(f'the token trashes {what} again', s, [200, 204])
     s, _ = call('DELETE', purge, None, A); check(f'with a session alice deletes {what} for good', s, [200, 204])
 s, _ = call('DELETE', f'/tokens/{wt["id"]}', None, A); check('alice deletes the token', s, [200, 204])
+
+# --- 3i. API token permissions, each including the ones before it: read, add, write, delete
+TK = {}
+for sc in ('read', 'add', 'write', 'delete'):
+    s, r = call('POST', '/tokens', {'name': 'scope ' + sc, 'scope': sc}, A); check(f'alice makes a token: {sc}', (s, r.get('scope')), (201, sc)); TK[sc] = r
+s, sp = call('POST', '/projects', {'name': 'scope probe'}, A); s, st = call('POST', '/tasks', {'title': 'scope probe', 'parentId': sp['id']}, A)
+s, si = call('POST', '/ideas', {'text': 'scope probe'}, A); s, sl = call('POST', '/labels', {'title': 'scope probe'}, A)
+PT, PP, PI = f'/tasks/{st["id"]}', f'/projects/{sp["id"]}', f'/ideas/{si["id"]}'
+call('POST', PT + '/labels', {'labelId': sl['id']}, A)
+probes = [  # least permission, method, path, body; the order matters: each undoes or builds on the one before
+    ('read', 'GET', PT, None), ('add', 'POST', '/tasks', {'title': 'added', 'parentId': sp['id']}), ('add', 'POST', '/projects', {'name': 'added', 'parentId': sp['id']}),
+    ('add', 'POST', '/ideas', {'text': 'added'}), ('add', 'PUT', PT + '/duplicate', None),
+    ('write', 'PUT', PT, {'title': 'changed'}), ('write', 'PUT', PT, {'status': 'done'}), ('write', 'PUT', PP, {'name': 'changed'}), ('write', 'POST', '/tasks/bulk', {'ids': [st['id']], 'data': {'priority': 3}}),
+    ('write', 'PATCH', f'/nodes/{st["id"]}/move', {'parentId': sp['id']}), ('write', 'POST', '/comments', {'content': 'hi', 'taskId': st['id']}), ('write', 'DELETE', PT + f'/labels/{sl["id"]}', None),
+    ('delete', 'PATCH', PP + '/archive', None), ('delete', 'PATCH', PP + '/unarchive', None), ('delete', 'PATCH', f'/nodes/{st["id"]}/archive', None), ('delete', 'PATCH', f'/nodes/{st["id"]}/unarchive', None),
+    ('delete', 'DELETE', PT, None), ('delete', 'POST', f'/trash/{st["id"]}/restore', None), ('delete', 'DELETE', f'/nodes/{st["id"]}', None),
+    ('delete', 'DELETE', PI, None), ('delete', 'POST', PI + '/restore', None), ('delete', 'DELETE', PP, None),
+]
+ORDER = ['read', 'add', 'write', 'delete']
+for least, m, path, body in probes:
+    k = ORDER.index(least)
+    for sc in ORDER[:k]:
+        s, _ = call(m, path, body, TK[sc]['rawToken']); check(f'{sc} token refused: {m} {path}', s, 403)
+    s, _ = call(m, path, body, TK[least]['rawToken']); check(f'{least} token may: {m} {path}', s, [200, 201, 204])
+s, _ = call('PUT', f'/tasks/{tid}', {'isArchived': True, 'deletedAt': '2030-01-01T00:00:00Z'}, TK['write']['rawToken'])
+s, r = call('GET', f'/tasks/{tid}', None, A); check('a write token cannot archive or delete through an update', (s, r.get('isArchived')), (200, False))
+for r in TK.values(): call('DELETE', f'/tokens/{r["id"]}', None, A)
+
+# --- 3j. a token limited to chosen projects: what is not listed does not exist for it, over every kind of route
+def mk(path, body): s, r = call('POST', path, body, A); assert s == 201, (path, s, r); return r['id']
+def limited(name, **access):
+    s, r = call('POST', '/tokens', {'name': name, 'limited': True, **access}, A); assert s == 201, (name, s, r); return r
+lw, lx, ld = (mk('/projects', {'name': 'lim ' + n}) for n in ('write', 'outside', 'delete'))
+lr, ln = mk('/projects', {'name': 'lim readsub', 'parentId': lw}), mk('/projects', {'name': 'lim plainsub', 'parentId': lw})
+tw, tx, td, tr, tn = (mk('/tasks', {'title': 'limtask', 'parentId': p}) for p in (lw, lx, ld, lr, ln))
+for t in (tw, tr): call('PUT', f'/tasks/{t}', {'isChecklist': True}, A)
+tp, ti = mk('/tasks', {'title': 'limtask'}), mk('/tasks', {'title': 'limtask', 'inbox': True}); li = mk('/ideas', {'text': 'limidea'})
+ll = mk('/labels', {'title': 'limlabel'})
+s, lc = call('POST', '/comments', {'content': 'outside', 'taskId': tx}, A)
+s, la = upload(f'/attachments/upload?taskId={tx}', 'out.csv', 'a,b', A)
+check('alice attaches a file outside', s, 201)
+call('POST', f'/tasks/{tw}/relations', {'relatedTaskId': tx, 'kind': 'related'}, A)
+LT = limited('limited', projects=[{'projectId': lw, 'scope': 'write'}, {'projectId': lr, 'scope': 'read', 'comment': True}, {'projectId': ld, 'scope': 'delete'}]); L = LT['rawToken']
+check('the token says what it may do', (LT['limited'], LT['scope'], LT['personal'], LT['ideas'], sorted((p['projectId'], p['name'], p['scope'], p['comment']) for p in LT['projects'])),
+      (True, None, None, None, sorted([(lw, 'lim write', 'write', False), (lr, 'lim readsub', 'read', True), (ld, 'lim delete', 'delete', False)])))
+for name, body in {'a list without "limited"': {'projects': [{'projectId': lw, 'scope': 'read'}]}, 'nothing chosen': {'limited': True}, 'an unknown scope': {'limited': True, 'projects': [{'projectId': lw, 'scope': 'admin'}]},
+                   'the same project twice': {'limited': True, 'projects': [{'projectId': lw, 'scope': 'read'}, {'projectId': lw, 'scope': 'write'}]}}.items():
+    s, _ = call('POST', '/tokens', {'name': 'bad', **body}, A); check('refused: ' + name, s, 400)
+s, _ = call('POST', '/tokens', {'name': 'bad', 'limited': True, 'projects': [{'projectId': tw, 'scope': 'read'}]}, A); check('a task is not a project to choose', s, [400, 404])
+s, _ = call('POST', '/tokens', {'name': 'bad', 'limited': True, 'projects': [{'projectId': lw, 'scope': 'read'}]}, Bt); check('bob cannot choose alice\'s project', s, [400, 404])
+s, _ = call('GET', '/tokens/projects', None, L); check('a token cannot list what could be chosen', s, 403)
+s, _ = call('PUT', f'/tokens/{LT["id"]}/access', {'limited': False, 'scope': 'delete'}, L); check('a token cannot widen itself', s, 403)
+s, _ = call('PUT', f'/tokens/{LT["id"]}/access', {'limited': False, 'scope': 'delete'}, Bt); check('nor can bob', s, 404)
+
+# lists and everything else that returns many things
+items = lambda r: r if isinstance(r, list) else r.get('items', r.get('data', r))
+s, r = call('GET', '/tasks', None, L); check('its task list', (s, sorted(x['id'] for x in items(r))), (200, sorted([tw, td, tr, tn])))
+s, r = call('GET', '/projects', None, L); check('its project list, with its permissions', (s, sorted((x['id'], x.get('tokenScope')) for x in items(r))), (200, sorted([(lw, 'write'), (lr, 'read'), (ln, 'write'), (ld, 'delete')])))
+s, r = call('GET', '/search?q=limtask', None, L); check('search', (s, sorted(x['id'] for x in r['tasks'])), (200, sorted([tw, td, tr, tn])))
+s, r = call('GET', '/search?q=outside', None, L); check('search by name of a project outside', (s, r['projects']), (200, []))
+s, r = call('GET', f'/tasks/{tw}/relations', None, L); check('a relation to a task outside is not shown', (s, f'"id": {tx}' in json.dumps(r)), (200, False))
+s, _ = call('GET', '/activity?scope=mine', None, L); check('the activity of everything is closed to it', s, 403)
+s, _ = call('GET', f'/activity?projectId={lx}', None, L); check('activity of a project outside', s, 404)
+time.sleep(1)
+s, r = call('GET', f'/activity?projectId={lw}', None, L); check('activity of its project does not name a linked task outside', (s, [e['changes'] for e in r['items'] if e['action'].endswith('relation_changed')]), (200, [None]))
+s, r = call('GET', '/projects/stats', None, L); check('project statistics', (s, str(lx) in json.dumps(r)), (200, False))
+
+# one by one: outside is 404, too low is 403
+for what, path in {'task': f'/tasks/{tx}', 'project': f'/projects/{lx}', 'node': f'/nodes/{tx}', 'children': f'/nodes/{lx}/children', 'tree': f'/nodes/{lx}/tree', 'personal task': f'/tasks/{tp}', 'Inbox task': f'/tasks/{ti}',
+                   'comments': f'/comments?taskId={tx}', 'attachments': f'/attachments?taskId={tx}', 'file': f'/attachments/{la["id"]}/download', 'activity': f'/activity?nodeId={tx}', 'labels': f'/tasks/{tx}/labels',
+                   'checklist': f'/tasks/{tx}/checklist', 'assignees': f'/tasks/{tx}/assignees', 'reminders': f'/tasks/{tx}/reminders', 'relations': f'/tasks/{tx}/relations', 'buckets': f'/projects/{lx}/buckets'}.items():
+    s, _ = call('GET', path, None, L); check(f'outside does not exist: {what}', s, 404)
+for m, path, body, want in [
+    ('PUT', f'/tasks/{tw}', {'title': 'changed'}, 200), ('PUT', f'/tasks/{tn}', {'title': 'changed'}, 200), ('PUT', f'/tasks/{tr}', {'title': 'x'}, 403), ('PUT', f'/tasks/{tx}', {'title': 'x'}, 404), ('PUT', f'/tasks/{tp}', {'title': 'x'}, 404),
+    ('POST', '/tasks', {'title': 'limnew', 'parentId': lw}, 201), ('POST', '/tasks', {'title': 'x', 'parentId': lr}, 403), ('POST', '/tasks', {'title': 'x', 'parentId': lx}, [403, 404]), ('POST', '/tasks', {'title': 'x'}, 403), ('POST', '/tasks', {'title': 'x', 'inbox': True}, 403),
+    ('POST', '/projects', {'name': 'limnewsub', 'parentId': lw}, 201), ('POST', '/projects', {'name': 'x'}, 403), ('POST', '/projects', {'name': 'x', 'parentId': lx}, [403, 404]),
+    ('DELETE', f'/tasks/{tw}', None, 403), ('DELETE', f'/projects/{lw}', None, 403), ('PATCH', f'/projects/{lw}/archive', None, 403), ('DELETE', f'/tasks/{tx}', None, 404),
+    ('POST', '/comments', {'content': 'x', 'taskId': tw}, 403), ('POST', '/comments', {'content': 'ok', 'taskId': tr}, 201), ('POST', '/comments', {'content': 'x', 'taskId': tx}, 404), ('POST', '/comments', {'content': 'x', 'taskId': td}, 403),
+    ('POST', f'/tasks/{tw}/relations', {'relatedTaskId': tx, 'kind': 'related'}, 404), ('POST', f'/tasks/{tw}/checklist', {'title': 'x'}, 201), ('POST', f'/tasks/{tr}/checklist', {'title': 'x'}, 403),
+    ('PATCH', f'/nodes/{tw}/move', {'parentId': lr}, 403), ('PATCH', f'/nodes/{tw}/move', {'parentId': lx}, [403, 404]), ('PATCH', f'/nodes/{tr}/move', {'parentId': lw}, 403), ('PATCH', f'/nodes/{tw}/move', {'parentId': None}, 403), ('PATCH', f'/nodes/{tx}/move', {'parentId': lw}, 404),
+    ('PUT', f'/tasks/{tw}', {'parentId': lx}, [403, 404]), ('PUT', f'/tasks/{tw}', {'parentId': None}, 403), ('PATCH', f'/nodes/{tw}/move', {'parentId': ln}, 200), ('PATCH', f'/nodes/{tw}/move', {'parentId': lw}, 200),
+]:
+    s, _ = call(m, path, body, L); check(f'limited: {m} {path} {json.dumps(body) if body else ""}', s, want)
+s, _ = upload(f'/attachments/upload?taskId={tw}', 'in.csv', 'a,b', L); check('it uploads where it may write', s, 201)
+s, _ = upload(f'/attachments/upload?taskId={tr}', 'in.csv', 'a,b', L); check('...not where it only reads', s, 403)
+s, _ = upload(f'/attachments/upload?taskId={tx}', 'in.csv', 'a,b', L); check('...nor outside', s, 404)
+call('POST', '/tasks/bulk', {'ids': [tw, tr, tx, tp], 'data': {'priority': 4}}, L)
+check('a bulk change reaches only what it may write', [call('GET', f'/tasks/{i}', None, A)[1]['priority'] == 4 for i in (tr, tx, tp)], [False] * 3)
+
+# archive & delete in one project; the trash shows only what it can reach
+call('DELETE', f'/tasks/{tx}', None, A)
+s, _ = call('DELETE', f'/tasks/{td}', None, L); check('it deletes where it may', s, [200, 204])
+s, r = call('GET', '/trash', None, L); check('the trash of its projects only', (s, [e['id'] for e in items(r)]), (200, [td]))
+s, _ = call('POST', f'/trash/{tx}/restore', None, L); check('it cannot restore what is outside', s, 404)
+s, _ = call('POST', f'/trash/{td}/restore', None, L); check('it restores its own', s, [200, 201, 204])
+s, _ = call('DELETE', f'/trash/{td}', None, L); check('and still never deletes for good', s, 403)
+call('POST', f'/trash/{tx}/restore', None, A)
+s, _ = call('PUT', f'/tokens/{LT["id"]}/access', {'limited': True, 'projects': [{'projectId': lw, 'scope': 'delete'}, {'projectId': lr, 'scope': 'read'}]}, A); check('alice changes the access', s, 200)
+s, _ = call('GET', f'/projects/{ld}', None, L); check('...which holds at once: a project taken away is gone', s, 404)
+s, _ = call('DELETE', f'/projects/{lw}', None, L); check('a project with a read-only subproject is not deleted through its parent', s, 403)
+s, _ = call('PATCH', f'/projects/{lw}/archive', None, L); check('...nor archived', s, 403)
+
+# routes of no project are closed
+for m, path, body in [('GET', '/ideas', None), ('GET', f'/ideas/{li}/history', None), ('POST', '/ideas', {'text': 'x'}), ('GET', '/notifications', None), ('GET', '/webhooks', None), ('POST', '/webhooks', {'url': 'https://example.com/x', 'events': ['task.created']}),
+                      ('GET', '/teams', None), ('GET', '/templates', None), ('POST', '/labels', {'title': 'x'}), ('GET', '/saved-filters', None), ('GET', '/calendar-feeds', None), ('GET', f'/projects/{lw}/users', None), ('POST', f'/projects/{lw}/users', {'userId': bid, 'permission': 'write'}),
+                      ('GET', f'/share-links/node/{lw}', None), ('POST', f'/share-links/node/{lw}', {'acknowledged': True}), ('GET', '/users/search?q=bo', None), ('GET', '/user/settings/general', None), ('GET', '/user/export', None), ('GET', '/tokens', None)]:
+    s, _ = call(m, path, body, L); check(f'closed for a limited token: {m} {path}', s, [403, 404])
+s, r = call('GET', '/users/me', None, L); check('it may ask who it is', s, 200)
+s, r = call('GET', '/labels', None, L); check('and read the label names', s, 200)
+
+# personal tasks and ideas are lines of their own
+P = limited('personal', personal={'scope': 'write'}, ideas='add'); Pt = P['rawToken']
+s, r = call('GET', '/tasks', None, Pt); check('personal: no task of any project', (s, {tp, ti} <= {x['id'] for x in items(r)}, {tw, tx, td, tr, tid} & {x['id'] for x in items(r)}), (200, True, set()))
+for m, path, body, want in [('GET', f'/tasks/{tw}', None, 404), ('GET', '/projects', None, 200), ('POST', '/tasks', {'title': 'limp'}, 201), ('PUT', f'/tasks/{tp}', {'title': 'limtask2'}, 200), ('DELETE', f'/tasks/{tp}', None, 403), ('POST', '/comments', {'content': 'x', 'taskId': tp}, 403),
+                            ('PATCH', f'/nodes/{tp}/move', {'parentId': lw}, [403, 404]), ('POST', f'/tasks/{tp}/assignees', {'userId': bid}, [400, 403]), ('POST', '/projects', {'name': 'x'}, 403),
+                            ('GET', f'/ideas/{li}/history', None, 200), ('POST', '/ideas', {'text': 'x'}, 201), ('PUT', f'/ideas/{li}', {'text': 'x'}, 403), ('DELETE', f'/ideas/{li}', None, 403), ('PUT', f'/ideas/{li}/teams', {'teamIds': []}, 403)]:
+    s, _ = call(m, path, body, Pt); check(f'personal & ideas: {m} {path} {json.dumps(body) if body else ""}', s, want)
+
+# never more than the owner has; a deleted project leaves nothing, not everything
+s, _ = call('POST', f'/projects/{lx}/users', {'userId': bid, 'permission': 'read'}, A); check('alice shares a project with bob, reading only', s, 201)
+s, bt = call('POST', '/tokens', {'name': 'bobs', 'limited': True, 'projects': [{'projectId': lx, 'scope': 'delete', 'comment': True}]}, Bt); check('bob makes a token for it', s, 201)
+s, _ = call('PUT', f'/tasks/{tx}', {'title': 'x'}, bt['rawToken']); check('...which gets no more than bob has', s, 403)
+call('DELETE', f'/projects/{lx}/users/{bid}', None, A)
+s, _ = call('GET', f'/tasks/{tx}', None, bt['rawToken']); check('...and nothing once bob loses access', s, 404)
+s, r = call('GET', '/tokens', None, Bt); check('bob no longer sees its name on the token', [p['name'] for t in r if t['id'] == bt['id'] for p in t['projects']], [None])
+O = limited('one', projects=[{'projectId': ld, 'scope': 'read'}])
+call('DELETE', f'/projects/{ld}', None, A); call('DELETE', f'/trash/{ld}', None, A)
+s, r = call('GET', '/tasks', None, O['rawToken']); check('its only project is gone: it reaches nothing', (s, r if s == 403 else items(r)) in [(200, []), (403, r)], True)
+s, _ = call('GET', f'/tasks/{tw}', None, O['rawToken']); check('...no other task', s, [403, 404])
+s, r = call('GET', '/tokens', None, A); check('...and is still limited', [(t['limited'], t['scope'], t['projects']) for t in r if t['id'] == O['id']], [(True, None, [])])
+for k in (LT, P, O): call('DELETE', f'/tokens/{k["id"]}', None, A)
+call('DELETE', f'/tokens/{bt["id"]}', None, Bt)
+for pid_ in (lw, lx): call('DELETE', f'/projects/{pid_}', None, A)
+for t in (tp, ti): call('DELETE', f'/tasks/{t}', None, A)
+call('DELETE', f'/ideas/{li}', None, A)
 
 # --- 4. sharing works & respects permission levels
 s, _ = call('POST', f'/projects/{pid}/users', {'userId': bid, 'permission': 'read'}, A); check('alice shares read with bob', s, [200, 201])

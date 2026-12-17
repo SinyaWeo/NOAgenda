@@ -67,7 +67,14 @@ export type NodeType = 'project' | 'task';
 export type NodeStatus = 'open' | 'in_progress' | 'done';
 export type Permission = 'read' | 'write' | 'admin';
 export type RelationKind = 'subtask' | 'blocks' | 'blocked_by' | 'related' | 'duplicate_of' | 'duplicated_by';
-export type TokenScope = 'read' | 'write';
+/** What an API token may do, weakest first: each includes the ones before it. */
+export const TOKEN_SCOPES = ['read', 'add', 'write', 'delete'] as const;
+export type TokenScope = (typeof TOKEN_SCOPES)[number];
+/** What a limited token may do in one place; commenting is separate. */
+export interface TokenGrant {
+	scope: TokenScope;
+	comment: boolean;
+}
 
 /** A project or a task (they share one table; `type` tells them apart). */
 export interface Node {
@@ -347,10 +354,27 @@ export interface ApiTokenInfo {
 	id: number;
 	name: string;
 	tokenPrefix?: string;
-	scope: TokenScope;
+	/** Only what is listed below; otherwise everything the user can reach, with `scope`. */
+	limited: boolean;
+	/** Null for a limited token. */
+	scope: TokenScope | null;
+	/** `name` is null for a project the user can no longer see; a project covers those below it. */
+	projects: (TokenGrant & { projectId: number; name: string | null })[];
+	/** Tasks outside any project, the Inbox included. */
+	personal: TokenGrant | null;
+	ideas: TokenScope | null;
 	expiresAt?: string | null;
 	lastUsedAt?: string | null;
 	createdAt: string;
+}
+
+/** GET /tokens/projects: a project a token can be limited to. */
+export interface TokenProjectOption {
+	id: number;
+	name: string;
+	parentId: number | null;
+	/** Other people can see it too. */
+	shared: boolean;
 }
 
 export interface CalendarFeedInfo {

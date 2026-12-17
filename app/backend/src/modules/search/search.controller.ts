@@ -1,7 +1,9 @@
 import type { AuthRequest } from '../../common/auth-user';
 import { Controller, Get, Query, Request } from '@nestjs/common';
+import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
 import { SearchService } from './search.service';
 
+@LimitedTokens('nodes')
 @Controller('search')
 export class SearchController {
   constructor(private readonly searchService: SearchService) {}

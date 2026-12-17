@@ -1,4 +1,5 @@
 import type { Request } from 'express';
+import type { TokenLimit, TokenNeed } from './token-limit';
 import { UserRole } from '../modules/user/user-role.enum';
 
 /** What the 'jwt' passport strategy attaches to `req.user` (session JWT or API token). */
@@ -9,6 +10,10 @@ export interface AuthUser {
   sessionId?: number;
   apiTokenId?: number;
   apiTokenScope?: string;
+  /** Only for a token limited to chosen projects: what it may reach. `apiTokenScope` says nothing then. */
+  apiTokenLimit?: TokenLimit;
+  /** What the route being handled needs of a limited token (set by JwtAuthGuard, read by NodeAccessService). */
+  apiTokenNeed?: TokenNeed;
   /** What the user called the token: shown in the activity log as who made a change. */
   apiTokenName?: string;
   viaApiToken?: boolean;

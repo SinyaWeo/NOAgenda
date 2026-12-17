@@ -47,14 +47,14 @@ def user(n, **profile):
     s, l = http('POST', '/auth/login', {'username': n, 'password': 'password123'}); assert s == 200, (s, l)
     jwt = l['access_token']
     tokens = {}
-    for scope in ('read', 'write'):
+    for scope in ('read', 'add', 'write', 'delete'):
         s, t = http('POST', '/tokens', {'name': scope, 'scope': scope}, jwt); assert s == 201, (s, t)
         tokens[scope] = t['rawToken']
     return u['id'], jwt, tokens
 
 aid, ajwt, A = user('mcpanna', timezone='Europe/Prague')
 bid, bjwt, M = user('mcpbert')
-W, R = A['write'], A['read']
+W, R, D = A['write'], A['read'], A['delete']
 hello = {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 'smoke', 'version': '1'}}
 
 # Who may connect
@@ -72,6 +72,9 @@ names = lambda t: {x['name']: x for x in rpc(t, 'tools/list')[1]['result']['tool
 rt, wt = names(R), names(W)
 check('a read-only token sees only reading tools', all(t['annotations']['readOnlyHint'] for t in rt.values()), True)
 check('a read & write token sees more', set(rt) < set(wt) and 'create_task' in wt, True)
+at, dt = names(A['add']), names(D)
+check('an add token can create but not change', (set(rt) < set(at) < set(wt), 'create_task' in at, 'update_task' in at, 'add_comment' in at), (True, True, False, False))
+check('only an archive & delete token can delete', ('delete_task' in wt, set(dt) - set(wt)), (False, {'delete_task'}))
 check('a read-only token cannot call a write tool', tool(R, 'create_task', title='no')[0], False)
 check('a read-only token still cannot POST elsewhere', http('POST', '/tasks', {'title': 'no'}, R)[0], 403)
 
@@ -126,7 +129,7 @@ ok, r = tool(W, 'convert_idea', ideaId=i['id'], to='task'); check('turn it into 
 missing = (False, 'Not found (it does not exist, or you have no access to it)')
 check('bert cannot read the task', tool(M['write'], 'get_task', taskId=t['id']), missing)
 check('...change it', tool(M['write'], 'update_task', taskId=t['id'], title='mine'), missing)
-check('...delete it', tool(M['write'], 'delete_task', taskId=t['id']), missing)
+check('...delete it', tool(M['delete'], 'delete_task', taskId=t['id']), missing)
 check('...comment on it', tool(M['write'], 'add_comment', taskId=t['id'], content='hi'), missing)
 check('...read the project', tool(M['write'], 'get_project', projectId=p['id']), missing)
 check('...or add to it', tool(M['write'], 'create_task', title='x', projectId=p['id'])[0], False)
@@ -140,7 +143,8 @@ check('a change made in the app carries no token', log['items'][0]['actor'], {'i
 check("everything the agent did carries its token's name", ({e['actor']['apiToken'] for e in log['items'][1:]}, {'task.created', 'task.updated', 'comment.created', 'task.label_changed', 'task.assignee_changed'} <= {e['action'] for e in log['items'][1:]}), ({'write'}, True))
 
 # Delete and audit
-ok, r = tool(W, 'delete_task', taskId=t['id']); check('delete', (ok, tool(R, 'get_task', taskId=t['id'])), (True, missing))
+check('a read & write token cannot delete', (tool(W, 'delete_task', taskId=t['id'])[0], http('DELETE', f"/tasks/{t['id']}", None, W)[0]), (False, 403))
+ok, r = tool(D, 'delete_task', taskId=t['id']); check('delete', (ok, tool(R, 'get_task', taskId=t['id'])), (True, missing))
 s, trash = http('GET', '/trash', None, ajwt); check('...goes to the trash', t['id'] in [e.get('id') for e in trash], True)
 s, toks = http('GET', '/tokens', None, ajwt)
 for k in toks: http('DELETE', f"/tokens/{k['id']}", None, ajwt)
@@ -164,6 +168,22 @@ tool(M['write'], 'create_task', title='Talk'); talk = tool(M['read'], 'list_task
 for n in range(12): tool(M['write'], 'add_comment', taskId=talk, content=f'{n} ' + 'z' * 3000)
 ok, r = tool(M['read'], 'get_task', taskId=talk); check('long comments are shortened with the task', (r['commentCount'], r['comments'][-1].get('shortened')), (12, True))
 ok, r = tool(M['read'], 'list_comments', taskId=talk, page=2); check('list_comments gives them whole', (r['total'], [c['content'][:2] for c in r['comments']], len(r['comments'][0]['content'])), (12, ['1 ', '0 '], 3002))
+
+# A token limited to chosen projects
+s, mine = http('POST', '/projects', {'name': 'Chosen'}, bjwt); s, other = http('POST', '/projects', {'name': 'Hidden'}, bjwt); s, ro = http('POST', '/projects', {'name': 'Look only', 'parentId': mine['id']}, bjwt)
+s, ht = http('POST', '/tasks', {'title': 'hidden task', 'projectId': other['id']}, bjwt); s, rt_ = http('POST', '/tasks', {'title': 'look', 'projectId': ro['id']}, bjwt)
+s, lim = http('POST', '/tokens', {'name': 'limited', 'limited': True, 'projects': [{'projectId': mine['id'], 'scope': 'write', 'comment': True}, {'projectId': ro['id'], 'scope': 'read'}]}, bjwt); L = lim['rawToken']
+s, r = rpc(L, 'initialize', hello); check('a limited token connects and is told so', (s, f"project {mine['id']}: write + comment" in r['result']['instructions']), (200, True))
+lt = names(L); check('it gets only the tools it can use', ('update_task' in lt, 'add_comment' in lt, 'delete_task' in lt, 'list_ideas' in lt, 'create_label' in lt), (True, True, False, False, False))
+ok, r = tool(L, 'list_projects'); check('its projects, with what it may do there', sorted((x['name'], x.get('connectionMay')) for x in r['projects']), [('Chosen', 'write'), ('Look only', 'read')])
+check('a project outside is not found', tool(L, 'get_project', projectId=other['id']), missing)
+check('...nor its task', tool(L, 'get_task', taskId=ht['id']), missing)
+ok, n = tool(L, 'create_task', title='in', projectId=mine['id']); check('it adds to a chosen project', ok, True)
+check('...comments there', tool(L, 'add_comment', taskId=n['id'], content='hi')[0], True)
+check('...but makes no personal task', tool(L, 'create_task', title='x')[0], False)
+check('...changes nothing in the read-only one', tool(L, 'update_task', taskId=rt_['id'], title='x')[0], False)
+check('...and moves nothing out', (tool(L, 'update_task', taskId=n['id'], projectId=other['id'])[0], tool(L, 'update_task', taskId=n['id'], toPersonal=True)[0]), (False, False))
+ok, r = tool(L, 'list_tasks'); check('its task list', sorted(x['id'] for x in r['tasks']), sorted([n['id'], rt_['id']]))
 
 # The administrator's switch (needs the database: SQL_CMD, as in authz-smoke.py)
 SQL = os.environ.get('SQL_CMD')

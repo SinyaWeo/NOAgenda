@@ -1,9 +1,21 @@
 import type { AuthRequest } from '../../common/auth-user';
-import { Controller, Get, Post, Delete, Body, Param, UseGuards, Request, HttpCode, HttpStatus } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseIntPipe,
+  Post,
+  Put,
+  Request,
+  UseGuards,
+} from '@nestjs/common';
 import { NoApiTokenGuard } from '../auth/no-api-token.guard';
-import { CreateApiTokenDto } from './dto/api-token.dto';
-import { ApiTokenService } from './api-token.service';
-import { ApiToken } from './api-token.entity';
+import { CreateApiTokenDto, TokenAccessDto } from './dto/api-token.dto';
+import { ApiTokenService, type ApiTokenView, type TokenProjectOption } from './api-token.service';
 
 @Controller('tokens')
 @UseGuards(NoApiTokenGuard)
@@ -11,22 +23,31 @@ export class ApiTokenController {
   constructor(private readonly service: ApiTokenService) {}
 
   @Get()
-  findAll(@Request() req: AuthRequest): Promise<Omit<ApiToken, 'token'>[]> {
+  findAll(@Request() req: AuthRequest): Promise<ApiTokenView[]> {
     return this.service.findAll(req.user.userId);
+  }
+
+  /** The projects a token can be limited to, and which of them other people see too. */
+  @Get('projects')
+  projects(@Request() req: AuthRequest): Promise<TokenProjectOption[]> {
+    return this.service.projectOptions(req.user.userId);
   }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  create(
-    @Body() body: CreateApiTokenDto,
+  create(@Body() body: CreateApiTokenDto, @Request() req: AuthRequest): Promise<ApiTokenView & { rawToken: string }> {
+    const { name, expiresAt, ...access } = body;
+    return this.service.create(req.user.userId, name, access, expiresAt ? new Date(expiresAt) : undefined);
+  }
+
+  /** Replace what the token may do; the token itself stays the same. */
+  @Put(':id/access')
+  setAccess(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: TokenAccessDto,
     @Request() req: AuthRequest,
-  ): Promise<Omit<ApiToken, 'token'> & { rawToken: string }> {
-    return this.service.create(
-      req.user.userId,
-      body.name,
-      body.scope ?? 'read',
-      body.expiresAt ? new Date(body.expiresAt) : undefined,
-    );
+  ): Promise<ApiTokenView> {
+    return this.service.setAccess(id, req.user.userId, body);
   }
 
   @Delete(':id')

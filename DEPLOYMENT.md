@@ -440,13 +440,25 @@ advice, so have them reviewed before you accept real users.
   `POST auth/oidc/:slug/start` and `POST auth/oidc/callback`), `POST /users` (registration) and `GET /quotes/random`.
   A unit test fails if any other route becomes public.
 - **API tokens** (Settings > API tokens): shown once, stored hashed, usable as `Authorization: Bearer noa_...`. Each has a
-  **scope**: *read only* (GET requests only; the default) or *read & write*. Neither can use admin endpoints, change
-  passwords/emails, manage sessions or create tokens. Nor can they delete for good: emptying the trash (tasks, projects,
-  ideas), deleting attachments and editing or deleting comments answer 403 (adding comments is fine), so
-  scripts that did this with a token no longer work. Tokens created before scopes existed became read & write.
+  permission, and each includes the ones before it: *Read* (the default), *Add* (create tasks, projects, ideas, labels and
+  checklist items), *Read & Write* (change, move, complete, comment, share) and *Archive & Delete* (also unarchive and restore
+  from the trash). In the API they are `scope`: `read`, `add`, `write`, `delete`. No token can use admin endpoints, change
+  passwords/emails, manage sessions or create tokens. Nor can any delete for good: emptying the trash (tasks, projects,
+  ideas), deleting attachments and editing or deleting comments answer 403, so scripts that did this with a token no longer
+  work. Read & write tokens made before there were four permissions became Archive & Delete, so they keep working; a new
+  `write` token cannot archive or delete.
+
+  A token can also be **limited to chosen projects** (the safer choice for an AI agent), each with its own permission and a separate tick for
+  commenting. A project covers its subprojects, unless a subproject is chosen with a permission of its own. Personal tasks (with the Inbox)
+  and ideas are separate lines, off by default. Everything else answers 404, as if it did not exist, and routes that belong to
+  no project (webhooks, teams, sharing, templates, labels other than reading them, account settings) are closed to such a token.
+  It never gets more than its user has, and when its last project is deleted it reaches nothing. The access can be changed later
+  without a new token. In the API: `POST /tokens` with `limited: true` and `projects: [{ projectId, scope, comment }]`,
+  `personal: { scope, comment }`, `ideas: "read"`; `PUT /tokens/:id/access` changes it. Note that a token with *Read & Write* in
+  one project and *Archive & Delete* in another can move a task from the first to the second and delete it there (to the trash).
 - **MCP server** (`POST /api/mcp`, Streamable HTTP, no setup needed): AI agents connect with an API token and can list, read,
   create and change projects, tasks, labels and ideas, and add comments. Every tool calls the normal REST API with that same token,
-  so an agent has exactly the token's rights: a read-only token is offered reading tools only. There are no tools for
+  so an agent has exactly the token's rights: it is offered only the tools that the token's permission allows. There are no tools for
   deleting projects, sharing, teams, files or account settings. Sessions are refused (tokens only), requests from other web
   origins too, each token is limited to 120 requests a minute (one call per request, batches are refused), long texts are shortened in
   lists, and it is off on the demo. An admin can turn it off for everyone (Admin > Settings, "Allow AI agents"); REST access
@@ -539,7 +551,7 @@ Copy `app/backend/.env.example` and `app/frontend/.env.example` first.
 - `app/backend/scripts/hardening-smoke.py` — default-deny routes, API-token scopes, search-only user lookup, upload checks and quota,
   webhook SSRF guard, per-address lockout, join-table uniqueness. Needs the API started with `TRUST_PROXY=1`,
   `USER_STORAGE_QUOTA_MB=1` and `LOGIN_RATE_LIMIT=100` (see the file header).
-- `app/backend/scripts/mcp-smoke.py` — the MCP server: who may connect, tools per token scope, what each tool does, dates in
+- `app/backend/scripts/mcp-smoke.py` — the MCP server: who may connect, tools per token scope, tokens limited to projects, what each tool does, dates in
   the user's time zone, and that an agent cannot reach another user's data.
 - `app/backend/scripts/validation-account-smoke.py` — input validation, error handling, data export, and the full
   account purge (including that other users' data is untouched). Needs `LOGIN_RATE_LIMIT=100`,

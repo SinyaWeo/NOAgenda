@@ -11,6 +11,8 @@ import {
   ForbiddenException,
   Request,
 } from '@nestjs/common';
+import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
+import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { LabelService, canUseLabel } from './label.service';
 import { Label } from './label.entity';
 import { CreateLabelDto, UpdateLabelDto } from './dto/label.dto';
@@ -20,6 +22,7 @@ export class LabelController {
   constructor(private readonly labelService: LabelService) {}
 
   @Get()
+  @LimitedTokens('open')
   async findAll(@Request() req: AuthRequest): Promise<Label[]> {
     return this.labelService.findAll(req.user.userId);
   }
@@ -33,6 +36,7 @@ export class LabelController {
   }
 
   @Post()
+  @TokenNeeds('add')
   async create(@Body() body: CreateLabelDto, @Request() req: AuthRequest): Promise<Label> {
     return this.labelService.create({ title: body.title, color: body.color, createdBy: req.user.userId });
   }

@@ -1,12 +1,22 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, In, Repository } from 'typeorm';
 import { ApiToken } from './api-token.entity';
+import { ApiTokenProject } from './api-token-project.entity';
+import type { TokenAccessDto } from './dto/api-token.dto';
 import { randomToken, sha256 } from '../../common/tokens';
+import type { TokenGrant, TokenLimit } from '../../common/token-limit';
+import { toTokenScope, type TokenScope } from '../../common/token-scope';
+import { Access, NodeAccessService } from '../node/node-access.service';
+import { Node, NodeType } from '../node/node.entity';
+import { NodeService } from '../node/node.service';
 import { mfaMissingSql } from '../mfa/mfa-policy';
 
 /** Prefix that distinguishes API tokens from JWTs in the Authorization header. */
 export const API_TOKEN_PREFIX = 'noa_';
+
+export const TOKEN_NOT_LIMITED = 'Projects, personal tasks and ideas can only be chosen for a limited token';
+export const TOKEN_EMPTY = 'Choose at least one project, personal tasks or ideas';
 
 export interface ApiTokenUser {
   id: number;
@@ -14,70 +24,234 @@ export interface ApiTokenUser {
   role: string;
   tokenId: number;
   tokenName: string;
-  scope: 'read' | 'write';
+  scope: TokenScope;
+  /** Set for a token limited to chosen projects; `scope` means nothing then. */
+  limit?: TokenLimit;
   /** Must use two-factor authentication and has not set it up. */
   mfaMissing: boolean;
 }
+
+/** A token as its owner sees it. Never the stored hash. */
+export interface ApiTokenView {
+  id: number;
+  name: string;
+  tokenPrefix?: string;
+  createdAt: Date;
+  expiresAt?: Date | null;
+  lastUsedAt?: Date | null;
+  limited: boolean;
+  /** What it may do everywhere; null for a limited token. */
+  scope: TokenScope | null;
+  /** `name` is null for a project the owner can no longer see (or that is in the trash): the token cannot either. */
+  projects: (TokenGrant & { projectId: number; name: string | null })[];
+  personal: TokenGrant | null;
+  ideas: TokenScope | null;
+}
+
+export interface TokenProjectOption {
+  id: number;
+  name: string;
+  parentId: number | null;
+  /** Other people can see it too. */
+  shared: boolean;
+}
+
+type AuthRow = Omit<ApiTokenUser, 'mfaMissing' | 'limit'> & {
+  lastUsedAt: Date | null;
+  mfaMissing: unknown;
+  limited: unknown;
+  personalScope: string | null;
+  personalComment: unknown;
+  ideasScope: string | null;
+};
+
+const isOn = (v: unknown) => Number(v) === 1;
 
 @Injectable()
 export class ApiTokenService {
   constructor(
     @InjectRepository(ApiToken)
     private readonly repo: Repository<ApiToken>,
+    @InjectRepository(ApiTokenProject)
+    private readonly projects: Repository<ApiTokenProject>,
+    private readonly nodes: NodeService,
+    private readonly access: NodeAccessService,
   ) {}
 
-  /** Never returns the stored hash. */
-  async findAll(userId: number): Promise<Omit<ApiToken, 'token'>[]> {
-    const rows = await this.repo.find({ where: { userId }, order: { createdAt: 'DESC' } });
-    return rows.map(({ token: _hash, ...safe }) => safe);
+  async findAll(userId: number): Promise<ApiTokenView[]> {
+    return this.views(userId, await this.repo.find({ where: { userId }, order: { createdAt: 'DESC' } }));
+  }
+
+  async projectOptions(userId: number): Promise<TokenProjectOption[]> {
+    const projects = await this.nodes.findAll({ userId, type: NodeType.PROJECT, sort: 'name', archived: 'include' });
+    const ids = projects.map((p) => p.id);
+    const shared = await this.access.sharedProjects(userId, ids);
+    return projects.map((p) => ({
+      id: p.id,
+      name: p.name ?? '',
+      parentId: p.parentId ?? null,
+      shared: shared.has(p.id),
+    }));
   }
 
   /** The raw token is returned once and only its hash is stored. */
   async create(
     userId: number,
     name: string,
-    scope: 'read' | 'write' = 'read',
+    access: TokenAccessDto = {},
     expiresAt?: Date,
-  ): Promise<Omit<ApiToken, 'token'> & { rawToken: string }> {
+  ): Promise<ApiTokenView & { rawToken: string }> {
+    await this.check(userId, access);
     const rawToken = API_TOKEN_PREFIX + randomToken(32);
-    const saved = await this.repo.save(
-      this.repo.create({ userId, name, token: sha256(rawToken), tokenPrefix: rawToken.slice(0, 8), scope, expiresAt }),
-    );
-    const { token: _hash, ...safe } = saved;
-    return { ...safe, rawToken };
+    const saved = await this.repo.manager.transaction(async (m) => {
+      const token = await m.getRepository(ApiToken).save({
+        userId,
+        name,
+        token: sha256(rawToken),
+        tokenPrefix: rawToken.slice(0, 8),
+        expiresAt,
+        ...this.columns(access),
+      });
+      await this.saveProjects(m, token.id, access);
+      return token;
+    });
+    const [view] = await this.views(userId, [saved]);
+    return { ...view, rawToken };
+  }
+
+  async setAccess(id: number, userId: number, access: TokenAccessDto): Promise<ApiTokenView> {
+    const token = await this.own(id, userId);
+    const listed = await this.projects.find({ where: { apiTokenId: token.id } });
+    await this.check(userId, access, new Set(listed.map((p) => p.projectId)));
+    await this.repo.manager.transaction(async (m) => {
+      await m.getRepository(ApiToken).update(token.id, this.columns(access));
+      await m.getRepository(ApiTokenProject).delete({ apiTokenId: token.id });
+      await this.saveProjects(m, token.id, access);
+    });
+    const [view] = await this.views(userId, [await this.own(id, userId)]);
+    return view;
   }
 
   async remove(id: number, userId: number): Promise<void> {
-    const token = await this.repo.findOne({ where: { id, userId } });
-    if (!token) throw new NotFoundException();
-    await this.repo.delete(id);
+    await this.repo.delete((await this.own(id, userId)).id);
   }
 
   /** Resolve a raw `noa_...` token to its user, or null if unknown/expired. */
   async authenticate(raw: string): Promise<ApiTokenUser | null> {
     if (!raw.startsWith(API_TOKEN_PREFIX)) return null;
-    const rows: (Omit<ApiTokenUser, 'mfaMissing'> & { lastUsedAt: Date | null; mfaMissing: unknown })[] =
-      await this.repo.manager.query(
-        `SELECT u.id AS id, u.username AS username, u.role AS role, t.id AS tokenId, t.name AS tokenName, t.scope AS scope,
-                t.lastUsedAt AS lastUsedAt, ${mfaMissingSql('u')} AS mfaMissing
+    const rows: AuthRow[] = await this.repo.manager.query(
+      `SELECT u.id AS id, u.username AS username, u.role AS role, t.id AS tokenId, t.name AS tokenName, t.scope AS scope,
+              t.limited AS limited, t.personalScope AS personalScope, t.personalComment AS personalComment,
+              t.ideasScope AS ideasScope, t.lastUsedAt AS lastUsedAt, ${mfaMissingSql('u')} AS mfaMissing
          FROM api_tokens t JOIN users u ON u.id = t.userId
         WHERE t.token = ? AND u.isLocked = 0 AND (t.expiresAt IS NULL OR t.expiresAt > ?)`,
-        [sha256(raw), new Date()],
-      );
+      [sha256(raw), new Date()],
+    );
     const row = rows[0];
     if (!row) return null;
     // Record usage at most once a minute to keep reads cheap.
     if (!row.lastUsedAt || Date.now() - new Date(row.lastUsedAt).getTime() > 60_000) {
       await this.repo.update(row.tokenId, { lastUsedAt: new Date() });
     }
+    const limited = isOn(row.limited);
     return {
       id: row.id,
       username: row.username,
       role: row.role,
       tokenId: row.tokenId,
       tokenName: row.tokenName,
-      scope: row.scope === 'write' ? 'write' : 'read',
-      mfaMissing: Number(row.mfaMissing) === 1,
+      scope: limited ? 'read' : toTokenScope(row.scope),
+      ...(limited ? { limit: await this.limitOf(row) } : {}),
+      mfaMissing: isOn(row.mfaMissing),
     };
+  }
+
+  private async limitOf(row: AuthRow): Promise<TokenLimit> {
+    const projects = await this.projects.find({ where: { apiTokenId: row.tokenId } });
+    return {
+      projects: new Map(projects.map((p) => [p.projectId, { scope: toTokenScope(p.scope), comment: p.comment }])),
+      personal: row.personalScope
+        ? { scope: toTokenScope(row.personalScope), comment: isOn(row.personalComment) }
+        : null,
+      ideas: row.ideasScope ? toTokenScope(row.ideasScope) : null,
+    };
+  }
+
+  private async own(id: number, userId: number): Promise<ApiToken> {
+    const token = await this.repo.findOne({ where: { id, userId } });
+    if (!token) throw new NotFoundException();
+    return token;
+  }
+
+  /** `kept`: projects the token has already; they may stay even when the owner can no longer see them. */
+  private async check(userId: number, access: TokenAccessDto, kept = new Set<number>()): Promise<void> {
+    const chosen = access.projects ?? [];
+    const any = chosen.length > 0 || access.personal != null || access.ideas != null;
+    if (!access.limited) {
+      if (any) throw new BadRequestException(TOKEN_NOT_LIMITED);
+      return;
+    }
+    if (!any) throw new BadRequestException(TOKEN_EMPTY);
+    for (const { projectId } of chosen) {
+      if (!kept.has(projectId)) await this.access.assertProject(userId, projectId, Access.READ);
+    }
+  }
+
+  private columns(access: TokenAccessDto): Partial<ApiToken> {
+    const limited = access.limited === true;
+    return {
+      limited,
+      scope: limited ? 'read' : (access.scope ?? 'read'),
+      personalScope: access.personal?.scope ?? null,
+      personalComment: access.personal?.comment === true,
+      ideasScope: access.ideas ?? null,
+    };
+  }
+
+  private async saveProjects(m: EntityManager, apiTokenId: number, access: TokenAccessDto): Promise<void> {
+    const rows = (access.projects ?? []).map((p) => ({
+      apiTokenId,
+      projectId: p.projectId,
+      scope: p.scope,
+      comment: p.comment === true,
+    }));
+    if (rows.length) await m.getRepository(ApiTokenProject).insert(rows);
+  }
+
+  private async views(userId: number, tokens: ApiToken[]): Promise<ApiTokenView[]> {
+    const ids = tokens.filter((t) => t.limited).map((t) => t.id);
+    const rows = ids.length ? await this.projects.find({ where: { apiTokenId: In(ids) }, order: { id: 'ASC' } }) : [];
+    const names = await this.projectNames(userId, [...new Set(rows.map((r) => r.projectId))]);
+    return tokens.map((t) => ({
+      id: t.id,
+      name: t.name,
+      tokenPrefix: t.tokenPrefix,
+      createdAt: t.createdAt,
+      expiresAt: t.expiresAt,
+      lastUsedAt: t.lastUsedAt,
+      limited: t.limited,
+      scope: t.limited ? null : t.scope,
+      projects: rows
+        .filter((r) => r.apiTokenId === t.id)
+        .map((r) => ({
+          projectId: r.projectId,
+          name: names.get(r.projectId) ?? null,
+          scope: r.scope,
+          comment: r.comment,
+        })),
+      personal: t.personalScope ? { scope: t.personalScope, comment: t.personalComment } : null,
+      ideas: t.ideasScope,
+    }));
+  }
+
+  /** The names of those projects the user can see. */
+  private async projectNames(userId: number, ids: number[]): Promise<Map<number, string>> {
+    if (!ids.length) return new Map();
+    const levels = await this.access.levels(userId, ids);
+    const visible = ids.filter((id) => (levels.get(id) ?? Access.NONE) >= Access.READ);
+    const rows = await this.repo.manager
+      .getRepository(Node)
+      .find({ where: { id: In(visible) }, select: { id: true, name: true } });
+    return new Map(rows.map((r) => [r.id, r.name ?? '']));
   }
 }

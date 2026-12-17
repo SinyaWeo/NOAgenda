@@ -1,9 +1,12 @@
 import { earliestDeadline } from '#lib/dates.js';
 import type { Project, ProjectDeadline } from '#lib/types.js';
 
+/** What the tree needs to know about a project. */
+type TreeProject = Pick<Project, 'id' | 'parentId' | 'name' | 'title'>;
+
 /** A project with how deep it sits below the top of the list (0: top level or parent not visible). */
-export interface ProjectTreeRow {
-	project: Project;
+export interface ProjectTreeRow<P extends TreeProject = Project> {
+	project: P;
 	depth: number;
 }
 
@@ -12,14 +15,14 @@ export interface ProjectTreeRow {
  * their order in `projects`. A project whose parent is not in the list (not shared with the user,
  * archived and left out, ...) counts as top level. Cycle-safe.
  */
-export function projectTree(projects: Project[]): ProjectTreeRow[] {
+export function projectTree<P extends TreeProject>(projects: P[]): ProjectTreeRow<P>[] {
 	const ids = new Set(projects.map((p) => p.id));
-	const children = new Map<number | null, Project[]>();
+	const children = new Map<number | null, P[]>();
 	for (const p of projects) {
 		const parent = p.parentId != null && ids.has(p.parentId) ? p.parentId : null;
 		children.set(parent, [...(children.get(parent) ?? []), p]);
 	}
-	const out: ProjectTreeRow[] = [];
+	const out: ProjectTreeRow<P>[] = [];
 	const seen = new Set<number>();
 	const walk = (parent: number | null, depth: number) => {
 		for (const p of children.get(parent) ?? []) {
@@ -80,7 +83,7 @@ export function filterProjectTree(projects: Project[], query: string): ProjectTr
 }
 
 /** Options for a project `<select>`, in tree order with each level indented. */
-export function projectOptions(projects: Project[]): { id: number; label: string }[] {
+export function projectOptions(projects: TreeProject[]): { id: number; label: string }[] {
 	return projectTree(projects).map(({ project, depth }) => ({
 		id: project.id,
 		label: `${'   '.repeat(depth)}${project.name ?? project.title ?? ''}`

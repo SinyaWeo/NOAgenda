@@ -26,12 +26,12 @@ describe('ApiTokenController', () => {
     expect(service.findAll).toHaveBeenCalledWith(7);
   });
 
-  it('create defaults scope to read and converts expiresAt to a Date', async () => {
+  it('create passes the access on and converts expiresAt to a Date', async () => {
     const { ctrl, service } = build();
     await ctrl.create({ name: 'a' } as CreateApiTokenDto, req);
-    expect(service.create).toHaveBeenCalledWith(7, 'a', 'read', undefined);
+    expect(service.create).toHaveBeenCalledWith(7, 'a', {}, undefined);
     await ctrl.create({ name: 'b', scope: 'write', expiresAt: '2030-01-01T00:00:00.000Z' } as CreateApiTokenDto, req);
-    expect(service.create).toHaveBeenLastCalledWith(7, 'b', 'write', new Date('2030-01-01T00:00:00.000Z'));
+    expect(service.create).toHaveBeenLastCalledWith(7, 'b', { scope: 'write' }, new Date('2030-01-01T00:00:00.000Z'));
   });
 
   it('remove passes the caller id for ownership checks', async () => {

@@ -1,10 +1,12 @@
 import type { AuthRequest } from '../../common/auth-user';
 import { Controller, Get, Post, Put, Delete, Body, Param, HttpCode, HttpStatus, Request } from '@nestjs/common';
+import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
 import { KanbanBucketService } from './kanban-bucket.service';
 import { KanbanBucket } from './kanban-bucket.entity';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import { CreateBucketDto, UpdateBucketDto } from './dto/kanban-bucket.dto';
 
+@LimitedTokens('nodes')
 @Controller('projects/:projectId/buckets')
 export class KanbanBucketController {
   constructor(

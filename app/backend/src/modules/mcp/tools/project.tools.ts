@@ -57,7 +57,7 @@ const createProject = defineTool({
   name: 'create_project',
   title: 'Create a project',
   description: 'Create a project owned by the user, at the top level or inside another project.',
-  write: true,
+  needs: 'add',
   input: z.strictObject({
     name,
     ...fields,
@@ -82,7 +82,7 @@ const updateProject = defineTool({
   description:
     "Change a project's name, description, status, priority or dates; fields left out stay as they are, " +
     'null clears a date. Needs admin access to the project.',
-  write: true,
+  needs: 'write',
   destructive: true,
   idempotent: true,
   input: z.strictObject({

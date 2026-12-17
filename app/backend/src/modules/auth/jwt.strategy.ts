@@ -35,6 +35,7 @@ class JwtOrApiTokenStrategy extends Strategy {
                 apiTokenId: u.tokenId,
                 apiTokenScope: u.scope,
                 apiTokenName: u.tokenName,
+                ...(u.limit ? { apiTokenLimit: u.limit } : {}),
                 viaApiToken: true,
                 mfaMissing: u.mfaMissing,
               })

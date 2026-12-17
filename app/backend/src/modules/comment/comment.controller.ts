@@ -14,6 +14,8 @@ import {
   Request,
   UseGuards,
 } from '@nestjs/common';
+import { usesLimitedToken } from '../../common/request-context';
+import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
 import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { CommentService } from './comment.service';
 import { Comment } from './comment.entity';
@@ -23,6 +25,7 @@ import { TaskAssigneeService } from '../task-assignee/task-assignee.service';
 import { NotificationService } from '../notification/notification.service';
 import { DomainEvents } from '../../common/domain-events';
 
+@LimitedTokens('nodes')
 @Controller('comments')
 export class CommentController {
   constructor(
@@ -47,10 +50,12 @@ export class CommentController {
     if (!comment) throw new NotFoundException();
     // Only the comment author may fetch a single comment by ID (others: as if it did not exist)
     if (comment.author?.id !== req.user.userId) throw new NotFoundException();
+    if (usesLimitedToken()) await this.access.assertRead(req.user.userId, comment.node?.id ?? 0);
     return comment;
   }
 
   @Post()
+  @LimitedTokens('comments')
   async create(@Body() body: { content: string; taskId: number }, @Request() req: AuthRequest): Promise<Comment> {
     if (typeof body?.content !== 'string' || !body.content.trim() || body.content.length > 10000) {
       throw new BadRequestException('content is required (max 10000 characters)');

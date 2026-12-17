@@ -205,7 +205,7 @@ describe('IdeaService', () => {
       { id: 1, createdBy: ME, parentId: 10, sharedWith: [], text },
     ]);
     await expect(svc.convert(ME, 1, 'task')).resolves.toEqual({ type: 'task', id: 500 });
-    expect(access.assertCanUseAsParent).toHaveBeenCalledWith(ME, 10);
+    expect(access.assertCanUseAsParent).toHaveBeenCalledWith(ME, 10, NodeType.TASK);
     expect(tasks.create).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'Call the printer', description: text, parentId: 10, inbox: false }),
       ME,

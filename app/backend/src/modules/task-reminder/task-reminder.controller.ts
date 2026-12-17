@@ -10,6 +10,8 @@ import {
   Request,
   NotFoundException,
 } from '@nestjs/common';
+import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
+import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { daysBeforeAt } from '../../common/zoned-time';
 import { NodeService } from '../node/node.service';
 import { AddReminderDto } from '../task-assignee/dto/task-links.dto';
@@ -21,6 +23,7 @@ import { TaskReminder } from './task-reminder.entity';
 export const BOTH_KINDS = 'Give either a reminder date or days before the due date';
 export const NO_DUE_DATE = 'Set a due date first';
 
+@LimitedTokens('nodes')
 @Controller('tasks/:taskId/reminders')
 export class TaskReminderController {
   constructor(
@@ -60,6 +63,7 @@ export class TaskReminderController {
   }
 
   @Delete(':id')
+  @TokenNeeds('write')
   async remove(@Param('taskId') taskId: number, @Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
     const task = await this.taskService.findById(taskId);
     if (!task) throw new NotFoundException();

@@ -11,6 +11,9 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
+import { usesLimitedToken } from '../../common/request-context';
+import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
+import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { AddAssigneeDto } from './dto/task-links.dto';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import { TaskAssigneeService } from './task-assignee.service';
@@ -22,6 +25,7 @@ import { TeamService } from '../team/team.service';
 import { DomainEvents } from '../../common/domain-events';
 
 @MultiUserOnly()
+@LimitedTokens('nodes')
 @Controller('tasks/:taskId/assignees')
 export class TaskAssigneeController {
   constructor(
@@ -81,6 +85,7 @@ export class TaskAssigneeController {
       const isAdmin = (await this.access.level(req.user.userId, Number(taskId))) >= Access.ADMIN;
       if (
         !personalTopLevel ||
+        usesLimitedToken() || // it shares nothing
         !isAdmin ||
         !(await this.teams.isSelfOrManagedTeamMember(req.user.userId, body.userId))
       ) {
@@ -106,6 +111,7 @@ export class TaskAssigneeController {
   }
 
   @Delete(':userId')
+  @TokenNeeds('write')
   async remove(
     @Param('taskId') taskId: number,
     @Param('userId') userId: number,

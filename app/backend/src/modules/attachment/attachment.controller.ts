@@ -13,8 +13,12 @@ import {
   Request,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
   PayloadTooLargeException,
 } from '@nestjs/common';
+import { usesLimitedToken } from '../../common/request-context';
+import { TOKEN_LIMITED } from '../../common/token-limit';
+import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Response } from 'express';
 import { AttachmentService } from './attachment.service';
@@ -55,6 +59,7 @@ const ALLOWED_MIME_TYPES = [
 /** Declared types whose content we can verify from the first bytes. */
 const SNIFFABLE = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf']);
 
+@LimitedTokens('nodes')
 @Controller('attachments')
 export class AttachmentController {
   /** Per-user tail of the upload queue (see {@link serializedFor}). */
@@ -93,7 +98,8 @@ export class AttachmentController {
    * even ones they uploaded; the uploader only decides alone once the task is gone (trashed or purged).
    */
   private async assertCan(att: Attachment, userId: number, write: boolean): Promise<void> {
-    const isUploader = att.uploader?.id === userId;
+    // A limited API token sees a file only through its project, whoever uploaded it.
+    const isUploader = att.uploader?.id === userId && !usesLimitedToken();
     if (att.node?.id) {
       if (write) return this.access.assertWrite(userId, att.node.id);
       if (isUploader) return;
@@ -110,6 +116,7 @@ export class AttachmentController {
       await this.access.assertRead(req.user.userId, Number(taskId));
       return this.attachmentService.findAll(Number(taskId));
     }
+    if (usesLimitedToken()) throw new ForbiddenException(TOKEN_LIMITED);
     // Without a task, only the caller's own uploads.
     return this.attachmentService.findByUploader(req.user.userId);
   }

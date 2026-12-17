@@ -1,5 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import type { z } from 'zod';
+import type { TokenArea } from '../../common/token-limit';
+import type { TokenScope } from '../../common/token-scope';
 import { McpApi, McpApiError } from './mcp-api';
 import { MAX_ANSWER } from './mcp.constants';
 
@@ -19,8 +21,10 @@ interface ToolDefinition<Input extends z.ZodObject> {
   title: string;
   description: string;
   input: Input;
-  /** Changes data: offered only to read & write tokens. */
-  write?: boolean;
+  /** The scope the routes it calls need: offered only to tokens that have it. Left out: it only reads. */
+  needs?: TokenScope;
+  /** What it is about, for tokens limited to chosen projects (default `nodes`); null: not for them. */
+  area?: TokenArea | null;
   /** Removes or overwrites something: clients may ask the person first. */
   destructive?: boolean;
   /** Calling it again with the same input changes nothing more. */
@@ -33,7 +37,8 @@ interface ToolDefinition<Input extends z.ZodObject> {
 
 export interface McpTool {
   name: string;
-  write: boolean;
+  needs: TokenScope;
+  area: TokenArea | null;
   multiUserOnly: boolean;
   register: (server: McpServer, ctx: McpToolContext, onError: (error: unknown) => void) => void;
 }
@@ -41,7 +46,8 @@ export interface McpTool {
 const text = (value: string) => [{ type: 'text' as const, text: value }];
 
 export function defineTool<Input extends z.ZodObject>(def: ToolDefinition<Input>): McpTool {
-  const write = def.write === true;
+  const needs = def.needs ?? 'read';
+  const write = needs !== 'read';
   const handle = async (input: z.output<Input>, ctx: McpToolContext, onError: (error: unknown) => void) => {
     try {
       const answer = JSON.stringify(await def.run(input, ctx));
@@ -61,7 +67,8 @@ export function defineTool<Input extends z.ZodObject>(def: ToolDefinition<Input>
   };
   return {
     name: def.name,
-    write,
+    needs,
+    area: def.area === undefined ? 'nodes' : def.area,
     multiUserOnly: def.multiUserOnly === true,
     register: (server, ctx, onError) => {
       const schema: z.ZodObject = def.input;

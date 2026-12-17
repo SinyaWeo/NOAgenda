@@ -1,5 +1,6 @@
 import type { AuthRequest } from '../../common/auth-user';
 import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Request } from '@nestjs/common';
+import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { NodeAccessService } from '../node/node-access.service';
 import { NodeService } from '../node/node.service';
 import { Node, NodeType } from '../node/node.entity';
@@ -31,6 +32,7 @@ export class TemplateController {
   }
 
   @Post('builtin/:key/use')
+  @TokenNeeds('add')
   async useBuiltin(
     @Param('key') key: string,
     @Body() body: UseTemplateDto,
@@ -69,6 +71,7 @@ export class TemplateController {
   }
 
   @Post(':id/use')
+  @TokenNeeds('add')
   async useOwn(@Param('id') id: number, @Body() body: UseTemplateDto, @Request() req: AuthRequest): Promise<Node> {
     const t = await this.templates.findOwn(id, req.user.userId);
     return this.use(t.data, body, req.user.userId);

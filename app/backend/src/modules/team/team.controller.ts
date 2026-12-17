@@ -2,6 +2,7 @@ import { MultiUserOnly } from '../../common/decorators/multi-user-only.decorator
 import type { AuthRequest } from '../../common/auth-user';
 import {
   BadRequestException,
+  ForbiddenException,
   Controller,
   Get,
   Post,
@@ -13,6 +14,9 @@ import {
   Query,
   Request,
 } from '@nestjs/common';
+import { usesLimitedToken } from '../../common/request-context';
+import { TOKEN_LIMITED } from '../../common/token-limit';
+import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
 import { MfaService } from '../mfa/mfa.service';
 import { TeamService, UserSummary } from './team.service';
 import { TeamAccessService } from './team-access.service';
@@ -42,7 +46,9 @@ export class TeamController {
    * project to anyone. Declared before ':id'.
    */
   @Get('assignable-users')
+  @LimitedTokens('nodes')
   async assignableUsers(@Query() q: AssignableUsersQueryDto, @Request() req: AuthRequest): Promise<UserSummary[]> {
+    if (q.nodeId === undefined && usesLimitedToken()) throw new ForbiddenException(TOKEN_LIMITED);
     const users = await this.teamService.findAssignableUsers(req.user.userId);
     if (q.nodeId === undefined) return users;
     await this.access.assertRead(req.user.userId, q.nodeId);

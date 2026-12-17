@@ -58,7 +58,7 @@ describe('ReactionController', () => {
   let controller: ReactionController;
   beforeEach(() => {
     service = { findAll: jest.fn(async () => []), upsert: jest.fn(async () => ({ id: 1 })), remove: jest.fn() };
-    access = { assertRead: jest.fn(), assertNotArchived: jest.fn() };
+    access = { assertRead: jest.fn(), assertTokenCovers: jest.fn(), assertNotArchived: jest.fn() };
     controller = new ReactionController(asMock<ReactionService>(service), asMock<NodeAccessService>(access));
   });
 

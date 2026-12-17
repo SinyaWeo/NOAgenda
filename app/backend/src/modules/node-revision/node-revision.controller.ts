@@ -1,11 +1,13 @@
 import type { AuthRequest } from '../../common/auth-user';
 import { Controller, Get, NotFoundException, Param, ParseIntPipe, Post, Query, Request } from '@nestjs/common';
+import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
 import { NodeAccessService } from '../node/node-access.service';
 import { NodeService } from '../node/node.service';
 import { Node } from '../node/node.entity';
 import { NodeRevisionService, RevisionPage } from './node-revision.service';
 import { RevisionQueryDto } from './dto/node-revision.dto';
 
+@LimitedTokens('nodes')
 @Controller('node-revisions')
 export class NodeRevisionController {
   constructor(

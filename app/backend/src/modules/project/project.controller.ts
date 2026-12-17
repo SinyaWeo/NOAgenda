@@ -13,6 +13,11 @@ import {
   ForbiddenException,
   Request,
 } from '@nestjs/common';
+import { usesLimitedToken } from '../../common/request-context';
+import { TOKEN_LIMITED } from '../../common/token-limit';
+import type { TokenScope } from '../../common/token-scope';
+import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
+import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { ProjectService } from './project.service';
 import { Node } from '../node/node.entity';
 import { Permission } from '../project-user/project-user.entity';
@@ -36,8 +41,11 @@ type ProjectView = Node & {
   canRemove?: boolean;
   owner?: OwnerSummary;
   archivedRoot?: ArchivedRoot | null;
+  /** What the API token may do there, when it is limited to chosen projects. */
+  tokenScope?: TokenScope;
 };
 
+@LimitedTokens('nodes')
 @Controller('projects')
 export class ProjectController {
   constructor(
@@ -60,10 +68,19 @@ export class ProjectController {
     return projects;
   }
 
+  private async withTokenScope(projects: ProjectView[], userId: number): Promise<ProjectView[]> {
+    const scopes = await this.access.tokenScopes(
+      userId,
+      projects.map((p) => p.id),
+    );
+    if (scopes) for (const p of projects) p.tokenScope = scopes.get(p.id);
+    return projects;
+  }
+
   @Get()
   async findAll(@Request() req: AuthRequest, @Query() q: ArchiveQueryDto): Promise<ProjectView[]> {
     const projects = await this.projectService.findAll(req.user.userId, archiveScope(q));
-    return this.withOwners(projects, req.user.userId);
+    return this.withTokenScope(await this.withOwners(projects, req.user.userId), req.user.userId);
   }
 
   @Get('stats')
@@ -84,10 +101,11 @@ export class ProjectController {
     project.canRemove = await this.access.ownsProjectTree(req.user.userId, project.id);
     // An archived project (or one inside an archived project) is read-only until that one is restored.
     project.archivedRoot = await this.access.archivedRoot(project.id);
-    return (await this.withOwners([project], req.user.userId))[0];
+    return (await this.withTokenScope(await this.withOwners([project], req.user.userId), req.user.userId))[0];
   }
 
   @Post()
+  @TokenNeeds('add')
   async create(@Body() body: ProjectCreateDto, @Request() req: AuthRequest): Promise<Node> {
     // sanitize() strips id/ownerId/etc. so a client cannot overwrite someone else's node.
     const { teamId, teamPermission, ...rest } = body;
@@ -97,6 +115,7 @@ export class ProjectController {
     await this.access.assertProjectParent(data.parentId); // a subproject goes under a project, never a task
     // Sharing with a team at creation: checked before anything is created.
     if (teamId !== undefined) {
+      if (usesLimitedToken()) throw new ForbiddenException(TOKEN_LIMITED); // it shares nothing
       if (await this.appSettings.singleUserMode()) throw new ForbiddenException(NOT_IN_SINGLE_USER_MODE);
       if (!(await this.projectTeams.canUseTeam(req.user.userId, teamId))) throw new ForbiddenException();
     }
@@ -138,6 +157,7 @@ export class ProjectController {
   }
 
   @Put(':id/duplicate')
+  @TokenNeeds('add')
   async duplicate(@Param('id') id: number, @Request() req: AuthRequest): Promise<Node> {
     await this.access.assertProject(req.user.userId, Number(id), Access.READ);
     const source = await this.projectService.findById(id);
@@ -159,6 +179,7 @@ export class ProjectController {
   }
 
   @Patch(':id/archive')
+  @TokenNeeds('delete')
   async archive(@Param('id') id: number, @Request() req: AuthRequest): Promise<Node> {
     const project = await this.projectService.findById(id);
     if (!project) throw new NotFoundException();
@@ -169,6 +190,7 @@ export class ProjectController {
   }
 
   @Patch(':id/unarchive')
+  @TokenNeeds('delete')
   async unarchive(@Param('id') id: number, @Request() req: AuthRequest): Promise<Node> {
     const project = await this.projectService.findById(id);
     if (!project) throw new NotFoundException();

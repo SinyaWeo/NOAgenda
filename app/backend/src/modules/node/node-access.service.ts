@@ -9,7 +9,10 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Node, NodeType } from './node.entity';
 import { Permission } from '../project-user/project-user.entity';
+import { currentUser, tokenLimitOf } from '../../common/request-context';
 import { sqlRunner } from '../../common/sql';
+import { grantCovers, TOKEN_LIMITED, type TokenGrant } from '../../common/token-limit';
+import type { TokenScope } from '../../common/token-scope';
 import { type ArchivedRoot, archivedRootsOf, projectAncestors, projectIdsOf } from './node-sql';
 
 /** Access levels, ordered. */
@@ -75,6 +78,9 @@ export const ARCHIVED_PARENT_MESSAGE = 'This item is inside an archived project.
  * - An idea: always NONE here (see IdeaService); a parent project never grants access to it.
  * - Anything else (including nodes with no owner / creator and no grant): NONE.
  *   Missing ownership information never grants access.
+ *
+ * A request with an API token limited to chosen projects gets the lower of this and what the token may do in the
+ * project (`withinToken`): the closest listed project at or above it decides, and anything outside is NONE.
  */
 @Injectable()
 export class NodeAccessService {
@@ -98,9 +104,13 @@ export class NodeAccessService {
       if (cur.type === NodeType.PROJECT) return (await this.projectLevels(userId, [cur.id])).get(cur.id) ?? Access.NONE;
       if (cur.parentId == null) {
         if (start.type !== NodeType.TASK) return Access.NONE;
-        if (start.createdBy != null && start.createdBy === userId) return Access.ADMIN;
+        const personal = tokenLimitOf(userId)?.limit.personal;
+        if (start.createdBy != null && start.createdBy === userId)
+          return this.withinToken(userId, Access.ADMIN, personal);
         // A personal task's assignee may work on it (and its subtasks): WRITE, never ADMIN.
-        return cur.type === NodeType.TASK && (await this.isAssignee(userId, cur.id)) ? Access.WRITE : Access.NONE;
+        return cur.type === NodeType.TASK && (await this.isAssignee(userId, cur.id))
+          ? this.withinToken(userId, Access.WRITE, personal)
+          : Access.NONE;
       }
       cur = await this.nodeRepository.findOne({ where: { id: cur.parentId }, withDeleted });
     }
@@ -127,6 +137,81 @@ export class NodeAccessService {
       const pid = projectOf.get(n.id);
       out.set(n.id, pid != null ? (byProject.get(pid) ?? Access.NONE) : await this.level(userId, n.id));
     }
+    return out;
+  }
+
+  /**
+   * The user's own level, lowered to what the limited API token of this request (if any) may do there. With a
+   * grant that does not cover what the route needs, the token may still read. A route that only reads reports
+   * the level of someone who could change things only to a token that can.
+   */
+  private withinToken(userId: number, level: Access, grant: TokenGrant | null | undefined): Access {
+    const token = tokenLimitOf(userId);
+    if (!token) return level;
+    if (!grant) return Access.NONE;
+    const covered = grantCovers(grant, token.need === 'read' ? 'write' : token.need);
+    return covered ? level : (Math.min(level, Access.READ) as Access);
+  }
+
+  /** What the limited token may do in each of the projects: the closest listed one at or above it decides. */
+  private async tokenGrants(userId: number, projectIds: number[]): Promise<Map<number, TokenGrant>> {
+    const out = new Map<number, TokenGrant>();
+    const token = tokenLimitOf(userId);
+    if (!token || !projectIds.length) return out;
+    const chain = await projectAncestors(sqlRunner(this.nodeRepository.manager), [...new Set(projectIds)]);
+    for (const r of chain) {
+      const grant = token.limit.projects.get(r.id);
+      if (grant && !out.has(r.start)) out.set(r.start, grant); // ordered from the project upwards
+    }
+    return out;
+  }
+
+  /** The scope a limited API token has in each project; null when the request does not use such a token. */
+  async tokenScopes(userId: number, projectIds: number[]): Promise<Map<number, TokenScope> | null> {
+    if (!tokenLimitOf(userId)) return null;
+    return new Map([...(await this.tokenGrants(userId, projectIds))].map(([id, g]) => [id, g.scope]));
+  }
+
+  /**
+   * For routes whose change needs only read access from a person (reactions): a limited API token must have
+   * what the route needs in the very project.
+   */
+  async assertTokenCovers(userId: number, nodeId: number): Promise<void> {
+    const token = tokenLimitOf(userId);
+    if (!token) return;
+    const projectId = (await projectIdsOf(sqlRunner(this.nodeRepository.manager), [nodeId])).get(nodeId);
+    const grant =
+      projectId === undefined ? token.limit.personal : (await this.tokenGrants(userId, [projectId])).get(projectId);
+    if (!grant || !grantCovers(grant, token.need)) throw new ForbiddenException(TOKEN_LIMITED);
+  }
+
+  /**
+   * Deleting, restoring, archiving or moving a project takes everything below it along, so a limited API token
+   * also needs the right in each subproject that has its own, lower permission.
+   */
+  private async assertTokenCoversBelow(userId: number, projectId: number): Promise<void> {
+    const token = tokenLimitOf(userId);
+    if (!token) return;
+    const lower = [...token.limit.projects].filter(([, g]) => !grantCovers(g, token.need)).map(([id]) => id);
+    const chain = await projectAncestors(sqlRunner(this.nodeRepository.manager), lower);
+    if (chain.some((r) => r.id === projectId)) throw new ForbiddenException(TOKEN_LIMITED);
+  }
+
+  /** Which of the projects other people can see too: someone else's, or shared (itself or a project above it). */
+  async sharedProjects(userId: number, projectIds: number[]): Promise<Set<number>> {
+    const out = new Set<number>();
+    const q = sqlRunner(this.nodeRepository.manager);
+    const chain = await projectAncestors(q, [...new Set(projectIds)]);
+    const ids = [...new Set(chain.map((r) => r.id))];
+    if (!ids.length) return out;
+    const marks = ids.map(() => '?').join(',');
+    const rows = await q<{ projectId: number }>(
+      `SELECT projectId FROM project_users WHERE projectId IN (${marks})
+       UNION SELECT projectId FROM project_teams WHERE projectId IN (${marks})`,
+      [...ids, ...ids],
+    );
+    const shared = new Set(rows.map((r) => Number(r.projectId)));
+    for (const r of chain) if (r.ownerId !== userId || shared.has(r.id)) out.add(r.start);
     return out;
   }
 
@@ -185,6 +270,10 @@ export class NodeAccessService {
       const level = r.ownerId != null && r.ownerId === userId ? Access.ADMIN : (granted.get(r.id) ?? Access.NONE);
       out.set(r.start, Math.max(out.get(r.start) ?? Access.NONE, level) as Access);
     }
+    if (tokenLimitOf(userId)) {
+      const grants = await this.tokenGrants(userId, projectIds);
+      for (const [id, level] of out) out.set(id, this.withinToken(userId, level, grants.get(id)));
+    }
     return out;
   }
 
@@ -192,6 +281,7 @@ export class NodeAccessService {
   async assertTrashed(userId: number, node: Node): Promise<void> {
     const needed = node.type === NodeType.PROJECT ? Access.ADMIN : Access.WRITE;
     this.check(await this.level(userId, node.id, true), needed);
+    if (node.type === NodeType.PROJECT) await this.assertTokenCoversBelow(userId, node.id);
   }
 
   /** Restoring a trashed node: refused while it would land inside an archived (read-only) subtree. */
@@ -203,7 +293,13 @@ export class NodeAccessService {
   /** The archived node that makes this one read-only (itself or the topmost archived one above it), or null. */
   async archivedRoot(nodeId: number): Promise<ArchivedRoot | null> {
     const roots = await archivedRootsOf(sqlRunner(this.nodeRepository.manager), [nodeId]);
-    return roots.get(nodeId) ?? null;
+    const root = roots.get(nodeId) ?? null;
+    // It may be a project above those a limited API token can reach: such a token does not learn its name.
+    const user = currentUser();
+    if (root && user?.apiTokenLimit && (await this.level(user.userId, root.id)) === Access.NONE) {
+      return { ...root, title: null };
+    }
+    return root;
   }
 
   /** 409 when the node is archived or sits below an archived node: an archived subtree is read-only. */
@@ -214,6 +310,7 @@ export class NodeAccessService {
   /** Archiving: the rights of `assertCanModify`, and the node must not already be in an archived subtree. */
   async assertCanArchive(userId: number, node: Node): Promise<void> {
     this.check(await this.level(userId, node.id), this.modifyLevel(node));
+    if (node.type === NodeType.PROJECT) await this.assertTokenCoversBelow(userId, node.id);
     await this.assertNotArchived(node.id);
   }
 
@@ -223,6 +320,7 @@ export class NodeAccessService {
    */
   async assertCanUnarchive(userId: number, node: Node): Promise<void> {
     this.check(await this.level(userId, node.id), this.modifyLevel(node));
+    if (node.type === NodeType.PROJECT) await this.assertTokenCoversBelow(userId, node.id);
     const root = await this.archivedRoot(node.id);
     if (root && root.id !== node.id) throw new ConflictException(ARCHIVED_PARENT_MESSAGE);
   }
@@ -342,22 +440,32 @@ export class NodeAccessService {
    * project above it; for a task, the same as `assertCanModify` (call that, or `assertTrashed`, first).
    */
   async assertCanRemove(userId: number, node: Pick<Node, 'id' | 'type'>): Promise<void> {
-    if (node.type === NodeType.PROJECT && !(await this.ownsProjectTree(userId, node.id)))
-      throw new ForbiddenException();
+    if (node.type !== NodeType.PROJECT) return;
+    if (!(await this.ownsProjectTree(userId, node.id))) throw new ForbiddenException();
+    await this.assertTokenCoversBelow(userId, node.id);
   }
 
   /**
    * Check the caller may place a node under `parentId` (create / move / re-parent).
-   * `null`/`undefined` parent is allowed (top level, owned by the caller).
+   * `null`/`undefined` parent is allowed (top level, owned by the caller), except that a limited API token
+   * creates no top-level projects (they would be outside its reach) and personal tasks only with that right.
    */
   async assertCanUseAsParent(
     userId: number,
     parentId: number | null | undefined,
-    movingNodeId?: number,
+    type: NodeType = NodeType.PROJECT,
   ): Promise<void> {
-    if (parentId === null || parentId === undefined) return;
+    if (parentId === null || parentId === undefined) return this.assertTokenAtTop(userId, type);
     await this.assertWrite(userId, Number(parentId));
-    if (movingNodeId !== undefined) await this.assertNoCycle(Number(movingNodeId), Number(parentId));
+  }
+
+  private assertTokenAtTop(userId: number, type: NodeType): void {
+    const token = tokenLimitOf(userId);
+    if (!token) return;
+    const { personal } = token.limit;
+    if (type !== NodeType.TASK || !personal || !grantCovers(personal, token.need)) {
+      throw new ForbiddenException(TOKEN_LIMITED);
+    }
   }
 
   /**
@@ -374,7 +482,11 @@ export class NodeAccessService {
     const moving = await this.nodeRepository.find({ where: { id: In(nodeIds) }, select: { id: true, type: true } });
     const projects = moving.filter((n) => n.type === NodeType.PROJECT);
     if (projects.length) await this.assertProjectParent(parentId);
-    for (const p of projects) if (!(await this.ownsProjectTree(userId, p.id))) throw new ForbiddenException();
+    for (const p of projects) {
+      if (!(await this.ownsProjectTree(userId, p.id))) throw new ForbiddenException();
+      await this.assertTokenCoversBelow(userId, p.id);
+    }
+    if (parentId === null) for (const n of moving) this.assertTokenAtTop(userId, n.type);
     for (const id of nodeIds) if (parentId !== null) await this.assertNoCycle(id, Number(parentId));
     const projectOf = await projectIdsOf(
       sqlRunner(this.nodeRepository.manager),

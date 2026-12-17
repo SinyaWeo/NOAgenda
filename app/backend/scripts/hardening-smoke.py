@@ -75,6 +75,7 @@ s, _ = call('POST', '/tasks', {'title': 'x', 'parentId': pid}, R); check('read t
 s, _ = call('DELETE', f'/projects/{pid}', None, R); check('read token cannot DELETE', s, 403)
 s, t = call('POST', '/tasks', {'title': 'via write token', 'parentId': pid}, W); check('write token can POST', s, 201)
 s, _ = call('PUT', f'/tasks/{t["id"]}', {'title': 'renamed'}, W); check('write token can PUT', s, 200)
+s, _ = call('DELETE', f'/tasks/{t["id"]}', None, W); check('write token cannot DELETE a task', s, 403)
 s, tl = call('GET', '/tokens', None, A); check('token list shows scopes', tuple(sorted(x['scope'] for x in tl)), ('read', 'write'))
 s, _ = call('GET', '/tokens', None, W); check('write token still cannot manage tokens', s, 403)
 

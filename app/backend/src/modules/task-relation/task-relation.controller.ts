@@ -10,6 +10,8 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
+import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
+import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { AddRelationDto } from '../task-assignee/dto/task-links.dto';
 import { NodeAccessService } from '../node/node-access.service';
 import { TaskRelationService, dependencyEdge, relationAuditValue, visibleRelations } from './task-relation.service';
@@ -18,6 +20,7 @@ import { TaskRelation, RelationKind } from './task-relation.entity';
 import { DomainEvents } from '../../common/domain-events';
 import { NodeType, type Node } from '../node/node.entity';
 
+@LimitedTokens('nodes')
 @Controller('tasks/:taskId/relations')
 export class TaskRelationController {
   constructor(
@@ -85,6 +88,7 @@ export class TaskRelationController {
   }
 
   @Delete(':kind/:relatedTaskId')
+  @TokenNeeds('write')
   async remove(
     @Param('taskId') taskId: number,
     @Param('relatedTaskId') relatedTaskId: number,

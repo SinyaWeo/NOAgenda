@@ -4,18 +4,28 @@ import type { AuthUser } from '../auth-user';
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
-import { ALLOW_READ_ONLY_TOKEN_KEY } from '../decorators/allow-read-only-token.decorator';
+import { LIMITED_TOKENS_KEY } from '../decorators/limited-tokens.decorator';
+import { TOKEN_NEEDS_KEY } from '../decorators/token-needs.decorator';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 import { UserRole } from '../../modules/user/user-role.enum';
+import { areaAllows, strongestScope, TOKEN_LIMITED, TOKEN_NO_COMMENTS, type TokenArea } from '../token-limit';
+import { scopeCovers, scopeRefusal, type TokenScope } from '../token-scope';
 
 /** Methods that only read. */
 export const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
+/** The scope a token needs for a route without @TokenNeeds(). */
+export function scopeForMethod(method: string): TokenScope {
+  if (SAFE_METHODS.has(method)) return 'read';
+  return method === 'DELETE' ? 'delete' : 'write';
+}
+
 /**
  * Global guard: every route needs a valid session JWT or API token unless it is marked
  * @Public(). It also applies the API-token rules in one place:
- *  - a read-only token may only use safe methods (GET/HEAD/OPTIONS), except on a route marked
- *    @AllowReadOnlyToken() (the MCP endpoint, whose tools come back through this guard);
+ *  - the token's scope must cover what the route needs: @TokenNeeds(), or else what its method implies;
+ *  - a token limited to chosen projects only gets to routes marked @LimitedTokens(), and what the route needs is
+ *    kept on the user for NodeAccessService, which checks it for the very project;
  *  - no token, whatever its scope, may reach an admin-only route.
  */
 @Injectable()
@@ -42,13 +52,14 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     if (err || !user) throw err || new UnauthorizedException();
     if (user.viaApiToken) {
       const req = context.switchToHttp().getRequest<Request>();
-      const readOnlyAllowed = this.reflector.getAllAndOverride<boolean>(ALLOW_READ_ONLY_TOKEN_KEY, [
+      const marked = this.reflector.getAllAndOverride<TokenScope>(TOKEN_NEEDS_KEY, [
         context.getHandler(),
         context.getClass(),
       ]);
-      const changes = !SAFE_METHODS.has(String(req.method).toUpperCase());
-      if (user.apiTokenScope !== 'write' && changes && !readOnlyAllowed) {
-        throw new ForbiddenException('This API token is read-only');
+      const needed = marked ?? scopeForMethod(String(req.method).toUpperCase());
+      if (user.apiTokenLimit) this.checkLimited(user, needed, context);
+      else if (!scopeCovers(user.apiTokenScope, needed)) {
+        throw new ForbiddenException(scopeRefusal(user.apiTokenScope, needed));
       }
       const roles = this.reflector.getAllAndOverride<UserRole[]>(ROLES_KEY, [context.getHandler(), context.getClass()]);
       if (roles?.includes(UserRole.ADMIN)) {
@@ -56,5 +67,20 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
       }
     }
     return user as TUser;
+  }
+
+  private checkLimited(user: AuthUser, needed: TokenScope, context: ExecutionContext): void {
+    const limit = user.apiTokenLimit!;
+    const area = this.reflector.getAllAndOverride<TokenArea>(LIMITED_TOKENS_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (!area) throw new ForbiddenException(TOKEN_LIMITED);
+    if (!areaAllows(limit, area, needed)) {
+      if (area === 'comments') throw new ForbiddenException(TOKEN_NO_COMMENTS);
+      const strongest = strongestScope(limit, area);
+      throw new ForbiddenException(strongest === null ? TOKEN_LIMITED : scopeRefusal(strongest, needed));
+    }
+    user.apiTokenNeed = area === 'comments' ? 'comment' : needed;
   }
 }

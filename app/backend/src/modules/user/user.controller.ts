@@ -14,6 +14,7 @@ import {
   BadRequestException,
   Request,
 } from '@nestjs/common';
+import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
 import { UserService } from './user.service';
 import { User } from './user.entity';
 import { Throttle } from '@nestjs/throttler';
@@ -61,6 +62,7 @@ export class UserController {
   // Must be registered before :id to avoid route conflict
   /** `mfaEnrollmentRequired`: the account must set up 2FA before it can use anything else (MfaEnrollmentGuard). */
   @Get('me')
+  @LimitedTokens('open')
   @AllowWithoutMfa()
   async getMe(@Request() req: AuthRequest): Promise<Omit<User, 'password'> & { mfaEnrollmentRequired: boolean }> {
     const user = await this.userService.findById(req.user.userId);

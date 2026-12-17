@@ -1,5 +1,6 @@
 import type { AuthRequest } from '../../common/auth-user';
 import { Controller, Get, Query, Request } from '@nestjs/common';
+import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import { TaskRelationService, dependencyEdge } from './task-relation.service';
 import { RelationKind } from './task-relation.entity';
@@ -19,6 +20,7 @@ export interface DependencyData {
   editable: number[];
 }
 
+@LimitedTokens('nodes')
 @Controller('dependencies')
 export class DependenciesController {
   constructor(

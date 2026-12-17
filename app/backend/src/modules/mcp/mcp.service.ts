@@ -6,6 +6,8 @@ import { toNodeHandler, type NodeMcpRequestHandler } from '@modelcontextprotocol
 import { createMcpHandler, McpServer, type McpHttpHandler } from '@modelcontextprotocol/server';
 import type { AuthRequest } from '../../common/auth-user';
 import { APP_VERSION } from '../../common/constants/version';
+import { areaAllows, type TokenLimit } from '../../common/token-limit';
+import { scopeCovers, toTokenScope, type TokenScope } from '../../common/token-scope';
 import { AppSettingsService } from '../app-settings/app-settings.service';
 import { NodeService } from '../node/node.service';
 import { McpApi } from './mcp-api';
@@ -21,18 +23,54 @@ export const MCP_TOOLS: McpTool[] = [...TASK_TOOLS, ...PROJECT_TOOLS, ...OTHER_T
 export interface McpCaller {
   userId: number;
   token: string;
-  canWrite: boolean;
+  scope: TokenScope;
+  /** A token limited to chosen projects: then this counts, not `scope`. */
+  limit?: TokenLimit;
   ip?: string;
 }
 
+const CHANGES = 'Changes are made in the user’s name, and other people may be notified of them.';
+
+/** What the agent is told about its token. */
+const SCOPE_NOTES: Record<TokenScope, string> = {
+  read: 'This connection is read-only: to change data the user must create an API token with more permissions.',
+  add: `This connection can only add new things, not change, complete, archive or delete what exists. ${CHANGES}`,
+  write: `This connection can add and change things, but not archive or delete them. ${CHANGES}`,
+  delete: CHANGES,
+};
+
+/** Projects named in the instructions; list_projects shows the rest. */
+const MAX_NAMED = 30;
+
+/** What a limited token may reach. Ids only: names are written by people, and these lines are instructions. */
+function limitNote({ projects, personal, ideas }: TokenLimit): string {
+  const may = (g: { scope: TokenScope; comment: boolean }) => g.scope + (g.comment ? ' + comment' : '');
+  const listed = [...projects].slice(0, MAX_NAMED).map(([id, g]) => `project ${id}: ${may(g)}`);
+  if (projects.size > MAX_NAMED) listed.push('more projects: see connectionMay in list_projects');
+  return [
+    'This connection is limited to the following, each including the projects below it ' +
+      '(read; add = also create; write = also change; delete = also archive and delete): ' +
+      [...listed, `personal tasks: ${personal ? may(personal) : 'no access'}`, `ideas: ${ideas ?? 'no access'}`].join(
+        '; ',
+      ) +
+      '.',
+    'Anything else is reported as not found. New projects can only be made inside one of these.',
+    CHANGES,
+  ].join(' ');
+}
+
+/** Whether this caller gets the tool. */
+function offered(tool: McpTool, caller: McpCaller): boolean {
+  if (!caller.limit) return scopeCovers(caller.scope, tool.needs);
+  return tool.area !== null && areaAllows(caller.limit, tool.area, tool.needs);
+}
+
 /** What every client is told on connecting (most put it in front of the model). */
-function instructions(appName: string, canWrite: boolean): string {
+function instructions(appName: string, { scope, limit }: McpCaller): string {
   const web = (process.env.PUBLIC_URL || process.env.CORS_ORIGIN || 'http://localhost:5173').replace(/\/+$/, '');
   return [
     `${appName} is a task and project manager. These tools act as one user and see only what that user can see.`,
-    canWrite
-      ? 'Changes are made in the user’s name, and other people may be notified of them.'
-      : 'This connection is read-only: to change data the user must create a read & write API token.',
+    limit ? limitNote(limit) : SCOPE_NOTES[scope],
     'Projects contain tasks and other projects; tasks contain subtasks. A task outside any project is personal.',
     'All dates and times are in the user’s time zone: YYYY-MM-DD is a whole day, YYYY-MM-DDTHH:MM a time. ' +
       'Call get_current_user for today’s date before working with relative dates.',
@@ -44,7 +82,7 @@ function instructions(appName: string, canWrite: boolean): string {
 
 /**
  * The MCP (Model Context Protocol) server: lets AI agents use the app with an API token. Stateless: every
- * request gets its own server object, built for that token (no write tools for a read-only one), so nothing
+ * request gets its own server object, built for that token (only the tools its scope allows), so nothing
  * is shared between callers.
  */
 @Injectable()
@@ -81,9 +119,15 @@ export class McpService implements OnModuleDestroy {
     // One request is one call, or the limit per token (McpGuard) would mean nothing. Batches left MCP in 2025-06-18.
     if (Array.isArray(req.body)) throw new BadRequestException(NO_BATCHES);
     const token = req.headers.authorization?.replace(/^bearer\s+/i, '') ?? '';
-    const canWrite = req.user.apiTokenScope === 'write';
-    const auth = { token, clientId: `api-token-${req.user.apiTokenId}`, scopes: [canWrite ? 'write' : 'read'] };
-    this.callers.set(auth, { userId: req.user.userId, token, canWrite, ip: req.ip });
+    const scope = toTokenScope(req.user.apiTokenScope);
+    const auth = { token, clientId: `api-token-${req.user.apiTokenId}`, scopes: [scope] };
+    this.callers.set(auth, {
+      userId: req.user.userId,
+      token,
+      scope,
+      limit: req.user.apiTokenLimit,
+      ip: req.ip,
+    });
     await this.nodeHandler(Object.assign(req, { auth }), res, req.body);
   }
 
@@ -95,11 +139,11 @@ export class McpService implements OnModuleDestroy {
     ]);
     const server = new McpServer(
       { name: 'noagenda', title: appName, version: APP_VERSION },
-      { instructions: instructions(appName, caller.canWrite) },
+      { instructions: instructions(appName, caller) },
     );
     const context = { api: new McpApi(this.ownAddress(), caller.token, caller.ip), timeZone, singleUser };
     for (const tool of MCP_TOOLS) {
-      if (tool.write && !caller.canWrite) continue;
+      if (!offered(tool, caller)) continue;
       if (tool.multiUserOnly && singleUser) continue;
       tool.register(server, context, (error) =>
         this.logger.error(`${tool.name} failed: ${(error as Error)?.message}`, (error as Error)?.stack),

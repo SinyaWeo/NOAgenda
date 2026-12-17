@@ -10,6 +10,7 @@ import {
   HttpStatus,
   BadRequestException,
 } from '@nestjs/common';
+import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { NodeAccessService } from '../node/node-access.service';
 import { SubscriptionService } from './subscription.service';
 import { Subscription, SubscriptionEntityType } from './subscription.entity';
@@ -40,6 +41,7 @@ export class SubscriptionController {
   }
 
   @Delete(':entityType/:entityId')
+  @TokenNeeds('write')
   @HttpCode(HttpStatus.NO_CONTENT)
   unsubscribe(
     @Param('entityType') entityType: SubscriptionEntityType,

@@ -1,5 +1,7 @@
 import type { AuthRequest } from '../../common/auth-user';
 import { Controller, Get, Post, Delete, Param, Body, Request, NotFoundException } from '@nestjs/common';
+import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
+import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { AddTaskLabelDto } from '../task-assignee/dto/task-links.dto';
 import { NodeAccessService } from '../node/node-access.service';
 import { TaskLabelService } from './task-label.service';
@@ -9,6 +11,7 @@ import type { Label } from '../label/label.entity';
 import { TaskLabel } from './task-label.entity';
 import { DomainEvents } from '../../common/domain-events';
 
+@LimitedTokens('nodes')
 @Controller('tasks/:taskId/labels')
 export class TaskLabelController {
   constructor(
@@ -71,6 +74,7 @@ export class TaskLabelController {
   }
 
   @Delete(':labelId')
+  @TokenNeeds('write')
   async remove(
     @Param('taskId') taskId: number,
     @Param('labelId') labelId: number,

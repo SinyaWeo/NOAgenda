@@ -40,6 +40,22 @@ export const VISIBLE_TO_USER_SQL = `node.id IN (
 )`;
 
 /**
+ * Condition for a query builder over `node`, on top of VISIBLE_TO_USER_SQL, for an API token limited to chosen
+ * projects: the node is at or below one of `:...tokenProjects`, or (`:tokenPersonal` = 1) belongs to a task
+ * outside any project. Trashed rows are skipped on the way down.
+ */
+export const IN_TOKEN_REACH_SQL = `node.id IN (
+  WITH RECURSIVE reach (id) AS (
+    SELECT r.id FROM nodes r
+     WHERE r.deletedAt IS NULL AND ((r.type = 'project' AND r.id IN (:...tokenProjects))
+        OR (:tokenPersonal = 1 AND r.type = 'task' AND r.parentId IS NULL))
+    UNION
+    SELECT c.id FROM nodes c JOIN reach t ON c.parentId = t.id WHERE c.type <> 'idea' AND c.deletedAt IS NULL
+  )
+  SELECT id FROM reach
+)`;
+
+/**
  * Condition for a query builder over `node`: the node is archived itself or sits below an archived node
  * (archive covers a whole subtree, but only the archived root carries `isArchived`). Live rows only.
  */
@@ -153,7 +169,7 @@ export async function projectIdsOf(q: SqlRunner, ids: number[]): Promise<Map<num
 
 /**
  * Each given project and every project above it (a subproject inherits its parents' grants), with
- * their owners. The walk climbs only through projects: a project is never placed under a task.
+ * their owners, from each project upwards. The walk climbs only through projects: a project is never placed under a task.
  * Sees trashed rows too (a trashed subtree keeps its shape, and restoring it checks the old access).
  */
 export async function projectAncestors(
@@ -169,7 +185,7 @@ export async function projectAncestors(
          SELECT u.start, p.id, p.parentId, p.ownerId, u.depth + 1 FROM up u JOIN nodes p ON p.id = u.parentId
           WHERE p.type = 'project' AND u.depth < ${MAX_TREE_DEPTH}
        )
-       SELECT start, id, ownerId FROM up`,
+       SELECT start, id, ownerId FROM up ORDER BY start, depth`,
       part,
     );
     for (const r of rows) {

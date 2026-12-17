@@ -13,6 +13,8 @@ import {
   Put,
   Request,
 } from '@nestjs/common';
+import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
+import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { DomainEvents } from '../../common/domain-events';
 import { NodeAccessService } from '../node/node-access.service';
 import { NodeService } from '../node/node.service';
@@ -24,6 +26,7 @@ import { AddChecklistItemDto, ChecklistOrderDto, UpdateChecklistItemDto } from '
 export const NOT_A_CHECKLIST = 'This task is not a checklist';
 
 /** The items of a checklist task. Reading needs read access to the task, every change write access. */
+@LimitedTokens('nodes')
 @Controller('tasks/:taskId/checklist')
 export class ChecklistItemController {
   constructor(
@@ -69,6 +72,7 @@ export class ChecklistItemController {
   }
 
   @Post()
+  @TokenNeeds('add')
   async add(
     @Param('taskId', ParseIntPipe) taskId: number,
     @Body() body: AddChecklistItemDto,
@@ -110,6 +114,7 @@ export class ChecklistItemController {
   }
 
   @Delete(':itemId')
+  @TokenNeeds('write')
   async remove(
     @Param('taskId', ParseIntPipe) taskId: number,
     @Param('itemId', ParseIntPipe) itemId: number,

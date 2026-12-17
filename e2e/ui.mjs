@@ -517,10 +517,14 @@ ok('an agent lists the projects with that token', mcpRes.status === 200 && mcpTe
 
 // What an agent changes is in the activity log under its token's name.
 await page.getByLabel('Token Name').fill('OpenClaw');
-await page.getByLabel('Access').selectOption('write');
+const scopeOptions = await page.getByLabel('Access', { exact: true }).locator('option').allInnerTexts();
+ok('a token has four permissions to choose from', scopeOptions.map((x) => x.trim()).filter(Boolean).join() === 'Read,Add,Read & Write,Archive & Delete', scopeOptions.join());
+await page.getByLabel('Access', { exact: true }).selectOption('add');
+ok('...and the chosen one is explained', (await page.getByTestId('token-scope-hint').innerText()).includes('not change or complete anything'));
 await page.getByRole('button', { name: 'Create', exact: true }).click();
 await page.waitForFunction((old) => { const c = document.querySelector('code.token-value'); return c && c.textContent !== old; }, agentToken);
 const writeToken = await page.locator('code.token-value').innerText();
+ok('the list shows the permission of each token', (await page.getByTestId('token-scope').allInnerTexts()).map((x) => x.trim()).sort().join() === 'Add,Read');
 await fetch(mcpUrl, {
   method: 'POST',
   headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${writeToken}` },
@@ -532,6 +536,39 @@ const agentLine = page.locator('[data-activity-action="task.created"]', { hasTex
 await agentLine.waitFor();
 const agentText = await agentLine.innerText();
 ok('the activity log names the agent and its user', /OpenClaw \(API token of \w+\) created task/.test(agentText), agentText);
+
+// A token limited to chosen projects: made, used and changed in the settings page.
+await page.goto(BASE + '/user/settings/api-tokens');
+await page.getByLabel('Token Name').fill('limited agent');
+await page.getByLabel('Only chosen projects').check();
+const createToken = page.getByRole('button', { name: 'Create', exact: true });
+ok('a token limited to nothing cannot be made', await createToken.isDisabled());
+await page.getByLabel('Add a project').selectOption({ label: 'UI Project (shared)' });
+await page.getByLabel('Access to UI Project').selectOption('write');
+await createToken.click();
+const limitedToken = await page.locator('code.token-value').innerText();
+const limitedGet = async (path) => {
+  const res = await fetch(`${BASE}/api${path}`, { headers: { authorization: `Bearer ${limitedToken}` } });
+  return { status: res.status, body: await res.json() };
+};
+const grants = page.getByTestId('token-grants');
+ok('the list shows what the limited token may do', (await grants.innerText()).trim() === 'UI Project: Read & Write', await grants.innerText());
+const reach = await limitedGet('/projects');
+ok('it sees the chosen project and its subproject only', reach.status === 200 && reach.body.map((x) => x.name ?? x.title).sort().join() === 'UI Project,UI Subproject', JSON.stringify(reach.body).slice(0, 300));
+ok('...and not the ideas', (await limitedGet('/ideas')).status === 403);
+await page.getByRole('button', { name: 'Edit access of limited agent' }).click();
+const editForm = page.getByTestId('token-edit');
+const leak = editForm.getByTestId('token-leak-warning');
+const warnedBefore = await leak.count();
+await editForm.getByLabel('Access to Ideas').selectOption('read');
+await leak.waitFor();
+ok('reading private ideas and writing to a shared project gives a warning', warnedBefore === 0);
+await editForm.getByLabel('May comment in UI Project').check();
+await page.screenshot({ path: new URL('./artifacts/token-access.png', import.meta.url).pathname, fullPage: true }).catch(() => {});
+await editForm.getByRole('button', { name: 'Save' }).click();
+await editForm.waitFor({ state: 'detached' });
+await page.waitForFunction(() => document.querySelector('[data-testid=token-grants]')?.textContent.includes('Ideas: Read'));
+ok('its access is changed without a new token', (await grants.innerText()).includes('UI Project: Read & Write, comments') && (await limitedGet('/ideas')).status === 200, await grants.innerText());
 
 await page.goto(BASE + '/user/settings/data-export');
 const [exp] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Download my data")')]);

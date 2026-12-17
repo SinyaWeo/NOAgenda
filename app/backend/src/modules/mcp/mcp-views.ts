@@ -11,7 +11,11 @@ import { formatLocalDate } from './mcp-dates';
 export type Json<T> = { [K in keyof T]: T[K] extends Date | null | undefined ? string | null : T[K] };
 
 export type TaskJson = Json<Node> & Partial<Pick<TaskWithProject, 'projectId' | 'checklistCount' | 'projectDeadline'>>;
-export type ProjectJson = Json<Node> & { access?: string; owner?: Pick<User, 'id' | 'username' | 'name'> };
+export type ProjectJson = Json<Node> & {
+  access?: string;
+  tokenScope?: string;
+  owner?: Pick<User, 'id' | 'username' | 'name'>;
+};
 
 /** The start of a long text, marked as such so an agent does not take it for the whole. */
 function excerpt(text: string, max: number): { text: string; shortened: boolean } {
@@ -61,6 +65,8 @@ export function projectView(project: ProjectJson, timeZone: string) {
     parentProjectId: project.parentId ?? null,
     ...(project.isArchived ? { archived: true } : {}),
     ...(project.access ? { access: project.access } : {}),
+    // Only for a token limited to chosen projects: what this connection itself may do there.
+    ...(project.tokenScope ? { connectionMay: project.tokenScope } : {}),
     ...(project.owner ? { owner: userView(project.owner) } : {}),
   };
 }

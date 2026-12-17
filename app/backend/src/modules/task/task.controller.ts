@@ -16,6 +16,9 @@ import {
   Request,
   Headers,
 } from '@nestjs/common';
+import { usesLimitedToken } from '../../common/request-context';
+import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
+import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { TaskService, TaskFilter, TaskOccurrence, TaskWithProject } from './task.service';
@@ -39,6 +42,7 @@ import {
 
 const MAX_OCCURRENCE_RANGE_MS = 100 * 24 * 3600 * 1000;
 
+@LimitedTokens('nodes')
 @Controller('tasks')
 export class TaskController {
   constructor(
@@ -104,6 +108,7 @@ export class TaskController {
 
   /** With an `Idempotency-Key` (a change queued offline), sending it again returns the task created the first time. */
   @Post()
+  @TokenNeeds('add')
   create(
     @Body() body: TaskCreateDto,
     @Request() req: AuthRequest,
@@ -115,14 +120,17 @@ export class TaskController {
       key,
       () => this.createTask(body, req),
       (task) => task.id,
-      (id) => this.requireTask(id),
+      async (id) => {
+        if (usesLimitedToken()) await this.access.assertRead(req.user.userId, id);
+        return this.requireTask(id);
+      },
     );
   }
 
   private async createTask(body: TaskCreateDto, req: AuthRequest): Promise<Node> {
     const { assigneeId, inbox, ...rest } = body;
     const data = this.taskService.normalizeTaskPayload(this.access.sanitize(rest));
-    await this.access.assertCanUseAsParent(req.user.userId, data.parentId);
+    await this.access.assertCanUseAsParent(req.user.userId, data.parentId, NodeType.TASK);
     const assignee = assigneeId ?? req.user.userId;
     if (assignee !== req.user.userId) await this.assertCanAssign(req.user.userId, assignee, data.parentId);
     // Only a task captured without a parent goes to the Inbox; one with a project is already sorted.
@@ -155,7 +163,8 @@ export class TaskController {
     const allowed =
       parentId != null
         ? (await this.access.level(assigneeId, Number(parentId))) >= Access.READ
-        : await this.teams.isSelfOrManagedTeamMember(callerId, assigneeId);
+        : // This opens the task to them, and a limited API token shares nothing.
+          !usesLimitedToken() && (await this.teams.isSelfOrManagedTeamMember(callerId, assigneeId));
     if (!allowed) throw new ForbiddenException('You cannot assign this task to that user');
   }
 
@@ -225,6 +234,7 @@ export class TaskController {
   }
 
   @Put(':id/duplicate')
+  @TokenNeeds('add')
   async duplicate(@Param('id') id: number, @Request() req: AuthRequest): Promise<Node> {
     await this.requireTask(id);
     await this.access.assertWrite(req.user.userId, Number(id));

@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, Not, Repository } from 'typeorm';
 import { diffFields } from '../../common/diff-fields';
 import { omit } from '../../common/omit';
+import { tokenLimitOf, usesLimitedToken } from '../../common/request-context';
 import { sqlRunner } from '../../common/sql';
 import { existsSync, unlink } from 'fs';
 import { resolve } from 'path';
@@ -21,6 +22,7 @@ import {
   trashedBefore,
   unmarkTrashed,
   UNDER_ARCHIVED_SQL,
+  IN_TOKEN_REACH_SQL,
   VISIBLE_TO_USER_SQL,
 } from './node-sql';
 import { isRecurring, recurrenceOnCompletion } from './node-recurrence';
@@ -114,6 +116,12 @@ export class NodeService {
       // below a project the user owns or was granted (directly or via a team), or
       // below a personal top-level task they created or are assigned to. Any depth; cycle-safe (UNION).
       qb.andWhere(VISIBLE_TO_USER_SQL, { uid: filter.userId });
+      const token = tokenLimitOf(filter.userId);
+      if (token) {
+        const { projects, personal } = token.limit;
+        // An empty list is not valid SQL, and no node has the id 0.
+        qb.andWhere(IN_TOKEN_REACH_SQL, { tokenProjects: [0, ...projects.keys()], tokenPersonal: personal ? 1 : 0 });
+      }
     }
 
     const archived = filter.archived ?? 'hide';
@@ -190,6 +198,8 @@ export class NodeService {
 
   async findById(id: number): Promise<Node | null> {
     const node = await this.nodeRepository.findOne({ where: { id }, relations: { parent: true, children: true } });
+    // The project above may be outside what a limited API token can reach; its id is all such a token learns.
+    if (node?.type === NodeType.PROJECT && usesLimitedToken()) delete node.parent;
     if (node?.children) node.children = node.children.filter((c) => c.type !== NodeType.IDEA);
     return node;
   }

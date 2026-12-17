@@ -138,7 +138,7 @@ const createTask = defineTool({
   description:
     "Create a task in a project, as a subtask of another task, or (with neither) as the user's personal task. " +
     'It is assigned to the user.',
-  write: true,
+  needs: 'add',
   input: z.strictObject({
     title,
     description: description.optional(),
@@ -180,7 +180,7 @@ const updateTask = defineTool({
     'Change a task; fields left out stay as they are, null clears one. Set status to "done" to complete it. ' +
     'To move it, set projectId, parentTaskId, or toPersonal. Completing a repeating task reopens it with the next ' +
     'due date, so it comes back open.',
-  write: true,
+  needs: 'write',
   destructive: true,
   input: z.strictObject({
     taskId: id('The task'),
@@ -221,7 +221,7 @@ const deleteTask = defineTool({
   description:
     'Move a task and its subtasks to the trash, from where the user can restore them for a limited time. ' +
     'To finish a task use update_task with status "done" instead.',
-  write: true,
+  needs: 'delete',
   destructive: true,
   input: z.strictObject({ taskId: id('The task') }),
   run: async ({ taskId }, { api }) => {
@@ -233,8 +233,9 @@ const deleteTask = defineTool({
 const addComment = defineTool({
   name: 'add_comment',
   title: 'Comment on a task',
+  area: 'comments',
   description: "Add a comment under the user's name. The task's creator and assignee are notified.",
-  write: true,
+  needs: 'write',
   input: z.strictObject({ taskId: id('The task'), content: z.string().trim().min(1).max(10000) }),
   run: async ({ taskId, content }, ctx) => {
     await loadTask(taskId, ctx);
@@ -249,7 +250,7 @@ const assignTask = defineTool({
   description:
     'Assign a task to one person, replacing the current assignee; they are notified. null removes the assignee. ' +
     'Find people with list_assignable_users.',
-  write: true,
+  needs: 'write',
   destructive: true,
   idempotent: true,
   multiUserOnly: true,
@@ -270,7 +271,7 @@ const changeTaskLabels = defineTool({
   name: 'change_task_labels',
   title: 'Change the labels of a task',
   description: 'Add labels to a task or remove them, by id (see list_labels). Returns the labels it has afterwards.',
-  write: true,
+  needs: 'write',
   destructive: true,
   idempotent: true,
   input: z.strictObject({
@@ -294,7 +295,7 @@ const addChecklistItems = defineTool({
   name: 'add_checklist_items',
   title: 'Add checklist items',
   description: 'Add items at the end of a checklist task (a task with isChecklist; switch it on with update_task).',
-  write: true,
+  needs: 'add',
   input: z.strictObject({
     taskId: id('The checklist task'),
     items: z.array(z.string().trim().min(1).max(MAX_CHECKLIST_TITLE)).min(1).max(50),
@@ -309,7 +310,7 @@ const updateChecklistItem = defineTool({
   name: 'update_checklist_item',
   title: 'Tick or rename a checklist item',
   description: 'Tick an item off (done: true), untick it, or change its text. Item ids come from get_task.',
-  write: true,
+  needs: 'write',
   destructive: true,
   idempotent: true,
   input: z.strictObject({

@@ -13,6 +13,9 @@ import {
   BadRequestException,
   Request,
 } from '@nestjs/common';
+import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
+import type { TokenScope } from '../../common/token-scope';
+import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { NodeService, NodeFilter } from './node.service';
 import { NodeAccessService } from './node-access.service';
 import { Permission } from '../project-user/project-user.entity';
@@ -21,8 +24,10 @@ import { archiveScope, NodeCreateDto, NodeUpdateDto, NodeMoveDto, NodeListQueryD
 import { Node, NodeType } from './node.entity';
 
 /** A node as returned to the client; projects also carry the caller's permission on them. */
-type NodeWithAccess = Node & { access?: Permission };
+/** `tokenScope`: what the API token may do there, when it is limited to chosen projects. */
+type NodeWithAccess = Node & { access?: Permission; tokenScope?: TokenScope };
 
+@LimitedTokens('nodes')
 @Controller('nodes')
 export class NodeController {
   constructor(
@@ -47,7 +52,14 @@ export class NodeController {
     const projects = nodes.filter((n) => n.type === NodeType.PROJECT);
     if (projects.length) {
       const perms = await this.access.projectPermissions(req.user.userId, projects);
-      for (const p of projects) p.access = perms.get(p.id);
+      const scopes = await this.access.tokenScopes(
+        req.user.userId,
+        projects.map((p) => p.id),
+      );
+      for (const p of projects) {
+        p.access = perms.get(p.id);
+        if (scopes) p.tokenScope = scopes.get(p.id);
+      }
     }
     return nodes;
   }
@@ -78,12 +90,13 @@ export class NodeController {
   }
 
   @Post()
+  @TokenNeeds('add')
   async create(@Body() body: NodeCreateDto, @Request() req: AuthRequest): Promise<Node> {
     if (body.type !== NodeType.PROJECT && body.type !== NodeType.TASK) {
       throw new BadRequestException('type must be "project" or "task"');
     }
     const data: Partial<Node> = normalizeParentRefs(this.access.sanitize(body));
-    await this.access.assertCanUseAsParent(req.user.userId, data.parentId);
+    await this.access.assertCanUseAsParent(req.user.userId, data.parentId, body.type);
     if (body.type === NodeType.PROJECT) await this.access.assertProjectParent(data.parentId);
     if (body.type === NodeType.PROJECT) {
       data.ownerId = req.user.userId;
@@ -113,13 +126,14 @@ export class NodeController {
   }
 
   @Put(':id/duplicate')
+  @TokenNeeds('add')
   async duplicate(@Param('id') id: number, @Request() req: AuthRequest): Promise<Node> {
     const source = await this.nodeService.findById(Number(id));
     if (!source) throw new NotFoundException();
     // A copy of a task lands in the same project, so it needs write access there.
     if (source.type === NodeType.PROJECT) await this.access.assertRead(req.user.userId, source.id);
     else await this.access.assertWrite(req.user.userId, source.id);
-    await this.access.assertCanUseAsParent(req.user.userId, source.parentId);
+    await this.access.assertCanUseAsParent(req.user.userId, source.parentId, source.type);
     const node = await this.nodeService.duplicate(Number(id), req.user.userId);
     if (!node) throw new NotFoundException();
     return node;
@@ -137,6 +151,7 @@ export class NodeController {
   }
 
   @Patch(':id/archive')
+  @TokenNeeds('delete')
   async archive(@Param('id') id: number, @Request() req: AuthRequest): Promise<Node> {
     const existing = await this.nodeService.findById(Number(id));
     if (!existing) throw new NotFoundException();
@@ -147,6 +162,7 @@ export class NodeController {
   }
 
   @Patch(':id/unarchive')
+  @TokenNeeds('delete')
   async unarchive(@Param('id') id: number, @Request() req: AuthRequest): Promise<Node> {
     const existing = await this.nodeService.findById(Number(id));
     if (!existing) throw new NotFoundException();
