@@ -1,4 +1,5 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { RequestContextMiddleware } from './common/request-context';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
@@ -56,6 +57,7 @@ import { AdminModule } from './modules/admin/admin.module';
 import { EventsModule } from './common/domain-events';
 import { AppSettingsModule } from './modules/app-settings/app-settings.module';
 import { SingleUserModule } from './modules/single-user/single-user.module';
+import { McpModule } from './modules/mcp/mcp.module';
 import { MailModule } from './modules/mail/mail.module';
 
 @Module({
@@ -131,6 +133,7 @@ import { MailModule } from './modules/mail/mail.module';
     EventsModule,
     AppSettingsModule,
     SingleUserModule,
+    McpModule,
   ],
   controllers: [AppController],
   providers: [
@@ -146,4 +149,8 @@ import { MailModule } from './modules/mail/mail.module';
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestContextMiddleware).forRoutes('{*path}');
+  }
+}

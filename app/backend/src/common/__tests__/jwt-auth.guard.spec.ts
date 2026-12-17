@@ -1,6 +1,7 @@
 import { ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard';
+import { ALLOW_READ_ONLY_TOKEN_KEY } from '../decorators/allow-read-only-token.decorator';
 import { UserRole } from '../../modules/user/user-role.enum';
 import type { AuthUser } from '../auth-user';
 import { asMock } from './test-utils';
@@ -41,6 +42,11 @@ describe('JwtAuthGuard.handleRequest', () => {
   it('a read-write token may change data', () => {
     for (const m of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])
       expect(() => guard.handleRequest(null, token('write'), null, ctx(m))).not.toThrow();
+  });
+  it('a read-only token may POST only to a route marked @AllowReadOnlyToken()', () => {
+    const marked = ctx('POST');
+    Reflect.defineMetadata(ALLOW_READ_ONLY_TOKEN_KEY, true, marked.getHandler());
+    expect(() => guard.handleRequest(null, token('read'), null, marked)).not.toThrow();
   });
   it('a token with an unknown scope is treated as read-only', () => {
     expect(() => guard.handleRequest(null, { ...token('write'), apiTokenScope: 'admin' }, null, ctx('POST'))).toThrow(

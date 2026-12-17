@@ -4,6 +4,7 @@ export const messages = {
 	'activity.empty': 'No activity recorded yet.',
 	'activity.loadFailed': 'Could not load the activity log.',
 	'activity.loadMore': 'Load more',
+	'activity.viaToken': '{token} (API token of {user})',
 	'activity.untitled': 'untitled',
 	'activity.noValue': '—',
 	'activity.valueChanged': '{field} changed',

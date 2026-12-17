@@ -117,7 +117,9 @@ export const messages = {
 	'settings.tokens.created': "Token created — copy it now, it won't be shown again:",
 	'settings.tokens.createTitle': 'Create New Token',
 	'settings.tokens.name': 'Token Name',
-	'settings.tokens.namePlaceholder': 'e.g. CI/CD token',
+	'settings.tokens.namePlaceholder': 'e.g. OpenClaw',
+	'settings.tokens.nameHint':
+		'Name it after the agent or tool that will use it: the activity log shows this name with every change it makes, also to others who can see the item.',
 	'settings.tokens.expiry': 'Expiry',
 	'settings.tokens.access': 'Access',
 	'settings.tokens.scope.read': 'Read only (can only view data)',
@@ -130,6 +132,15 @@ export const messages = {
 	'settings.tokens.metaUsed': 'Created {created} · Expires {expires} · Last used {used}',
 	'settings.tokens.never': 'Never',
 	'settings.tokens.empty': 'No API tokens yet. Create one above.',
+	'settings.mcp.title': 'Connect an AI agent',
+	'settings.mcp.intro':
+		'Agents that support MCP (OpenClaw, Claude Code and others) can work with your projects, tasks and ideas. Add this address to the agent as a “Streamable HTTP” server:',
+	'settings.mcp.address': 'MCP server address',
+	'settings.mcp.copied': 'Address copied',
+	'settings.mcp.auth': 'The agent signs in with an API token created above, sent in this header:',
+	'settings.mcp.headerValue': 'Authorization: Bearer <your token>',
+	'settings.mcp.scope':
+		'With a read-only token the agent can only look. With a read & write token it can also change things in your name, including moving tasks to the trash. What it reads is sent to the AI service the agent uses.',
 
 	'settings.sessions.title': 'Active Sessions',
 	'settings.sessions.unknownClient': 'Unknown client',

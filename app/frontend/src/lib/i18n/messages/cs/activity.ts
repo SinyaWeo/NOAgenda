@@ -7,6 +7,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'activity.empty': 'Zatím nebyla zaznamenána žádná aktivita.',
 	'activity.loadFailed': 'Historii změn se nepodařilo načíst.',
 	'activity.loadMore': 'Načíst další',
+	'activity.viaToken': '{token} (API token uživatele {user})',
 	'activity.untitled': 'bez názvu',
 	'activity.noValue': '—',
 	'activity.valueChanged': 'Změněno: {field}',

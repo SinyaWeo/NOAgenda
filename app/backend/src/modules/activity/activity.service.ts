@@ -20,7 +20,8 @@ export interface ActivityEntry {
   nodeType: string;
   nodeTitle: string | null;
   projectId: number | null;
-  actor: { id: number | null; username: string | null };
+  /** `apiToken`: the name of the API token it was done with, when it was an agent or a script of theirs. */
+  actor: { id: number | null; username: string | null; apiToken: string | null };
   changes: Record<string, unknown> | null;
 }
 
@@ -100,6 +101,7 @@ export class ActivityService implements OnModuleInit, OnModuleDestroy {
       projectId,
       actorId: e.actorId ?? null,
       actorName: await this.usernameOf(e.actorId),
+      apiTokenName: e.apiTokenName ?? null,
       ownerId: await this.ownerOf(e, projectId),
       nodeType,
       nodeTitle: typeof title === 'string' ? title.slice(0, MAX_TITLE) : null,
@@ -145,7 +147,7 @@ export class ActivityService implements OnModuleInit, OnModuleDestroy {
       nodeType: a.nodeType,
       nodeTitle: a.nodeTitle,
       projectId: a.projectId,
-      actor: { id: a.actorId, username: a.actorName },
+      actor: { id: a.actorId, username: a.actorName, apiToken: a.apiTokenName },
       changes: a.changes,
     };
   }

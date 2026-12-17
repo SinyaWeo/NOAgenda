@@ -1,4 +1,5 @@
 import { Global, Injectable, Module } from '@nestjs/common';
+import { currentUser } from './request-context';
 
 /** Something that happened to a task, project or comment. Subscribers (e.g. webhook delivery) react to it. */
 export interface DomainEvent {
@@ -14,6 +15,8 @@ export interface DomainEvent {
   owner?: number | null;
   /** Who did it (the signed-in user), when known. Recorded in the activity log. */
   actorId?: number | null;
+  /** The API token it was done with (an agent or a script), filled in by `emit`; null: by the person in the app. */
+  apiTokenName?: string | null;
   /** What changed: `{ field: { from, to } }` for an update, or a few facts (e.g. `descendants`) for a delete. */
   changes?: Record<string, unknown>;
   /** The node's title or name, for events whose `data` is not the node itself. */
@@ -37,7 +40,8 @@ export class DomainEvents {
     this.handlers.push(handler);
   }
 
-  emit(event: DomainEvent): void {
+  emit(raised: DomainEvent): void {
+    const event = { ...raised, apiTokenName: raised.apiTokenName ?? currentUser()?.apiTokenName ?? null };
     for (const handler of this.handlers) {
       try {
         void Promise.resolve(handler(event)).catch(() => undefined);

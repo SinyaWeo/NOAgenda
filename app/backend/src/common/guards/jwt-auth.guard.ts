@@ -4,6 +4,7 @@ import type { AuthUser } from '../auth-user';
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
+import { ALLOW_READ_ONLY_TOKEN_KEY } from '../decorators/allow-read-only-token.decorator';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 import { UserRole } from '../../modules/user/user-role.enum';
 
@@ -13,7 +14,8 @@ export const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 /**
  * Global guard: every route needs a valid session JWT or API token unless it is marked
  * @Public(). It also applies the API-token rules in one place:
- *  - a read-only token may only use safe methods (GET/HEAD/OPTIONS);
+ *  - a read-only token may only use safe methods (GET/HEAD/OPTIONS), except on a route marked
+ *    @AllowReadOnlyToken() (the MCP endpoint, whose tools come back through this guard);
  *  - no token, whatever its scope, may reach an admin-only route.
  */
 @Injectable()
@@ -40,7 +42,12 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     if (err || !user) throw err || new UnauthorizedException();
     if (user.viaApiToken) {
       const req = context.switchToHttp().getRequest<Request>();
-      if (user.apiTokenScope !== 'write' && !SAFE_METHODS.has(String(req.method).toUpperCase())) {
+      const readOnlyAllowed = this.reflector.getAllAndOverride<boolean>(ALLOW_READ_ONLY_TOKEN_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ]);
+      const changes = !SAFE_METHODS.has(String(req.method).toUpperCase());
+      if (user.apiTokenScope !== 'write' && changes && !readOnlyAllowed) {
         throw new ForbiddenException('This API token is read-only');
       }
       const roles = this.reflector.getAllAndOverride<UserRole[]>(ROLES_KEY, [context.getHandler(), context.getClass()]);

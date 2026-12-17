@@ -9,6 +9,8 @@ export interface AuthUser {
   sessionId?: number;
   apiTokenId?: number;
   apiTokenScope?: string;
+  /** What the user called the token: shown in the activity log as who made a change. */
+  apiTokenName?: string;
   viaApiToken?: boolean;
   /** Must use two-factor authentication and has not set it up (see MfaEnrollmentGuard). */
   mfaMissing?: boolean;

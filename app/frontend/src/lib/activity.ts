@@ -24,7 +24,9 @@ function text(v: unknown): string {
 
 /** One sentence: who did what to which task or project. Names come from the entry itself, so they survive deletions. */
 export function describeActivity(e: ActivityEntry, t: Translate): string {
-	const actor = e.actor.username ?? t('common.unknown');
+	const user = e.actor.username ?? t('common.unknown');
+	// An agent is named first, but always with its user: a token can be given any name, even someone else's.
+	const actor = e.actor.apiToken ? t('activity.viaToken', { token: e.actor.apiToken, user }) : user;
 	const title = e.nodeTitle ?? t('activity.untitled');
 	const base: Params = { actor, title };
 	const say = (key: string, extra: Params = {}) => t(k(`activity.action.${key}`), { ...base, ...extra });

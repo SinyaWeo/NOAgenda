@@ -442,6 +442,26 @@ advice, so have them reviewed before you accept real users.
 - **API tokens** (Settings > API tokens): shown once, stored hashed, usable as `Authorization: Bearer noa_...`. Each has a
   **scope**: *read only* (GET requests only; the default) or *read & write*. Neither can use admin endpoints, change
   passwords/emails, manage sessions or create tokens. Tokens created before scopes existed became read & write.
+- **MCP server** (`POST /api/mcp`, Streamable HTTP, no setup needed): AI agents connect with an API token and can list, read,
+  create and change projects, tasks, comments, labels and ideas. Every tool calls the normal REST API with that same token,
+  so an agent has exactly the token's rights: a read-only token is offered reading tools only. There are no tools for
+  deleting projects, sharing, teams, files or account settings. Sessions are refused (tokens only), requests from other web
+  origins too, each token is limited to 120 requests a minute, and it is off on the demo. The activity log shows each change under the token's name and its user. Deleting the token disconnects the
+  agent. Examples (the address is shown in Settings > API tokens):
+
+  ```bash
+  claude mcp add --transport http noagenda https://example.net/api/mcp --header "Authorization: Bearer noa_..."
+  ```
+
+  OpenClaw (`openclaw.json`; check the MCP page of the docs for your version):
+
+  ```json
+  { "mcp": { "servers": { "noagenda": {
+    "url": "https://example.net/api/mcp",
+    "transport": "streamable-http",
+    "headers": { "Authorization": "Bearer noa_..." }
+  } } } }
+  ```
 - **User lookup**: there is no "list all users" endpoint. Adding members uses a search (at least 3 characters, 10 results,
   username and display name only, 30 requests per minute). Registration says "username or email already in use" without
   saying which.
@@ -515,6 +535,8 @@ Copy `app/backend/.env.example` and `app/frontend/.env.example` first.
 - `app/backend/scripts/hardening-smoke.py` — default-deny routes, API-token scopes, search-only user lookup, upload checks and quota,
   webhook SSRF guard, per-address lockout, join-table uniqueness. Needs the API started with `TRUST_PROXY=1`,
   `USER_STORAGE_QUOTA_MB=1` and `LOGIN_RATE_LIMIT=100` (see the file header).
+- `app/backend/scripts/mcp-smoke.py` — the MCP server: who may connect, tools per token scope, what each tool does, dates in
+  the user's time zone, and that an agent cannot reach another user's data.
 - `app/backend/scripts/validation-account-smoke.py` — input validation, error handling, data export, and the full
   account purge (including that other users' data is untouched). Needs `LOGIN_RATE_LIMIT=100`,
   `DELETION_REQUEST_LIMIT=100` (default 5 per hour per IP), `ACCOUNT_PURGE_INTERVAL_SECONDS=3` and a way to run SQL (see the file header).

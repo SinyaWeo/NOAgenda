@@ -46,6 +46,12 @@ describe('describeActivity', () => {
 		expect(describeActivity(entry({ action: 'task.created' }), en)).toBe('alice created task “Write docs”');
 	});
 
+	it('names the API token of an agent, together with its user', () => {
+		const e = entry({ action: 'task.created', actor: { id: 2, username: 'alice', apiToken: 'OpenClaw' } });
+		expect(describeActivity(e, en)).toBe('OpenClaw (API token of alice) created task “Write docs”');
+		expect(describeActivity(e, cs)).toContain('OpenClaw (API token uživatele alice)');
+	});
+
 	it('survives a deleted user and an untitled item', () => {
 		const e = entry({
 			action: 'project.created',

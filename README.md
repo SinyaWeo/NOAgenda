@@ -26,6 +26,8 @@ A self-hosted task and project management app: projects, tasks, kanban boards, t
 - **Activity log**: an audit trail of changes to tasks and projects
 - **Organization**: labels, saved filters, search across tasks and projects
 - **Reminders** and **webhooks** for integrations, plus **API tokens** (read-only or read & write)
+- **AI agents**: a built-in MCP server (`/api/mcp`) lets OpenClaw, Claude Code and other agents work with your projects,
+  tasks and ideas through an API token, with exactly that user's rights (see [DEPLOYMENT.md](DEPLOYMENT.md))
 - **Attachments** with per-user storage quotas, and a data export for every account
 - **Sign-in options**: two-factor authentication with an authenticator app, and single sign-on with Google, Microsoft
   Entra ID, Keycloak or any OpenID Connect provider (several at once; it signs in existing accounts only)

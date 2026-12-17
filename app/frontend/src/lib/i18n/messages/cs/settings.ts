@@ -118,7 +118,9 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.tokens.created': 'Token byl vytvořen. Zkopírujte si ho hned, už se znovu nezobrazí:',
 	'settings.tokens.createTitle': 'Vytvořit nový token',
 	'settings.tokens.name': 'Název tokenu',
-	'settings.tokens.namePlaceholder': 'např. token pro CI/CD',
+	'settings.tokens.namePlaceholder': 'např. OpenClaw',
+	'settings.tokens.nameHint':
+		'Pojmenujte ho podle agenta nebo nástroje, který ho bude používat: záznam aktivity ukazuje tento název u každé změny, kterou provede, i ostatním, kdo položku vidí.',
 	'settings.tokens.expiry': 'Platnost do',
 	'settings.tokens.access': 'Přístup',
 	'settings.tokens.scope.read': 'Jen čtení (data lze pouze zobrazit)',
@@ -131,6 +133,15 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.tokens.metaUsed': 'Vytvořeno {created} · Platí do: {expires} · Naposledy použito {used}',
 	'settings.tokens.never': 'Bez omezení',
 	'settings.tokens.empty': 'Zatím žádné API tokeny. Vytvořte je výše.',
+	'settings.mcp.title': 'Připojit AI agenta',
+	'settings.mcp.intro':
+		'Agenti s podporou MCP (OpenClaw, Claude Code a další) mohou pracovat s vašimi projekty, úkoly a nápady. Přidejte do agenta tuto adresu jako server typu „Streamable HTTP“:',
+	'settings.mcp.address': 'Adresa MCP serveru',
+	'settings.mcp.copied': 'Adresa zkopírována',
+	'settings.mcp.auth': 'Agent se přihlašuje API tokenem vytvořeným výše, který posílá v této hlavičce:',
+	'settings.mcp.headerValue': 'Authorization: Bearer <váš token>',
+	'settings.mcp.scope':
+		'S tokenem jen pro čtení může agent pouze prohlížet. S tokenem pro čtení a zápis může také měnit data vaším jménem, včetně přesunu úkolů do koše. Co přečte, se odesílá službě AI, kterou agent používá.',
 
 	'settings.sessions.title': 'Aktivní přihlášení',
 	'settings.sessions.unknownClient': 'Neznámý klient',

@@ -25,6 +25,10 @@ export class Activity extends BaseEntity {
   @Column({ type: 'varchar', length: 100, nullable: true })
   actorName!: string | null;
 
+  /** The API token the actor's agent or script used, by the name they gave it; null: the actor did it in the app. */
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  apiTokenName!: string | null;
+
   /** The project's owner (or a personal task's creator): who may still read the entry once the project is gone. */
   @Column({ type: 'int', nullable: true })
   ownerId!: number | null;

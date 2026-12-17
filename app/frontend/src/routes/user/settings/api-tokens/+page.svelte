@@ -2,9 +2,12 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { t, fmt } from '#lib/i18n/index.js';
 	import { onMount } from 'svelte';
-	import { apiGetAuth, apiPostAuth, apiDeleteAuth } from '#lib/api.js';
+	import { browser } from '$app/env';
+	import { page } from '$app/state';
+	import { API_BASE, apiGetAuth, apiPostAuth, apiDeleteAuth } from '#lib/api.js';
 	import { Alert, Button, Card, Input, Label, Select } from 'flowbite-svelte';
 	import { ApiKeyOutline } from 'flowbite-svelte-icons';
+	import { demoMode } from '#lib/appConfig.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import type { ApiTokenInfo, TokenScope } from '#lib/types.js';
@@ -17,6 +20,18 @@
 	let newTokenExpiry = $state('');
 	let newTokenScope = $state<TokenScope>('read');
 	let createdToken = $state('');
+
+	// The API may be served from this site (`/api`) or from an address of its own.
+	let mcpUrl = $derived(browser ? new URL(`${API_BASE}/mcp`, page.url.origin).href : '');
+
+	async function copyMcpUrl() {
+		try {
+			await navigator.clipboard.writeText(mcpUrl);
+			showToast(t('settings.mcp.copied'));
+		} catch {
+			// Clipboard blocked: the address stays visible and selectable.
+		}
+	}
 
 	function expiresText(v: string | null | undefined): string {
 		return v ? fmt.date(v) : t('settings.tokens.never');
@@ -116,7 +131,8 @@
 				</div>
 				<Button type="submit">{t('common.create')}</Button>
 			</form>
-			<p class="text-xs text-gray-500 dark:text-gray-400 mt-3 mb-0">
+			<p class="text-xs text-gray-500 dark:text-gray-400 mt-3 mb-0">{t('settings.tokens.nameHint')}</p>
+			<p class="text-xs text-gray-500 dark:text-gray-400 mt-2 mb-0">
 				{t('settings.tokens.limits')}
 			</p>
 		</Card>
@@ -171,4 +187,25 @@
 			</div>
 		{/if}
 	</div>
+
+	{#if !demoMode.current}
+		<Card class="max-w-none self-start" data-testid="mcp-card">
+			<h2 class="text-base font-semibold text-gray-900 dark:text-white mb-3">
+				{t('settings.mcp.title')}
+			</h2>
+			<p class="text-sm text-gray-700 dark:text-gray-300 mb-3">{t('settings.mcp.intro')}</p>
+			<div class="flex flex-wrap gap-3 items-end mb-4">
+				<div class="flex-1 min-w-40">
+					<Label for="mcp-url" class="mb-1">{t('settings.mcp.address')}</Label>
+					<Input id="mcp-url" type="text" readonly value={mcpUrl} class="font-mono" />
+				</div>
+				<Button color="alternative" onclick={copyMcpUrl}>{t('settings.calendar.copy')}</Button>
+			</div>
+			<p class="text-sm text-gray-700 dark:text-gray-300 mb-1">{t('settings.mcp.auth')}</p>
+			<code class="block break-all font-mono text-sm text-gray-900 dark:text-white mb-4">
+				{t('settings.mcp.headerValue')}
+			</code>
+			<p class="text-xs text-gray-500 dark:text-gray-400 mb-0">{t('settings.mcp.scope')}</p>
+		</Card>
+	{/if}
 </div>

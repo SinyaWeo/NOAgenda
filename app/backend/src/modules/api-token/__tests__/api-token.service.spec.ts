@@ -67,7 +67,15 @@ describe('ApiTokenService', () => {
   });
 
   describe('authenticate', () => {
-    const row = { id: 2, username: 'ann', role: 'user', tokenId: 8, scope: 'write', lastUsedAt: null };
+    const row = {
+      id: 2,
+      username: 'ann',
+      role: 'user',
+      tokenId: 8,
+      tokenName: 'OpenClaw',
+      scope: 'write',
+      lastUsedAt: null,
+    };
 
     it('rejects tokens without the prefix without querying', async () => {
       const { svc, repo } = build();
@@ -93,6 +101,7 @@ describe('ApiTokenService', () => {
         username: 'ann',
         role: 'user',
         tokenId: 8,
+        tokenName: 'OpenClaw',
         scope: 'write',
         mfaMissing: false,
       });

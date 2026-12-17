@@ -34,6 +34,7 @@ class JwtOrApiTokenStrategy extends Strategy {
                 role: u.role as UserRole,
                 apiTokenId: u.tokenId,
                 apiTokenScope: u.scope,
+                apiTokenName: u.tokenName,
                 viaApiToken: true,
                 mfaMissing: u.mfaMissing,
               })

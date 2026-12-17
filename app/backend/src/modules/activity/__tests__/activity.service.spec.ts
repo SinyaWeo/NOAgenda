@@ -54,6 +54,16 @@ describe('ActivityService.record', () => {
     });
   });
 
+  it('stores the API token an agent used, and none for a change made in the app', async () => {
+    const { svc, saved } = build();
+    await svc.record(taskEvent({ apiTokenName: 'OpenClaw' }));
+    await svc.record(taskEvent());
+    expect(saved.map((r) => [r.actorName, r.apiTokenName])).toEqual([
+      ['alice', 'OpenClaw'],
+      ['alice', null],
+    ]);
+  });
+
   it('skips an update that changed nothing', async () => {
     const { svc, repo } = build();
     await expect(svc.record(taskEvent({ changes: {} }))).resolves.toBeNull();

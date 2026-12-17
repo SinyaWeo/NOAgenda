@@ -202,7 +202,8 @@ export interface ActivityEntry {
 	nodeType: 'task' | 'project' | 'idea';
 	nodeTitle: string | null;
 	projectId: number | null;
-	actor: { id: number | null; username: string | null };
+	/** `apiToken`: the name of the API token used, when an agent or a script of theirs did it. */
+	actor: { id: number | null; username: string | null; apiToken?: string | null };
 	changes: Record<string, unknown> | null;
 }
 

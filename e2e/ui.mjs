@@ -500,6 +500,39 @@ await page.goto(BASE + '/user/settings/sessions');
 await page.waitForFunction(() => document.body.innerText.includes('This device'));
 ok('sessions page marks the current device', true);
 
+// The MCP server for AI agents: its address is shown, and a token works there through the real proxy.
+await page.goto(BASE + '/user/settings/api-tokens');
+const mcpUrl = await page.getByLabel('MCP server address').inputValue();
+ok('the API token page shows the MCP address', mcpUrl === `${BASE}/api/mcp`, mcpUrl);
+await page.getByLabel('Token Name').fill('e2e agent');
+await page.getByRole('button', { name: 'Create', exact: true }).click();
+const agentToken = await page.locator('code.token-value').innerText();
+const mcpRes = await fetch(mcpUrl, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${agentToken}` },
+  body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_projects', arguments: {} } }),
+});
+const mcpText = await mcpRes.text();
+ok('an agent lists the projects with that token', mcpRes.status === 200 && mcpText.includes('projects') && !mcpText.includes('isError'), mcpText.slice(0, 200));
+
+// What an agent changes is in the activity log under its token's name.
+await page.getByLabel('Token Name').fill('OpenClaw');
+await page.getByLabel('Access').selectOption('write');
+await page.getByRole('button', { name: 'Create', exact: true }).click();
+await page.waitForFunction((old) => { const c = document.querySelector('code.token-value'); return c && c.textContent !== old; }, agentToken);
+const writeToken = await page.locator('code.token-value').innerText();
+await fetch(mcpUrl, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${writeToken}` },
+  body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'create_task', arguments: { title: 'Made by an agent' } } }),
+});
+await page.waitForTimeout(1000); // activity is written asynchronously
+await page.goto(BASE + '/activity');
+const agentLine = page.locator('[data-activity-action="task.created"]', { hasText: 'Made by an agent' });
+await agentLine.waitFor();
+const agentText = await agentLine.innerText();
+ok('the activity log names the agent and its user', /OpenClaw \(API token of \w+\) created task/.test(agentText), agentText);
+
 await page.goto(BASE + '/user/settings/data-export');
 const [exp] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("Download my data")')]);
 const expJson = JSON.parse(fs.readFileSync(await exp.path(), 'utf8'));

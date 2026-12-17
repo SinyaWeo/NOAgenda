@@ -13,6 +13,7 @@ export interface ApiTokenUser {
   username: string;
   role: string;
   tokenId: number;
+  tokenName: string;
   scope: 'read' | 'write';
   /** Must use two-factor authentication and has not set it up. */
   mfaMissing: boolean;
@@ -57,7 +58,7 @@ export class ApiTokenService {
     if (!raw.startsWith(API_TOKEN_PREFIX)) return null;
     const rows: (Omit<ApiTokenUser, 'mfaMissing'> & { lastUsedAt: Date | null; mfaMissing: unknown })[] =
       await this.repo.manager.query(
-        `SELECT u.id AS id, u.username AS username, u.role AS role, t.id AS tokenId, t.scope AS scope,
+        `SELECT u.id AS id, u.username AS username, u.role AS role, t.id AS tokenId, t.name AS tokenName, t.scope AS scope,
                 t.lastUsedAt AS lastUsedAt, ${mfaMissingSql('u')} AS mfaMissing
          FROM api_tokens t JOIN users u ON u.id = t.userId
         WHERE t.token = ? AND u.isLocked = 0 AND (t.expiresAt IS NULL OR t.expiresAt > ?)`,
@@ -74,6 +75,7 @@ export class ApiTokenService {
       username: row.username,
       role: row.role,
       tokenId: row.tokenId,
+      tokenName: row.tokenName,
       scope: row.scope === 'write' ? 'write' : 'read',
       mfaMissing: Number(row.mfaMissing) === 1,
     };
