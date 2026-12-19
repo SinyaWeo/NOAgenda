@@ -27,3 +27,49 @@ export const isObject = (v: unknown): v is Record<string, unknown> =>
 export const str = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
 export const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 export const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+/**
+ * Hang items under their parents, in time linear in their number (an export is untrusted: no recursion, no
+ * repeated walks). `parentOf` gives an item's parent id. An item stays at the top when its parent is not among
+ * the items, or when hanging it would close a cycle of parents: of each cycle, the member listed last stays at
+ * the top, so the result is always a tree and every item appears exactly once. Returns the top items in order;
+ * `attach` is called for every other item, in order.
+ */
+export function nestByParent<T>(
+  items: ReadonlyMap<number, T>,
+  parentOf: (id: number) => number | null | undefined,
+  attach: (parent: T, child: T) => void,
+): T[] {
+  const parent = (id: number): number | null => {
+    const p = parentOf(id);
+    return p != null && items.has(p) ? p : null;
+  };
+  const position = new Map<number, number>();
+  for (const id of items.keys()) position.set(id, position.size);
+  const later = (a: number, b: number) => ((position.get(b) ?? 0) > (position.get(a) ?? 0) ? b : a);
+
+  // Follow each chain of parents up once: 'walking' marks the chain being followed, 'done' a finished one.
+  const state = new Map<number, 'walking' | 'done'>();
+  const cut = new Set<number>();
+  for (const start of items.keys()) {
+    const chain: number[] = [];
+    let id = start as number | null;
+    while (id !== null && !state.has(id)) {
+      state.set(id, 'walking');
+      chain.push(id);
+      id = parent(id);
+    }
+    // Back on the chain being followed: from `id` to the chain's end is a cycle.
+    if (id !== null && state.get(id) === 'walking') cut.add(chain.slice(chain.indexOf(id)).reduce(later));
+    for (const c of chain) state.set(c, 'done');
+  }
+
+  const top: T[] = [];
+  for (const [id, item] of items) {
+    const p = parent(id);
+    const above = p === null || cut.has(id) ? undefined : items.get(p);
+    if (above === undefined) top.push(item);
+    else attach(above, item);
+  }
+  return top;
+}

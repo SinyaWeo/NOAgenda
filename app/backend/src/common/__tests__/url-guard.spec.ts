@@ -19,11 +19,49 @@ describe('isPrivateAddress', () => {
     'fe80::1',
     '::ffff:127.0.0.1',
     '::ffff:10.0.0.5',
+    // The same mapped addresses as the URL parser writes them (hex groups), and other spellings.
+    '::ffff:7f00:1',
+    '::ffff:a9fe:a9fe',
+    '::FFFF:AC14:2',
+    '0:0:0:0:0:ffff:7f00:1',
+    '0000:0000:0000:0000:0000:0000:0000:0001',
+    // IPv4-compatible, translated (SIIT), NAT64 and 6to4 forms of internal addresses; Teredo and local NAT64.
+    '::7f00:1',
+    '::127.0.0.1',
+    '::ffff:0:7f00:1',
+    '64:ff9b::7f00:1',
+    '64:ff9b::169.254.169.254',
+    '64:ff9b:1::808:808',
+    '2002:7f00:1::1',
+    '2002:a00:1::',
+    '2001:0:4136:e378:8000:63bf:3fff:fdd2',
+    'fec0::1',
+    'ff02::1',
+    '100::1',
+    'not-an-ip',
   ])('treats %s as internal', (ip) => expect(isPrivateAddress(ip)).toBe(true));
 
-  it.each(['8.8.8.8', '1.1.1.1', '172.15.0.1', '172.32.0.1', '203.0.113.9', '2606:4700:4700::1111', '::ffff:8.8.8.8'])(
-    'treats %s as public',
-    (ip) => expect(isPrivateAddress(ip)).toBe(false),
+  it.each([
+    '8.8.8.8',
+    '1.1.1.1',
+    '172.15.0.1',
+    '172.32.0.1',
+    '203.0.113.9',
+    '2606:4700:4700::1111',
+    '::ffff:8.8.8.8',
+    '::ffff:808:808',
+    '64:ff9b::808:808', // NAT64 to a public address (IPv6-only hosts behind DNS64)
+    '2002:808:808::1', // 6to4 of a public address
+  ])('treats %s as public', (ip) => expect(isPrivateAddress(ip)).toBe(false));
+
+  it.each([
+    'http://[::ffff:127.0.0.1]:3000/',
+    'http://[0:0:0:0:0:ffff:7f00:1]/',
+    'http://[::ffff:169.254.169.254]/',
+    'http://[::127.0.0.1]/',
+    'http://[64:ff9b::10.0.0.1]/',
+  ])('treats the host of %s, as the URL parser normalizes it, as internal', (raw) =>
+    expect(isPrivateAddress(new URL(raw).hostname.replace(/^\[|\]$/g, ''))).toBe(true),
   );
 });
 
@@ -35,6 +73,10 @@ describe('assertPublicHttpUrl', () => {
     await bad('http://app.localhost/hook');
     await bad('http://169.254.169.254/latest/meta-data/');
     await bad('http://[::1]/hook');
+    await bad('http://[::ffff:127.0.0.1]:3000/info');
+    await bad('http://[::ffff:7f00:1]:3306/');
+    await bad('http://[::ffff:a9fe:a9fe]/latest/meta-data/');
+    await bad('http://[64:ff9b::a9fe:a9fe]/');
     await bad('http://10.0.0.7:8080/x');
     await bad('https://user:pass@8.8.8.8/hook');
     await bad('ftp://8.8.8.8/hook');

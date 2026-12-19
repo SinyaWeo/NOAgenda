@@ -203,7 +203,44 @@ describe('parseVikunja', () => {
       { id: 1, title: 'A', parent_project_id: 2, tasks: [] },
       { id: 2, title: 'B', parent_project_id: 1, tasks: [] },
     ];
-    expect(() => parseVikunja(JSON.stringify(cyclic), TZ, noSkip)).not.toThrow();
+    const root = parseVikunja(JSON.stringify(cyclic), TZ, noSkip);
+    // The member of the cycle listed last stays at the top, the other hangs under it.
+    expect(root).toMatchObject({ title: 'B', children: [{ title: 'A' }] });
+  });
+
+  it('takes a repeated project id once, so a small file cannot multiply into a huge tree', () => {
+    // Each id twice, chained by parent: nesting both copies doubled the paths at every level (exponential time).
+    const levels = 60;
+    const projects = Array.from({ length: levels }, (_, i) => ({
+      id: i + 1,
+      title: `P${i + 1}`,
+      ...(i + 1 < levels ? { parent_project_id: i + 2 } : {}),
+      tasks: [],
+    })).flatMap((p) => [p, { ...p }]);
+    const started = Date.now();
+    let node = parseVikunja(JSON.stringify(projects), TZ, noSkip);
+    expect(Date.now() - started).toBeLessThan(1000);
+    let depth = 1;
+    while (node.children.length) {
+      expect(node.children).toHaveLength(1);
+      node = node.children[0];
+      depth++;
+    }
+    expect(depth).toBe(levels);
+  });
+
+  it('nests a long chain of subtasks without recursion and breaks a task cycle', () => {
+    const tasks = Array.from({ length: 20000 }, (_, i) => ({
+      id: i + 1,
+      title: `T${i + 1}`,
+      related_tasks: { parenttask: [{ id: i === 0 ? 20000 : i }] }, // T1 under T20000 closes one big cycle
+    }));
+    const root = parseVikunja(JSON.stringify([{ id: 1, title: 'P', tasks }]), TZ, noSkip);
+    // T20000 is listed last in the cycle, so it is the one left at the top; T1..T19999 hang below it in a chain.
+    expect(root.children.map((c) => c.title)).toEqual(['T20000']);
+    let count = 0;
+    for (let n = root.children[0]; n; n = n.children[0]) count++;
+    expect(count).toBe(20000);
   });
 
   it('rejects something that is not an export', () => {

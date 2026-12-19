@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { NodeStatus, RepeatMode } from '../../node/node.entity';
 import { IMPORT_UNREADABLE, type ImportNode, type ImportParser } from '../import.types';
-import { arr, isObject, num, parseJson, str } from './common';
+import { arr, isObject, nestByParent, num, parseJson, str } from './common';
 import { parseExportDate } from './dates';
 
 const DAY = 86400;
@@ -29,7 +29,11 @@ export const parseVikunja: ImportParser = (content, timeZone, skip) => {
   for (const p of titled) if (p.is_archived || p.archived) skip('archived', 1 + arr(p.tasks).length);
 
   const nodes = new Map<number, ImportNode>();
+  const projectParent = new Map<number, number | null>();
   for (const p of projects) {
+    // A project id listed twice is taken once: nesting the same node twice would multiply the tree.
+    const key = num(p.id) ?? -nodes.size - 1;
+    if (nodes.has(key)) continue;
     const tasks = arr(p.tasks).filter(isObject);
     const byId = new Map<number, ImportNode>();
     const parentOf = new Map<number, number>();
@@ -67,14 +71,13 @@ export const parseVikunja: ImportParser = (content, timeZone, skip) => {
       const parent = num(related[0]?.id);
       if (parent !== null) parentOf.set(id, parent);
     }
-    const top: ImportNode[] = [];
-    for (const [id, node] of byId) {
-      const parent = byId.get(parentOf.get(id) ?? -1);
-      // Guard against a task listed as its own ancestor: only nest under a parent that is not below it.
-      if (parent && parent !== node && !below(node, parent)) parent.children.push(node);
-      else top.push(node);
-    }
-    nodes.set(num(p.id) ?? -nodes.size - 1, {
+    const top = nestByParent(
+      byId,
+      (id) => parentOf.get(id),
+      (parent, child) => parent.children.push(child),
+    );
+    projectParent.set(key, num(p.parent_project_id));
+    nodes.set(key, {
       type: 'project',
       title: str(p.title),
       description: str(p.description) || null,
@@ -82,18 +85,11 @@ export const parseVikunja: ImportParser = (content, timeZone, skip) => {
     });
   }
 
-  const roots: ImportNode[] = [];
-  for (const p of projects) {
-    const node = nodes.get(num(p.id) ?? -1);
-    if (!node) continue;
-    const parent = nodes.get(num(p.parent_project_id) ?? -1);
-    if (parent && parent !== node && !below(node, parent)) parent.children.unshift(node);
-    else roots.push(node);
-  }
+  // Subprojects go before the project's own tasks.
+  const roots = nestByParent(
+    nodes,
+    (id) => projectParent.get(id),
+    (parent, child) => parent.children.unshift(child),
+  );
   return roots.length === 1 ? roots[0] : { type: 'project', title: '', children: roots };
 };
-
-/** Is `target` inside the subtree of `node`? */
-function below(node: ImportNode, target: ImportNode): boolean {
-  return node.children.some((c) => c === target || below(c, target));
-}
