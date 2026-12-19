@@ -22,6 +22,8 @@ Ports used on the host: 8443, 8088 (Caddy), 8126 (mail sink UI/API) and 9443 (mo
 - Sharing a project read-only with a second user; that user sees no Share/New subproject, inherits access to the
   subproject, is refused when commenting, and gets a permission message on a project not shared with them
 - Task status change, duplicate-label error message, sessions list, data export download, account-deletion request/cancel
+- API tokens limited to chosen projects: the picker (subprojects, shared marks, no Archive for ideas), the leak warning
+  coming and going, no empty token, a project in the trash shown as gone (and reaching nothing), the form in Czech
 - Silent refresh with an expired or missing access token (HttpOnly + Secure + SameSite=Strict cookie scoped to `/api/auth`)
 - Single sign-on against a mock OpenID Connect provider (`mock-idp/`, https with a throwaway CA): admin setup with
   step-up, linking by verified email, matching by `sub`, refusals (no account, unverified email, cancelled, a

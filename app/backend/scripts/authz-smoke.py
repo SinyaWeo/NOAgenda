@@ -30,10 +30,11 @@ CTX = ssl._create_unverified_context() if os.environ.get('AUTHZ_INSECURE') == '1
 results = []
 SQL = os.environ.get('SQL_CMD')
 
-def call(method, path, body=None, token=None):
+def call(method, path, body=None, token=None, headers=None):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(B + path, data=data, method=method)
     req.add_header('Content-Type', 'application/json')
+    for k, v in (headers or {}).items(): req.add_header(k, v)
     if token: req.add_header('Authorization', 'Bearer ' + token)
     try:
         with urllib.request.urlopen(req, context=CTX) as r:
@@ -472,6 +473,106 @@ call('DELETE', f'/tokens/{bt["id"]}', None, Bt)
 for pid_ in (lw, lx): call('DELETE', f'/projects/{pid_}', None, A)
 for t in (tp, ti): call('DELETE', f'/tasks/{t}', None, A)
 call('DELETE', f'/ideas/{li}', None, A)
+
+# --- 3k. limited tokens, the less common paths: an add-only grant, a subproject above its parent's grant, only a
+# subproject chosen, what leaks out sideways (relations, dependencies, revisions, reactions, activity, copies, replays)
+kp, kx = mk('/projects', {'name': 'k parent'}), mk('/projects', {'name': 'k outside secret'})
+kc, ka = mk('/projects', {'name': 'k child', 'parentId': kp}), mk('/projects', {'name': 'k addonly'})
+kpt, kct, kat, kxt = (mk('/tasks', {'title': 'ktask', 'parentId': p}) for p in (kp, kc, ka, kx))
+call('PUT', f'/tasks/{kat}', {'isChecklist': True}, A); s, kitem = call('POST', f'/tasks/{kat}/checklist', {'title': 'tick me'}, A); assert s == 201, (s, kitem)
+s, kcom = call('POST', '/comments', {'content': 'outside comment', 'taskId': kxt}, A)
+KA = limited('k add', projects=[{'projectId': ka, 'scope': 'add'}]); Ka = KA['rawToken']
+for m, path, body, want in [
+    ('POST', '/tasks', {'title': 'k added', 'parentId': ka}, 201), ('POST', '/tasks', {'title': 'k sub', 'parentId': kat}, 201), ('POST', '/projects', {'name': 'k addsub', 'parentId': ka}, 201),
+    ('PUT', f'/tasks/{kat}', {'title': 'x'}, 403), ('PUT', f'/tasks/{kat}', {'status': 'done'}, 403), ('PUT', f'/projects/{ka}', {'name': 'x'}, 403),
+    ('PATCH', f'/nodes/{kat}/move', {'parentId': ka}, 403), ('PATCH', f'/tasks/{kat}/checklist/{kitem["item"]["id"]}', {'done': True}, 403),
+    ('POST', '/reactions', {'entityType': 'task', 'entityId': kat, 'reaction': '👍'}, 403), ('POST', '/tasks/schedule', {'changes': [{'id': kat, 'dueDate': '2030-01-01T12:00:00Z'}]}, 403),
+    ('POST', '/comments', {'content': 'x', 'taskId': kat}, 403), ('PATCH', f'/nodes/{kat}/archive', None, 403), ('DELETE', f'/tasks/{kat}', None, 403),
+    ('GET', f'/tasks/{kat}/completions', None, 200), ('GET', f'/reactions?entityType=task&entityId={kat}', None, 200),
+]:
+    s, _ = call(m, path, body, Ka); check(f'add only: {m} {path} {json.dumps(body, ensure_ascii=False) if body else ""}', s, want)
+s, r = call('GET', f'/tasks/{kat}', None, A); check('...and the task is as it was', (r['title'], r['status'] in (None, 'todo')), ('ktask', True))
+
+# a subproject may have more than its parent; deleting the parent still needs it all
+KH = limited('k higher', projects=[{'projectId': kp, 'scope': 'read'}, {'projectId': kc, 'scope': 'delete'}]); Kh = KH['rawToken']
+for m, path, want in [('PATCH', f'/nodes/{kct}/archive', 200), ('PATCH', f'/nodes/{kct}/unarchive', 200), ('PUT', f'/tasks/{kct}', 200), ('PUT', f'/tasks/{kpt}', 403),
+                      ('DELETE', f'/tasks/{kpt}', 403), ('DELETE', f'/projects/{kp}', 403), ('PATCH', f'/projects/{kp}/archive', 403), ('DELETE', f'/tasks/{kct}', [200, 204])]:
+    s, _ = call(m, path, {'title': 'k changed'} if m == 'PUT' else None, Kh); check(f'child above its parent: {m} {path}', s, want)
+s, _ = call('POST', f'/trash/{kct}/restore', None, Kh); check('...and restores in the child', s, [200, 201, 204])
+
+# only the subproject chosen: the parent above it stays unknown
+KS = limited('k sub only', projects=[{'projectId': kc, 'scope': 'write'}]); Ks = KS['rawToken']
+s, _ = call('GET', f'/projects/{kp}', None, Ks); check('sub only: the parent does not exist', s, 404)
+s, r = call('GET', f'/projects/{kc}', None, Ks); check('sub only: the subproject does not name its parent', (s, 'k parent' in json.dumps(r)), (200, False))
+s, r = call('GET', f'/tasks/{kct}', None, Ks); check('sub only: nor does its task', (s, 'k parent' in json.dumps(r)), (200, False))
+s, r = call('GET', '/projects', None, Ks); check('sub only: the project list', (s, sorted(x['id'] for x in items(r))), (200, [kc]))
+s, r = call('GET', '/search?q=k%20parent', None, Ks); check('sub only: search for the parent', (s, r['projects'], r['tasks']), (200, [], []))
+call('PATCH', f'/projects/{kp}/archive', None, A)
+s, r = call('GET', f'/projects/{kc}', None, Ks); check('sub only: archived from above, read-only notice without the name', (s, 'k parent' in json.dumps(r), r.get('archivedRoot') is not None), (200, False, True))
+s, _ = call('PUT', f'/tasks/{kct}', {'title': 'x'}, Ks); check('...and read-only for it too', s, 409)
+call('PATCH', f'/projects/{kp}/unarchive', None, A)
+
+# sideways: relations, dependencies, revisions, reactions, people, activity, copies
+call('POST', f'/projects/{kc}/relations', {'relatedProjectId': kx, 'kind': 'related'}, A)
+call('POST', f'/tasks/{kct}/relations', {'relatedTaskId': kxt, 'kind': 'blocks'}, A)
+call('PUT', f'/tasks/{kxt}', {'title': 'ktask', 'description': 'outside secret text'}, A)
+for what, (s, r), leak in [
+    ('project relations', call('GET', f'/projects/{kc}/relations', None, Ks), [kx]),
+    ('dependencies', call('GET', f'/dependencies?taskIds={kct}', None, Ks), [kxt]),
+    ('dependencies asked for an outside task', call('GET', f'/dependencies?taskIds={kct},{kxt}', None, Ks), [kxt]),
+]:
+    check(f'sideways, {what}: nothing outside', (s, any(f'"id": {i}' in json.dumps(r) or f'Id": {i}' in json.dumps(r) for i in leak)), (200, False))
+s, r = call('GET', f'/dependencies?taskIds={kct},{kxt}', None, Ks); check('...nor is it editable', kxt in r.get('editable', []), False)
+for m, path, body, want in [
+    ('POST', f'/projects/{kc}/relations', {'relatedProjectId': kx, 'kind': 'blocks'}, 404), ('GET', f'/projects/{kx}/relations', None, 404),
+    ('GET', f'/node-revisions?nodeId={kxt}', None, 404), ('GET', f'/tasks/{kxt}/completions', None, 404),
+    ('GET', f'/reactions?entityType=task&entityId={kxt}', None, 404), ('POST', '/reactions', {'entityType': 'task', 'entityId': kxt, 'reaction': '👍'}, 404),
+    ('GET', f'/teams/assignable-users?nodeId={kxt}', None, 404), ('GET', '/teams/assignable-users', None, 403),
+    ('GET', f'/tasks/occurrences?from=2026-01-01T00:00:00Z&to=2026-03-01T00:00:00Z&projectId={kx}', None, [200, 404]),
+]:
+    s, r = call(m, path, body, Ks); check(f'sideways: {m} {path}', s, want)
+    if s == 200: check('...and it is empty', r, [])
+s, r = call('GET', '/node-revisions?nodeId=' + str(kct), None, Ks); check('sub only: revisions of its own task', s, 200)
+s, r = call('GET', '/tasks?overdue=true', None, Ks); check('the overdue list stays in reach', (s, {x['id'] for x in items(r)} - {kct}), (200, set()))
+s, r = call('GET', '/tasks/occurrences?from=2026-01-01T00:00:00Z&to=2026-03-01T00:00:00Z', None, Ks); check('the calendar cycles stay in reach', (s, {o['taskId'] for o in r} - {kct}), (200, set()))
+s, dup = call('PUT', f'/tasks/{kct}/duplicate', None, Ks); check('it copies its own task', s, [200, 201])
+s, r = call('GET', f'/tasks/{dup["id"]}/relations', None, A); check('...without a link to the task outside', (s, f'"id": {kxt}' in json.dumps(r)), (200, False))
+# a task brought in from outside: its history must not tell the token where it came from
+kmv = mk('/tasks', {'title': 'k moved in', 'parentId': kx})
+call('PUT', f'/tasks/{kmv}', {'description': 'written while outside'}, A)
+call('PATCH', f'/nodes/{kmv}/move', {'parentId': kc}, A)
+time.sleep(1)
+s, r = call('GET', f'/activity?nodeId={kmv}', None, Ks); check('moved in: its activity does not name the project outside', (s, 'k outside secret' in json.dumps(r, ensure_ascii=False)), (200, False))
+s, r = call('GET', f'/activity?projectId={kc}', None, Ks); check('moved in: nor does its project\'s activity', (s, 'k outside secret' in json.dumps(r, ensure_ascii=False)), (200, False))
+
+# routes of no project that the earlier list did not try
+for m, path, body in [('POST', '/templates', {'nodeId': kc, 'name': 'x'}), ('GET', '/templates/builtin/simple-project', None), ('POST', '/filters', {'name': 'x', 'filters': {}}), ('GET', '/filters', None),
+                      ('POST', '/calendar-feeds', {'name': 'x'}), ('POST', '/notifications/read/all', None), ('POST', '/notifications', {'title': 'x'})]:
+    s, _ = call(m, path, body, Ks); check(f'closed for a limited token: {m} {path}', s, [403, 404])
+s, _ = upload('/import/csv', 'k.csv', CSV_IMPORT, Ks, {'parentId': kc}); check('closed for a limited token: an import, even into its project', s, 403)
+
+# replaying a creation: a key the owner used for a task outside gives the token nothing
+s, own = call('POST', '/tasks', {'title': 'k keyed', 'parentId': kx}, A, {'Idempotency-Key': 'k-replay-0001'}); check('alice creates with a key', s, 201)
+s, r = call('POST', '/tasks', {'title': 'k keyed', 'parentId': kc}, Ks, {'Idempotency-Key': 'k-replay-0001'}); check('the token repeats the key: not the task outside', (s, isinstance(r, dict) and r.get('id') == own['id']), (404, False))
+s, own = call('POST', '/ideas', {'text': 'k keyed idea'}, A, {'Idempotency-Key': 'k-replay-0002'})
+s, r = call('POST', '/ideas', {'text': 'x'}, Ks, {'Idempotency-Key': 'k-replay-0002'}); check('...nor an idea, without the ideas line', s, 403)
+
+# the known limit, pinned: write in one project + delete in another moves and deletes; it stays in the trash
+KM = limited('k mover', projects=[{'projectId': kc, 'scope': 'write'}, {'projectId': ka, 'scope': 'delete'}]); Km = KM['rawToken']
+s, _ = call('PATCH', f'/nodes/{kct}/move', {'parentId': ka}, Km); check('known limit: moved into the delete project', s, 200)
+s, _ = call('DELETE', f'/tasks/{kct}', None, Km); check('known limit: ...and deleted there', s, [200, 204])
+s, r = call('GET', '/trash', None, A); check('known limit: ...and alice finds it in the trash', kct in [e['id'] for e in items(r)], True)
+s, _ = call('POST', f'/trash/{kct}/restore', None, A); check('...and restores it', s, [200, 201, 204])
+
+# taking a line away holds at once
+KP = limited('k lines', personal={'scope': 'write'}, ideas='read'); Kp = KP['rawToken']
+check('lines: personal tasks and ideas before', (call('GET', '/tasks', None, Kp)[0], call('GET', '/ideas', None, Kp)[0]), (200, 200))
+s, _ = call('PUT', f'/tokens/{KP["id"]}/access', {'limited': True, 'projects': [{'projectId': ka, 'scope': 'read'}]}, A); check('alice takes the lines away', s, 200)
+s, r = call('GET', '/tasks', None, Kp); check('lines: no personal task any more', (s, [x['id'] for x in items(r) if x.get('parentId') is None]), (200, []))
+check('lines: no ideas any more', call('GET', '/ideas', None, Kp)[0], 403)
+check('lines: and no personal task to make', call('POST', '/tasks', {'title': 'x'}, Kp)[0], 403)
+for k in (KA, KH, KS, KM, KP): call('DELETE', f'/tokens/{k["id"]}', None, A)
+for p in (kp, kx, ka): call('DELETE', f'/projects/{p}', None, A)
 
 # --- 4. sharing works & respects permission levels
 s, _ = call('POST', f'/projects/{pid}/users', {'userId': bid, 'permission': 'read'}, A); check('alice shares read with bob', s, [200, 201])

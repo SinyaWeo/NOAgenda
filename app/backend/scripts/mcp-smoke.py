@@ -245,6 +245,32 @@ check('...but makes no personal task', tool(L, 'create_task', title='x')[0], Fal
 check('...changes nothing in the read-only one', tool(L, 'update_task', taskId=rt_['id'], title='x')[0], False)
 check('...and moves nothing out', (tool(L, 'update_task', taskId=n['id'], projectId=other['id'])[0], tool(L, 'update_task', taskId=n['id'], toPersonal=True)[0]), (False, False))
 ok, r = tool(L, 'list_tasks'); check('its task list', sorted(x['id'] for x in r['tasks']), sorted([n['id'], rt_['id']]))
+check('the owner links it to a task outside', http('POST', f"/tasks/{n['id']}/relations", {'relatedTaskId': ht['id'], 'kind': 'blocks'}, bjwt)[0], 201)
+ok, r = tool(L, 'get_task_extras', taskId=n['id']); check('a relation to a task outside is not shown', (ok, r['relations']), (True, []))
+
+def limited_token(name, **access):
+    s, t = http('POST', '/tokens', {'name': name, 'limited': True, **access}, bjwt); assert s == 201, (s, t); return t['rawToken']
+def told(token): return rpc(token, 'initialize', hello)[1]['result']['instructions']
+ADD = limited_token('add only', projects=[{'projectId': mine['id'], 'scope': 'add'}])
+lt = names(ADD); check('add only: creates, changes nothing', ('create_task' in lt, 'create_project' in lt, 'update_task' in lt, 'add_comment' in lt, 'archive_task' in lt, 'delete_task' in lt), (True, True, False, False, False, False))
+IDEAS = limited_token('ideas only', ideas='delete')
+lt = names(IDEAS); check('ideas only: idea tools, no project tools', ('list_ideas' in lt, 'delete_idea' in lt, 'restore_idea' in lt, 'list_tasks' in lt, 'create_task' in lt, 'list_trash' in lt), (True, True, True, False, False, False))
+check('ideas only: told so', ('ideas: delete' in told(IDEAS), 'personal tasks: no access' in told(IDEAS)), (True, True))
+PERS = limited_token('personal only', personal={'scope': 'write', 'comment': True})
+lt = names(PERS); check('personal only: task tools, no ideas', ('create_task' in lt, 'update_task' in lt, 'add_comment' in lt, 'list_ideas' in lt, 'delete_task' in lt), (True, True, True, False, False))
+check('personal only: told so', ('personal tasks: write + comment' in told(PERS), 'ideas: no access' in told(PERS)), (True, True))
+ok, t = tool(PERS, 'create_task', title='mine alone'); check('personal only: makes a personal task', ok, True)
+check('...not one in a project', tool(PERS, 'create_task', title='x', projectId=mine['id'])[0], False)
+
+# delete in one project: the trash shows only that, restores only that, and nothing deletes for good
+s, gone_in = http('POST', '/tasks', {'title': 'trash in', 'projectId': mine['id']}, bjwt); s, gone_out = http('POST', '/tasks', {'title': 'trash out', 'projectId': other['id']}, bjwt)
+DEL = limited_token('deleter', projects=[{'projectId': mine['id'], 'scope': 'delete'}])
+check('deleter: no tool deletes for good', [x for x in names(DEL) if any(w in x for w in ('purge', 'empty', 'permanent'))], [])
+check('deleter: deletes in its project', tool(DEL, 'delete_task', taskId=gone_in['id'])[0], True)
+http('DELETE', f"/tasks/{gone_out['id']}", None, bjwt)
+ok, r = tool(DEL, 'list_trash'); check('deleter: the trash of its project only', (ok, [e['id'] for e in r['trash']]), (True, [gone_in['id']]))
+check('deleter: restoring outside is not found', tool(DEL, 'restore_from_trash', taskOrProjectId=gone_out['id']), missing)
+check('deleter: restores its own', tool(DEL, 'restore_from_trash', taskOrProjectId=gone_in['id'])[0], True)
 
 # The administrator's switch (needs the database: SQL_CMD, as in authz-smoke.py)
 SQL = os.environ.get('SQL_CMD')
