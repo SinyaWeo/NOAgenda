@@ -138,6 +138,7 @@ ok, r = tool(W, 'update_bucket', projectId=p['id'], bucketId=b['id'], title='Che
 ok, card = tool(W, 'create_task', title='Card', projectId=p['id'], bucketId=b['id']); check('a task made in a bucket takes its status', (ok, card['status'], card['bucketId']), (True, 'in_progress', b['id']))
 ok, r = tool(W, 'update_task', taskId=card['id'], status='open'); ok, r = tool(W, 'update_task', taskId=card['id'], bucketId=b['id']); check('...and one placed there', (ok, r['status']), (True, 'in_progress'))
 ok, r = tool(R, 'get_project', projectId=p['id']); check('get_project shows the board', 'Checking' in [x['title'] for x in r['buckets']], True)
+ok, r = tool(R, 'list_buckets', projectId=p['id']); check('list_buckets shows it in board order', (ok, 'Checking' in [x['title'] for x in r['buckets']], [x['position'] for x in r['buckets']] == sorted(x['position'] for x in r['buckets'])), (True, True, True))
 check('a read & write token deletes no bucket', tool(W, 'delete_bucket', projectId=p['id'], bucketId=b['id'])[0], False)
 check('delete a bucket', tool(D, 'delete_bucket', projectId=p['id'], bucketId=b['id'])[0], True)
 ok, r = tool(W, 'add_reminder', taskId=card['id'], at='2030-06-30T09:00'); check('a reminder at a time', (ok, r['reminder']['at']), (True, '2030-06-30T09:00')); rem = r['reminder']['id']

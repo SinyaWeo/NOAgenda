@@ -37,7 +37,7 @@ const title = z.string().trim().min(1).max(255);
 const description = z.string().max(20000);
 const percentDone = z.int().min(0).max(100);
 const bucketId = id(
-  'Put it in this Kanban bucket of its project (ids in get_project); it takes the status of the bucket, so leave status out',
+  'Put it in this Kanban bucket of its project (ids in list_buckets); it takes the status of the bucket, so leave status out',
 );
 const checklistMode = z
   .boolean()

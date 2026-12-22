@@ -155,6 +155,19 @@ const bucketFields = {
 };
 const taskLimit = z.int().min(0).max(100000).describe('How many tasks it should hold at most (shown as a warning)');
 
+const listBuckets = defineTool({
+  name: 'list_buckets',
+  title: 'List Kanban buckets',
+  description:
+    'The Kanban buckets of a project (the columns of its board, in board order; each stands for a task status). ' +
+    'Tasks not placed in a bucket by hand show in the first bucket of their status.',
+  input: z.strictObject({ projectId: id('The project') }),
+  run: async ({ projectId }, { api }) => {
+    const buckets = await api.get<KanbanBucket[]>(`/projects/${projectId}/buckets`);
+    return { buckets: buckets.map(bucketView) };
+  },
+});
+
 const createBucket = defineTool({
   name: 'create_bucket',
   title: 'Add a Kanban bucket',
@@ -176,7 +189,7 @@ const updateBucket = defineTool({
   idempotent: true,
   input: z.strictObject({
     projectId: id('The project'),
-    bucketId: id('The bucket (see get_project)'),
+    bucketId: id('The bucket (see list_buckets)'),
     title: bucketFields.title.optional(),
     status: bucketFields.status.optional(),
     position: bucketFields.position,
@@ -196,7 +209,7 @@ const deleteBucket = defineTool({
     'Needs admin access to the project.',
   needs: 'delete',
   destructive: true,
-  input: z.strictObject({ projectId: id('The project'), bucketId: id('The bucket (see get_project)') }),
+  input: z.strictObject({ projectId: id('The project'), bucketId: id('The bucket (see list_buckets)') }),
   run: async ({ projectId, bucketId }, { api }) => {
     await api.delete(`/projects/${projectId}/buckets/${bucketId}`);
     return { deleted: bucketId };
@@ -209,6 +222,7 @@ export const PROJECT_TOOLS: McpTool[] = [
   createProject,
   updateProject,
   duplicateProject,
+  listBuckets,
   createBucket,
   updateBucket,
   deleteBucket,
