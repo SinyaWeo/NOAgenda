@@ -119,6 +119,11 @@ describe('ApiTokenService', () => {
       await svc.remove(4, 3);
       expect(repo.findOne).toHaveBeenCalledWith({ where: { id: 4, userId: 3 } });
       expect(repo.delete).toHaveBeenCalledWith(4);
+      // What it still asked approval for can never be carried out now.
+      expect(repo.update).toHaveBeenCalledWith(
+        { apiTokenId: 4, status: 'pending' },
+        { status: 'rejected', decidedAt: expect.any(Date) },
+      );
     });
     it("404s (and does not delete) for someone else's token", async () => {
       const { svc, repo } = build();
@@ -171,8 +176,29 @@ describe('ApiTokenService', () => {
         scope: 'write',
         mfaMissing: false,
         changes: { limit: 100, pausedAt: null },
+        approvals: ['delete', 'move', 'comment', 'bulk'],
       });
       expect(repo.update).toHaveBeenCalledWith(8, { lastUsedAt: expect.any(Date) });
+    });
+
+    it('reads what waits for approval (MariaDB gives JSON as text; null = all of it)', async () => {
+      const { svc, repo } = build();
+      repo.manager.query.mockResolvedValue([{ ...row, approvalKinds: '["comment","delete"]' }]);
+      expect((await svc.authenticate('noa_abc'))?.approvals).toEqual(['delete', 'comment']);
+      repo.manager.query.mockResolvedValue([{ ...row, approvalKinds: '[]' }]);
+      expect((await svc.authenticate('noa_abc'))?.approvals).toEqual([]);
+    });
+
+    it('finds a token by id for an approved proposal, with the same checks', async () => {
+      const { svc, repo } = build();
+      repo.manager.query.mockResolvedValue([{ ...row }]);
+      expect(await svc.authenticateById(8)).toMatchObject({ tokenId: 8, username: 'ann' });
+      const [sql, params] = repo.manager.query.mock.calls[0] as [string, unknown[]];
+      expect(sql).toContain('t.id = ?');
+      expect(sql).toContain('u.isLocked = 0');
+      expect(params[0]).toBe(8);
+      repo.manager.query.mockResolvedValue([]);
+      expect(await svc.authenticateById(9)).toBeNull();
     });
 
     it('reads its own change limit and pause', async () => {

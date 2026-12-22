@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import type { z } from 'zod';
 import type { TokenArea } from '../../common/token-limit';
 import type { TokenScope } from '../../common/token-scope';
-import { McpApi, McpApiError } from './mcp-api';
+import { McpApi, McpApiError, McpApprovalPending } from './mcp-api';
 import { MAX_ANSWER } from './mcp.constants';
 
 /** What a tool works with: the REST API as the token's owner, and that person's settings. */
@@ -31,6 +31,8 @@ interface ToolDefinition<Input extends z.ZodObject> {
   destructive?: boolean;
   /** Calling it again with the same input changes nothing more. */
   idempotent?: boolean;
+  /** It may be kept for the user's approval (a route marked @NeedsApproval): said in its description. */
+  mayNeedApproval?: boolean;
   /** Only with other people around: not offered in single-user mode. */
   multiUserOnly?: boolean;
   /** Returns plain data, sent to the agent as JSON. */
@@ -47,6 +49,18 @@ export interface McpTool {
 
 const text = (value: string) => [{ type: 'text' as const, text: value }];
 
+/** What a tool answers when its change was kept for the user's approval. */
+function waiting(p: McpApprovalPending) {
+  return {
+    waitingForApproval: true,
+    proposalId: p.proposalId,
+    expiresAt: p.expiresAt,
+    message:
+      'Nothing has been changed yet: the user must approve this in NOAgenda. Tell them so. Do not retry it, and do ' +
+      'not try to reach the same another way; check the outcome later with get_approval.',
+  };
+}
+
 export function defineTool<Input extends z.ZodObject>(def: ToolDefinition<Input>): McpTool {
   const needs = def.needs ?? 'read';
   const write = needs !== 'read';
@@ -59,6 +73,8 @@ export function defineTool<Input extends z.ZodObject>(def: ToolDefinition<Input>
       }
       return { content: text(answer) };
     } catch (error) {
+      // Not done, and not failed either: the user decides in the app.
+      if (error instanceof McpApprovalPending) return { content: text(JSON.stringify(waiting(error))) };
       // A refusal is an answer for the agent; anything unexpected is logged here and stays vague there.
       if (error instanceof McpApiError || error instanceof McpInputError) {
         return { content: text(error.message), isError: true };
@@ -78,7 +94,9 @@ export function defineTool<Input extends z.ZodObject>(def: ToolDefinition<Input>
         def.name,
         {
           title: def.title,
-          description: def.description,
+          description: def.mayNeedApproval
+            ? `${def.description} It may have to wait for the user's approval (answer: waitingForApproval).`
+            : def.description,
           inputSchema: schema,
           annotations: {
             readOnlyHint: !write,

@@ -34,6 +34,12 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.server.shareLinksDisabled': 'Veřejné odkazy vypnul správce.',
 	'errors.server.shareLinkExpiryPast': 'Konec platnosti musí být v budoucnosti.',
 	'errors.server.pluginUnavailable': 'Tento plugin není dostupný.',
+	'errors.server.proposalDecided': 'Tato žádost už byla vyřízena.',
+	'errors.server.proposalExpired': 'Tato žádost vypršela.',
+	'errors.server.proposalChanged':
+		'To, čeho se týká, se mezitím změnilo. Zamítněte ji; agent se může zeptat znovu.',
+	'errors.server.tokenPaused':
+		'API token je pozastaven na limitu změn. Obnovte ho v Nastavení > API tokeny a zkuste to znovu.',
 	'errors.server.chatHostNotAllowed': 'Tento server chatu není na tomto serveru povolen.',
 	'errors.server.allowedHostsInvalid': 'Povolené servery musí být názvy serverů oddělené čárkami.',
 	'errors.server.pluginSaveFirst': 'Nejprve uložte nastavení.',

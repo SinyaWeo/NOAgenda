@@ -252,6 +252,40 @@ describe.each<[string, VersionNegotiationMode]>([
     expect([broken.isError, textOf(broken)]).toEqual([true, 'The server failed to handle this request']);
   });
 
+  it('says when a change waits for the user’s approval, which is neither done nor an error', async () => {
+    answers['DELETE /tasks/5'] = {
+      status: 202,
+      body: { approvalRequired: true, proposalId: 12, expiresAt: '2026-12-23T10:00:00.000Z', message: 'x' },
+    };
+    answers['GET /approvals/mine/12'] = {
+      body: {
+        proposalId: 12,
+        kind: 'delete',
+        status: 'rejected',
+        result: null,
+        reason: 'keep it',
+        createdAt: '2026-12-22T10:00:00.000Z',
+        expiresAt: '2026-12-23T10:00:00.000Z',
+        decidedAt: '2026-12-22T11:00:00.000Z',
+      },
+    };
+    const client = await connect();
+    const asked = await client.callTool({ name: 'delete_task', arguments: { taskId: 5 } });
+    expect(asked.isError).toBeFalsy();
+    expect(JSON.parse(textOf(asked))).toMatchObject({ waitingForApproval: true, proposalId: 12 });
+    const state = await client.callTool({ name: 'get_approval', arguments: { proposalId: 12 } });
+    expect(JSON.parse(textOf(state))).toEqual({
+      proposalId: 12,
+      kind: 'delete',
+      status: 'rejected',
+      rejectedBecause: 'keep it',
+      askedAt: '2026-12-22T11:00',
+      answeredAt: '2026-12-22T12:00',
+    });
+    const tools = (await client.listTools()).tools;
+    expect(tools.find((t) => t.name === 'delete_task')?.description).toContain('waitingForApproval');
+  });
+
   const post = (body: unknown) =>
     fetch(url, {
       method: 'POST',

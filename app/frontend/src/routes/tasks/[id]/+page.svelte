@@ -361,7 +361,7 @@
 {:else if pageLoad.error}
 	<Alert color="red">{pageLoad.error}</Alert>
 {:else if task}
-	{@const current = task}
+	{const current = $derived(task)}
 	<div>
 		<PageHeader
 			title={task.title ?? ''}

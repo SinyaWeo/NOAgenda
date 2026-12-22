@@ -15,6 +15,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
+import { NeedsApproval } from '../../common/decorators/needs-approval.decorator';
 import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { IDEMPOTENCY_HEADER, IdempotencyService } from '../idempotency/idempotency.service';
@@ -70,12 +71,14 @@ export class IdeaController {
   }
 
   @Put(':id')
+  @NeedsApproval('move')
   @LimitedTokens('ideas')
   update(@Param('id') id: number, @Body() body: IdeaUpdateDto, @Request() req: AuthRequest): Promise<IdeaView> {
     return this.ideas.update(req.user.userId, Number(id), body);
   }
 
   @Post(':id/convert')
+  @NeedsApproval('move')
   @LimitedTokens('ideas')
   convert(
     @Param('id', ParseIntPipe) id: number,
@@ -92,6 +95,7 @@ export class IdeaController {
   }
 
   @Delete(':id')
+  @NeedsApproval('delete')
   @LimitedTokens('ideas')
   remove(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
     return this.ideas.remove(req.user.userId, Number(id));

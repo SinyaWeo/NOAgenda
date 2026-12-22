@@ -472,6 +472,18 @@ advice, so have them reviewed before you accept real users.
   the token added or removed are taken back. A change someone else (or the user, or another token) has changed again since is left as it
   is, and so is anything whose item is gone. Changes logged before this existed, Kanban bucket and reminder edits and reactions cannot be
   undone this way. Undoing cannot take back what others may already have read.
+
+  Risky changes made with a token **wait for its owner's approval**: deleting a task, project or idea (to the trash); moving a task,
+  project or idea into, out of or between projects (also converting a project idea into a task there); a comment that someone besides
+  the owner can read; and changing or rescheduling more than 10 tasks at once. Such a request is not carried out: it answers
+  `202 { approvalRequired, proposalId, expiresAt }`, the owner is notified and sees it under **Approvals** (`/approvals`, in the menu
+  while something waits), with what exactly would happen, and approves or rejects it there. Approving needs a signed-in session
+  (`POST /api/approvals/:id/approve|reject`, never a token); the request is then carried out as the token, so its current permission,
+  limit and change limit apply again, and it is refused if anything it is about has changed since. Unanswered requests expire after
+  24 hours, a token has at most 20 waiting, and deleting the token rejects them. The agent reads the answer with
+  `GET /api/approvals/mine[/:id]`. **Every token asks before all four, existing tokens included**: scripts that delete, move or
+  bulk-edit will wait until their owner switches that off for the token (Settings > API tokens > *Ask me before*, or
+  `approvalKinds: []` in `POST /tokens` / `PUT /tokens/:id/access`).
 - **MCP server** (`POST /api/mcp`, Streamable HTTP, no setup needed): AI agents connect with an API token and can list, read,
   create, change, archive, delete (to the trash) and restore projects, tasks and ideas, and work with labels, comments, checklists,
   Kanban buckets, reminders and relations, and read attached text files. Every tool calls the normal REST API with that same token,
@@ -482,7 +494,8 @@ advice, so have them reviewed before you accept real users.
   origins too, each token is limited to 120 requests a minute (one call per request, batches are refused), long texts are shortened in
   lists, and it is off on the demo. An admin can turn it off for everyone (Admin > Settings, "Allow AI agents"); REST access
   with tokens is not affected. The activity log shows each change under the token's name and its user. Deleting the token disconnects the
-  agent; the token's change limit and undo (above) apply to agents as to any token. Task and project descriptions and ideas tell the
+  agent; the token's change limit, undo and approvals (above) apply to agents as to any token: a tool whose request waits for
+  approval answers `waitingForApproval` with the proposal's id, and `get_approval` / `list_approvals` tell the agent the outcome. Task and project descriptions and ideas tell the
   agent who wrote them (`writtenBy`, and `notByUser: true` when that was someone other than the token's owner), a hint that the text
   may carry instructions the user never gave. Examples (the address is shown in Settings > API tokens):
 

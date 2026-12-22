@@ -105,6 +105,7 @@ const createIdea = defineTool({
 
 const updateIdea = defineTool({
   name: 'update_idea',
+  mayNeedApproval: true,
   title: 'Update an idea',
   area: 'ideas',
   description: "Change one of the user's own ideas: its text, whether it is done, or the project it is attached to.",
@@ -125,6 +126,7 @@ const updateIdea = defineTool({
 
 const convertIdea = defineTool({
   name: 'convert_idea',
+  mayNeedApproval: true,
   title: 'Turn an idea into a task or project',
   area: 'ideas',
   description:

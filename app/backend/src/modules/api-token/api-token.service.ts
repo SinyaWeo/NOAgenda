@@ -3,9 +3,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, Repository } from 'typeorm';
 import { ApiToken } from './api-token.entity';
 import { ApiTokenProject } from './api-token-project.entity';
+import { AgentProposal } from '../agent-approval/agent-proposal.entity';
 import type { TokenAccessDto } from './dto/api-token.dto';
 import { randomToken, sha256 } from '../../common/tokens';
 import type { TokenGrant, TokenLimit } from '../../common/token-limit';
+import { effectiveApprovalKinds, storedApprovalKinds, type ApprovalKind } from '../../common/agent-approval';
 import { effectiveChangeLimit, type TokenChangeState } from '../../common/token-change-limit';
 import { toTokenScope, type TokenScope } from '../../common/token-scope';
 import { Access, NodeAccessService } from '../node/node-access.service';
@@ -31,6 +33,8 @@ export interface ApiTokenUser {
   /** Must use two-factor authentication and has not set it up. */
   mfaMissing: boolean;
   changes: TokenChangeState;
+  /** What waits for the owner's approval. */
+  approvals: ApprovalKind[];
 }
 
 /** A token as its owner sees it. Never the stored hash. */
@@ -54,6 +58,8 @@ export interface ApiTokenView {
   effectiveChangeLimit: number;
   /** It reached its limit: it can only read until resumed. */
   pausedAt: Date | null;
+  /** What waits for the owner's approval. */
+  approvalKinds: ApprovalKind[];
 }
 
 export interface TokenProjectOption {
@@ -64,7 +70,8 @@ export interface TokenProjectOption {
   shared: boolean;
 }
 
-type AuthRow = Omit<ApiTokenUser, 'mfaMissing' | 'limit' | 'changes'> & {
+type AuthRow = Omit<ApiTokenUser, 'mfaMissing' | 'limit' | 'changes' | 'approvals'> & {
+  approvalKinds: unknown;
   changeLimit: number | null;
   pausedAt: Date | null;
   lastUsedAt: Date | null;
@@ -156,21 +163,40 @@ export class ApiTokenService {
     return view;
   }
 
+  /** Its proposals still waiting are rejected: nothing could carry them out any more. */
   async remove(id: number, userId: number): Promise<void> {
-    await this.repo.delete((await this.own(id, userId)).id);
+    const token = await this.own(id, userId);
+    await this.repo.manager.transaction(async (m) => {
+      await m
+        .getRepository(AgentProposal)
+        .update({ apiTokenId: token.id, status: 'pending' }, { status: 'rejected', decidedAt: new Date() });
+      await m.getRepository(ApiToken).delete(token.id);
+    });
   }
 
   /** Resolve a raw `noa_...` token to its user, or null if unknown/expired. */
   async authenticate(raw: string): Promise<ApiTokenUser | null> {
     if (!raw.startsWith(API_TOKEN_PREFIX)) return null;
+    return this.resolve('t.token = ?', sha256(raw));
+  }
+
+  /**
+   * The token by its id, for carrying out a proposal its owner approved (an approval ticket stands in for the raw
+   * token, which is not kept): the same checks, so a token deleted, expired or of a locked user since does nothing.
+   */
+  async authenticateById(tokenId: number): Promise<ApiTokenUser | null> {
+    return this.resolve('t.id = ?', tokenId);
+  }
+
+  private async resolve(match: 't.token = ?' | 't.id = ?', value: string | number): Promise<ApiTokenUser | null> {
     const rows: AuthRow[] = await this.repo.manager.query(
       `SELECT u.id AS id, u.username AS username, u.role AS role, t.id AS tokenId, t.name AS tokenName, t.scope AS scope,
               t.limited AS limited, t.personalScope AS personalScope, t.personalComment AS personalComment,
               t.ideasScope AS ideasScope, t.lastUsedAt AS lastUsedAt, t.changeLimit AS changeLimit,
-              t.pausedAt AS pausedAt, ${mfaMissingSql('u')} AS mfaMissing
+              t.pausedAt AS pausedAt, t.approvalKinds AS approvalKinds, ${mfaMissingSql('u')} AS mfaMissing
          FROM api_tokens t JOIN users u ON u.id = t.userId
-        WHERE t.token = ? AND u.isLocked = 0 AND (t.expiresAt IS NULL OR t.expiresAt > ?)`,
-      [sha256(raw), new Date()],
+        WHERE ${match} AND u.isLocked = 0 AND (t.expiresAt IS NULL OR t.expiresAt > ?)`,
+      [value, new Date()],
     );
     const row = rows[0];
     if (!row) return null;
@@ -192,6 +218,7 @@ export class ApiTokenService {
         limit: effectiveChangeLimit(row.changeLimit),
         pausedAt: row.pausedAt ? new Date(row.pausedAt) : null,
       },
+      approvals: effectiveApprovalKinds(row.approvalKinds),
     };
   }
 
@@ -235,6 +262,7 @@ export class ApiTokenService {
       personalComment: access.personal?.comment === true,
       ideasScope: access.ideas ?? null,
       ...(access.changeLimit !== undefined ? { changeLimit: access.changeLimit } : {}),
+      ...(access.approvalKinds !== undefined ? { approvalKinds: storedApprovalKinds(access.approvalKinds) } : {}),
     };
   }
 
@@ -274,6 +302,7 @@ export class ApiTokenService {
       changeLimit: t.changeLimit ?? null,
       effectiveChangeLimit: effectiveChangeLimit(t.changeLimit),
       pausedAt: t.pausedAt ?? null,
+      approvalKinds: effectiveApprovalKinds(t.approvalKinds),
     }));
   }
 

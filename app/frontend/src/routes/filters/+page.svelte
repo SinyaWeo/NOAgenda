@@ -135,7 +135,7 @@
 {:else}
 	<Card class="p-0 overflow-hidden max-w-none">
 		{#each filters as filter, i (filter.id)}
-			{@const chips = describeCriteria(filter.filters, t)}
+			{const chips = $derived(describeCriteria(filter.filters, t))}
 			<div
 				class="flex items-center gap-3 p-4 {i < filters.length - 1
 					? 'border-b border-gray-100 dark:border-gray-700'

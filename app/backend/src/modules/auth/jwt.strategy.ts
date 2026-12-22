@@ -4,48 +4,67 @@ import { ExtractJwt, Strategy, StrategyOptionsWithoutRequest, VerifyCallback } f
 import type { Request } from 'express';
 import type { AuthUser } from '../../common/auth-user';
 import { SessionService } from '../session/session.service';
-import { ApiTokenService, API_TOKEN_PREFIX, ApiTokenUser } from '../api-token/api-token.service';
+import { ApiTokenService, API_TOKEN_PREFIX, type ApiTokenUser } from '../api-token/api-token.service';
 import { UserRole } from '../user/user-role.enum';
+import { APPROVAL_HEADER } from '../../common/agent-approval';
+import { openTicket } from '../../common/approval-ticket';
+
+type TokenResolver = (raw: string) => Promise<AuthUser | null>;
+type ApprovalResolver = (ticket: string, req: Request) => Promise<AuthUser | null>;
+
+/** What `req.user` holds for a request made with an API token. */
+function tokenUser(u: ApiTokenUser): AuthUser {
+  return {
+    userId: u.id,
+    username: u.username,
+    role: u.role as UserRole,
+    apiTokenId: u.tokenId,
+    apiTokenScope: u.scope,
+    apiTokenName: u.tokenName,
+    apiTokenChanges: u.changes,
+    apiTokenApprovals: u.approvals,
+    ...(u.limit ? { apiTokenLimit: u.limit } : {}),
+    viaApiToken: true,
+    mfaMissing: u.mfaMissing,
+  };
+}
 
 /**
  * passport-jwt, extended so `Authorization: Bearer noa_...` API tokens are accepted
- * through the same 'jwt' guard that protects every route.
+ * through the same 'jwt' guard that protects every route, and so is the approval ticket with which the app carries
+ * out a proposal the token's owner approved (as that token, for that one request only).
  */
 class JwtOrApiTokenStrategy extends Strategy {
-  private readonly resolveApiToken: (raw: string) => Promise<ApiTokenUser | null>;
+  private readonly resolveApiToken: TokenResolver;
+  private readonly resolveApproval: ApprovalResolver;
 
   constructor(
-    options: StrategyOptionsWithoutRequest & { resolveApiToken: (raw: string) => Promise<ApiTokenUser | null> },
+    options: StrategyOptionsWithoutRequest & { resolveApiToken: TokenResolver; resolveApproval: ApprovalResolver },
     verify: VerifyCallback,
   ) {
     super(options, verify);
     this.resolveApiToken = options.resolveApiToken;
+    this.resolveApproval = options.resolveApproval;
   }
 
   authenticate(req: Request, options?: unknown): void {
+    const ticket = req.headers[APPROVAL_HEADER];
+    if (ticket !== undefined) {
+      // Never together with another credential, and never more than one.
+      if (typeof ticket !== 'string' || req.headers.authorization) return this.fail('Invalid approval', 401);
+      this.settle(this.resolveApproval(ticket, req), 'Invalid approval');
+      return;
+    }
     const raw = ExtractJwt.fromAuthHeaderAsBearerToken()(req);
     if (raw?.startsWith(API_TOKEN_PREFIX)) {
-      this.resolveApiToken(raw)
-        .then((u) =>
-          u
-            ? this.success({
-                userId: u.id,
-                username: u.username,
-                role: u.role as UserRole,
-                apiTokenId: u.tokenId,
-                apiTokenScope: u.scope,
-                apiTokenName: u.tokenName,
-                apiTokenChanges: u.changes,
-                ...(u.limit ? { apiTokenLimit: u.limit } : {}),
-                viaApiToken: true,
-                mfaMissing: u.mfaMissing,
-              })
-            : this.fail('Invalid API token', 401),
-        )
-        .catch((err) => this.error(err));
+      this.settle(this.resolveApiToken(raw), 'Invalid API token');
       return;
     }
     super.authenticate(req, options);
+  }
+
+  private settle(found: Promise<AuthUser | null>, refusal: string): void {
+    found.then((u) => (u ? this.success(u) : this.fail(refusal, 401))).catch((err) => this.error(err));
   }
 }
 
@@ -60,7 +79,17 @@ export class JwtStrategy extends PassportStrategy(JwtOrApiTokenStrategy, 'jwt') 
       ignoreExpiration: false,
       secretOrKey: process.env.JWT_SECRET as string,
       algorithms: ['HS256'],
-      resolveApiToken: (raw: string) => apiTokens.authenticate(raw),
+      resolveApiToken: async (raw: string) => {
+        const u = await apiTokens.authenticate(raw);
+        return u ? tokenUser(u) : null;
+      },
+      // The ticket must be genuine and made for this very request; whether it is still unused is checked (and
+      // recorded) by AgentApprovalGuard.
+      resolveApproval: async (sealed: string, req: Request) => {
+        const ticket = openTicket(sealed, req);
+        const u = ticket && (await apiTokens.authenticateById(ticket.tokenId));
+        return u ? { ...tokenUser(u), approvalProposalId: ticket.proposalId } : null;
+      },
     });
   }
 

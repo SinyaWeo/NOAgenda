@@ -129,7 +129,7 @@
 			data-testid="undo-list"
 		>
 			{#each preview.items as item, i (item.entry.id)}
-				{@const result = results.get(item.entry.id)}
+				{const result = $derived(results.get(item.entry.id))}
 				<li
 					class="flex items-start gap-3 px-3 py-2 {i < preview.items.length - 1
 						? 'border-b border-gray-100 dark:border-gray-700'

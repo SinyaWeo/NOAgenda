@@ -198,7 +198,7 @@
 {/snippet}
 
 {#snippet ideaCard(idea: Idea)}
-	{@const movable = canConvert(idea)}
+	{const movable = $derived(canConvert(idea))}
 	<div
 		class={['board-card board-card-idea mb-2', { 'board-card-dragging': draggingIdeaId === idea.id }]}
 		role="listitem"
@@ -239,7 +239,7 @@
 {/snippet}
 
 {#snippet moveItem(taskId: number, target: ColumnId, label: string)}
-	{@const current = columnOf.get(taskId) === target}
+	{const current = $derived(columnOf.get(taskId) === target)}
 	<DropdownItem
 		class="flex items-center gap-2 text-sm {current ? 'font-semibold' : ''}"
 		aria-current={current ? 'true' : undefined}
@@ -296,9 +296,9 @@
 			</div>
 		</div>
 		{#each buckets as bucket, i (bucket.id)}
-			{@const bucketTasks = tasks.filter((t) => columnOf.get(t.id) === bucket.id)}
-			{@const lastOfStatus = isLastOfStatus(bucket, buckets)}
-			{@const overLimit = bucket.limit != null && bucketTasks.length > bucket.limit}
+			{const bucketTasks = $derived(tasks.filter((t) => columnOf.get(t.id) === bucket.id))}
+			{const lastOfStatus = $derived(isLastOfStatus(bucket, buckets))}
+			{const overLimit = $derived(bucket.limit != null && bucketTasks.length > bucket.limit)}
 			<div
 				class={['board-col', { 'board-col-over': overBucket === bucket.id }]}
 				role="group"

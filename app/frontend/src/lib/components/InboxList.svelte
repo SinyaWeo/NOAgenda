@@ -153,9 +153,9 @@
 {/if}
 <ul class="list-none p-0 m-0">
 	{#each shown as item (key(item))}
-		{@const k = key(item)}
-		{@const move = menuOpen(`move-${k}`)}
-		{@const more = menuOpen(`more-${k}`)}
+		{const k = $derived(key(item))}
+		{const move = $derived(menuOpen(`move-${k}`))}
+		{const more = $derived(menuOpen(`more-${k}`))}
 		<li class="flex items-start gap-2 py-2 border-b border-gray-100 dark:border-gray-700 last:border-0">
 			<span
 				class="shrink-0 w-10 pt-0.5 text-xs font-medium {item.kind === 'task' ? 'tone-blue' : 'tone-yellow'}"

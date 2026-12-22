@@ -48,7 +48,7 @@ def user(n, **profile):
     jwt = l['access_token']
     tokens = {}
     for scope in ('read', 'add', 'write', 'archive', 'delete'):
-        s, t = http('POST', '/tokens', {'name': scope, 'scope': scope}, jwt); assert s == 201, (s, t)
+        s, t = http('POST', '/tokens', {'name': scope, 'scope': scope, 'approvalKinds': []}, jwt); assert s == 201, (s, t)
         tokens[scope] = t['rawToken']
     return u['id'], jwt, tokens
 
@@ -243,7 +243,7 @@ ok, r = tool(M['read'], 'list_comments', taskId=talk, page=2); check('list_comme
 # A token limited to chosen projects
 s, mine = http('POST', '/projects', {'name': 'Chosen'}, bjwt); s, other = http('POST', '/projects', {'name': 'Hidden'}, bjwt); s, ro = http('POST', '/projects', {'name': 'Look only', 'parentId': mine['id']}, bjwt)
 s, ht = http('POST', '/tasks', {'title': 'hidden task', 'projectId': other['id']}, bjwt); s, rt_ = http('POST', '/tasks', {'title': 'look', 'projectId': ro['id']}, bjwt)
-s, lim = http('POST', '/tokens', {'name': 'limited', 'limited': True, 'projects': [{'projectId': mine['id'], 'scope': 'write', 'comment': True}, {'projectId': ro['id'], 'scope': 'read'}]}, bjwt); L = lim['rawToken']
+s, lim = http('POST', '/tokens', {'name': 'limited', 'limited': True, 'approvalKinds': [], 'projects': [{'projectId': mine['id'], 'scope': 'write', 'comment': True}, {'projectId': ro['id'], 'scope': 'read'}]}, bjwt); L = lim['rawToken']
 s, r = rpc(L, 'initialize', hello); check('a limited token connects and is told so', (s, f"project {mine['id']}: write + comment" in r['result']['instructions']), (200, True))
 lt = names(L); check('it gets only the tools it can use', ('update_task' in lt, 'add_comment' in lt, 'delete_task' in lt, 'list_ideas' in lt, 'create_label' in lt), (True, True, False, False, False))
 ok, r = tool(L, 'list_projects'); check('its projects, with what it may do there', sorted((x['name'], x.get('connectionMay')) for x in r['projects']), [('Chosen', 'write'), ('Look only', 'read')])
@@ -259,7 +259,7 @@ check('the owner links it to a task outside', http('POST', f"/tasks/{n['id']}/re
 ok, r = tool(L, 'get_task_extras', taskId=n['id']); check('a relation to a task outside is not shown', (ok, r['relations']), (True, []))
 
 def limited_token(name, **access):
-    s, t = http('POST', '/tokens', {'name': name, 'limited': True, **access}, bjwt); assert s == 201, (s, t); return t['rawToken']
+    s, t = http('POST', '/tokens', {'name': name, 'limited': True, 'approvalKinds': [], **access}, bjwt); assert s == 201, (s, t); return t['rawToken']
 def told(token): return rpc(token, 'initialize', hello)[1]['result']['instructions']
 ADD = limited_token('add only', projects=[{'projectId': mine['id'], 'scope': 'add'}])
 lt = names(ADD); check('add only: creates, changes nothing', ('create_task' in lt, 'create_project' in lt, 'update_task' in lt, 'add_comment' in lt, 'archive_task' in lt, 'delete_task' in lt), (True, True, False, False, False, False))
@@ -284,7 +284,7 @@ check('deleter: restores its own', tool(DEL, 'restore_from_trash', taskOrProject
 
 # A limit on changes: at it the token is paused (it can still read) and its owner is told; only the owner resumes it
 cid, cjwt, C = user('mcpcarl')
-s, lt = http('POST', '/tokens', {'name': 'careful', 'scope': 'write', 'changeLimit': 3}, cjwt); LIM = lt['rawToken']
+s, lt = http('POST', '/tokens', {'name': 'careful', 'scope': 'write', 'changeLimit': 3, 'approvalKinds': []}, cjwt); LIM = lt['rawToken']
 check('a token gets its own change limit', (s, lt['changeLimit'], lt['effectiveChangeLimit'], lt['pausedAt']), (201, 3, 3, None))
 made = [tool(LIM, 'create_task', title=f'step {n}') for n in range(3)]; time.sleep(1)
 check('...changes up to the limit go through', [ok for ok, _ in made], [True] * 3)
@@ -344,6 +344,30 @@ check('...recorded as the user, not the agent', log['items'][0]['actor']['apiTok
 s, ctoks = http('GET', '/tokens', None, cjwt)
 http('DELETE', f"/tokens/{uid_}", None, cjwt)
 check("a deleted token's changes can still be looked at", http('GET', q, None, cjwt)[0], 200)
+
+# Approval: a risky change waits in the app for the user; the agent is told so and can look up the outcome
+s, at = http('POST', '/tokens', {'name': 'asks first', 'scope': 'delete'}, ajwt); ASK = at['rawToken']
+check('the agent is told some changes wait for approval', 'waitingForApproval' in rpc(ASK, 'initialize', hello)[1]['result']['instructions'], True)
+s, listed = rpc(ASK, 'tools/list')
+tools_ = {t_['name']: t_ for t_ in listed['result']['tools']}
+check('...and offered get_approval and list_approvals', ('get_approval' in tools_, 'list_approvals' in tools_), (True, True))
+check('...the tools that may wait say so', 'approval' in tools_['delete_task']['description'], True)
+ok, doomed = tool(ASK, 'create_task', title='Maybe delete me'); check('creating is never asked about', ok, True)
+ok, r = tool(ASK, 'delete_task', taskId=doomed['id'])
+check('deleting answers waitingForApproval, not an error', (ok, r.get('waitingForApproval'), isinstance(r.get('proposalId'), int)), (True, True, True))
+pid_ = r['proposalId']
+check('...and nothing is deleted yet', http('GET', f"/tasks/{doomed['id']}", None, ajwt)[0], 200)
+ok, r = tool(ASK, 'get_approval', proposalId=pid_); check('get_approval: pending, with its expiry', (ok, r['status'], 'expiresAt' in r), (True, 'pending', True))
+s, r = http('POST', f'/approvals/{pid_}/approve', {}, ajwt); check('the user approves it in the app', (s, r['status']), (200, 'done'))
+ok, r = tool(ASK, 'get_approval', proposalId=pid_); check('get_approval: done', (ok, r['status'], 'answeredAt' in r), (True, 'done', True))
+check('...the task is in the trash', http('GET', f"/tasks/{doomed['id']}", None, ajwt)[0], 404)
+ok, keep_ = tool(ASK, 'create_task', title='Keep me')
+ok, r = tool(ASK, 'delete_task', taskId=keep_['id']); pid2 = r['proposalId']
+http('POST', f'/approvals/{pid2}/reject', {'reason': 'I still need it'}, ajwt)
+ok, r = tool(ASK, 'get_approval', proposalId=pid2); check('get_approval: rejected, with the reason', (r['status'], r.get('rejectedBecause')), ('rejected', 'I still need it'))
+ok, r = tool(ASK, 'list_approvals', status='rejected'); check('list_approvals filters by status', [x['proposalId'] for x in r], [pid2])
+check("another agent cannot look at this one's proposals", tool(A['read'], 'get_approval', proposalId=pid2)[0], False)
+http('DELETE', f"/tokens/{at['id']}", None, ajwt)
 
 # The administrator's switch (needs the database: SQL_CMD, as in authz-smoke.py)
 SQL = os.environ.get('SQL_CMD')

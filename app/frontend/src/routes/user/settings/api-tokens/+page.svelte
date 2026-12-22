@@ -262,6 +262,15 @@
 									? t('settings.tokens.changeLimitShown', { count: token.effectiveChangeLimit })
 									: t('settings.tokens.changeLimitNone')}
 							</p>
+							<p class="text-xs text-gray-500 dark:text-gray-400 m-0" data-testid="token-approvals">
+								{token.approvalKinds.length
+									? t('settings.tokens.asksBefore', {
+											kinds: token.approvalKinds
+												.map((k) => t(`settings.tokens.approvalShort.${k}`))
+												.join(', ')
+										})
+									: t('settings.tokens.asksNothing')}
+							</p>
 						</div>
 						{#if token.pausedAt}
 							<Button size="sm" onclick={() => resumeToken(token.id)}>{t('settings.tokens.resume')}</Button>

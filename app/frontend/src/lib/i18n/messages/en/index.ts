@@ -1,5 +1,6 @@
 import { messages as activity } from './activity';
 import { messages as admin } from './admin';
+import { messages as approvals } from './approvals';
 import { messages as archive } from './archive';
 import { messages as auth } from './auth';
 import { messages as common } from './common';
@@ -26,6 +27,7 @@ import { messages as views } from './views';
 export const en = {
 	...activity,
 	...admin,
+	...approvals,
 	...archive,
 	...auth,
 	...common,

@@ -34,9 +34,9 @@
 		</h3>
 		<div class="flex flex-col gap-2">
 			{#each group.tasks as task (task.id)}
-				{@const due = task.dueDate ? new Date(task.dueDate) : null}
-				{@const overdue = isOverdue(task)}
-				{@const pastDeadline = deadlineWarning(task)}
+				{const due = $derived(task.dueDate ? new Date(task.dueDate) : null)}
+				{const overdue = $derived(isOverdue(task))}
+				{const pastDeadline = $derived(deadlineWarning(task))}
 				<Card
 					class="max-w-none flex flex-col gap-2 p-3.5 {overdue
 						? 'border-red-300 dark:bg-gray-800 dark:border-red-700'

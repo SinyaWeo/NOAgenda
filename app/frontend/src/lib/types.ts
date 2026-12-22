@@ -327,7 +327,8 @@ export type NotificationType =
 	| 'project_transferred'
 	| 'project_transferred_away'
 	| 'task_reminder'
-	| 'token_paused';
+	| 'token_paused'
+	| 'approval_requested';
 
 export interface AppNotification {
 	id: number;
@@ -375,10 +376,16 @@ export interface ApiTokenInfo {
 	effectiveChangeLimit: number;
 	/** Set while it is paused at its limit: it can only read until resumed. */
 	pausedAt: string | null;
+	/** What waits for the user's approval before it is done. */
+	approvalKinds: ApprovalKind[];
 	expiresAt?: string | null;
 	lastUsedAt?: string | null;
 	createdAt: string;
 }
+
+/** Risky things an API token may only propose; the user approves or rejects them (`/approvals`). */
+export const APPROVAL_KINDS = ['delete', 'move', 'comment', 'bulk'] as const;
+export type ApprovalKind = (typeof APPROVAL_KINDS)[number];
 
 /** GET /tokens/projects: a project a token can be limited to. */
 export interface TokenProjectOption {

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { singleUserMode } from '#lib/appConfig.svelte.js';
 	import { appName } from '#lib/appName.svelte.js';
+	import { pendingApprovals, refreshPendingApprovals } from '#lib/approvals.svelte.js';
 	import Logo from '#lib/components/Logo.svelte';
 	import { onMount } from 'svelte';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
@@ -24,7 +25,8 @@
 		ChevronLeftOutline,
 		CogOutline,
 		InboxOutline,
-		InboxSolid
+		InboxSolid,
+		ShieldCheckOutline
 	} from 'flowbite-svelte-icons';
 
 	let {
@@ -47,6 +49,8 @@
 		activeIcon?: Icon;
 		/** Active only on this exact path, not on pages below it (the admin overview vs. the other admin pages). */
 		exact?: boolean;
+		/** A number shown next to it (things waiting for the user). */
+		count?: number;
 	}
 
 	const WORK: NavItem[] = [
@@ -67,6 +71,17 @@
 		{ href: '/archive', label: 'layout.nav.archive', icon: ArchiveOutline },
 		{ href: '/trash', label: 'layout.nav.trash', icon: TrashBinOutline }
 	];
+	// Shown only while something of the user's API tokens waits for approval (or on its own page).
+	const approvals = $derived<NavItem | null>(
+		pendingApprovals.current > 0 || currentPath.startsWith('/approvals')
+			? {
+					href: '/approvals',
+					label: 'layout.nav.approvals',
+					icon: ShieldCheckOutline,
+					count: pendingApprovals.current
+				}
+			: null
+	);
 	// No teams in single-user mode.
 	const organize = $derived(ORGANIZE.filter((i) => !(singleUserMode.current && i.href === '/teams')));
 	const ADMIN: NavItem = { href: '/admin', label: 'layout.nav.adminOverview', icon: CogOutline, exact: true };
@@ -80,6 +95,12 @@
 		try {
 			if (localStorage.getItem('nav-collapsed') === 'true') collapsed = true;
 		} catch (_) {}
+	});
+
+	// Checked again on every page change: an agent may have asked meanwhile.
+	$effect(() => {
+		void currentPath;
+		void refreshPendingApprovals();
 	});
 
 	function isActive(item: NavItem): boolean {
@@ -96,8 +117,8 @@
 </script>
 
 {#snippet navItem(item: NavItem)}
-	{@const active = isActive(item)}
-	{@const Icon = active && item.activeIcon ? item.activeIcon : item.icon}
+	{const active = $derived(isActive(item))}
+	{const Icon = $derived(active && item.activeIcon ? item.activeIcon : item.icon)}
 	<li>
 		<a href={item.href} class={['nav-link', { active }]}>
 			<span class="nav-icon">
@@ -125,6 +146,14 @@
 				{/if}
 			</span>
 			{#if !compact}<span>{t(item.label)}</span>{/if}
+			{#if item.count}
+				<span
+					class="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-red-600 text-white text-xs font-semibold flex items-center justify-center"
+					aria-label={t('layout.nav.waiting', { count: item.count })}
+				>
+					{item.count}
+				</span>
+			{/if}
 		</a>
 	</li>
 {/snippet}
@@ -174,6 +203,7 @@
 	<ul class="nav-list">
 		{@render sectionTitle(t('layout.nav.work'))}
 		{#each WORK as item (item.href)}{@render navItem(item)}{/each}
+		{#if approvals}{@render navItem(approvals)}{/if}
 		{@render sectionTitle(t('layout.nav.organize'))}
 		{#each organize as item (item.href)}{@render navItem(item)}{/each}
 		{#if showAdmin}

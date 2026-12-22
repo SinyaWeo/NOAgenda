@@ -57,7 +57,7 @@
 					<TableBodyCell class={isOverdue(task) ? 'text-red-500' : 'text-gray-500 dark:text-gray-400'}>
 						{task.dueDate ? formatTaskDate(task.dueDate, task.dueHasTime) : '—'}
 						{#if deadlineWarning(task)}
-							{@const warning = deadlineWarning(task)}
+							{const warning = $derived(deadlineWarning(task))}
 							<span class="inline-flex align-middle tone-yellow" title={warning}>
 								<FlagOutline class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
 								<span class="sr-only">{warning}</span>

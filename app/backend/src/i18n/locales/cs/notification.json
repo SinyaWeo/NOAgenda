@@ -6,6 +6,7 @@
   "project_transferred_away": "{actor} převedl(a) váš projekt „{title}“ na jiného uživatele; zůstáváte jeho správcem",
   "task_reminder": "Připomínka: „{title}“",
   "token_paused": "Váš API token „{title}“ dosáhl limitu změn a byl pozastaven. Obnovte ho, nebo vraťte jeho změny, v Nastavení > API tokeny.",
+  "approval_requested": "Váš API token „{title}“ žádá o vaše schválení, než bude pokračovat. Schvalte nebo zamítněte ho v Schvalování.",
   "channel_test": "Toto je zkušební zpráva z aplikace {app}. Sem vám budou chodit upozornění.",
   "open": "Otevřít v aplikaci {app}"
 }

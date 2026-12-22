@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import { usesLimitedToken } from '../../common/request-context';
 import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
+import { NeedsApproval } from '../../common/decorators/needs-approval.decorator';
 import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { CommentService } from './comment.service';
 import { Comment } from './comment.entity';
@@ -55,6 +56,7 @@ export class CommentController {
   }
 
   @Post()
+  @NeedsApproval('comment')
   @LimitedTokens('comments')
   async create(@Body() body: { content: string; taskId: number }, @Request() req: AuthRequest): Promise<Comment> {
     if (typeof body?.content !== 'string' || !body.content.trim() || body.content.length > 10000) {

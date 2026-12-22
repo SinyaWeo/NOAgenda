@@ -571,6 +571,48 @@ await careful.getByRole('button', { name: 'Resume' }).click();
 await careful.getByTestId('token-paused').waitFor({ state: 'detached' });
 ok('...and its owner resumes it', (await tokenPost('After resuming')).status === 201);
 
+// Approval of risky actions: a new token asks before deleting; its owner approves one request and rejects another.
+await page.goto(BASE + '/user/settings/api-tokens');
+await page.getByLabel('Token Name').fill('asking agent');
+await page.getByLabel('Access', { exact: true }).selectOption('delete');
+ok('a new token asks before deleting by default', await page.getByLabel('deleting a task, project or idea').isChecked());
+await page.getByRole('button', { name: 'Create', exact: true }).click();
+await page.waitForFunction((old) => { const c = document.querySelector('code.token-value'); return c && c.textContent !== old; }, carefulToken);
+const askingToken = await page.locator('code.token-value').innerText();
+const asking = page.locator('div', { has: page.getByRole('button', { name: 'Edit access of asking agent' }) }).last();
+ok('...and the list says so', (await asking.getByTestId('token-approvals').innerText()).includes('deleting'), await asking.getByTestId('token-approvals').innerText());
+const doomed = [];
+for (const title of ['Agent may delete', 'Agent must not delete']) doomed.push((await api(page, '/tasks', 'POST', { title })).body.id);
+const askDelete = async (id) => {
+  const r = await fetch(`${BASE}/api/tasks/${id}`, { method: 'DELETE', headers: { authorization: `Bearer ${askingToken}` } });
+  return { status: r.status, body: await r.json() };
+};
+const asked = [await askDelete(doomed[0]), await askDelete(doomed[1])];
+ok('a token that deletes is told to wait for approval', asked.every((a) => a.status === 202 && a.body.approvalRequired), JSON.stringify(asked));
+ok('...and nothing is deleted yet', (await api(page, `/tasks/${doomed[0]}`)).status === 200);
+await page.goto(BASE + '/dashboard');
+const approvalsNav = page.getByRole('link', { name: /Approvals/ });
+await approvalsNav.waitFor();
+ok('the menu shows how many requests wait', (await approvalsNav.innerText()).includes('2'), await approvalsNav.innerText());
+await approvalsNav.click();
+const pendingList = page.getByTestId('approvals-pending');
+await pendingList.waitFor();
+const mayRow = pendingList.getByTestId('proposal').filter({ hasText: 'Agent may delete' });
+const mustNotRow = pendingList.getByTestId('proposal').filter({ hasText: 'Agent must not delete' });
+ok('the approvals page lists both requests with the token', (await mayRow.innerText()).includes('asking agent') && (await mustNotRow.count()) === 1, await pendingList.innerText());
+await mayRow.getByRole('button', { name: 'Approve' }).click();
+await toast(page, 'Approved and done');
+ok('...approving one carries it out: the task is in the trash', (await api(page, `/tasks/${doomed[0]}`)).status === 404);
+await mustNotRow.getByLabel('Reason for rejecting (optional, the agent sees it)').fill('keep it');
+await mustNotRow.getByRole('button', { name: 'Reject' }).click();
+await toast(page, 'Rejected');
+ok('...rejecting the other leaves its task alone', (await api(page, `/tasks/${doomed[1]}`)).status === 200);
+const decided = page.getByTestId('approvals-decided');
+await decided.locator('[data-proposal-status="rejected"]').waitFor();
+ok('...and both are listed as answered', (await decided.locator('[data-proposal-status="done"]').count()) === 1 && (await decided.innerText()).includes('keep it'), await decided.innerText());
+const agentView = await (await fetch(`${BASE}/api/approvals/mine/${asked[1].body.proposalId}`, { headers: { authorization: `Bearer ${askingToken}` } })).json();
+ok('the agent can read the answer and the reason', agentView.status === 'rejected' && agentView.reason === 'keep it', JSON.stringify(agentView));
+
 // A token limited to chosen projects: made, used and changed in the settings page.
 await page.goto(BASE + '/user/settings/api-tokens');
 await page.getByLabel('Token Name').fill('limited agent');

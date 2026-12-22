@@ -19,6 +19,7 @@ import {
 import { usesLimitedToken } from '../../common/request-context';
 import { assertTokenChangeRoom } from '../../common/token-change-limit';
 import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
+import { NeedsApproval } from '../../common/decorators/needs-approval.decorator';
 import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -176,6 +177,7 @@ export class TaskController {
   }
 
   @Post('bulk')
+  @NeedsApproval('bulk', 'move')
   async bulkUpdate(@Body() body: BulkTaskUpdateDto, @Request() req: AuthRequest): Promise<Node[]> {
     const ids = body.ids;
     assertTokenChangeRoom(ids.length);
@@ -197,6 +199,7 @@ export class TaskController {
    * The caller needs write access to every one of them.
    */
   @Post('schedule')
+  @NeedsApproval('bulk')
   @HttpCode(HttpStatus.OK)
   async schedule(@Body() body: ScheduleDto, @Request() req: AuthRequest): Promise<TaskWithProject[]> {
     assertTokenChangeRoom(body.changes.length);
@@ -215,6 +218,7 @@ export class TaskController {
   }
 
   @Put(':id')
+  @NeedsApproval('move')
   async update(@Param('id') id: number, @Body() body: TaskUpdateDto, @Request() req: AuthRequest): Promise<Node> {
     const existing = await this.requireTask(id);
     await this.access.assertWrite(req.user.userId, existing.id);
@@ -266,6 +270,7 @@ export class TaskController {
   }
 
   @Delete(':id')
+  @NeedsApproval('delete')
   async remove(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
     const existing = await this.requireTask(id);
     await this.access.assertWrite(req.user.userId, existing.id);

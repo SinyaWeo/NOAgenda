@@ -48,6 +48,13 @@ export const messages: Record<keyof typeof en, Message> = {
 	'layout.nav.activity': 'Aktivita',
 	'layout.nav.templates': 'Šablony',
 	'layout.nav.trash': 'Koš',
+	'layout.nav.approvals': 'Schvalování',
+	'layout.nav.waiting': {
+		one: '{count} čeká',
+		few: '{count} čekají',
+		many: '{count} čeká',
+		other: '{count} čeká'
+	},
 	'layout.nav.archive': 'Archiv',
 	'layout.nav.auditLog': 'Auditní záznam',
 	'layout.nav.admin': 'Správa',
@@ -82,6 +89,7 @@ export const messages: Record<keyof typeof en, Message> = {
 		'{actor} převedl(a) váš projekt „{title}“ na jiného uživatele; zůstáváte jeho správcem',
 	'layout.notifications.task_reminder': 'Připomínka: „{title}“',
 	'layout.notifications.token_paused': 'Váš API token „{title}“ dosáhl limitu změn a byl pozastaven',
+	'layout.notifications.approval_requested': 'Váš API token „{title}“ žádá o vaše schválení',
 
 	'layout.user.toggleThemeTitle': 'Přepnout motiv',
 	'layout.user.toggleTheme': 'Přepnout světlý/tmavý motiv',

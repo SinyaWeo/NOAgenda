@@ -1,5 +1,6 @@
 import { Entity, Column, ForeignKey } from 'typeorm';
 import { BaseEntity } from '@common/base.entity';
+import type { ApprovalKind } from '../../common/agent-approval';
 import type { TokenScope } from '../../common/token-scope';
 import { User } from '../user/user.entity';
 
@@ -50,6 +51,10 @@ export class ApiToken extends BaseEntity {
   /** When its owner last resumed it: changes before this no longer count against the limit. */
   @Column({ type: 'datetime', nullable: true })
   resumedAt!: Date | null;
+
+  /** What its owner must approve before it is done (`common/agent-approval.ts`); null: all of it. */
+  @Column({ type: 'json', nullable: true })
+  approvalKinds!: ApprovalKind[] | null;
 
   @Column({ nullable: true, type: 'datetime' })
   expiresAt?: Date;

@@ -308,7 +308,7 @@ s, sub = upload('/import/csv', 'Sub.csv', CSV_IMPORT, A, {'parentId': pid, 'name
 s, got = call('GET', f'/projects/{sub["id"]}', None, A); check('the import sits under the chosen project', got.get('parentId'), pid)
 
 # --- 3h. an API token never deletes for good: the trash only with a session; comments and attachments have no trash
-s, wt = call('POST', '/tokens', {'name': 'alice script', 'scope': 'delete'}, A); check('alice makes a delete token', s, 201)
+s, wt = call('POST', '/tokens', {'name': 'alice script', 'scope': 'delete', 'approvalKinds': []}, A); check('alice makes a delete token', s, 201)
 W = wt['rawToken']
 s, pt = call('POST', '/tasks', {'title': 'purge probe'}, W); check('the token creates a task', s, 201)
 s, pi = call('POST', '/ideas', {'text': 'purge probe idea'}, W); check('the token creates an idea', s, 201)
@@ -334,7 +334,7 @@ s, _ = call('DELETE', f'/tokens/{wt["id"]}', None, A); check('alice deletes the 
 # --- 3i. API token permissions, each including the ones before it: read, add, write, archive, delete
 TK = {}
 for sc in ('read', 'add', 'write', 'archive', 'delete'):
-    s, r = call('POST', '/tokens', {'name': 'scope ' + sc, 'scope': sc}, A); check(f'alice makes a token: {sc}', (s, r.get('scope')), (201, sc)); TK[sc] = r
+    s, r = call('POST', '/tokens', {'name': 'scope ' + sc, 'scope': sc, 'approvalKinds': []}, A); check(f'alice makes a token: {sc}', (s, r.get('scope')), (201, sc)); TK[sc] = r
 s, sp = call('POST', '/projects', {'name': 'scope probe'}, A); s, st = call('POST', '/tasks', {'title': 'scope probe', 'parentId': sp['id']}, A)
 s, si = call('POST', '/ideas', {'text': 'scope probe'}, A); s, sl = call('POST', '/labels', {'title': 'scope probe'}, A)
 PT, PP, PI = f'/tasks/{st["id"]}', f'/projects/{sp["id"]}', f'/ideas/{si["id"]}'
@@ -361,7 +361,7 @@ for r in TK.values(): call('DELETE', f'/tokens/{r["id"]}', None, A)
 # --- 3j. a token limited to chosen projects: what is not listed does not exist for it, over every kind of route
 def mk(path, body): s, r = call('POST', path, body, A); assert s == 201, (path, s, r); return r['id']
 def limited(name, **access):
-    s, r = call('POST', '/tokens', {'name': name, 'limited': True, **access}, A); assert s == 201, (name, s, r); return r
+    s, r = call('POST', '/tokens', {'name': name, 'limited': True, 'approvalKinds': [], **access}, A); assert s == 201, (name, s, r); return r
 lw, lx, ld = (mk('/projects', {'name': 'lim ' + n}) for n in ('write', 'outside', 'delete'))
 lr, ln = mk('/projects', {'name': 'lim readsub', 'parentId': lw}), mk('/projects', {'name': 'lim plainsub', 'parentId': lw})
 tw, tx, td, tr, tn = (mk('/tasks', {'title': 'limtask', 'parentId': p}) for p in (lw, lx, ld, lr, ln))
@@ -458,7 +458,7 @@ for m, path, body, want in [('GET', f'/tasks/{tw}', None, 404), ('GET', '/projec
 
 # never more than the owner has; a deleted project leaves nothing, not everything
 s, _ = call('POST', f'/projects/{lx}/users', {'userId': bid, 'permission': 'read'}, A); check('alice shares a project with bob, reading only', s, 201)
-s, bt = call('POST', '/tokens', {'name': 'bobs', 'limited': True, 'projects': [{'projectId': lx, 'scope': 'delete', 'comment': True}]}, Bt); check('bob makes a token for it', s, 201)
+s, bt = call('POST', '/tokens', {'name': 'bobs', 'limited': True, 'approvalKinds': [], 'projects': [{'projectId': lx, 'scope': 'delete', 'comment': True}]}, Bt); check('bob makes a token for it', s, 201)
 s, _ = call('PUT', f'/tasks/{tx}', {'title': 'x'}, bt['rawToken']); check('...which gets no more than bob has', s, 403)
 call('DELETE', f'/projects/{lx}/users/{bid}', None, A)
 s, _ = call('GET', f'/tasks/{tx}', None, bt['rawToken']); check('...and nothing once bob loses access', s, 404)
@@ -573,6 +573,78 @@ check('lines: no ideas any more', call('GET', '/ideas', None, Kp)[0], 403)
 check('lines: and no personal task to make', call('POST', '/tasks', {'title': 'x'}, Kp)[0], 403)
 for k in (KA, KH, KS, KM, KP): call('DELETE', f'/tokens/{k["id"]}', None, A)
 for p in (kp, kx, ka): call('DELETE', f'/projects/{p}', None, A)
+
+# --- 3l. approvals: a token's risky change waits as a proposal until its owner approves it in the app (never the token)
+s, ap = call('POST', '/projects', {'name': 'approve private'}, A); apr = ap['id']
+s, ash = call('POST', '/projects', {'name': 'approve shared'}, A); ash = ash['id']
+call('POST', f'/projects/{ash}/users', {'userId': bid, 'permission': 'read'}, A)
+tp = [call('POST', '/tasks', {'title': f'ap {i}', 'projectId': apr}, A)[1]['id'] for i in range(12)]
+s, ts = call('POST', '/tasks', {'title': 'ap shared', 'projectId': ash}, A); ts = ts['id']
+s, ct = call('POST', '/tokens', {'name': 'careful agent', 'scope': 'delete'}, A); CT = ct['rawToken']
+check('a new token asks before all four kinds', (s, ct.get('approvalKinds')), (201, ['delete', 'move', 'comment', 'bulk']))
+s, r = call('DELETE', f'/tasks/{tp[0]}', None, CT)
+check('a token deleting a task gets 202 and a proposal', (s, r.get('approvalRequired'), isinstance(r.get('proposalId'), int)), (202, True, True))
+p1 = r['proposalId']
+check('...nothing is deleted yet', call('GET', f'/tasks/{tp[0]}', None, A)[0], 200)
+s, r = call('GET', f'/approvals/mine/{p1}', None, CT); check('the token sees its proposal waiting, without the summary', (s, r.get('status'), 'summary' in r), (200, 'pending', False))
+check('the token cannot list the owner\'s approvals', call('GET', '/approvals', None, CT)[0], 403)
+check('the token cannot approve itself', call('POST', f'/approvals/{p1}/approve', {}, CT)[0], 403)
+check('a session has no /approvals/mine', call('GET', '/approvals/mine', None, A)[0], 403)
+check('bob cannot approve alice\'s proposal', call('POST', f'/approvals/{p1}/approve', {}, Bt)[0], 404)
+check('...nor see it', p1 in [x['id'] for x in call('GET', '/approvals', None, Bt)[1]], False)
+s, r = call('GET', '/approvals', None, A)
+mine = next((x for x in r if x['id'] == p1), {})
+check('alice sees what it would delete', (s, mine.get('kind'), mine.get('summary', {}).get('item', {}).get('title'), mine.get('changedSince')), (200, 'delete', 'ap 0', False))
+check('the count for the menu', call('GET', '/approvals/count', None, A)[1].get('pending', 0) >= 1, True)
+s, r = call('POST', f'/approvals/{p1}/approve', {}, A); check('alice approves: it is done', (s, r.get('status'), (r.get('result') or {}).get('status') in (200, 204)), (200, 'done', True))
+check('...the task is in the trash', call('GET', f'/tasks/{tp[0]}', None, A)[0], 404)
+s, r = call('GET', f'/activity?projectId={apr}', None, A)
+check('...and the log names the token, not alice alone', any(e['action'] == 'task.deleted' and e['nodeId'] == tp[0] and e['actor'].get('apiToken') == 'careful agent' for e in r['items']), True)
+check('an approval is answered once', call('POST', f'/approvals/{p1}/approve', {}, A)[0], 409)
+check('the ticket header is no credential by itself', call('DELETE', f'/tasks/{tp[1]}', None, None, {'X-Agent-Approval': 'enc:v1:x:y:z'})[0], 401)
+check('...nor together with a token', call('DELETE', f'/tasks/{tp[1]}', None, CT, {'X-Agent-Approval': 'enc:v1:x:y:z'})[0], 401)
+check('...and the task is still there', call('GET', f'/tasks/{tp[1]}', None, A)[0], 200)
+
+# Comments: only where someone else reads them. Moves: only into or out of a project tree.
+check('a comment nobody else reads is not asked about', call('POST', '/comments', {'content': 'note', 'taskId': tp[1]}, CT)[0], 201)
+s, r = call('POST', '/comments', {'content': 'bob reads this', 'taskId': ts}, CT); check('a comment bob can read waits', s, 202)
+s, r = call('GET', '/approvals', None, A); pc = next(x for x in r if x['id'] == call('GET', '/approvals/mine?status=pending', None, CT)[1][0]['proposalId'])
+check('...alice sees its text and that one other person reads there', (pc['summary'].get('text'), pc['summary'].get('audience')), ('bob reads this', 1))
+s, r = call('POST', f'/approvals/{pc["id"]}/reject', {'reason': 'not in that project'}, A); check('alice rejects it with a reason', (s, r.get('status')), (200, 'rejected'))
+s, r = call('GET', f'/approvals/mine/{pc["id"]}', None, CT); check('the token sees the reason', (r.get('status'), r.get('reason')), ('rejected', 'not in that project'))
+check('...and no comment was written', 'bob reads this' in json.dumps(call('GET', f'/comments?taskId={ts}', None, A)[1]), False)
+s, sub = call('POST', '/projects', {'name': 'approve sub', 'parentId': apr}, A)
+check('a move within the project tree is not asked about', call('PATCH', f'/nodes/{tp[1]}/move', {'parentId': sub['id']}, CT)[0], 200)
+s, r = call('PUT', f'/tasks/{tp[1]}', {'parentId': ash}, CT); check('a move into another project waits', s, 202)
+pm = r['proposalId']
+s, r = call('GET', '/approvals', None, A); m = next(x for x in r if x['id'] == pm)['summary']
+check('...showing from where to where and who reads there', (m['from']['name'], m['to']['name'], m['audience']), ('approve private', 'approve shared', 1))
+call('PUT', f'/tasks/{tp[1]}', {'title': 'ap 1 renamed'}, A)
+s, r = call('GET', '/approvals', None, A); check('something changed since: shown', next(x for x in r if x['id'] == pm).get('changedSince'), True)
+check('...and it can no longer be approved', call('POST', f'/approvals/{pm}/approve', {}, A)[0], 409)
+check('...the task stayed', call('GET', f'/tasks/{tp[1]}', None, A)[1].get('parentId'), sub['id'])
+
+# Many changes at once; what a token may not do is refused at once, never proposed.
+check('a bulk change of ten tasks is not asked about', call('POST', '/tasks/bulk', {'ids': tp[2:12], 'data': {'priority': 2}}, CT)[0], [200, 201])
+s, r = call('POST', '/tasks/bulk', {'ids': tp[1:12], 'data': {'priority': 3}}, CT); check('of eleven it waits', (s, r.get('proposalId') is not None), (202, True))
+pb = r['proposalId']
+s, ro = call('POST', '/tokens', {'name': 'reader', 'scope': 'read'}, A); RO = ro['rawToken']
+check('a read token deleting is refused, not proposed', call('DELETE', f'/tasks/{tp[2]}', None, RO)[0], 403)
+check('a token of bob\'s cannot propose about alice\'s task', call('DELETE', f'/tasks/{tp[2]}', None, call('POST', '/tokens', {'name': 'bobs agent', 'scope': 'delete'}, Bt)[1]['rawToken'])[0], 404)
+s, _ = call('PUT', f'/tokens/{ct["id"]}/access', {'scope': 'write'}, A); check('alice lowers the token to write', s, 200)
+s, r = call('DELETE', f'/tasks/{tp[3]}', None, CT); check('...it cannot even ask to delete now', s, 403)
+s, r = call('POST', f'/approvals/{pb}/approve', {}, A); check('its earlier bulk change still runs, as the token', (s, r.get('status')), (200, 'done'))
+check('...all eleven changed', [call('GET', f'/tasks/{i}', None, A)[1].get('priority') for i in tp[1:12]], [3] * 11)
+
+# The owner chooses what to be asked about; a deleted token's proposals are rejected.
+s, r = call('PUT', f'/tokens/{ct["id"]}/access', {'scope': 'delete', 'approvalKinds': ['comment']}, A); check('alice asks only about comments now', (s, r.get('approvalKinds')), (200, ['comment']))
+check('...so it deletes at once', call('DELETE', f'/tasks/{tp[4]}', None, CT)[0], [200, 204])
+s, r = call('POST', '/comments', {'content': 'again', 'taskId': ts}, CT); check('...but a comment bob reads still waits', s, 202)
+pr = r['proposalId']
+call('DELETE', f'/tokens/{ct["id"]}', None, A)
+s, r = call('GET', '/approvals?show=decided', None, A); check('deleting the token rejects what it asked', next(x['status'] for x in r if x['id'] == pr), 'rejected')
+call('DELETE', f'/tokens/{ro["id"]}', None, A)
+for p in (apr, ash): call('DELETE', f'/projects/{p}', None, A)
 
 # --- 4. sharing works & respects permission levels
 s, _ = call('POST', f'/projects/{pid}/users', {'userId': bid, 'permission': 'read'}, A); check('alice shares read with bob', s, [200, 201])
@@ -922,7 +994,7 @@ s, l = call('POST', '/auth/login', {'username': 'gina', 'password': 'password123
 s, _ = call('POST', '/auth/login/code', {'mfaToken': l['mfaToken'], 'code': grec[0]}); check('a recovery code works only once', s, 401)
 s, st = call('GET', '/user/mfa', None, G2); check('one recovery code is used up', st.get('recoveryCodesLeft'), 9)
 s, me = call('GET', '/users/me', None, G2); check('/users/me shows 2FA on', (s, bool(me.get('totpEnabledAt'))), (200, True))
-s, tok = call('POST', '/tokens', {'name': 'gina script', 'scope': 'write'}, G2)
+s, tok = call('POST', '/tokens', {'name': 'gina script', 'scope': 'write', 'approvalKinds': []}, G2)
 s, _ = call('GET', '/user/mfa', None, tok['rawToken']); check('an API token cannot reach the 2FA settings', s, 403)
 s, _ = call('POST', '/user/mfa/disable', {'password': 'password123', 'code': '000000'}, G2); check('switching off needs a right code', s, 400)
 s, _ = call('POST', '/user/mfa/disable', {'password': 'password123', 'code': grec[1]}, G2); check('gina switches 2FA off (recovery code)', s, 204)

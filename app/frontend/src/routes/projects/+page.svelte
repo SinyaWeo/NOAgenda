@@ -91,7 +91,7 @@
 								{project.description}
 							</p>{/if}
 						{#if project.dueDate}
-							{@const late = isOverdue(project, userTimeZone())}
+							{const late = $derived(isOverdue(project, userTimeZone()))}
 							<p
 								class="text-xs m-0 {late ? 'font-semibold' : 'text-gray-500 dark:text-gray-400'}"
 								data-status={late ? 'overdue' : undefined}
@@ -104,7 +104,7 @@
 				{#if project.isArchived}<span class="text-xs font-medium tone-gray">
 						{t('projects.archived')}
 					</span>{/if}
-				{@const stats = taskStats[project.id]}
+				{const stats = $derived(taskStats[project.id])}
 				{#if stats && stats.total > 0}
 					<div class="mt-1">
 						<div class="flex justify-between items-center mb-1">

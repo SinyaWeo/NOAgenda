@@ -21,8 +21,8 @@
 </script>
 
 {#each fields as f (f.key)}
-	{@const id = `${idPrefix}-${f.key}`}
-	{@const help = fieldHelp(plugin, f)}
+	{const id = $derived(`${idPrefix}-${f.key}`)}
+	{const help = $derived(fieldHelp(plugin, f))}
 	<div>
 		<Label for={id} class="mb-1">
 			{fieldLabel(plugin, f)}

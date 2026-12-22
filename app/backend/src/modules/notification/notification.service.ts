@@ -22,7 +22,12 @@ export interface NotifyEvent {
 export type NotificationKind = 'task' | 'project' | 'token';
 
 /** Where in the app a notification leads (a path for MailService.link). */
-export function notificationPath(n: { kind: NotificationKind; nodeId: number | null }): string {
+export function notificationPath(n: {
+  type?: NotificationType;
+  kind: NotificationKind;
+  nodeId: number | null;
+}): string {
+  if (n.type === 'approval_requested') return '/approvals';
   if (n.kind === 'token' || n.nodeId == null) return '/user/settings/api-tokens';
   return n.kind === 'project' ? `/projects/${n.nodeId}` : `/tasks/${n.nodeId}`;
 }

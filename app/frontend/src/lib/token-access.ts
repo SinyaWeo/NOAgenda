@@ -1,4 +1,11 @@
-import type { ApiTokenInfo, TokenGrant, TokenProjectOption, TokenScope } from '#lib/types.js';
+import {
+	APPROVAL_KINDS,
+	type ApiTokenInfo,
+	type ApprovalKind,
+	type TokenGrant,
+	type TokenProjectOption,
+	type TokenScope
+} from '#lib/types.js';
 
 /** '' stands for "no access" in a select. */
 export type ScopeChoice = TokenScope | '';
@@ -13,6 +20,8 @@ export interface TokenAccessForm {
 	ideas: ScopeChoice;
 	/** Changes per hour before the token is paused, as typed: '' = the server's default, '0' = no limit. */
 	changeLimit: string;
+	/** What waits for the user's approval; a new token asks about all of it. */
+	approvalKinds: ApprovalKind[];
 }
 
 /** The highest change limit the API takes. */
@@ -25,7 +34,8 @@ export function newTokenAccess(): TokenAccessForm {
 		projects: [],
 		personal: { scope: '', comment: false },
 		ideas: '',
-		changeLimit: ''
+		changeLimit: '',
+		approvalKinds: [...APPROVAL_KINDS]
 	};
 }
 
@@ -36,7 +46,8 @@ export function tokenAccessOf(token: ApiTokenInfo): TokenAccessForm {
 		projects: token.projects.map((p) => ({ ...p })),
 		personal: token.personal ? { ...token.personal } : { scope: '', comment: false },
 		ideas: token.ideas ?? '',
-		changeLimit: token.changeLimit == null ? '' : String(token.changeLimit)
+		changeLimit: token.changeLimit == null ? '' : String(token.changeLimit),
+		approvalKinds: [...(token.approvalKinds ?? APPROVAL_KINDS)]
 	};
 }
 
@@ -51,11 +62,14 @@ export function changeLimitValue(text: string): number | null | undefined {
 /** The body of `POST /tokens` and `PUT /tokens/:id/access`. */
 export function tokenAccessPayload(form: TokenAccessForm) {
 	const changeLimit = changeLimitValue(form.changeLimit) ?? null;
-	if (!form.limited) return { limited: false, scope: form.scope, changeLimit };
+	// In the fixed order, whatever order they were ticked in.
+	const approvalKinds = APPROVAL_KINDS.filter((k) => form.approvalKinds.includes(k));
+	if (!form.limited) return { limited: false, scope: form.scope, changeLimit, approvalKinds };
 	const { scope, comment } = form.personal;
 	return {
 		limited: true,
 		changeLimit,
+		approvalKinds,
 		projects: form.projects.map(({ projectId, scope, comment }) => ({ projectId, scope, comment })),
 		personal: scope ? { scope, comment } : null,
 		ideas: form.ideas || null

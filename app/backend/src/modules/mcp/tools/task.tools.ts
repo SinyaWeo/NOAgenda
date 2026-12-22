@@ -182,6 +182,7 @@ const createTask = defineTool({
 
 const updateTask = defineTool({
   name: 'update_task',
+  mayNeedApproval: true,
   title: 'Update a task',
   description:
     'Change a task; fields left out stay as they are, null clears one. Set status to "done" to complete it. ' +
@@ -225,6 +226,7 @@ const updateTask = defineTool({
 
 const deleteTask = defineTool({
   name: 'delete_task',
+  mayNeedApproval: true,
   title: 'Delete a task',
   description:
     'Move a task and its subtasks to the trash, from where they can be restored for a limited time ' +
@@ -240,6 +242,7 @@ const deleteTask = defineTool({
 
 const addComment = defineTool({
   name: 'add_comment',
+  mayNeedApproval: true,
   title: 'Comment on a task',
   area: 'comments',
   description: "Add a comment under the user's name. The task's creator and assignee are notified.",

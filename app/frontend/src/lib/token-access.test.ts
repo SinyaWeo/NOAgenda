@@ -32,11 +32,13 @@ describe('tokenAccessPayload', () => {
 		expect(tokenAccessPayload({ ...newTokenAccess(), scope: 'add', projects: [grant(1, 'write')] })).toEqual({
 			limited: false,
 			scope: 'add',
-			changeLimit: null
+			changeLimit: null,
+			approvalKinds: ['delete', 'move', 'comment', 'bulk']
 		});
 		expect(tokenAccessPayload(limited({ projects: [grant(1, 'write', true)], ideas: 'read' }))).toEqual({
 			limited: true,
 			changeLimit: null,
+			approvalKinds: ['delete', 'move', 'comment', 'bulk'],
 			projects: [{ projectId: 1, scope: 'write', comment: true }],
 			personal: null,
 			ideas: 'read'
@@ -55,15 +57,28 @@ describe('tokenAccessPayload', () => {
 			ideas: null,
 			changeLimit: 0,
 			effectiveChangeLimit: 0,
-			pausedAt: null
+			pausedAt: null,
+			approvalKinds: ['comment']
 		};
 		expect(tokenAccessPayload(tokenAccessOf(token))).toEqual({
 			limited: true,
 			changeLimit: 0,
+			approvalKinds: ['comment'],
 			projects: [{ projectId: 1, scope: 'add', comment: false }],
 			personal: { scope: 'read', comment: true },
 			ideas: null
 		});
+	});
+});
+
+describe('approvalKinds', () => {
+	it('sends them in a fixed order, and nothing ticked as an empty list', () => {
+		const form = { ...newTokenAccess(), approvalKinds: ['bulk', 'delete'] as const };
+		expect(tokenAccessPayload({ ...form, approvalKinds: [...form.approvalKinds] }).approvalKinds).toEqual([
+			'delete',
+			'bulk'
+		]);
+		expect(tokenAccessPayload({ ...newTokenAccess(), approvalKinds: [] }).approvalKinds).toEqual([]);
 	});
 });
 

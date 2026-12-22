@@ -180,6 +180,19 @@ export const messages: Record<keyof typeof en, Message> = {
 		many: 'Nejvýše {count} změny za hodinu',
 		other: 'Nejvýše {count} změn za hodinu'
 	},
+	'settings.tokens.approvals': 'Zeptat se mě před',
+	'settings.tokens.approvalsHint':
+		'Tyto kroky počkají v Schvalování, dokud je v aplikaci neschválíte; agent je sám schválit nemůže.',
+	'settings.tokens.approval.delete': 'smazáním úkolu, projektu nebo nápadu',
+	'settings.tokens.approval.move': 'přesunem něčeho do projektu nebo z něj',
+	'settings.tokens.approval.comment': 'komentářem, který čtou i jiní lidé',
+	'settings.tokens.approval.bulk': 'změnou více než 10 úkolů najednou',
+	'settings.tokens.approvalShort.delete': 'mazání',
+	'settings.tokens.approvalShort.move': 'přesuny mezi projekty',
+	'settings.tokens.approvalShort.comment': 'komentáře pro ostatní',
+	'settings.tokens.approvalShort.bulk': 'hromadné změny',
+	'settings.tokens.asksBefore': 'Ptá se před: {kinds}',
+	'settings.tokens.asksNothing': 'Na nic se neptá',
 	'settings.tokens.changeLimitNone': 'Bez limitu změn',
 	'settings.tokens.paused': 'Pozastaveno',
 	'settings.tokens.pausedHint':

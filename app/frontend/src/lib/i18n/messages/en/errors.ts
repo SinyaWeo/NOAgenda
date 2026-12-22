@@ -30,6 +30,12 @@ export const messages = {
 	'errors.server.shareLinksDisabled': 'Public share links are turned off by the administrator.',
 	'errors.server.shareLinkExpiryPast': 'The expiry must be in the future.',
 	'errors.server.pluginUnavailable': 'This plugin is not available.',
+	'errors.server.proposalDecided': 'This proposal has been answered already.',
+	'errors.server.proposalExpired': 'This proposal has expired.',
+	'errors.server.proposalChanged':
+		'Something it is about has changed since it was asked. Reject it; the agent can ask again.',
+	'errors.server.tokenPaused':
+		'The API token is paused at its limit of changes. Resume it in Settings > API tokens, then try again.',
 	'errors.server.chatHostNotAllowed': 'This chat host is not allowed on this server.',
 	'errors.server.allowedHostsInvalid': 'Allowed hosts must be host names separated by commas.',
 	'errors.server.pluginSaveFirst': 'Save your settings first.',

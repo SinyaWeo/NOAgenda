@@ -464,9 +464,9 @@
 				</dd>
 			</div>
 			{#each [{ field: 'startDate', label: 'tasks.details.startDate' }, { field: 'dueDate', label: 'tasks.details.dueDate' }] as const as d (d.field)}
-				{@const value = task[d.field]}
-				{@const hasTime = !!task[TIME_FLAG[d.field]]}
-				{@const late = d.field === 'dueDate' && overdue}
+				{const value = $derived(task[d.field])}
+				{const hasTime = $derived(!!task[TIME_FLAG[d.field]])}
+				{const late = $derived(d.field === 'dueDate' && overdue)}
 				<div>
 					<dt class={LABEL}>{t(d.label)}</dt>
 					<dd class="m-0">

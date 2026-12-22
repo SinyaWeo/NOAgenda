@@ -17,6 +17,7 @@ import { usesLimitedToken } from '../../common/request-context';
 import { TOKEN_LIMITED } from '../../common/token-limit';
 import type { TokenScope } from '../../common/token-scope';
 import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
+import { NeedsApproval } from '../../common/decorators/needs-approval.decorator';
 import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { NodeRevisionService } from '../node-revision/node-revision.service';
 import { ProjectService } from './project.service';
@@ -141,6 +142,7 @@ export class ProjectController {
   }
 
   @Put(':id')
+  @NeedsApproval('move')
   async update(@Param('id') id: number, @Body() body: ProjectUpdateDto, @Request() req: AuthRequest): Promise<Node> {
     const project = await this.projectService.findById(id);
     if (!project) throw new NotFoundException();
@@ -175,6 +177,7 @@ export class ProjectController {
   }
 
   @Delete(':id')
+  @NeedsApproval('delete')
   async remove(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
     const project = await this.projectService.findById(id);
     if (!project) throw new NotFoundException();

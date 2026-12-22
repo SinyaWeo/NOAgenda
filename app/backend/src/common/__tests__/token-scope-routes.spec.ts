@@ -81,7 +81,13 @@ describe('what an API token limited to chosen projects may reach at all', () => 
       .sort();
 
   it('open, comments and ideas: exactly these', () => {
-    expect(inArea('open')).toEqual(['ALL /mcp', 'GET /labels', 'GET /users/me']);
+    expect(inArea('open')).toEqual([
+      'ALL /mcp',
+      'GET /approvals/mine',
+      'GET /approvals/mine/:id',
+      'GET /labels',
+      'GET /users/me',
+    ]);
     expect(inArea('comments')).toEqual(['POST /comments']);
     expect(inArea('ideas')).toEqual([
       'DELETE /ideas/:id',

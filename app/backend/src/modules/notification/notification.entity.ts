@@ -12,7 +12,9 @@ export type NotificationType =
   | 'project_transferred_away'
   | 'task_reminder'
   /** An API token reached its change limit and was paused (about no task or project). */
-  | 'token_paused';
+  | 'token_paused'
+  /** An API token asks for its owner's approval of a risky action (about no task or project). */
+  | 'approval_requested';
 
 @Entity('notifications')
 export class Notification extends BaseEntity {

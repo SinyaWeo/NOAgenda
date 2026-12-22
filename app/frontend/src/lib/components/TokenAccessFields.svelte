@@ -3,7 +3,7 @@
 	import { t } from '#lib/i18n/index.js';
 	import { projectOptions } from '#lib/project-tree.js';
 	import { canLeak, changeLimitValue, MAX_CHANGE_LIMIT, type TokenAccessForm } from '#lib/token-access.js';
-	import { TOKEN_SCOPES, type TokenProjectOption } from '#lib/types.js';
+	import { APPROVAL_KINDS, TOKEN_SCOPES, type ApprovalKind, type TokenProjectOption } from '#lib/types.js';
 
 	/** What an API token may do: one permission everywhere, or chosen projects with a permission for each. */
 	let {
@@ -40,6 +40,11 @@
 		if (option)
 			access.projects.push({ projectId: option.id, name: option.name, scope: 'read', comment: false });
 		picked = '';
+	}
+
+	function toggleApproval(kind: ApprovalKind, on: boolean) {
+		const rest = access.approvalKinds.filter((k) => k !== kind);
+		access.approvalKinds = on ? [...rest, kind] : rest;
 	}
 
 	function removeProject(id: number) {
@@ -81,7 +86,7 @@
 	{:else}
 		<ul class="divide-y divide-gray-100 dark:divide-gray-700" data-testid="token-projects">
 			{#each access.projects as project (project.projectId)}
-				{@const name = project.name ?? t('settings.tokens.projectGone')}
+				{const name = $derived(project.name ?? t('settings.tokens.projectGone'))}
 				<li class="flex flex-wrap items-center gap-3 py-2">
 					<span class="flex-1 min-w-40 text-sm text-gray-900 dark:text-white break-words">
 						{name}
@@ -185,4 +190,23 @@
 			})}
 		</p>
 	</div>
+
+	<fieldset aria-describedby="{uid}-approval-hint">
+		<legend class="text-sm font-medium text-gray-900 dark:text-white mb-1">
+			{t('settings.tokens.approvals')}
+		</legend>
+		<p id="{uid}-approval-hint" class="text-xs text-gray-500 dark:text-gray-400 mt-0 mb-2">
+			{t('settings.tokens.approvalsHint')}
+		</p>
+		<div class="space-y-1">
+			{#each APPROVAL_KINDS as kind (kind)}
+				<Checkbox
+					checked={access.approvalKinds.includes(kind)}
+					onchange={(e) => toggleApproval(kind, e.currentTarget.checked)}
+				>
+					{t(`settings.tokens.approval.${kind}`)}
+				</Checkbox>
+			{/each}
+		</div>
+	</fieldset>
 </fieldset>

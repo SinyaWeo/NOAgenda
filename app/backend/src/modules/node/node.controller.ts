@@ -14,6 +14,7 @@ import {
   Request,
 } from '@nestjs/common';
 import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
+import { NeedsApproval } from '../../common/decorators/needs-approval.decorator';
 import type { TokenScope } from '../../common/token-scope';
 import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { NodeService, NodeFilter } from './node.service';
@@ -107,6 +108,7 @@ export class NodeController {
   }
 
   @Put(':id')
+  @NeedsApproval('move')
   async update(@Param('id') id: number, @Body() body: NodeUpdateDto, @Request() req: AuthRequest): Promise<Node> {
     const existing = await this.nodeService.findById(Number(id));
     if (!existing) throw new NotFoundException();
@@ -140,6 +142,7 @@ export class NodeController {
   }
 
   @Patch(':id/move')
+  @NeedsApproval('move')
   async move(@Param('id') id: number, @Body() body: NodeMoveDto, @Request() req: AuthRequest): Promise<Node> {
     const existing = await this.nodeService.findById(Number(id));
     if (!existing) throw new NotFoundException();
@@ -173,6 +176,7 @@ export class NodeController {
   }
 
   @Delete(':id')
+  @NeedsApproval('delete')
   async remove(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
     const existing = await this.nodeService.findById(Number(id));
     if (!existing) throw new NotFoundException();

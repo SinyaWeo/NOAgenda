@@ -48,6 +48,8 @@ import { NodeRevisionModule } from './modules/node-revision/node-revision.module
 import { ApiTokenModule } from './modules/api-token/api-token.module';
 import { TokenChangeLimitGuard } from './modules/api-token/token-change-limit.guard';
 import { TokenUndoModule } from './modules/token-undo/token-undo.module';
+import { AgentApprovalModule } from './modules/agent-approval/agent-approval.module';
+import { AgentApprovalGuard } from './modules/agent-approval/agent-approval.guard';
 import { SessionModule } from './modules/session/session.module';
 import { KanbanBucketModule } from './modules/kanban-bucket/kanban-bucket.module';
 import { AppI18nModule } from './i18n/i18n.module';
@@ -126,6 +128,7 @@ import { MailModule } from './modules/mail/mail.module';
     NodeRevisionModule,
     ApiTokenModule,
     TokenUndoModule,
+    AgentApprovalModule,
     SessionModule,
     KanbanBucketModule,
     SearchModule,
@@ -151,6 +154,8 @@ import { MailModule } from './modules/mail/mail.module';
     { provide: APP_GUARD, useClass: SingleUserModeGuard },
     // An API token that may change something must be under its change limit (pauses it when reached).
     { provide: APP_GUARD, useClass: TokenChangeLimitGuard },
+    // A risky change of an API token waits for its owner's approval (kept as a proposal, answered 202).
+    { provide: APP_GUARD, useClass: AgentApprovalGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],
 })

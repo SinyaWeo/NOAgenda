@@ -48,6 +48,8 @@ export const messages = {
 	'layout.nav.activity': 'Activity',
 	'layout.nav.templates': 'Templates',
 	'layout.nav.trash': 'Trash',
+	'layout.nav.approvals': 'Approvals',
+	'layout.nav.waiting': { one: '{count} waiting', other: '{count} waiting' },
 	'layout.nav.archive': 'Archive',
 	'layout.nav.auditLog': 'Audit log',
 	'layout.nav.admin': 'Admin',
@@ -85,6 +87,7 @@ export const messages = {
 		'{actor} transferred your project "{title}" to another user; you stay its Manager',
 	'layout.notifications.task_reminder': 'Reminder: "{title}"',
 	'layout.notifications.token_paused': 'Your API token "{title}" reached its limit of changes and was paused',
+	'layout.notifications.approval_requested': 'Your API token "{title}" asks for your approval',
 
 	// User menu
 	'layout.user.toggleThemeTitle': 'Toggle theme',

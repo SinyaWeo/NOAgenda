@@ -1,5 +1,6 @@
 import type {
 	ActivityEntry,
+	ApprovalKind,
 	Permission,
 	SessionInfo,
 	Team,
@@ -145,7 +146,8 @@ export const NOTIFICATION_TYPES = [
 	'project_added',
 	'project_transferred',
 	'project_transferred_away',
-	'token_paused'
+	'token_paused',
+	'approval_requested'
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -288,4 +290,52 @@ export interface SharedView {
 	nodes: SharedNode[];
 	truncated: boolean;
 	expiresAt: string | null;
+}
+
+/** What an API token asked to do, kept for the user's approval (`GET /approvals`). */
+export type ProposalStatus = 'pending' | 'running' | 'done' | 'failed' | 'rejected' | 'expired';
+
+export interface ProposalPlace {
+	id: number;
+	name: string;
+}
+
+/** What the user is shown before deciding, made when the agent asked. */
+export interface ProposalSummary {
+	item?: { id: number; type: string; title: string };
+	/** `delete`: how many tasks and subprojects go along. */
+	below?: number;
+	/** `move`: null = personal (outside any project). */
+	from?: ProposalPlace | null;
+	to?: ProposalPlace | null;
+	/** `comment`: the whole text. */
+	text?: string;
+	/** How many other people can see it where it ends up. */
+	audience?: number;
+	/** `bulk`: how many tasks, the first titles, what changes. */
+	count?: number;
+	titles?: string[];
+	fields?: Record<string, unknown>;
+	dates?: {
+		id: number;
+		title: string;
+		from: { start: string | null; due: string | null };
+		to: { start: string | null; due: string | null };
+	}[];
+}
+
+export interface Proposal {
+	id: number;
+	kind: ApprovalKind;
+	status: ProposalStatus;
+	apiTokenId: number | null;
+	apiTokenName: string;
+	summary: ProposalSummary;
+	/** Pending only: something it is about changed since, so it can no longer be approved. */
+	changedSince?: boolean;
+	result: { status: number; id?: number; message?: string } | null;
+	reason: string | null;
+	createdAt: string;
+	expiresAt: string;
+	decidedAt: string | null;
 }

@@ -94,6 +94,7 @@ const createProject = defineTool({
 
 const updateProject = defineTool({
   name: 'update_project',
+  mayNeedApproval: true,
   title: 'Update a project',
   description:
     "Change a project's name, description, status, priority or dates; fields left out stay as they are, " +

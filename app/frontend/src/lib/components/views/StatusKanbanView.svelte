@@ -58,7 +58,7 @@
 
 <div class="board-cols">
 	{#each columns as col (colId(col.key))}
-		{@const colTasks = tasks.filter((t) => (t.status ?? null) === col.key)}
+		{const colTasks = $derived(tasks.filter((t) => (t.status ?? null) === col.key))}
 		<div
 			class={['board-col', { 'board-col-over': overCol === colId(col.key) }]}
 			role="group"
@@ -77,7 +77,7 @@
 			</div>
 			<div class="board-col-body">
 				{#each colTasks as task (task.id)}
-					{@const pid = taskProjectId(task, projectNames)}
+					{const pid = $derived(taskProjectId(task, projectNames))}
 					<div
 						class={['board-card mb-2', { 'board-card-dragging': draggingId === task.id }]}
 						role="listitem"
@@ -99,7 +99,7 @@
 								{projectNames[pid]}
 							</a>{/if}
 						{#if task.dueDate}
-							{@const overdue = isOverdue(task)}
+							{const overdue = $derived(isOverdue(task))}
 							<div class="text-xs {overdue ? 'text-red-500' : 'text-gray-500 dark:text-gray-400'} mt-1">
 								{formatTaskDate(task.dueDate, task.dueHasTime)}
 							</div>
@@ -121,7 +121,7 @@
 							</div>
 							<Dropdown triggeredBy="#status-move-{task.id}" placement="bottom-end" class="w-48">
 								{#each columns as target (colId(target.key))}
-									{@const current = (task.status ?? null) === target.key}
+									{const current = $derived((task.status ?? null) === target.key)}
 									<DropdownItem
 										class="flex items-center gap-2 text-sm {current ? 'font-semibold' : ''}"
 										aria-current={current ? 'true' : undefined}

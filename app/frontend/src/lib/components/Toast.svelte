@@ -54,7 +54,7 @@
 			<span class="flex-1">{toast.message}</span>
 
 			{#if toast.action}
-				{@const action = toast.action}
+				{const action = $derived(toast.action)}
 				<button
 					type="button"
 					class="shrink-0 bg-transparent border-0 p-0 cursor-pointer font-semibold underline underline-offset-2 hover:no-underline"

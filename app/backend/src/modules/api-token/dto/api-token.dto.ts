@@ -16,6 +16,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { APPROVAL_KINDS, type ApprovalKind } from '../../../common/agent-approval';
 import { IDEA_SCOPES, TOKEN_SCOPES, type TokenScope } from '../../../common/token-scope';
 import { BAD_TOKEN_NAME, MAX_TOKEN_NAME, TOKEN_NAME } from '../token-name';
 
@@ -79,6 +80,13 @@ export class TokenAccessDto {
   @Min(0)
   @Max(MAX_CHANGE_LIMIT)
   changeLimit?: number | null;
+
+  /** What waits for the owner's approval; left out: as it was (a new token: all of it). */
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsIn(APPROVAL_KINDS, { each: true })
+  approvalKinds?: ApprovalKind[];
 }
 
 export class CreateApiTokenDto extends TokenAccessDto {

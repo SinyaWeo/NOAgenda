@@ -208,8 +208,9 @@
 </script>
 
 {#snippet chip(entry: Entry)}
-	{@const entryProject =
-		entry.kind === 'task' ? taskProjectId(entry.task, projectNames) : entry.occurrence.projectId}
+	{const entryProject = $derived(
+		entry.kind === 'task' ? taskProjectId(entry.task, projectNames) : entry.occurrence.projectId
+	)}
 	{#if entry.kind === 'task'}
 		<a
 			href="/tasks/{entry.task.id}"
@@ -271,7 +272,7 @@
 {#if narrow.current}
 	<div class="calendar-agenda" aria-label={title} data-testid="calendar-agenda">
 		{#each agendaDays as key (key)}
-			{@const entries = byDay.get(key) ?? []}
+			{const entries = $derived(byDay.get(key) ?? [])}
 			<section class={['calendar-agenda-day', { 'calendar-day-today': key === todayKey }]}>
 				<h3 class="calendar-agenda-date">{fmt.dateLong(keyToDate(key))}</h3>
 				{#each entries as entry (entry.kind + entry.id + entry.date)}
@@ -290,8 +291,8 @@
 			<div class="calendar-day-header" role="columnheader">{h}</div>
 		{/each}
 		{#each days as key (key)}
-			{@const entries = byDay.get(key) ?? []}
-			{@const shown = mode === 'week' ? entries : entries.slice(0, MAX_CHIPS)}
+			{const entries = $derived(byDay.get(key) ?? [])}
+			{const shown = $derived(mode === 'week' ? entries : entries.slice(0, MAX_CHIPS))}
 			<div
 				class={[
 					'calendar-day',

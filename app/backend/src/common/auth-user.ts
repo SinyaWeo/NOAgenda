@@ -1,4 +1,5 @@
 import type { Request } from 'express';
+import type { ApprovalKind } from './agent-approval';
 import type { TokenChangeState } from './token-change-limit';
 import type { TokenLimit, TokenNeed } from './token-limit';
 import { UserRole } from '../modules/user/user-role.enum';
@@ -21,6 +22,10 @@ export interface AuthUser {
   apiTokenChanges?: TokenChangeState;
   /** Changes the token may still make this hour, set by TokenChangeLimitGuard on a changing route with a limit. */
   apiTokenChangesLeft?: number;
+  /** What the token's owner must approve before it is done (AgentApprovalGuard). */
+  apiTokenApprovals?: ApprovalKind[];
+  /** The request carries out this approved proposal (an approval ticket, see common/approval-ticket.ts). */
+  approvalProposalId?: number;
   viaApiToken?: boolean;
   /** Must use two-factor authentication and has not set it up (see MfaEnrollmentGuard). */
   mfaMissing?: boolean;

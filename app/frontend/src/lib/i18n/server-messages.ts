@@ -31,6 +31,12 @@ const EXACT: Record<string, MessageKey> = {
 	// Steps of undoing an API token's changes, as the server's loopback calls word a refusal.
 	'Not found (it does not exist, or you have no access to it)': 'errors.notFound',
 	'The server failed to handle this request': 'common.somethingWentWrong',
+	'This proposal has been answered already': 'errors.server.proposalDecided',
+	'This proposal has expired': 'errors.server.proposalExpired',
+	'Something it is about has changed since it was asked; reject it or ask again':
+		'errors.server.proposalChanged',
+	'This API token reached its limit of changes and is paused: it can still read, but its owner must resume it in the app (Settings > API tokens) before it can change anything':
+		'errors.server.tokenPaused',
 	'Public share links are turned off by the administrator': 'errors.server.shareLinksDisabled',
 	'The expiry must be in the future': 'errors.server.shareLinkExpiryPast',
 	'This plugin is not available': 'errors.server.pluginUnavailable',

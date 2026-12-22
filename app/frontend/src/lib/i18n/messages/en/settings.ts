@@ -178,6 +178,19 @@ export const messages = {
 		other: 'Up to {count} changes an hour'
 	},
 	'settings.tokens.changeLimitNone': 'No limit on changes',
+	'settings.tokens.approvals': 'Ask me before',
+	'settings.tokens.approvalsHint':
+		'These wait under Approvals until you approve them in the app; the agent cannot approve them itself.',
+	'settings.tokens.approval.delete': 'deleting a task, project or idea',
+	'settings.tokens.approval.move': 'moving something into or out of a project',
+	'settings.tokens.approval.comment': 'commenting where other people can read it',
+	'settings.tokens.approval.bulk': 'changing more than 10 tasks at once',
+	'settings.tokens.approvalShort.delete': 'deleting',
+	'settings.tokens.approvalShort.move': 'moving between projects',
+	'settings.tokens.approvalShort.comment': 'comments others read',
+	'settings.tokens.approvalShort.bulk': 'many changes at once',
+	'settings.tokens.asksBefore': 'Asks before: {kinds}',
+	'settings.tokens.asksNothing': 'Asks before nothing',
 	'settings.tokens.paused': 'Paused',
 	'settings.tokens.pausedHint':
 		'Reached its limit of changes on {date}. It can still read. Resume it to let it change things again, or undo what it did first.',

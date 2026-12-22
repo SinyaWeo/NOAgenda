@@ -596,7 +596,7 @@
 								{t(`common.priority.${task.priority}` as MessageKey)}
 							</span>{/if}
 						{#if task.dueDate}
-							{@const overdue = isOverdue(task, userTimeZone())}
+							{const overdue = $derived(isOverdue(task, userTimeZone()))}
 							<span
 								class="text-xs shrink-0 flex items-center gap-0.5 {overdue
 									? 'text-red-500'

@@ -45,6 +45,7 @@ const unarchiveProject = defineTool({
 
 const deleteProject = defineTool({
   name: 'delete_project',
+  mayNeedApproval: true,
   title: 'Delete a project',
   description:
     'Move a project with all its tasks and subprojects to the trash, from where it can be restored for a limited ' +
@@ -120,6 +121,7 @@ const restoreFromTrash = defineTool({
 
 const deleteIdea = defineTool({
   name: 'delete_idea',
+  mayNeedApproval: true,
   title: 'Delete an idea',
   area: 'ideas',
   description:

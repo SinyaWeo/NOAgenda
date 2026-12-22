@@ -461,7 +461,7 @@
 				{t('views.gantt.task')}
 			</div>
 			{#each rows as { task } (task.id)}
-				{@const pid = taskProjectId(task, projectNames)}
+				{const pid = $derived(taskProjectId(task, projectNames))}
 				<div
 					class="px-3 flex flex-col justify-center min-w-0 border-b border-gray-100 dark:border-gray-700 last:border-b-0"
 					style="height:{ROW}px"
@@ -548,7 +548,7 @@
 						{/each}
 					</defs>
 					{#each arrows as a (a.key)}
-						{@const isSel = selected === a.key}
+						{const isSel = $derived(selected === a.key)}
 						<path
 							d={a.path}
 							fill="none"
@@ -585,7 +585,7 @@
 						</path>
 					{/each}
 					{#if drag?.kind === 'link'}
-						{@const from = box(drag.fromId)}
+						{const from = $derived(box(drag.fromId))}
 						<line
 							x1={from.right}
 							y1={from.mid}
@@ -600,12 +600,12 @@
 				</svg>
 
 				{#each rows as r (r.task.id)}
-					{@const b = box(r.task.id)}
-					{@const s = spanFor(r.task.id) as Span}
-					{@const overdue = isOverdue(r.task)}
-					{@const canEdit = editable.has(r.task.id)}
-					{@const status = overdue ? 'overdue' : (r.task.status ?? 'open')}
-					{@const dragging = drag?.kind === 'bar' && drag.id === r.task.id && drag.moved}
+					{const b = $derived(box(r.task.id))}
+					{const s = $derived(spanFor(r.task.id) as Span)}
+					{const overdue = $derived(isOverdue(r.task))}
+					{const canEdit = $derived(editable.has(r.task.id))}
+					{const status = $derived(overdue ? 'overdue' : (r.task.status ?? 'open'))}
+					{const dragging = $derived(drag?.kind === 'bar' && drag.id === r.task.id && drag.moved)}
 					{#if canEdit}
 						<button
 							type="button"

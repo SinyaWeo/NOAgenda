@@ -178,7 +178,7 @@
 	outsideclose
 >
 	{#if preview}
-		{@const name = preview.target.username}
+		{const name = $derived(preview.target.username)}
 		<Alert color="red" class="mb-3">{t('admin.singleUser.irreversible')}</Alert>
 		<ul
 			class="text-sm text-gray-700 dark:text-gray-300 space-y-1 pl-5 list-disc m-0"
