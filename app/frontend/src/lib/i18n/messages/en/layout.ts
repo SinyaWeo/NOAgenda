@@ -84,6 +84,7 @@ export const messages = {
 	'layout.notifications.project_transferred_away':
 		'{actor} transferred your project "{title}" to another user; you stay its Manager',
 	'layout.notifications.task_reminder': 'Reminder: "{title}"',
+	'layout.notifications.token_paused': 'Your API token "{title}" reached its limit of changes and was paused',
 
 	// User menu
 	'layout.user.toggleThemeTitle': 'Toggle theme',

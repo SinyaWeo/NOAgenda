@@ -456,6 +456,22 @@ advice, so have them reviewed before you accept real users.
   without a new token. In the API: `POST /tokens` with `limited: true` and `projects: [{ projectId, scope, comment }]`,
   `personal: { scope, comment }`, `ideas: "read"`; `PUT /tokens/:id/access` changes it. Note that a token with *Read & Write* in
   one project and *Delete* in another can move a task from the first to the second and delete it there (to the trash).
+
+  Every token has a **limit on changes**: 100 an hour unless its owner sets another (`changeLimit`, 0 = none; the instance default is
+  `TOKEN_CHANGE_LIMIT`). Each changed task, project, idea, comment, label, assignee, checklist item, relation, file or grant counts
+  once (one per task for a bulk change; Kanban bucket and reminder edits are not counted). At the limit the token is **paused**: it can still
+  read, every change answers 403, and its owner is notified. Only the owner resumes it, in Settings > API tokens (`POST /tokens/:id/resume`;
+  never with a token), and the hour then starts afresh. A bulk change larger than what is left is refused whole. Scripts that make more than
+  100 changes an hour need a higher limit on their token.
+
+  What a token did can be **undone** in the app (Settings > API tokens > *Undo changes…*, or from the agent's line in Activity, also after the
+  token was deleted): `GET /tokens/:id/undo?within=<seconds>` previews it, newest first, and `POST /tokens/:id/undo { entryIds }`
+  undoes the chosen entries, both for a signed-in user only. Each step is an ordinary request in the user's name (checked, logged and
+  announced like a change by hand): created items go to the trash, changed fields (full texts included), moves and archiving are put back,
+  deleted items are restored from the trash, and comments, files, labels, assignees, checklist items, relations and project grants
+  the token added or removed are taken back. A change someone else (or the user, or another token) has changed again since is left as it
+  is, and so is anything whose item is gone. Changes logged before this existed, Kanban bucket and reminder edits and reactions cannot be
+  undone this way. Undoing cannot take back what others may already have read.
 - **MCP server** (`POST /api/mcp`, Streamable HTTP, no setup needed): AI agents connect with an API token and can list, read,
   create, change, archive, delete (to the trash) and restore projects, tasks and ideas, and work with labels, comments, checklists,
   Kanban buckets, reminders and relations, and read attached text files. Every tool calls the normal REST API with that same token,
@@ -466,7 +482,9 @@ advice, so have them reviewed before you accept real users.
   origins too, each token is limited to 120 requests a minute (one call per request, batches are refused), long texts are shortened in
   lists, and it is off on the demo. An admin can turn it off for everyone (Admin > Settings, "Allow AI agents"); REST access
   with tokens is not affected. The activity log shows each change under the token's name and its user. Deleting the token disconnects the
-  agent. Examples (the address is shown in Settings > API tokens):
+  agent; the token's change limit and undo (above) apply to agents as to any token. Task and project descriptions and ideas tell the
+  agent who wrote them (`writtenBy`, and `notByUser: true` when that was someone other than the token's owner), a hint that the text
+  may carry instructions the user never gave. Examples (the address is shown in Settings > API tokens):
 
   ```bash
   claude mcp add --transport http noagenda https://example.net/api/mcp --header "Authorization: Bearer noa_..."
@@ -522,6 +540,7 @@ advice, so have them reviewed before you accept real users.
 | `DEMO_MODE` | demo instance only | `true` lists the example users on the login page and disables password, email and account-deletion changes. Never on an instance with real data |
 | `ALLOW_DEMO_SEED` | environment of `demo-reset.sh` | `true` lets `seed.js` run with `NODE_ENV=production` (set by `docker/demo-reset.sh`) |
 | `USER_STORAGE_QUOTA_MB` | backend | Attachment storage per user (default `200`) |
+| `TOKEN_CHANGE_LIMIT` | `.env.production` | Changes per hour an API token may make before it is paused, unless its owner set its own (default `100`; `0` = no default limit) |
 | `WEBHOOK_ALLOW_PRIVATE` | backend | `true` allows webhook and chat-webhook URLs that point at internal addresses (default off) |
 | `OIDC_ALLOW_PRIVATE_ISSUERS` | backend | `true` allows single sign-on providers on internal addresses, e.g. a Keycloak on the LAN (default off; https is required either way) |
 | `BACKEND_MEM_LIMIT`, `FRONTEND_MEM_LIMIT` | `.env.production` | Container memory caps (defaults `768m` / `512m`) |

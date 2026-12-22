@@ -3,7 +3,7 @@ import type { KanbanBucket } from '../../kanban-bucket/kanban-bucket.entity';
 import type { TaskRelation } from '../../task-relation/task-relation.entity';
 import type { User } from '../../user/user.entity';
 import { defineTool, McpInputError, type McpTool } from '../mcp-tool';
-import { bucketView, projectView, relationView, userView, type ProjectJson } from '../mcp-views';
+import { authorView, bucketView, projectView, relationView, userView, type ProjectJson } from '../mcp-views';
 import { date, dateFields, id, page, pageOf, priority, status } from './fields';
 import { loadProject } from './load';
 
@@ -55,6 +55,7 @@ const getProject = defineTool({
     ]);
     return {
       ...projectView(project, ctx.timeZone),
+      ...(project.description ? { descriptionAuthor: authorView(project.descriptionBy, ctx.userId) } : {}),
       relations: relations.map((r) => relationView(r, projectId)),
       buckets: buckets.map(bucketView),
     };

@@ -74,6 +74,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'plugins.type.project_added': 'Jsem přidán(a) do projektu',
 	'plugins.type.project_transferred': 'Je mi předán projekt',
 	'plugins.type.project_transferred_away': 'Můj projekt je předán někomu jinému',
+	'plugins.type.token_paused': 'Můj API token se pozastavil na limitu změn',
 	'plugins.telegram.name': 'Telegram',
 	'plugins.telegram.description':
 		'Posílá upozornění a připomínky každého uživatele do jeho vlastního chatu s botem tohoto serveru v Telegramu.',

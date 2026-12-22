@@ -10,7 +10,7 @@ const IGNORED = new Set([
   'children',
   'inbox',
 ]);
-const MAX_TEXT = 200;
+export const MAX_TEXT = 200;
 
 export type FieldChanges = Record<string, { from: unknown; to: unknown }>;
 
@@ -43,4 +43,25 @@ export function diffFields(before: object, change: object): FieldChanges {
     if (a !== b && JSON.stringify(a) !== JSON.stringify(b)) out[key] = { from: shown(old[key]), to: shown(value) };
   }
   return out;
+}
+
+/**
+ * The old values `diffFields` shortened, in full, so a change can be undone exactly (`DomainEvent.undo.before`).
+ * Undefined when nothing was shortened.
+ */
+export function fullOldTexts(before: object, changes: FieldChanges): Record<string, string> | undefined {
+  const old = before as Record<string, unknown>;
+  const out: Record<string, string> = {};
+  for (const key of Object.keys(changes)) {
+    const value = old[key];
+    if (typeof value === 'string' && value.length > MAX_TEXT) out[key] = value;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Whether a stored value is what an activity entry shows as `to` (texts compared as shortened, dates by instant). */
+export function matchesShown(current: unknown, shownValue: unknown): boolean {
+  const a = comparable(shown(current));
+  const b = comparable(shownValue);
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
 }

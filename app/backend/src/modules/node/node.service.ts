@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, Not, Repository } from 'typeorm';
-import { diffFields } from '../../common/diff-fields';
+import { diffFields, fullOldTexts, type FieldChanges } from '../../common/diff-fields';
 import { omit } from '../../common/omit';
 import { tokenLimitOf, usesLimitedToken } from '../../common/request-context';
 import { sqlRunner } from '../../common/sql';
@@ -241,7 +241,7 @@ export class NodeService {
     action: 'created' | 'updated' | 'deleted' | 'restored',
     node: Node,
     projectId?: number | null,
-    audit: { actorId?: number | null; changes?: Record<string, unknown> } = {},
+    audit: { actorId?: number | null; changes?: FieldChanges | Record<string, unknown>; before?: object } = {},
   ) {
     const isProject = node.type === NodeType.PROJECT;
     const isIdea = node.type === NodeType.IDEA;
@@ -257,7 +257,14 @@ export class NodeService {
       owner: isProject ? (node.ownerId ?? null) : (node.createdBy ?? null),
       ...(audit.actorId !== undefined ? { actorId: audit.actorId } : {}),
       ...(audit.changes ? { changes: audit.changes } : {}),
+      ...(audit.before && audit.changes ? this.undoOf(audit.before, audit.changes as FieldChanges) : {}),
     });
+  }
+
+  /** The full old texts an update shortened in `changes`, so undo can put them back exactly. */
+  private undoOf(before: object, changes: FieldChanges): { undo?: Record<string, unknown> } {
+    const texts = fullOldTexts(before, changes);
+    return texts ? { undo: { before: texts } } : {};
   }
 
   /**
@@ -555,7 +562,7 @@ export class NodeService {
     const node = await this.findById(id);
     if (node) {
       const changes = existing ? diffFields(existing, change) : {};
-      this.announce('updated', node, undefined, { actorId: actorId ?? null, changes });
+      this.announce('updated', node, undefined, { actorId: actorId ?? null, changes, before: existing ?? undefined });
     }
     return node;
   }
@@ -769,7 +776,11 @@ export class NodeService {
     const before = new Map(existing.map((n) => [n.id, n]));
     nodes.forEach((n) => {
       const old = before.get(n.id);
-      this.announce('updated', n, undefined, { actorId: actorId ?? null, changes: old ? diffFields(old, data) : {} });
+      this.announce('updated', n, undefined, {
+        actorId: actorId ?? null,
+        changes: old ? diffFields(old, data) : {},
+        before: old,
+      });
     });
     return nodes;
   }
@@ -859,6 +870,17 @@ export class NodeService {
       parentId: { from: doomed.parentId ?? null, to: null },
     };
     this.announce('deleted', doomed, doomedProjectId, { actorId: actorId ?? null, changes });
+  }
+
+  /** These nodes as stored, those in the trash included (`deletedAt` set); missing ones are left out. */
+  async findManyWithTrashed(ids: number[]): Promise<Node[]> {
+    return ids.length ? this.nodeRepository.find({ where: { id: In(ids) }, withDeleted: true }) : [];
+  }
+
+  /** The live nodes below `id` (not itself). */
+  async liveDescendantIds(id: number): Promise<number[]> {
+    const ids = await subtreeIds(sqlRunner(this.nodeRepository.manager), [id], 'live');
+    return ids.filter((x) => x !== id);
   }
 
   /** A trashed node (any user's), or null when it is missing or not in the trash. */

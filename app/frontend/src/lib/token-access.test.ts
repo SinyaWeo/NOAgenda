@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { canLeak, isEmptyAccess, newTokenAccess, tokenAccessOf, tokenAccessPayload } from './token-access';
+import {
+	canLeak,
+	changeLimitValue,
+	isEmptyAccess,
+	newTokenAccess,
+	tokenAccessOf,
+	tokenAccessPayload
+} from './token-access';
 import type { ApiTokenInfo, TokenProjectOption, TokenScope } from './types';
 
 const option = (id: number, shared: boolean, parentId: number | null = null): TokenProjectOption => ({
@@ -24,10 +31,12 @@ describe('tokenAccessPayload', () => {
 	it('sends one scope, or only the lists of a limited token', () => {
 		expect(tokenAccessPayload({ ...newTokenAccess(), scope: 'add', projects: [grant(1, 'write')] })).toEqual({
 			limited: false,
-			scope: 'add'
+			scope: 'add',
+			changeLimit: null
 		});
 		expect(tokenAccessPayload(limited({ projects: [grant(1, 'write', true)], ideas: 'read' }))).toEqual({
 			limited: true,
+			changeLimit: null,
 			projects: [{ projectId: 1, scope: 'write', comment: true }],
 			personal: null,
 			ideas: 'read'
@@ -43,14 +52,30 @@ describe('tokenAccessPayload', () => {
 			scope: null,
 			projects: [{ projectId: 1, name: 'A', scope: 'add', comment: false }],
 			personal: { scope: 'read', comment: true },
-			ideas: null
+			ideas: null,
+			changeLimit: 0,
+			effectiveChangeLimit: 0,
+			pausedAt: null
 		};
 		expect(tokenAccessPayload(tokenAccessOf(token))).toEqual({
 			limited: true,
+			changeLimit: 0,
 			projects: [{ projectId: 1, scope: 'add', comment: false }],
 			personal: { scope: 'read', comment: true },
 			ideas: null
 		});
+	});
+});
+
+describe('changeLimitValue', () => {
+	it('reads the typed limit: empty is the default, 0 none, anything else must be a whole number in range', () => {
+		expect(changeLimitValue('')).toBeNull();
+		expect(changeLimitValue(' 0 ')).toBe(0);
+		expect(changeLimitValue('250')).toBe(250);
+		expect(changeLimitValue('2.5')).toBeUndefined();
+		expect(changeLimitValue('-1')).toBeUndefined();
+		expect(changeLimitValue('10001')).toBeUndefined();
+		expect(tokenAccessPayload({ ...newTokenAccess(), changeLimit: '30' }).changeLimit).toBe(30);
 	});
 });
 

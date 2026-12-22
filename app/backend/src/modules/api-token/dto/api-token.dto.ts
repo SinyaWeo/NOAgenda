@@ -11,6 +11,7 @@ import {
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
@@ -20,6 +21,9 @@ import { BAD_TOKEN_NAME, MAX_TOKEN_NAME, TOKEN_NAME } from '../token-name';
 
 /** How many projects one token can be limited to. */
 export const MAX_TOKEN_PROJECTS = 100;
+
+/** The highest change limit an owner can set (per hour); 0 switches it off. */
+export const MAX_CHANGE_LIMIT = 10000;
 
 export class TokenGrantDto {
   @IsIn(TOKEN_SCOPES)
@@ -68,6 +72,13 @@ export class TokenAccessDto {
   @IsOptional()
   @IsIn(IDEA_SCOPES)
   ideas?: TokenScope | null;
+
+  /** Changes per hour before the token is paused; null: the default, 0: no limit. Left out: as it was. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_CHANGE_LIMIT)
+  changeLimit?: number | null;
 }
 
 export class CreateApiTokenDto extends TokenAccessDto {

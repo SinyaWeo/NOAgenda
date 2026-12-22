@@ -8,6 +8,7 @@ import { UserService } from '../../user/user.service';
 import { ForbiddenException } from '@nestjs/common';
 import type { AuthRequest } from '../../../common/auth-user';
 import { DomainEvents } from '../../../common/domain-events';
+import { NodeRevisionService } from '../../node-revision/node-revision.service';
 
 describe('ProjectController', () => {
   let controller: ProjectController;
@@ -56,6 +57,7 @@ describe('ProjectController', () => {
         { provide: ProjectTeamService, useValue: teams },
         { provide: AppSettingsService, useValue: settings },
         { provide: DomainEvents, useValue: events },
+        { provide: NodeRevisionService, useValue: { descriptionBy: jest.fn(async () => null) } },
         {
           provide: UserService,
           useValue: {

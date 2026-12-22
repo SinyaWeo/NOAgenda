@@ -22,7 +22,7 @@ export interface ActivityEntry {
   nodeTitle: string | null;
   projectId: number | null;
   /** `apiToken`: the name of the API token it was done with, when it was an agent or a script of theirs. */
-  actor: { id: number | null; username: string | null; apiToken: string | null };
+  actor: { id: number | null; username: string | null; apiToken: string | null; apiTokenId: number | null };
   changes: Record<string, unknown> | null;
 }
 
@@ -39,6 +39,21 @@ export interface AdminActivityFilter {
   action?: string;
   from?: Date;
   to?: Date;
+}
+
+/** An entry as the API returns it: never the internal `undo` data. */
+export function toActivityEntry(a: Activity): ActivityEntry {
+  return {
+    id: a.id,
+    createdAt: a.createdAt,
+    action: a.action,
+    nodeId: a.nodeId,
+    nodeType: a.nodeType,
+    nodeTitle: a.nodeTitle,
+    projectId: a.projectId,
+    actor: { id: a.actorId, username: a.actorName, apiToken: a.apiTokenName, apiTokenId: a.apiTokenId },
+    changes: a.changes,
+  };
 }
 
 export function retentionDays(env: string | undefined = process.env.ACTIVITY_RETENTION_DAYS): number {
@@ -103,11 +118,14 @@ export class ActivityService implements OnModuleInit, OnModuleDestroy {
       actorId: e.actorId ?? null,
       actorName: await this.usernameOf(e.actorId),
       apiTokenName: displayTokenName(e.apiTokenName),
+      apiTokenId: e.apiTokenId ?? null,
       ownerId: await this.ownerOf(e, projectId),
       nodeType,
       nodeTitle: typeof title === 'string' ? title.slice(0, MAX_TITLE) : null,
       action: e.name.slice(0, 50),
       changes: e.changes && Object.keys(e.changes).length ? e.changes : null,
+      // Only a token's changes are ever undone in bulk.
+      undoData: e.apiTokenId && e.undo ? e.undo : null,
     });
     return this.repo.save(row);
   }
@@ -139,27 +157,13 @@ export class ActivityService implements OnModuleInit, OnModuleDestroy {
     return rows?.[0]?.username ?? null;
   }
 
-  private toEntry(a: Activity): ActivityEntry {
-    return {
-      id: a.id,
-      createdAt: a.createdAt,
-      action: a.action,
-      nodeId: a.nodeId,
-      nodeType: a.nodeType,
-      nodeTitle: a.nodeTitle,
-      projectId: a.projectId,
-      actor: { id: a.actorId, username: a.actorName, apiToken: a.apiTokenName },
-      changes: a.changes,
-    };
-  }
-
   private async page(qb: SelectQueryBuilder<Activity>, before?: number, limit = PAGE): Promise<ActivityPage> {
     if (before) qb.andWhere('a.id < :before', { before });
     const rows = await qb
       .orderBy('a.id', 'DESC')
       .take(limit + 1)
       .getMany();
-    const items = rows.slice(0, limit).map((r) => this.toEntry(r));
+    const items = rows.slice(0, limit).map((r) => toActivityEntry(r));
     return { items, next: rows.length > limit ? items[items.length - 1].id : null };
   }
 

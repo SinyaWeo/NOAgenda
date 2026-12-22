@@ -5,11 +5,13 @@ import { ApiToken } from './api-token.entity';
 import { ApiTokenProject } from './api-token-project.entity';
 import { ApiTokenService } from './api-token.service';
 import { ApiTokenController } from './api-token.controller';
+import { NotificationModule } from '../notification/notification.module';
+import { TokenChangeLimitService } from './token-change-limit.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([ApiToken, ApiTokenProject]), NodeModule],
-  providers: [ApiTokenService],
+  imports: [TypeOrmModule.forFeature([ApiToken, ApiTokenProject]), NodeModule, NotificationModule],
+  providers: [ApiTokenService, TokenChangeLimitService],
   controllers: [ApiTokenController],
-  exports: [ApiTokenService],
+  exports: [ApiTokenService, TokenChangeLimitService],
 })
 export class ApiTokenModule {}

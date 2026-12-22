@@ -20,7 +20,7 @@
 	interface Params {
 		actor?: string;
 		title?: string;
-		kind?: 'task' | 'project';
+		kind?: 'task' | 'project' | 'token';
 	}
 
 	function parseParams(n: AppNotification): Params {
@@ -44,6 +44,8 @@
 	}
 
 	function hrefOf(n: AppNotification): string | null {
+		// About an API token of the user's: its settings, where it can be resumed or its changes undone.
+		if (n.type === 'token_paused') return '/user/settings/api-tokens';
 		if (n.nodeId == null) return null;
 		return `/${parseParams(n).kind === 'project' ? 'projects' : 'tasks'}/${n.nodeId}`;
 	}

@@ -7,6 +7,7 @@ import type { TaskLabel } from '../../task-label/task-label.entity';
 import { formatLocalDate } from '../mcp-dates';
 import { defineTool, McpInputError, type McpTool } from '../mcp-tool';
 import {
+  authorView,
   checklistItemView,
   commentView,
   labelView,
@@ -111,6 +112,7 @@ const getTask = defineTool({
     return {
       ...taskView(task, timeZone),
       description: task.description ?? null,
+      ...(task.description ? { descriptionAuthor: authorView(task.descriptionBy, ctx.userId) } : {}),
       repeat: repeatView(task, timeZone),
       projectDueDate: projectDueDate(task, timeZone),
       labels: labels.map((l) => labelView(l.label)),

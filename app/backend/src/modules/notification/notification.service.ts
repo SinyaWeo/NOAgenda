@@ -12,9 +12,19 @@ export interface NotifyEvent {
   /** The person who did it; never notified about their own action. Null for system events (reminders). */
   actorId: number | null;
   actorName?: string;
-  nodeId: number;
-  kind: 'task' | 'project';
+  /** The task or project it is about; null for one about the user's account (an API token). */
+  nodeId: number | null;
+  /** `token`: `title` is the token's name. */
+  kind: NotificationKind;
   title: string;
+}
+
+export type NotificationKind = 'task' | 'project' | 'token';
+
+/** Where in the app a notification leads (a path for MailService.link). */
+export function notificationPath(n: { kind: NotificationKind; nodeId: number | null }): string {
+  if (n.kind === 'token' || n.nodeId == null) return '/user/settings/api-tokens';
+  return n.kind === 'project' ? `/projects/${n.nodeId}` : `/tasks/${n.nodeId}`;
 }
 
 /** A notification that was just stored, as listeners (notification channels) receive it. */
@@ -25,8 +35,8 @@ export interface CreatedNotification {
   /** Already worded in the recipient's language. */
   message: string;
   language: string | null;
-  nodeId: number;
-  kind: 'task' | 'project';
+  nodeId: number | null;
+  kind: NotificationKind;
 }
 
 export type NotificationListener = (created: CreatedNotification[]) => void;

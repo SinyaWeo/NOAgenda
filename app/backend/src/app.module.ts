@@ -46,6 +46,8 @@ import { ReactionModule } from './modules/reaction/reaction.module';
 import { ActivityModule } from './modules/activity/activity.module';
 import { NodeRevisionModule } from './modules/node-revision/node-revision.module';
 import { ApiTokenModule } from './modules/api-token/api-token.module';
+import { TokenChangeLimitGuard } from './modules/api-token/token-change-limit.guard';
+import { TokenUndoModule } from './modules/token-undo/token-undo.module';
 import { SessionModule } from './modules/session/session.module';
 import { KanbanBucketModule } from './modules/kanban-bucket/kanban-bucket.module';
 import { AppI18nModule } from './i18n/i18n.module';
@@ -123,6 +125,7 @@ import { MailModule } from './modules/mail/mail.module';
     ActivityModule,
     NodeRevisionModule,
     ApiTokenModule,
+    TokenUndoModule,
     SessionModule,
     KanbanBucketModule,
     SearchModule,
@@ -146,6 +149,8 @@ import { MailModule } from './modules/mail/mail.module';
     { provide: APP_GUARD, useClass: StepUpGuard },
     // Teams, sharing and user pickers are off in single-user mode (@MultiUserOnly).
     { provide: APP_GUARD, useClass: SingleUserModeGuard },
+    // An API token that may change something must be under its change limit (pauses it when reached).
+    { provide: APP_GUARD, useClass: TokenChangeLimitGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],
 })

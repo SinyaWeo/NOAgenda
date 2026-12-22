@@ -76,6 +76,39 @@ export class NodeRevisionService implements OnModuleInit {
     return row;
   }
 
+  /**
+   * Who wrote the node's current description: the person behind the oldest of the newest revisions that all
+   * have that text (later saves that only renamed it do not count). Null when it has no revision with a
+   * description, or the text was written by no one known (an import). The caller falls back as it sees fit.
+   */
+  async descriptionAuthor(nodeId: number): Promise<{ id: number; username: string | null } | null> {
+    const rows = await this.repo.find({
+      where: { nodeId },
+      order: { id: 'DESC' },
+      select: { id: true, actorId: true, actorName: true, description: true },
+    });
+    if (!rows.length || !rows[0].description) return null;
+    const current = rows[0].description;
+    let author = rows[0];
+    for (const row of rows) {
+      if ((row.description ?? '') !== current) break;
+      author = row;
+    }
+    return author.actorId ? { id: author.actorId, username: author.actorName } : null;
+  }
+
+  /** `descriptionAuthor`, or the node's creator for a description saved before revisions were kept. Null: no text. */
+  async descriptionBy(node: {
+    id: number;
+    description?: string | null;
+    createdBy?: number | null;
+  }): Promise<{ id: number; username: string | null } | null> {
+    if (!node.description) return null;
+    const author = await this.descriptionAuthor(node.id);
+    if (author) return author;
+    return node.createdBy ? { id: node.createdBy, username: await this.usernameOf(node.createdBy) } : null;
+  }
+
   /** Drop everything beyond the newest MAX_REVISIONS of a node. */
   private async trim(nodeId: number): Promise<void> {
     const keep = await this.repo.find({

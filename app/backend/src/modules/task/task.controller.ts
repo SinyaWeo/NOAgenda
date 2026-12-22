@@ -17,6 +17,7 @@ import {
   Headers,
 } from '@nestjs/common';
 import { usesLimitedToken } from '../../common/request-context';
+import { assertTokenChangeRoom } from '../../common/token-change-limit';
 import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
 import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -29,6 +30,7 @@ import { TeamService } from '../team/team.service';
 import { UserService } from '../user/user.service';
 import { NotificationService } from '../notification/notification.service';
 import { IDEMPOTENCY_HEADER, IdempotencyService } from '../idempotency/idempotency.service';
+import { NodeRevisionService } from '../node-revision/node-revision.service';
 import {
   TaskCreateDto,
   TaskUpdateDto,
@@ -54,6 +56,7 @@ export class TaskController {
     private readonly users: UserService,
     private readonly notifications: NotificationService,
     private readonly idempotency: IdempotencyService,
+    private readonly revisions: NodeRevisionService,
   ) {}
 
   /** Load a node and require it to be a task: /tasks/* must never act on projects. */
@@ -103,7 +106,11 @@ export class TaskController {
     if (!task) throw new NotFoundException();
     const [withProject] = await this.taskService.withProject([task], req.user.userId);
     // The archived node that makes this task read-only (itself or one above it), so the UI can say so.
-    return Object.assign(withProject, { archivedRoot: await this.access.archivedRoot(task.id) });
+    // `descriptionBy`: who wrote the description, so an agent can tell another person's text from the user's own.
+    return Object.assign(withProject, {
+      archivedRoot: await this.access.archivedRoot(task.id),
+      descriptionBy: await this.revisions.descriptionBy(task),
+    });
   }
 
   /** With an `Idempotency-Key` (a change queued offline), sending it again returns the task created the first time. */
@@ -171,6 +178,7 @@ export class TaskController {
   @Post('bulk')
   async bulkUpdate(@Body() body: BulkTaskUpdateDto, @Request() req: AuthRequest): Promise<Node[]> {
     const ids = body.ids;
+    assertTokenChangeRoom(ids.length);
     // Every task must be writable by the caller before anything is changed.
     for (const id of ids) {
       await this.requireTask(id);
@@ -191,6 +199,7 @@ export class TaskController {
   @Post('schedule')
   @HttpCode(HttpStatus.OK)
   async schedule(@Body() body: ScheduleDto, @Request() req: AuthRequest): Promise<TaskWithProject[]> {
+    assertTokenChangeRoom(body.changes.length);
     for (const c of body.changes) {
       await this.requireTask(c.id);
       await this.access.assertWrite(req.user.userId, c.id);

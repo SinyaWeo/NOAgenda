@@ -81,6 +81,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'layout.notifications.project_transferred_away':
 		'{actor} převedl(a) váš projekt „{title}“ na jiného uživatele; zůstáváte jeho správcem',
 	'layout.notifications.task_reminder': 'Připomínka: „{title}“',
+	'layout.notifications.token_paused': 'Váš API token „{title}“ dosáhl limitu změn a byl pozastaven',
 
 	'layout.user.toggleThemeTitle': 'Přepnout motiv',
 	'layout.user.toggleTheme': 'Přepnout světlý/tmavý motiv',

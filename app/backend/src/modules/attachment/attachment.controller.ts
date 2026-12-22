@@ -73,7 +73,13 @@ export class AttachmentController {
   ) {}
 
   /** Record an upload or removal in the activity log only. Never throws. */
-  private async audit(taskId: number | undefined, actorId: number, filename: string, added: boolean): Promise<void> {
+  private async audit(
+    taskId: number | undefined,
+    actorId: number,
+    filename: string,
+    added: boolean,
+    attachmentId?: number,
+  ): Promise<void> {
     try {
       if (!taskId) return;
       const task = await this.nodes.findById(taskId);
@@ -85,6 +91,7 @@ export class AttachmentController {
         actorId,
         title: task?.title ?? null,
         changes: { attachment: added ? { from: null, to: filename } : { from: filename, to: null } },
+        ...(added && attachmentId ? { undo: { attachmentId } } : {}),
         auditOnly: true,
       });
     } catch {
@@ -210,7 +217,7 @@ export class AttachmentController {
         throw err;
       }
     });
-    await this.audit(taskId, userId, file.originalname, true);
+    await this.audit(taskId, userId, file.originalname, true, created.id);
     return created;
   }
 

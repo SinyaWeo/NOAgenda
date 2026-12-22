@@ -28,6 +28,9 @@ const EXACT: Record<string, MessageKey> = {
 	'Invalid or expired reset token': 'errors.server.resetTokenInvalid',
 	'Invalid or expired verification link': 'errors.server.verifyTokenInvalid',
 	'Plugins cannot be switched on in the demo': 'errors.server.pluginsDemo',
+	// Steps of undoing an API token's changes, as the server's loopback calls word a refusal.
+	'Not found (it does not exist, or you have no access to it)': 'errors.notFound',
+	'The server failed to handle this request': 'common.somethingWentWrong',
 	'Public share links are turned off by the administrator': 'errors.server.shareLinksDisabled',
 	'The expiry must be in the future': 'errors.server.shareLinkExpiryPast',
 	'This plugin is not available': 'errors.server.pluginUnavailable',

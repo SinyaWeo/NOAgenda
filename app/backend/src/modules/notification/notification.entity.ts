@@ -10,7 +10,9 @@ export type NotificationType =
   | 'project_added'
   | 'project_transferred'
   | 'project_transferred_away'
-  | 'task_reminder';
+  | 'task_reminder'
+  /** An API token reached its change limit and was paused (about no task or project). */
+  | 'token_paused';
 
 @Entity('notifications')
 export class Notification extends BaseEntity {
@@ -32,7 +34,7 @@ export class Notification extends BaseEntity {
   @Column({ type: 'int', nullable: true })
   nodeId?: number | null;
 
-  /** JSON: { actor, title, kind: 'task' | 'project' }, used to build the localized text. */
+  /** JSON: { actor, title, kind: 'task' | 'project' | 'token' }, used to build the localized text. */
   @Column({ type: 'text', nullable: true })
   params?: string | null;
 }

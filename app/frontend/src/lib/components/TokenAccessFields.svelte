@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { Button, Checkbox, Label, Radio, Select } from 'flowbite-svelte';
+	import { Button, Checkbox, Input, Label, Radio, Select } from 'flowbite-svelte';
 	import { t } from '#lib/i18n/index.js';
 	import { projectOptions } from '#lib/project-tree.js';
-	import { canLeak, type TokenAccessForm } from '#lib/token-access.js';
+	import { canLeak, changeLimitValue, MAX_CHANGE_LIMIT, type TokenAccessForm } from '#lib/token-access.js';
 	import { TOKEN_SCOPES, type TokenProjectOption } from '#lib/types.js';
 
 	/** What an API token may do: one permission everywhere, or chosen projects with a permission for each. */
@@ -33,6 +33,7 @@
 			}))
 	);
 	let picked = $state<number | ''>('');
+	const badLimit = $derived(changeLimitValue(access.changeLimit) === undefined);
 
 	function addProject() {
 		const option = options.find((o) => o.id === picked);
@@ -160,4 +161,28 @@
 			</p>
 		{/if}
 	{/if}
+
+	<div>
+		<Label for="{uid}-limit" class="mb-1">{t('settings.tokens.changeLimit')}</Label>
+		<Input
+			id="{uid}-limit"
+			type="number"
+			class="max-w-xs"
+			min={0}
+			max={MAX_CHANGE_LIMIT}
+			step={1}
+			bind:value={access.changeLimit}
+			placeholder={t('settings.tokens.changeLimitDefault')}
+			aria-describedby="{uid}-limit-hint"
+			aria-invalid={badLimit}
+		/>
+		<p
+			id="{uid}-limit-hint"
+			class="text-xs mt-1 mb-0 {badLimit ? 'tone-red' : 'text-gray-500 dark:text-gray-400'}"
+		>
+			{t(badLimit ? 'settings.tokens.changeLimitInvalid' : 'settings.tokens.changeLimitHint', {
+				max: MAX_CHANGE_LIMIT
+			})}
+		</p>
+	</div>
 </fieldset>

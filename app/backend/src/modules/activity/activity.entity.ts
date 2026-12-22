@@ -11,6 +11,7 @@ import { BaseEntity } from '@common/base.entity';
 @Index('IDX_activities_owner', ['ownerId', 'id'])
 @Index('IDX_activities_actor', ['actorId', 'id'])
 @Index('IDX_activities_createdAt', ['createdAt'])
+@Index('IDX_activities_apiToken', ['apiTokenId', 'createdAt'])
 export class Activity extends BaseEntity {
   @Column({ type: 'int' })
   nodeId!: number;
@@ -29,6 +30,10 @@ export class Activity extends BaseEntity {
   @Column({ type: 'varchar', length: 255, nullable: true })
   apiTokenName!: string | null;
 
+  /** That token's id (names repeat): the change limit counts by it, and undo finds the token's changes. */
+  @Column({ type: 'int', nullable: true })
+  apiTokenId!: number | null;
+
   /** The project's owner (or a personal task's creator): who may still read the entry once the project is gone. */
   @Column({ type: 'int', nullable: true })
   ownerId!: number | null;
@@ -45,4 +50,8 @@ export class Activity extends BaseEntity {
 
   @Column({ type: 'json', nullable: true })
   changes!: Record<string, unknown> | null;
+
+  /** What undoing it takes (ids, full old texts), for TokenUndoService. Internal: never returned by the API. */
+  @Column({ type: 'json', nullable: true })
+  undoData!: Record<string, unknown> | null;
 }

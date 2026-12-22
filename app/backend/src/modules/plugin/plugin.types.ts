@@ -92,4 +92,5 @@ export const NOTIFICATION_TYPES: readonly NotificationType[] = [
   'project_added',
   'project_transferred',
   'project_transferred_away',
+  'token_paused',
 ];

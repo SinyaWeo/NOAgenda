@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { NotificationService, type CreatedNotification } from '../notification/notification.service';
+import { NotificationService, notificationPath, type CreatedNotification } from '../notification/notification.service';
 import { MailService } from '../mail/mail.service';
 import { Translator } from '../../i18n/translator.service';
 import { JobQueue } from '../../common/job-queue';
@@ -56,7 +56,7 @@ export class PluginChannelService implements OnModuleInit {
           userId: n.userId,
           type: n.type,
           text: n.message,
-          link: this.mail.link(n.kind === 'project' ? `/projects/${n.nodeId}` : `/tasks/${n.nodeId}`),
+          link: this.mail.link(notificationPath(n)),
           linkLabel: this.translator.t(n.language, 'notification.open', { app }),
         };
         this.queue.push(() => this.attempt(def, row, message, config, 0));

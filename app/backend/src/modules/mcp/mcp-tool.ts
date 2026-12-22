@@ -8,6 +8,8 @@ import { MAX_ANSWER } from './mcp.constants';
 /** What a tool works with: the REST API as the token's owner, and that person's settings. */
 export interface McpToolContext {
   api: McpApi;
+  /** The token's owner, the user the tools act for. */
+  userId: number;
   timeZone: string;
   /** Single-user mode: the routes about other people are off. */
   singleUser: boolean;

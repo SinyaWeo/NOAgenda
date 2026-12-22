@@ -209,8 +209,13 @@ export interface ActivityEntry {
 	nodeType: 'task' | 'project' | 'idea';
 	nodeTitle: string | null;
 	projectId: number | null;
-	/** `apiToken`: the name of the API token used, when an agent or a script of theirs did it. */
-	actor: { id: number | null; username: string | null; apiToken?: string | null };
+	/** `apiToken`/`apiTokenId`: the API token used, when an agent or a script of theirs did it. */
+	actor: {
+		id: number | null;
+		username: string | null;
+		apiToken?: string | null;
+		apiTokenId?: number | null;
+	};
 	changes: Record<string, unknown> | null;
 }
 
@@ -321,7 +326,8 @@ export type NotificationType =
 	| 'project_added'
 	| 'project_transferred'
 	| 'project_transferred_away'
-	| 'task_reminder';
+	| 'task_reminder'
+	| 'token_paused';
 
 export interface AppNotification {
 	id: number;
@@ -363,6 +369,12 @@ export interface ApiTokenInfo {
 	/** Tasks outside any project, the Inbox included. */
 	personal: TokenGrant | null;
 	ideas: TokenScope | null;
+	/** Changes per hour before it is paused: null = the server's default, 0 = no limit. */
+	changeLimit: number | null;
+	/** The limit that applies, the default filled in (0 = none). */
+	effectiveChangeLimit: number;
+	/** Set while it is paused at its limit: it can only read until resumed. */
+	pausedAt: string | null;
 	expiresAt?: string | null;
 	lastUsedAt?: string | null;
 	createdAt: string;

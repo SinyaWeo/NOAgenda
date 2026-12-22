@@ -91,6 +91,8 @@ services:
       REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-}
       REGISTRATION_INVITE_CODE: ${REGISTRATION_INVITE_CODE:-}
       ACCOUNT_DELETION_GRACE_DAYS: ${ACCOUNT_DELETION_GRACE_DAYS:-}
+      # Changes per hour an API token may make before it is paused, unless its owner set its own (0 = no default limit).
+      TOKEN_CHANGE_LIMIT: ${TOKEN_CHANGE_LIMIT:-}
       # Public demo instance only: lists the example users on the login page and blocks password/email/deletion changes.
       DEMO_MODE: ${DEMO_MODE:-}
     volumes:

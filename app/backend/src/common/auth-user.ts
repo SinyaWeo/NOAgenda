@@ -1,4 +1,5 @@
 import type { Request } from 'express';
+import type { TokenChangeState } from './token-change-limit';
 import type { TokenLimit, TokenNeed } from './token-limit';
 import { UserRole } from '../modules/user/user-role.enum';
 
@@ -16,6 +17,10 @@ export interface AuthUser {
   apiTokenNeed?: TokenNeed;
   /** What the user called the token: shown in the activity log as who made a change. */
   apiTokenName?: string;
+  /** The token's limit on changes per hour (TokenChangeLimitGuard). */
+  apiTokenChanges?: TokenChangeState;
+  /** Changes the token may still make this hour, set by TokenChangeLimitGuard on a changing route with a limit. */
+  apiTokenChangesLeft?: number;
   viaApiToken?: boolean;
   /** Must use two-factor authentication and has not set it up (see MfaEnrollmentGuard). */
   mfaMissing?: boolean;

@@ -537,6 +537,40 @@ await agentLine.waitFor();
 const agentText = await agentLine.innerText();
 ok('the activity log names the agent and its user', /OpenClaw \(API token of \w+\) created task/.test(agentText), agentText);
 
+// Undo what an agent did: from its line in the activity log, previewed in a dialog first.
+const agentTaskId = (await api(page, '/tasks?search=Made%20by%20an%20agent')).body.find((x) => x.title === 'Made by an agent')?.id;
+await agentLine.getByTestId('activity-undo-token').click();
+const undoList = page.getByTestId('undo-list');
+await undoList.waitFor();
+ok('the undo dialog lists what the agent did', (await undoList.innerText()).includes('Made by an agent'), await undoList.innerText());
+await page.getByTestId('undo-run').click();
+await page.locator('[data-undo-status="done"]').first().waitFor();
+ok("...and undoes it: the agent's task is in the trash", (await api(page, `/tasks/${agentTaskId}`)).status === 404);
+await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).last().click(); // the footer button, not the corner ×
+await page.getByRole('dialog').waitFor({ state: 'hidden' });
+
+// A limit on changes: the token is paused at it, shown as such, and resumed by its owner.
+await page.goto(BASE + '/user/settings/api-tokens');
+await page.getByLabel('Token Name').fill('careful agent');
+await page.getByLabel('Access', { exact: true }).selectOption('write');
+await page.getByLabel('Changes per hour').fill('1');
+await page.getByRole('button', { name: 'Create', exact: true }).click();
+await page.waitForFunction((old) => { const c = document.querySelector('code.token-value'); return c && c.textContent !== old; }, writeToken);
+const carefulToken = await page.locator('code.token-value').innerText();
+const tokenPost = (title) =>
+  fetch(`${BASE}/api/tasks`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${carefulToken}` }, body: JSON.stringify({ title }) });
+const firstChange = await tokenPost('Within the limit');
+await page.waitForTimeout(1000); // the change is counted once it is in the activity log
+const overLimit = await tokenPost('Over the limit');
+ok('a token stops at its change limit', firstChange.status === 201 && overLimit.status === 403, `${firstChange.status} ${overLimit.status}`);
+await page.reload();
+const careful = page.locator('div', { has: page.getByRole('button', { name: 'Edit access of careful agent' }) }).last();
+await careful.getByTestId('token-paused').waitFor();
+ok('...the token list shows it paused, with its limit', (await careful.innerText()).includes('Up to 1 change an hour'), await careful.innerText());
+await careful.getByRole('button', { name: 'Resume' }).click();
+await careful.getByTestId('token-paused').waitFor({ state: 'detached' });
+ok('...and its owner resumes it', (await tokenPost('After resuming')).status === 201);
+
 // A token limited to chosen projects: made, used and changed in the settings page.
 await page.goto(BASE + '/user/settings/api-tokens');
 await page.getByLabel('Token Name').fill('limited agent');

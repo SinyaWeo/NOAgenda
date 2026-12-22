@@ -17,6 +17,13 @@ export interface DomainEvent {
   actorId?: number | null;
   /** The API token it was done with (an agent or a script), filled in by `emit`; null: by the person in the app. */
   apiTokenName?: string | null;
+  /** That token's id, filled in by `emit` too. */
+  apiTokenId?: number | null;
+  /**
+   * What undoing it needs beyond `changes` (ids rather than names, texts `changes` shortens). Only the activity
+   * log keeps it, for TokenUndoService; never sent anywhere.
+   */
+  undo?: Record<string, unknown>;
   /** What changed: `{ field: { from, to } }` for an update, or a few facts (e.g. `descendants`) for a delete. */
   changes?: Record<string, unknown>;
   /** The node's title or name, for events whose `data` is not the node itself. */
@@ -41,7 +48,12 @@ export class DomainEvents {
   }
 
   emit(raised: DomainEvent): void {
-    const event = { ...raised, apiTokenName: raised.apiTokenName ?? currentUser()?.apiTokenName ?? null };
+    const user = currentUser();
+    const event = {
+      ...raised,
+      apiTokenName: raised.apiTokenName ?? user?.apiTokenName ?? null,
+      apiTokenId: raised.apiTokenId ?? user?.apiTokenId ?? null,
+    };
     for (const handler of this.handlers) {
       try {
         void Promise.resolve(handler(event)).catch(() => undefined);

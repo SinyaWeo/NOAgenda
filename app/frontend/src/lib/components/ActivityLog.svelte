@@ -12,8 +12,17 @@
 	let {
 		endpoint,
 		version,
-		showProject = false
-	}: { endpoint: string; version?: string | number; showProject?: boolean } = $props();
+		showProject = false,
+		canUndo,
+		onundo
+	}: {
+		endpoint: string;
+		version?: string | number;
+		showProject?: boolean;
+		/** Whether an entry offers to undo what its API token did (with `onundo`, which opens that). */
+		canUndo?: (e: ActivityEntry) => boolean;
+		onundo?: (e: ActivityEntry) => void;
+	} = $props();
 
 	let items = $state<ActivityEntry[]>([]);
 	let next = $state<number | null>(null);
@@ -80,6 +89,17 @@
 						· {e.projectId
 							? t('activity.admin.projectId', { id: e.projectId })
 							: t('activity.admin.projectNone')}
+					{/if}
+					{#if onundo && canUndo?.(e)}
+						·
+						<button
+							type="button"
+							class="underline hover:no-underline"
+							onclick={() => onundo(e)}
+							data-testid="activity-undo-token"
+						>
+							{t('activity.undoToken')}
+						</button>
 					{/if}
 				</p>
 			</li>

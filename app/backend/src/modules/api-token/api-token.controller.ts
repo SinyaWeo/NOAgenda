@@ -50,6 +50,13 @@ export class ApiTokenController {
     return this.service.setAccess(id, req.user.userId, body);
   }
 
+  /** Let a token paused at its change limit change things again. */
+  @Post(':id/resume')
+  @HttpCode(HttpStatus.OK)
+  resume(@Param('id', ParseIntPipe) id: number, @Request() req: AuthRequest): Promise<ApiTokenView> {
+    return this.service.resume(id, req.user.userId);
+  }
+
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {

@@ -15,12 +15,29 @@ import { formatLocalDate } from './mcp-dates';
 /** A value after its trip through JSON: dates are strings. */
 export type Json<T> = { [K in keyof T]: T[K] extends Date | null | undefined ? string | null : T[K] };
 
-export type TaskJson = Json<Node> & Partial<Pick<TaskWithProject, 'projectId' | 'checklistCount' | 'projectDeadline'>>;
-export type ProjectJson = Json<Node> & {
-  access?: string;
-  tokenScope?: string;
-  owner?: Pick<User, 'id' | 'username' | 'name'>;
-};
+/** Who wrote a description, as `GET /tasks/:id` and `GET /projects/:id` report it. */
+export interface DescriptionBy {
+  descriptionBy?: { id: number; username: string | null } | null;
+}
+
+export type TaskJson = Json<Node> &
+  Partial<Pick<TaskWithProject, 'projectId' | 'checklistCount' | 'projectDeadline'>> &
+  DescriptionBy;
+export type ProjectJson = Json<Node> &
+  DescriptionBy & {
+    access?: string;
+    tokenScope?: string;
+    owner?: Pick<User, 'id' | 'username' | 'name'>;
+  };
+
+/**
+ * Who wrote a text, and whether it was someone other than the user this connection acts for: such text is the
+ * likeliest place for instructions the user never gave. Nothing when no one is known.
+ */
+export function authorView(author: { id: number; username: string | null } | null | undefined, userId: number) {
+  if (!author) return {};
+  return { writtenBy: author.username, ...(author.id !== userId ? { notByUser: true } : {}) };
+}
 
 /** The start of a long text, marked as such so an agent does not take it for the whole. */
 function excerpt(text: string, max: number): { text: string; shortened: boolean } {
@@ -112,7 +129,8 @@ export function ideaView(idea: Json<IdeaView>, timeZone: string, max = Infinity)
     createdAt: formatLocalDate(idea.createdAt, true, timeZone),
     project: idea.project,
     ...(idea.inbox ? { inbox: true } : {}),
-    ...(idea.isMine ? {} : { sharedBy: idea.owner?.username ?? null }),
+    // Only its creator may change an idea, so the creator wrote all of its text.
+    ...(idea.isMine ? {} : { writtenBy: idea.owner?.username ?? null, notByUser: true }),
   };
 }
 

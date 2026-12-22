@@ -170,8 +170,16 @@ describe('ApiTokenService', () => {
         tokenName: 'OpenClaw',
         scope: 'write',
         mfaMissing: false,
+        changes: { limit: 100, pausedAt: null },
       });
       expect(repo.update).toHaveBeenCalledWith(8, { lastUsedAt: expect.any(Date) });
+    });
+
+    it('reads its own change limit and pause', async () => {
+      const { svc, repo } = build();
+      const paused = new Date('2026-12-01T10:00:00Z');
+      repo.manager.query.mockResolvedValue([{ ...row, changeLimit: 0, pausedAt: paused }]);
+      expect((await svc.authenticate('noa_abc'))?.changes).toEqual({ limit: 0, pausedAt: paused });
     });
 
     it('gives a limited token its list and no scope, also when the list is empty', async () => {

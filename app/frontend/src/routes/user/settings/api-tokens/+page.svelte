@@ -11,7 +11,9 @@
 	import { errMessage } from '#lib/errors.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import TokenAccessFields from '#lib/components/TokenAccessFields.svelte';
+	import TokenUndoDialog from '#lib/components/TokenUndoDialog.svelte';
 	import {
+		changeLimitValue,
 		isEmptyAccess,
 		newTokenAccess,
 		tokenAccessOf,
@@ -39,6 +41,12 @@
 	/** The token whose access is being changed, with the form's values. */
 	let editing = $state<{ id: number; access: TokenAccessForm; saving: boolean } | null>(null);
 	let createdToken = $state('');
+	/** The token whose changes are being undone (its dialog is open). */
+	let undoing = $state<{ id: number; name: string } | null>(null);
+
+	/** Nothing chosen, or a change limit that is not a whole number in range: the API would refuse it. */
+	const cannotSave = (access: TokenAccessForm) =>
+		isEmptyAccess(access) || changeLimitValue(access.changeLimit) === undefined;
 
 	// The API may be served from this site (`/api`) or from an address of its own.
 	let mcpUrl = $derived(browser ? new URL(`${API_BASE}/mcp`, page.url.origin).href : '');
@@ -126,6 +134,16 @@
 		}
 	}
 
+	async function resumeToken(id: number) {
+		try {
+			await apiPostAuth(`/tokens/${id}/resume`, {});
+			showToast(t('settings.tokens.resumed'));
+			await loadTokens();
+		} catch (e: unknown) {
+			showToast(errMessage(e), 'error');
+		}
+	}
+
 	async function deleteToken(id: number) {
 		try {
 			await apiDeleteAuth(`/tokens/${id}`);
@@ -177,7 +195,7 @@
 				<div class="basis-full">
 					<TokenAccessFields bind:access={newAccess} options={projectOptions} />
 				</div>
-				<Button type="submit" disabled={isEmptyAccess(newAccess)}>{t('common.create')}</Button>
+				<Button type="submit" disabled={cannotSave(newAccess)}>{t('common.create')}</Button>
 			</form>
 			<p class="text-xs text-gray-500 dark:text-gray-400 mt-3 mb-0">{t('settings.tokens.nameHint')}</p>
 			<p class="text-xs text-gray-500 dark:text-gray-400 mt-2 mb-0">
@@ -208,7 +226,17 @@
 										? t(`settings.tokens.scope.${token.scope}`)
 										: t('settings.tokens.badge.limited')}
 								</span>
+								{#if token.pausedAt}
+									<span class="ml-2 align-middle text-xs font-medium tone-red" data-testid="token-paused">
+										{t('settings.tokens.paused')}
+									</span>
+								{/if}
 							</p>
+							{#if token.pausedAt}
+								<p class="text-xs text-gray-700 dark:text-gray-300 my-1">
+									{t('settings.tokens.pausedHint', { date: fmt.dateTime(token.pausedAt) })}
+								</p>
+							{/if}
 							{#if token.limited}
 								<ul class="text-xs text-gray-700 dark:text-gray-300 my-1" data-testid="token-grants">
 									{#each grantLines(token) as line (line.key)}
@@ -229,8 +257,23 @@
 											created: fmt.date(token.createdAt),
 											expires: expiresText(token.expiresAt)
 										})}
+								·
+								{token.effectiveChangeLimit
+									? t('settings.tokens.changeLimitShown', { count: token.effectiveChangeLimit })
+									: t('settings.tokens.changeLimitNone')}
 							</p>
 						</div>
+						{#if token.pausedAt}
+							<Button size="sm" onclick={() => resumeToken(token.id)}>{t('settings.tokens.resume')}</Button>
+						{/if}
+						<Button
+							size="sm"
+							color="alternative"
+							aria-label={t('settings.tokens.undoOf', { name: token.name })}
+							onclick={() => (undoing = { id: token.id, name: token.name })}
+						>
+							{t('settings.tokens.undo')}
+						</Button>
 						<Button
 							size="sm"
 							color="alternative"
@@ -246,7 +289,7 @@
 							<form onsubmit={saveAccess} class="basis-full space-y-3 pt-2" data-testid="token-edit">
 								<TokenAccessFields bind:access={editing.access} options={projectOptions} />
 								<div class="flex gap-2">
-									<Button type="submit" size="sm" disabled={editing.saving || isEmptyAccess(editing.access)}>
+									<Button type="submit" size="sm" disabled={editing.saving || cannotSave(editing.access)}>
 										{t('common.save')}
 									</Button>
 									<Button size="sm" color="alternative" onclick={() => (editing = null)}>
@@ -287,3 +330,7 @@
 		</Card>
 	{/if}
 </div>
+
+{#if undoing}
+	<TokenUndoDialog token={undoing} onclose={() => (undoing = null)} ondone={loadTokens} />
+{/if}

@@ -5,6 +5,7 @@
   "project_transferred": "{actor} made you the owner of the project \"{title}\"",
   "project_transferred_away": "{actor} transferred your project \"{title}\" to another user; you stay its Manager",
   "task_reminder": "Reminder: \"{title}\"",
+  "token_paused": "Your API token \"{title}\" reached its limit of changes and was paused. Resume it, or undo its changes, in Settings > API tokens.",
   "channel_test": "This is a test message from {app}. Your notifications will arrive here.",
   "open": "Open in {app}"
 }

@@ -11,10 +11,22 @@ export interface TokenAccessForm {
 	projects: (TokenGrant & { projectId: number; name: string | null })[];
 	personal: { scope: ScopeChoice; comment: boolean };
 	ideas: ScopeChoice;
+	/** Changes per hour before the token is paused, as typed: '' = the server's default, '0' = no limit. */
+	changeLimit: string;
 }
 
+/** The highest change limit the API takes. */
+export const MAX_CHANGE_LIMIT = 10000;
+
 export function newTokenAccess(): TokenAccessForm {
-	return { limited: false, scope: 'read', projects: [], personal: { scope: '', comment: false }, ideas: '' };
+	return {
+		limited: false,
+		scope: 'read',
+		projects: [],
+		personal: { scope: '', comment: false },
+		ideas: '',
+		changeLimit: ''
+	};
 }
 
 export function tokenAccessOf(token: ApiTokenInfo): TokenAccessForm {
@@ -23,16 +35,27 @@ export function tokenAccessOf(token: ApiTokenInfo): TokenAccessForm {
 		scope: token.scope ?? 'read',
 		projects: token.projects.map((p) => ({ ...p })),
 		personal: token.personal ? { ...token.personal } : { scope: '', comment: false },
-		ideas: token.ideas ?? ''
+		ideas: token.ideas ?? '',
+		changeLimit: token.changeLimit == null ? '' : String(token.changeLimit)
 	};
+}
+
+/** The typed change limit for the API: null = the default; undefined when it is not a whole number in range. */
+export function changeLimitValue(text: string): number | null | undefined {
+	const trimmed = String(text ?? '').trim();
+	if (!trimmed) return null;
+	const n = Number(trimmed);
+	return Number.isInteger(n) && n >= 0 && n <= MAX_CHANGE_LIMIT ? n : undefined;
 }
 
 /** The body of `POST /tokens` and `PUT /tokens/:id/access`. */
 export function tokenAccessPayload(form: TokenAccessForm) {
-	if (!form.limited) return { limited: false, scope: form.scope };
+	const changeLimit = changeLimitValue(form.changeLimit) ?? null;
+	if (!form.limited) return { limited: false, scope: form.scope, changeLimit };
 	const { scope, comment } = form.personal;
 	return {
 		limited: true,
+		changeLimit,
 		projects: form.projects.map(({ projectId, scope, comment }) => ({ projectId, scope, comment })),
 		personal: scope ? { scope, comment } : null,
 		ideas: form.ideas || null

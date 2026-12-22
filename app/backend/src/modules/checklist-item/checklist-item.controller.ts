@@ -52,7 +52,13 @@ export class ChecklistItemController {
   }
 
   /** Audit only (like label changes): the item's title before and after, and its tick when that changed. */
-  private audit(task: Node, actorId: number, item: { from: string | null; to: string | null }, done?: boolean) {
+  private audit(
+    task: Node,
+    actorId: number,
+    item: { from: string | null; to: string | null },
+    done: boolean | undefined,
+    undo: Record<string, unknown>,
+  ) {
     this.events.emit({
       name: 'task.checklist_changed',
       data: { taskId: task.id },
@@ -61,6 +67,7 @@ export class ChecklistItemController {
       actorId,
       title: task.title ?? null,
       changes: { item, ...(done !== undefined ? { done: { from: !done, to: done } } : {}) },
+      undo,
       auditOnly: true,
     });
   }
@@ -80,7 +87,10 @@ export class ChecklistItemController {
   ): Promise<ChecklistWriteResult> {
     const task = await this.checklistTask(req.user.userId, taskId);
     const result = await this.items.add(taskId, body);
-    this.audit(task, req.user.userId, { from: null, to: result.item?.title ?? null });
+    this.audit(task, req.user.userId, { from: null, to: result.item?.title ?? null }, undefined, {
+      op: 'added',
+      itemId: result.item?.id ?? null,
+    });
     return result;
   }
 
@@ -108,7 +118,11 @@ export class ChecklistItemController {
     const after = result.item ?? item;
     const ticked = after.done !== before.done ? after.done : undefined;
     if (after.title !== before.title || ticked !== undefined) {
-      this.audit(task, req.user.userId, { from: before.title, to: after.title }, ticked);
+      this.audit(task, req.user.userId, { from: before.title, to: after.title }, ticked, {
+        op: 'edited',
+        itemId: item.id,
+        before,
+      });
     }
     return result;
   }
@@ -123,7 +137,11 @@ export class ChecklistItemController {
     const task = await this.checklistTask(req.user.userId, taskId);
     const item = await this.items.get(taskId, itemId);
     const result = await this.items.remove(item);
-    this.audit(task, req.user.userId, { from: item.title, to: null });
+    this.audit(task, req.user.userId, { from: item.title, to: null }, undefined, {
+      op: 'removed',
+      itemId: item.id,
+      before: { title: item.title, done: item.done, position: item.position },
+    });
     return result;
   }
 }

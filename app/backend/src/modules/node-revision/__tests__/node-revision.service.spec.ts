@@ -63,3 +63,31 @@ describe('NodeRevisionService.handle', () => {
     expect(repo.delete).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('NodeRevisionService.descriptionBy', () => {
+  const rev = (id: number, actorId: number | null, description: string | null) => ({
+    id,
+    actorId,
+    actorName: actorId ? `user${actorId}` : null,
+    description,
+  });
+
+  it('names who wrote the current text, not who renamed it later', async () => {
+    const { svc, repo } = build();
+    repo.find.mockResolvedValueOnce([rev(4, 1, 'b'), rev(3, 2, 'b'), rev(2, 1, 'a'), rev(1, 1, null)] as never);
+    await expect(svc.descriptionBy({ id: 5, description: 'b', createdBy: 1 })).resolves.toEqual({
+      id: 2,
+      username: 'user2',
+    });
+  });
+
+  it('falls back to the creator when there is no revision, and to nothing without text', async () => {
+    const { svc, repo } = build();
+    repo.find.mockResolvedValueOnce([] as never);
+    await expect(svc.descriptionBy({ id: 5, description: 'b', createdBy: 7 })).resolves.toEqual({
+      id: 7,
+      username: 'alice',
+    });
+    await expect(svc.descriptionBy({ id: 5, description: '', createdBy: 7 })).resolves.toBeNull();
+  });
+});

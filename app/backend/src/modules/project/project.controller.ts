@@ -18,6 +18,7 @@ import { TOKEN_LIMITED } from '../../common/token-limit';
 import type { TokenScope } from '../../common/token-scope';
 import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
 import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
+import { NodeRevisionService } from '../node-revision/node-revision.service';
 import { ProjectService } from './project.service';
 import { Node } from '../node/node.entity';
 import { Permission } from '../project-user/project-user.entity';
@@ -43,6 +44,8 @@ type ProjectView = Node & {
   archivedRoot?: ArchivedRoot | null;
   /** What the API token may do there, when it is limited to chosen projects. */
   tokenScope?: TokenScope;
+  /** Who wrote the description (see NodeRevisionService.descriptionBy); only on a single project. */
+  descriptionBy?: { id: number; username: string | null } | null;
 };
 
 @LimitedTokens('nodes')
@@ -55,6 +58,7 @@ export class ProjectController {
     private readonly appSettings: AppSettingsService,
     private readonly users: UserService,
     private readonly events: DomainEvents,
+    private readonly revisions: NodeRevisionService,
   ) {}
 
   /**
@@ -101,6 +105,7 @@ export class ProjectController {
     project.canRemove = await this.access.ownsProjectTree(req.user.userId, project.id);
     // An archived project (or one inside an archived project) is read-only until that one is restored.
     project.archivedRoot = await this.access.archivedRoot(project.id);
+    project.descriptionBy = await this.revisions.descriptionBy(project);
     return (await this.withTokenScope(await this.withOwners([project], req.user.userId), req.user.userId))[0];
   }
 

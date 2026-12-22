@@ -94,6 +94,7 @@ export class CommentController {
         owner: task.createdBy ?? null,
         actorId: actor.userId,
         title: task.title ?? null,
+        undo: { commentId: comment.id },
       });
       const assigned = await this.assignees.findByTask(taskId);
       await this.notifications.notify({

@@ -8,6 +8,7 @@ import { TeamModule } from '../team/team.module';
 import { UserModule } from '../user/user.module';
 import { NotificationModule } from '../notification/notification.module';
 import { IdempotencyModule } from '../idempotency/idempotency.module';
+import { NodeRevisionModule } from '../node-revision/node-revision.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { IdempotencyModule } from '../idempotency/idempotency.module';
     UserModule,
     NotificationModule,
     IdempotencyModule,
+    NodeRevisionModule,
     TypeOrmModule.forFeature([TaskAssignee]),
   ],
   providers: [TaskService],

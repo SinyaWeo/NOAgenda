@@ -44,6 +44,8 @@ export class TaskLabelController {
           toKey: to?.builtinKey ?? null,
         },
       },
+      // For undo: the label itself, as its title may change or repeat.
+      undo: { labelId: (to ?? from)?.id ?? null, added: to !== null },
       auditOnly: true,
     });
   }

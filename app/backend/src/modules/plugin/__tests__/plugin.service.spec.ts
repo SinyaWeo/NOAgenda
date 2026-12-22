@@ -2,7 +2,7 @@ import { randomBytes } from 'crypto';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { PluginService } from '../plugin.service';
 import { PluginRegistry } from '../plugin-registry.service';
-import type { PluginDefinition } from '../plugin.types';
+import { NOTIFICATION_TYPES, type PluginDefinition } from '../plugin.types';
 import { asMock } from '../../../common/__tests__/test-utils';
 import { isEncrypted, resetSecretBoxForTests, secretBox } from '../../../common/secret-box';
 import { fakeRepo } from './fake-repo';
@@ -166,7 +166,7 @@ describe('PluginService (per user)', () => {
     expect(isEncrypted(stored.address)).toBe(true);
     expect(JSON.stringify(view)).not.toContain('chat.example');
     expect(view).toMatchObject({ enabled: true, configured: true, isChannel: true });
-    expect(view.types).toHaveLength(6);
+    expect(view.types).toHaveLength(NOTIFICATION_TYPES.length);
     expect(view.fields.find((f) => f.key === 'address')).toMatchObject({ isSet: true, value: null });
     expect(b.def.validateUser).toHaveBeenCalledWith({ address: 'https://chat.example/hook' }, expect.anything());
     expect(await b.svc.publicList()).toEqual([
@@ -250,7 +250,7 @@ describe('PluginService (plugins that link the destination themselves)', () => {
     // First link of another user: every type.
     b.connected.add(8);
     await b.svc.accountLinked(8, 'demo-channel');
-    expect((await b.svc.userList(8))[0].types).toHaveLength(6);
+    expect((await b.svc.userList(8))[0].types).toHaveLength(NOTIFICATION_TYPES.length);
 
     await b.svc.accountLost(7, 'demo-channel', 'blocked');
     [view] = await b.svc.userList(7);

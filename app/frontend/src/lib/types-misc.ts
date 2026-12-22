@@ -1,4 +1,12 @@
-import type { Permission, SessionInfo, Team, TeamMember, TeamRole, UserSummary } from './types';
+import type {
+	ActivityEntry,
+	Permission,
+	SessionInfo,
+	Team,
+	TeamMember,
+	TeamRole,
+	UserSummary
+} from './types';
 
 export type { Team, TeamMember, ProjectMember, Label, SessionInfo, ApiTokenInfo, WebhookInfo } from './types';
 
@@ -63,6 +71,36 @@ export interface CreatedApiToken {
 	rawToken?: string;
 }
 
+/** Why a change of an API token is left as it is when undoing (`GET /tokens/:id/undo`). */
+export type UndoSkipReason =
+	'changed_since' | 'gone' | 'in_trash' | 'already_undone' | 'not_undoable' | 'not_selected';
+
+/** One change of the token, and whether undoing it is possible. */
+export interface UndoPreviewItem {
+	entry: ActivityEntry;
+	status: 'undo' | 'skip';
+	reason?: UndoSkipReason;
+	/** Goes with the task, project or idea the token created. */
+	withNode?: boolean;
+	/** Fields of a change that stay as they are. */
+	keptFields?: string[];
+}
+
+export interface UndoPreview {
+	tokenName: string | null;
+	items: UndoPreviewItem[];
+	/** More changes than listed: undo these, then look again. */
+	more: boolean;
+}
+
+/** `POST /tokens/:id/undo`: what became of each change. */
+export interface UndoResultItem {
+	entryId: number;
+	status: 'done' | 'skip' | 'failed' | 'stopped';
+	reason?: UndoSkipReason;
+	message?: string;
+}
+
 export type { UserSummary };
 
 /** GET /user/sessions rows (SessionInfo plus the expiry the backend adds). */
@@ -106,7 +144,8 @@ export const NOTIFICATION_TYPES = [
 	'task_reminder',
 	'project_added',
 	'project_transferred',
-	'project_transferred_away'
+	'project_transferred_away',
+	'token_paused'
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

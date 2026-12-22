@@ -14,6 +14,7 @@ import { validate } from 'class-validator';
 import { NodeType } from '../../node/node.entity';
 import { ScheduleDto } from '../../node/dto/node.dto';
 import { authReq } from '../../../common/__tests__/test-utils';
+import { NodeRevisionService } from '../../node-revision/node-revision.service';
 
 describe('TaskController', () => {
   let controller: TaskController;
@@ -39,6 +40,7 @@ describe('TaskController', () => {
         { provide: TeamService, useValue: { isSelfOrManagedTeamMember: jest.fn() } },
         { provide: UserService, useValue: { assertActive: jest.fn() } },
         { provide: NotificationService, useValue: { notify: jest.fn() } },
+        { provide: NodeRevisionService, useValue: { descriptionBy: jest.fn(async () => null) } },
         { provide: IdempotencyService, useValue: { once: jest.fn((_u, _s, _k, create: () => unknown) => create()) } },
         {
           provide: TaskService,

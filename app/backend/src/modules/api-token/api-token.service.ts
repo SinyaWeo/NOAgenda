@@ -6,6 +6,7 @@ import { ApiTokenProject } from './api-token-project.entity';
 import type { TokenAccessDto } from './dto/api-token.dto';
 import { randomToken, sha256 } from '../../common/tokens';
 import type { TokenGrant, TokenLimit } from '../../common/token-limit';
+import { effectiveChangeLimit, type TokenChangeState } from '../../common/token-change-limit';
 import { toTokenScope, type TokenScope } from '../../common/token-scope';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import { Node, NodeType } from '../node/node.entity';
@@ -29,6 +30,7 @@ export interface ApiTokenUser {
   limit?: TokenLimit;
   /** Must use two-factor authentication and has not set it up. */
   mfaMissing: boolean;
+  changes: TokenChangeState;
 }
 
 /** A token as its owner sees it. Never the stored hash. */
@@ -46,6 +48,12 @@ export interface ApiTokenView {
   projects: (TokenGrant & { projectId: number; name: string | null })[];
   personal: TokenGrant | null;
   ideas: TokenScope | null;
+  /** Its own change limit per hour: null = the default (`defaultChangeLimit`), 0 = none. */
+  changeLimit: number | null;
+  /** The limit that applies now, the default filled in. */
+  effectiveChangeLimit: number;
+  /** It reached its limit: it can only read until resumed. */
+  pausedAt: Date | null;
 }
 
 export interface TokenProjectOption {
@@ -56,7 +64,9 @@ export interface TokenProjectOption {
   shared: boolean;
 }
 
-type AuthRow = Omit<ApiTokenUser, 'mfaMissing' | 'limit'> & {
+type AuthRow = Omit<ApiTokenUser, 'mfaMissing' | 'limit' | 'changes'> & {
+  changeLimit: number | null;
+  pausedAt: Date | null;
   lastUsedAt: Date | null;
   mfaMissing: unknown;
   limited: unknown;
@@ -132,6 +142,20 @@ export class ApiTokenService {
     return view;
   }
 
+  /** Let a paused token change things again; the hour counts afresh from now. */
+  async resume(id: number, userId: number): Promise<ApiTokenView> {
+    const token = await this.own(id, userId);
+    // By the database clock, which also dates the changes counted against the limit.
+    await this.repo
+      .createQueryBuilder()
+      .update()
+      .set({ pausedAt: null, resumedAt: () => 'NOW()' })
+      .where({ id: token.id })
+      .execute();
+    const [view] = await this.views(userId, [await this.own(id, userId)]);
+    return view;
+  }
+
   async remove(id: number, userId: number): Promise<void> {
     await this.repo.delete((await this.own(id, userId)).id);
   }
@@ -142,7 +166,8 @@ export class ApiTokenService {
     const rows: AuthRow[] = await this.repo.manager.query(
       `SELECT u.id AS id, u.username AS username, u.role AS role, t.id AS tokenId, t.name AS tokenName, t.scope AS scope,
               t.limited AS limited, t.personalScope AS personalScope, t.personalComment AS personalComment,
-              t.ideasScope AS ideasScope, t.lastUsedAt AS lastUsedAt, ${mfaMissingSql('u')} AS mfaMissing
+              t.ideasScope AS ideasScope, t.lastUsedAt AS lastUsedAt, t.changeLimit AS changeLimit,
+              t.pausedAt AS pausedAt, ${mfaMissingSql('u')} AS mfaMissing
          FROM api_tokens t JOIN users u ON u.id = t.userId
         WHERE t.token = ? AND u.isLocked = 0 AND (t.expiresAt IS NULL OR t.expiresAt > ?)`,
       [sha256(raw), new Date()],
@@ -163,6 +188,10 @@ export class ApiTokenService {
       scope: limited ? 'read' : toTokenScope(row.scope),
       ...(limited ? { limit: await this.limitOf(row) } : {}),
       mfaMissing: isOn(row.mfaMissing),
+      changes: {
+        limit: effectiveChangeLimit(row.changeLimit),
+        pausedAt: row.pausedAt ? new Date(row.pausedAt) : null,
+      },
     };
   }
 
@@ -205,6 +234,7 @@ export class ApiTokenService {
       personalScope: access.personal?.scope ?? null,
       personalComment: access.personal?.comment === true,
       ideasScope: access.ideas ?? null,
+      ...(access.changeLimit !== undefined ? { changeLimit: access.changeLimit } : {}),
     };
   }
 
@@ -241,6 +271,9 @@ export class ApiTokenService {
         })),
       personal: t.personalScope ? { scope: t.personalScope, comment: t.personalComment } : null,
       ideas: t.ideasScope,
+      changeLimit: t.changeLimit ?? null,
+      effectiveChangeLimit: effectiveChangeLimit(t.changeLimit),
+      pausedAt: t.pausedAt ?? null,
     }));
   }
 

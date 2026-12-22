@@ -41,8 +41,8 @@ export class TaskAssigneeController {
   private audit(
     task: { id: number; title?: string; createdBy?: number },
     actorId: number,
-    from: string | null,
-    to: string | null,
+    from: { id: number; username: string } | null,
+    to: { id: number; username: string } | null,
   ) {
     this.events.emit({
       name: 'task.assignee_changed',
@@ -51,7 +51,8 @@ export class TaskAssigneeController {
       owner: task.createdBy ?? null,
       actorId,
       title: task.title ?? null,
-      changes: { assignee: { from, to } },
+      changes: { assignee: { from: from?.username ?? null, to: to?.username ?? null } },
+      undo: { from: from?.id ?? null, to: to?.id ?? null },
       auditOnly: true,
     });
   }
@@ -96,7 +97,7 @@ export class TaskAssigneeController {
     const assignee = await this.taskAssigneeService.add(taskId, body.userId);
     if (!before.some((a) => a.user?.id === body.userId)) {
       const to = await this.users.findByIdSafe(body.userId);
-      this.audit(task, req.user.userId, before[0]?.user?.username ?? null, to?.username ?? null);
+      this.audit(task, req.user.userId, before[0]?.user ?? null, to ?? null);
     }
     void this.notifications.notify({
       type: 'task_assigned',
@@ -122,6 +123,6 @@ export class TaskAssigneeController {
     await this.access.assertWrite(req.user.userId, Number(taskId));
     const gone = (await this.taskAssigneeService.findByTask(taskId)).find((a) => a.user?.id === Number(userId));
     await this.taskAssigneeService.remove(taskId, userId);
-    if (gone) this.audit(task, req.user.userId, gone.user?.username ?? null, null);
+    if (gone) this.audit(task, req.user.userId, gone.user ?? null, null);
   }
 }

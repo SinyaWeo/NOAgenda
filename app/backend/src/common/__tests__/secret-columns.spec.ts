@@ -17,6 +17,7 @@ const HASHED: Record<string, string> = {
   'modules/api-token/api-token.entity.ts tokenPrefix': 'first characters, shown to tell tokens apart',
   'modules/api-token/api-token-project.entity.ts apiTokenId': 'which token, by its row id',
   'modules/activity/activity.entity.ts apiTokenName': 'what the user called the token, not the token itself',
+  'modules/activity/activity.entity.ts apiTokenId': 'which token, by its row id',
   'modules/calendar-feed/calendar-feed.entity.ts tokenHash': 'SHA-256 of the calendar feed token',
   'modules/calendar-feed/calendar-feed.entity.ts tokenPrefix': 'first characters, shown to tell feeds apart',
   'modules/share-link/share-link.entity.ts tokenHash': 'SHA-256 of the public share link token',

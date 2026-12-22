@@ -1,0 +1,261 @@
+import type { Activity } from '../../activity/activity.entity';
+import { planUndo, type NodeNow } from '../token-undo.plan';
+
+let nextId = 1;
+/** An activity row; ids grow, so later rows are newer. */
+function row(over: Partial<Activity>): Activity {
+  return {
+    id: nextId++,
+    nodeId: 10,
+    nodeType: 'task',
+    action: 'task.updated',
+    actorId: 1,
+    apiTokenId: 7,
+    changes: null,
+    undoData: null,
+    ...over,
+  } as Activity;
+}
+const live = (fields: Record<string, unknown> = {}): NodeNow => ({ state: 'live', fields });
+const newestFirst = (rows: Activity[]) => [...rows].sort((a, b) => b.id - a.id);
+
+describe('planUndo', () => {
+  beforeEach(() => (nextId = 1));
+
+  it('puts changed fields back, full texts included, through the task route', () => {
+    const long = 'x'.repeat(300);
+    const e = row({
+      changes: { title: { from: 'Old', to: 'New' }, description: { from: `${'x'.repeat(200)}…`, to: 'short' } },
+      undoData: { before: { description: long } },
+    });
+    const [p] = planUndo([e], [], new Map([[10, live({ title: 'New', description: 'short' })]]), new Map());
+    expect(p).toMatchObject({ status: 'undo' });
+    expect(p.ops).toEqual([{ method: 'PUT', path: '/tasks/10', body: { title: 'Old', description: long } }]);
+  });
+
+  it('leaves a field someone changed since, by a later entry or a different value now', () => {
+    const e = row({ changes: { title: { from: 'Old', to: 'New' } } });
+    const other = row({ apiTokenId: null, changes: { title: { from: 'New', to: 'Mine' } } });
+    expect(planUndo([e], [other], new Map([[10, live({ title: 'Mine' })]]), new Map())[0]).toMatchObject({
+      status: 'skip',
+      reason: 'changed_since',
+    });
+    // Another field changed by someone else does not stand in the way.
+    const status = row({ apiTokenId: null, changes: { status: { from: 'open', to: 'done' } } });
+    expect(planUndo([e], [status], new Map([[10, live({ title: 'New' })]]), new Map())[0].status).toBe('undo');
+    expect(planUndo([e], [], new Map([[10, live({ title: 'Edited outside the log' })]]), new Map())[0].reason).toBe(
+      'changed_since',
+    );
+  });
+
+  it('undoes the same field changed twice by the token, newest first', () => {
+    const first = row({ changes: { title: { from: 'A', to: 'B' } } });
+    const second = row({ changes: { title: { from: 'B', to: 'C' } } });
+    const plan = planUndo(newestFirst([first, second]), [], new Map([[10, live({ title: 'C' })]]), new Map());
+    expect(plan.map((p) => p.ops[0]?.body)).toEqual([{ title: 'B' }, { title: 'A' }]);
+    // Without the newer one, the older one no longer matches and is left.
+    const only = planUndo(
+      newestFirst([first, second]),
+      [],
+      new Map([[10, live({ title: 'C' })]]),
+      new Map(),
+      new Set([first.id]),
+    );
+    expect(only.map((p) => p.reason)).toEqual(['not_selected', 'changed_since']);
+  });
+
+  it('moves, archives and unarchives through their own routes', () => {
+    const moved = row({ nodeType: 'project', action: 'project.updated', changes: { parentId: { from: 3, to: 4 } } });
+    const archived = row({
+      nodeType: 'project',
+      action: 'project.updated',
+      nodeId: 11,
+      changes: { isArchived: { from: false, to: true } },
+    });
+    const plan = planUndo(
+      newestFirst([moved, archived]),
+      [],
+      new Map([
+        [10, live({ parentId: 4 })],
+        [11, live({ isArchived: true })],
+      ]),
+      new Map(),
+    );
+    expect(plan.map((p) => p.ops)).toEqual([
+      [{ method: 'PATCH', path: '/nodes/11/unarchive', body: {} }],
+      [{ method: 'PATCH', path: '/nodes/10/move', body: { parentId: 3 } }],
+    ]);
+  });
+
+  it('deletes what the token created, and what it did to it goes along', () => {
+    const created = row({ action: 'task.created' });
+    const renamed = row({ changes: { title: { from: 'a', to: 'b' } } });
+    const comment = row({ action: 'comment.created', undoData: { commentId: 5 } });
+    const plan = planUndo(
+      newestFirst([created, renamed, comment]),
+      [],
+      new Map([[10, live({ title: 'b' })]]),
+      new Map(),
+    );
+    // Newest first: the comment, the rename, then the task itself.
+    expect(plan.map((p) => [p.status, p.withNode ?? false, p.ops])).toEqual([
+      ['undo', true, []],
+      ['undo', true, []],
+      ['undo', false, [{ method: 'DELETE', path: '/nodes/10' }]],
+    ]);
+    expect(plan.map((p) => p.entry.id)).toEqual([comment.id, renamed.id, created.id]);
+  });
+
+  it('does not delete a created task that someone else has worked on, also below it', () => {
+    const created = row({ action: 'task.created' });
+    const below = row({ nodeId: 20, action: 'task.created', apiTokenId: null, actorId: 2 });
+    const plan = planUndo([created], [below], new Map([[10, live()]]), new Map([[10, [20]]]));
+    expect(plan[0]).toMatchObject({ status: 'skip', reason: 'changed_since' });
+  });
+
+  it('restores what the token deleted while it is in the trash, not after it was emptied or restored', () => {
+    const deleted = row({ action: 'task.deleted' });
+    const trash: NodeNow = { state: 'trash', fields: {} };
+    expect(planUndo([deleted], [], new Map([[10, trash]]), new Map())[0].ops).toEqual([
+      { method: 'POST', path: '/trash/10/restore', body: {} },
+    ]);
+    expect(planUndo([deleted], [], new Map(), new Map())[0].reason).toBe('gone');
+    expect(planUndo([deleted], [], new Map([[10, live()]]), new Map())[0].reason).toBe('already_undone');
+    const idea = row({ nodeType: 'idea', action: 'idea.deleted' });
+    expect(planUndo([idea], [], new Map([[idea.nodeId, trash]]), new Map())[0].ops[0].path).toBe('/ideas/10/restore');
+  });
+
+  it('restores a deletion first, then undoes changes made before it', () => {
+    const renamed = row({ changes: { title: { from: 'a', to: 'b' } } });
+    const deleted = row({ action: 'task.deleted' });
+    const plan = planUndo(
+      newestFirst([renamed, deleted]),
+      [],
+      new Map([[10, { state: 'trash', fields: { title: 'b' } }]]),
+      new Map(),
+    );
+    expect(plan.map((p) => p.status)).toEqual(['undo', 'undo']);
+    expect(plan[1].ops[0]).toMatchObject({ method: 'PUT', body: { title: 'a' } });
+  });
+
+  it('skips changes to a node in the trash, and old entries without undo data', () => {
+    const label = row({ action: 'task.label_changed', undoData: { labelId: 3, added: true } });
+    expect(planUndo([label], [], new Map([[10, { state: 'trash', fields: {} }]]), new Map())[0].reason).toBe(
+      'in_trash',
+    );
+    const old = row({ action: 'task.label_changed', undoData: null });
+    expect(planUndo([old], [], new Map([[10, live()]]), new Map())[0].reason).toBe('not_undoable');
+    const link = row({ action: 'task.share_link_created' });
+    expect(planUndo([link], [], new Map([[10, live()]]), new Map())[0].reason).toBe('not_undoable');
+  });
+
+  it('takes back labels, assignees, checklist items, relations, files, comments and sharing', () => {
+    const cases: [Partial<Activity>, unknown][] = [
+      [
+        { action: 'task.label_changed', undoData: { labelId: 3, added: true } },
+        [{ method: 'DELETE', path: '/tasks/10/labels/3' }],
+      ],
+      [
+        { action: 'task.label_changed', undoData: { labelId: 3, added: false } },
+        [{ method: 'POST', path: '/tasks/10/labels', body: { labelId: 3 } }],
+      ],
+      [
+        { action: 'task.assignee_changed', undoData: { from: null, to: 4 } },
+        [{ method: 'DELETE', path: '/tasks/10/assignees/4' }],
+      ],
+      [
+        { action: 'task.assignee_changed', undoData: { from: 2, to: 4 } },
+        [{ method: 'POST', path: '/tasks/10/assignees', body: { userId: 2 } }],
+      ],
+      [
+        { action: 'task.checklist_changed', undoData: { op: 'added', itemId: 8 } },
+        [{ method: 'DELETE', path: '/tasks/10/checklist/8' }],
+      ],
+      [
+        {
+          action: 'task.checklist_changed',
+          undoData: { op: 'edited', itemId: 8, before: { title: 'a', done: false } },
+        },
+        [{ method: 'PATCH', path: '/tasks/10/checklist/8', body: { title: 'a', done: false } }],
+      ],
+      [
+        {
+          action: 'task.checklist_changed',
+          undoData: { op: 'removed', itemId: 8, before: { title: 'a', done: true, position: 2 } },
+        },
+        [{ method: 'POST', path: '/tasks/10/checklist', body: { title: 'a', position: 2 }, tickCreatedItem: true }],
+      ],
+      [
+        { action: 'task.relation_changed', changes: { relation: { from: null, to: { kind: 'blocks', taskId: 12 } } } },
+        [{ method: 'DELETE', path: '/tasks/10/relations/blocks/12' }],
+      ],
+      [
+        {
+          action: 'project.relation_changed',
+          nodeType: 'project',
+          changes: { relation: { from: { kind: 'related', projectId: 12 }, to: null } },
+        },
+        [{ method: 'POST', path: '/projects/10/relations', body: { kind: 'related', relatedProjectId: 12 } }],
+      ],
+      [
+        { action: 'task.attachment_changed', undoData: { attachmentId: 6 } },
+        [{ method: 'DELETE', path: '/attachments/6' }],
+      ],
+      [{ action: 'comment.created', undoData: { commentId: 5 } }, [{ method: 'DELETE', path: '/comments/5' }]],
+      [
+        {
+          action: 'project.share_changed',
+          nodeType: 'project',
+          changes: { share: { from: null, to: 'write' }, target: { type: 'user', id: 4 } },
+        },
+        [{ method: 'DELETE', path: '/projects/10/users/4' }],
+      ],
+      [
+        {
+          action: 'project.share_changed',
+          nodeType: 'project',
+          changes: { share: { from: 'read', to: null }, target: { type: 'team', id: 2 } },
+        },
+        [{ method: 'POST', path: '/projects/10/teams', body: { teamId: 2, permission: 'read' } }],
+      ],
+      [
+        {
+          action: 'project.share_changed',
+          nodeType: 'project',
+          changes: { share: { from: 'read', to: 'admin' }, target: { type: 'user', id: 4 } },
+        },
+        [{ method: 'PUT', path: '/projects/10/users/4', body: { permission: 'read' } }],
+      ],
+    ];
+    for (const [over, ops] of cases) {
+      expect(planUndo([row(over)], [], new Map([[10, live()]]), new Map())[0].ops).toEqual(ops);
+    }
+  });
+
+  it('leaves a label someone else changed on that task since, but not because of another label', () => {
+    const e = row({ action: 'task.label_changed', undoData: { labelId: 3, added: true } });
+    const same = row({ action: 'task.label_changed', apiTokenId: null, undoData: null });
+    expect(planUndo([e], [same], new Map([[10, live()]]), new Map())[0].reason).toBe('changed_since');
+    const otherLabel = row({ action: 'task.label_changed', apiTokenId: 9, undoData: { labelId: 4, added: true } });
+    expect(planUndo([e], [otherLabel], new Map([[10, live()]]), new Map())[0].status).toBe('undo');
+  });
+
+  it('turns an idea back through its own route', () => {
+    const e = row({
+      nodeType: 'idea',
+      action: 'idea.updated',
+      changes: { description: { from: 'old', to: 'new' }, status: { from: null, to: 'done' } },
+    });
+    expect(planUndo([e], [], new Map([[10, live({ description: 'new', status: 'done' })]]), new Map())[0].ops).toEqual([
+      { method: 'PUT', path: '/ideas/10', body: { text: 'old', done: false } },
+    ]);
+  });
+
+  it('puts back what it can of an update and names the rest', () => {
+    const e = row({ changes: { title: { from: 'a', to: 'b' }, position: { from: 1, to: 2 } } });
+    expect(planUndo([e], [], new Map([[10, live({ title: 'b' })]]), new Map())[0]).toMatchObject({
+      status: 'undo',
+      keptFields: ['position'],
+    });
+  });
+});

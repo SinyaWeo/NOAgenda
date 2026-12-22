@@ -39,6 +39,18 @@ export class ApiToken extends BaseEntity {
   @Column({ type: 'varchar', length: 10, nullable: true })
   ideasScope!: TokenScope | null;
 
+  /** Changes allowed per hour; null: the default (`TOKEN_CHANGE_LIMIT`), 0: no limit. */
+  @Column({ type: 'int', nullable: true })
+  changeLimit!: number | null;
+
+  /** Set when the token reached its change limit: it may only read until its owner resumes it in the app. */
+  @Column({ type: 'datetime', nullable: true })
+  pausedAt!: Date | null;
+
+  /** When its owner last resumed it: changes before this no longer count against the limit. */
+  @Column({ type: 'datetime', nullable: true })
+  resumedAt!: Date | null;
+
   @Column({ nullable: true, type: 'datetime' })
   expiresAt?: Date;
 

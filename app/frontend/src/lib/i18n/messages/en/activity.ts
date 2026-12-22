@@ -5,6 +5,7 @@ export const messages = {
 	'activity.loadFailed': 'Could not load the activity log.',
 	'activity.loadMore': 'Load more',
 	'activity.viaToken': '{token} (API token of {user})',
+	'activity.undoToken': 'Undo what this agent did…',
 	'activity.untitled': 'untitled',
 	'activity.noValue': '—',
 	'activity.valueChanged': '{field} changed',

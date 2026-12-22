@@ -1,0 +1,326 @@
+import { matchesShown } from '../../common/diff-fields';
+import type { Activity } from '../activity/activity.entity';
+
+/** One request that undoes (part of) an entry, made as the signed-in user through the app's own REST API. */
+export interface UndoOp {
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  path: string;
+  body?: Record<string, unknown>;
+  /** A removed checklist item put back ticked: tick the new item (`<path>/<its id>`) afterwards, as none is created ticked. */
+  tickCreatedItem?: boolean;
+}
+
+/** Why an entry is left as it is. The UI words each code. */
+export type UndoSkipReason =
+  /** Someone else (or the user in the app, or another token) changed the same thing since. */
+  | 'changed_since'
+  /** The task, project or idea is gone: emptied from the trash, or deleted for good. */
+  | 'gone'
+  /** Its task, project or idea is in the trash now: restore it first. */
+  | 'in_trash'
+  /** Already as it was (e.g. restored by hand). */
+  | 'already_undone'
+  /** This kind of change cannot be undone here (or was logged before undo existed). */
+  | 'not_undoable'
+  /** Not chosen. */
+  | 'not_selected';
+
+export interface PlannedUndo {
+  entry: Activity;
+  status: 'undo' | 'skip';
+  reason?: UndoSkipReason;
+  /** Undone together with the task, project or idea the token created (deleting that covers it). */
+  withNode?: boolean;
+  /** Fields of an update that cannot be put back (they stay as they are). */
+  keptFields?: string[];
+  ops: UndoOp[];
+}
+
+/** What a node looks like now: its fields, and whether it is live, in the trash, or gone. */
+export interface NodeNow {
+  state: 'live' | 'trash' | 'gone';
+  fields: Record<string, unknown>;
+}
+
+/** Fields `PUT /tasks/:id` and `PUT /projects/:id` take as they are stored (parentId and isArchived have own routes). */
+const COMMON_FIELDS = [
+  'description',
+  'status',
+  'dueDate',
+  'startDate',
+  'dueHasTime',
+  'startHasTime',
+  'priority',
+  'percentDone',
+  'repeatMode',
+  'repeatAfter',
+  'repeatWeekdays',
+  'repeatUntil',
+  'repeatCount',
+  'repeatResetSubtasks',
+  'bucketId',
+];
+const REVERTIBLE: Record<string, Set<string>> = {
+  task: new Set([...COMMON_FIELDS, 'title', 'isChecklist']),
+  project: new Set([...COMMON_FIELDS, 'name']),
+  // PUT /ideas/:id: description = its text, status = done, parentId = its project.
+  idea: new Set(['description', 'status', 'parentId']),
+};
+
+type Change = { from: unknown; to: unknown };
+const isChange = (v: unknown): v is Change => typeof v === 'object' && v !== null && 'from' in v && 'to' in v;
+/** What happened to the node itself (`created`, `updated`, ...); null for things around it (`comment.created`). */
+const kindOf = (e: Pick<Activity, 'action' | 'nodeType'>): string | null =>
+  e.action.startsWith(`${e.nodeType}.`) ? e.action.slice(e.nodeType.length + 1) : null;
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : null);
+
+/**
+ * Work out how to undo a token's changes, newest first, without changing anything. `entries` are the token's
+ * activity entries (newest first); `others` are entries on the same nodes made by anyone else after the oldest of
+ * them; `now` is the current state of every node involved (by id); `subtrees` the live nodes below each node the
+ * token created. Only `selected` entries are undone; the rest keep their effect and may block older ones.
+ */
+export function planUndo(
+  entries: Activity[],
+  others: Activity[],
+  now: Map<number, NodeNow>,
+  subtrees: Map<number, number[]>,
+  selected?: Set<number>,
+): PlannedUndo[] {
+  // What the state will be once the newer entries are undone, field by field (starts as it is now).
+  const sim = new Map<number, NodeNow>();
+  const stateOf = (nodeId: number): NodeNow => {
+    let s = sim.get(nodeId);
+    if (!s) {
+      const current = now.get(nodeId);
+      s = { state: current?.state ?? 'gone', fields: { ...(current?.fields ?? {}) } };
+      sim.set(nodeId, s);
+    }
+    return s;
+  };
+  const isSelected = (e: Activity) => !selected || selected.has(e.id);
+  const changedBy = (e: Activity, nodeIds: number[], match: (o: Activity) => boolean = () => true) =>
+    others.some((o) => o.id > e.id && nodeIds.includes(o.nodeId) && match(o));
+
+  // Nodes the token created that will be deleted again: what it did to them since goes with them.
+  const removedWithNode = new Set<number>();
+  for (const e of entries) {
+    if (kindOf(e) !== 'created' || !isSelected(e)) continue;
+    const tree = [e.nodeId, ...(subtrees.get(e.nodeId) ?? [])];
+    if (!changedBy(e, tree)) removedWithNode.add(e.nodeId);
+  }
+
+  return entries.map((e): PlannedUndo => {
+    const skip = (reason: UndoSkipReason): PlannedUndo => ({ entry: e, status: 'skip', reason, ops: [] });
+    if (!isSelected(e)) return skip('not_selected');
+    const kind = kindOf(e);
+    const type = e.nodeType;
+    const node = stateOf(e.nodeId);
+    const changes = e.changes ?? {};
+    const undo = e.undoData ?? {};
+
+    if (kind === 'created') {
+      if (!removedWithNode.has(e.nodeId)) return skip('changed_since');
+      if (node.state !== 'live') return { entry: e, status: 'undo', withNode: true, ops: [] };
+      node.state = 'trash';
+      const path = type === 'idea' ? `/ideas/${e.nodeId}` : `/nodes/${e.nodeId}`;
+      return { entry: e, status: 'undo', ops: [{ method: 'DELETE', path }] };
+    }
+    if (removedWithNode.has(e.nodeId)) return { entry: e, status: 'undo', withNode: true, ops: [] };
+
+    if (kind === 'deleted' || kind === 'restored') {
+      const wanted = kind === 'deleted' ? 'trash' : 'live';
+      if (node.state === 'gone') return skip('gone');
+      if (node.state !== wanted) return skip('already_undone');
+      if (changedBy(e, [e.nodeId])) return skip('changed_since');
+      node.state = kind === 'deleted' ? 'live' : 'trash';
+      if (kind === 'restored') {
+        const path = type === 'idea' ? `/ideas/${e.nodeId}` : `/nodes/${e.nodeId}`;
+        return { entry: e, status: 'undo', ops: [{ method: 'DELETE', path }] };
+      }
+      const path = type === 'idea' ? `/ideas/${e.nodeId}/restore` : `/trash/${e.nodeId}/restore`;
+      return { entry: e, status: 'undo', ops: [{ method: 'POST', path, body: {} }] };
+    }
+
+    // Everything else changes a node that must be there.
+    if (node.state === 'gone') return skip('gone');
+    if (node.state === 'trash') return skip('in_trash');
+
+    if (kind === 'updated') return planUpdate(e, node, changes, undo, others);
+
+    // The rest is undone when nothing of the same kind happened to that node since.
+    if (changedBy(e, [e.nodeId], (o) => o.action === e.action && sameTarget(e, o))) return skip('changed_since');
+    const ops = inverseOps(e, changes, undo);
+    return ops ? { entry: e, status: 'undo', ops } : skip('not_undoable');
+  });
+}
+
+/** Put the changed fields back, each only if no one changed it since and it still holds what the token set. */
+function planUpdate(
+  e: Activity,
+  node: NodeNow,
+  changes: Record<string, unknown>,
+  undo: Record<string, unknown>,
+  others: Activity[],
+): PlannedUndo {
+  const full = (undo.before ?? {}) as Record<string, unknown>;
+  const fields = Object.entries(changes).filter((c): c is [string, Change] => isChange(c[1]));
+  if (!fields.length) return { entry: e, status: 'skip', reason: 'not_undoable', ops: [] };
+  const touchedSince = (field: string) =>
+    others.some(
+      (o) => o.id > e.id && o.nodeId === e.nodeId && o.action === e.action && o.changes && field in o.changes,
+    );
+  const kept: string[] = [];
+  const back: Record<string, unknown> = {};
+  for (const [field, { from, to }] of fields) {
+    const special = field === 'parentId' || field === 'isArchived';
+    if (!special && !REVERTIBLE[e.nodeType]?.has(field)) {
+      kept.push(field);
+      continue;
+    }
+    if (touchedSince(field) || !matchesShown(node.fields[field], to)) {
+      return { entry: e, status: 'skip', reason: 'changed_since', ops: [] };
+    }
+    back[field] = field in full ? full[field] : from;
+  }
+  if (!Object.keys(back).length) return { entry: e, status: 'skip', reason: 'not_undoable', ops: [] };
+  Object.assign(node.fields, back);
+
+  const ops: UndoOp[] = [];
+  const { parentId, isArchived, ...rest } = back;
+  if (e.nodeType === 'idea') {
+    const body: Record<string, unknown> = {};
+    if ('description' in rest) body.text = rest.description ?? '';
+    if ('status' in rest) body.done = rest.status === 'done';
+    if ('parentId' in back) body.projectId = parentId ?? null;
+    ops.push({ method: 'PUT', path: `/ideas/${e.nodeId}`, body });
+  } else {
+    // Unarchive first: an archived node is read-only. Archive again last.
+    if (isArchived === false) ops.push({ method: 'PATCH', path: `/nodes/${e.nodeId}/unarchive`, body: {} });
+    if (Object.keys(rest).length) {
+      ops.push({ method: 'PUT', path: `/${e.nodeType === 'project' ? 'projects' : 'tasks'}/${e.nodeId}`, body: rest });
+    }
+    if ('parentId' in back) ops.push({ method: 'PATCH', path: `/nodes/${e.nodeId}/move`, body: { parentId } });
+    if (isArchived === true) ops.push({ method: 'PATCH', path: `/nodes/${e.nodeId}/archive`, body: {} });
+  }
+  return { entry: e, status: 'undo', ops, ...(kept.length ? { keptFields: kept } : {}) };
+}
+
+/** Whether a later entry of the same kind is about the same label, item, relation, person or grant. */
+function sameTarget(e: Activity, o: Activity): boolean {
+  const key = (a: Activity): unknown => {
+    const u = a.undoData ?? {};
+    const c = a.changes ?? {};
+    switch (a.action) {
+      case 'task.label_changed':
+        return u.labelId;
+      case 'task.checklist_changed':
+        return u.itemId;
+      case 'task.relation_changed':
+      case 'project.relation_changed': {
+        const r = c.relation;
+        const v = (isChange(r) ? (r.to ?? r.from) : null) as Record<string, unknown> | null;
+        return v ? `${String(v.kind)}:${String(v.taskId ?? v.projectId)}` : null;
+      }
+      case 'project.share_changed': {
+        const t = c.target as { type?: string; id?: number } | undefined;
+        return t ? `${t.type}:${t.id}` : null;
+      }
+      default:
+        return null; // one assignee per task; any later comment or file does not matter, but is still a change
+    }
+  };
+  const mine = key(e);
+  const theirs = key(o);
+  // Unknown on either side: assume it is the same, so nothing is undone over someone else's change.
+  return mine === null || mine === undefined || theirs === null || theirs === undefined || mine === theirs;
+}
+
+/** The requests that take back a label, assignee, checklist, relation, attachment, comment or sharing change. */
+function inverseOps(e: Activity, changes: Record<string, unknown>, undo: Record<string, unknown>): UndoOp[] | null {
+  const t = e.nodeId;
+  switch (e.action) {
+    case 'task.label_changed': {
+      const labelId = num(undo.labelId);
+      if (!labelId) return null;
+      return undo.added
+        ? [{ method: 'DELETE', path: `/tasks/${t}/labels/${labelId}` }]
+        : [{ method: 'POST', path: `/tasks/${t}/labels`, body: { labelId } }];
+    }
+    case 'task.assignee_changed': {
+      if (!('from' in undo)) return null;
+      const from = num(undo.from);
+      const to = num(undo.to);
+      if (from) return [{ method: 'POST', path: `/tasks/${t}/assignees`, body: { userId: from } }];
+      return to ? [{ method: 'DELETE', path: `/tasks/${t}/assignees/${to}` }] : null;
+    }
+    case 'task.checklist_changed': {
+      const itemId = num(undo.itemId);
+      const before = (undo.before ?? {}) as { title?: string; done?: boolean; position?: number };
+      if (!itemId) return null;
+      if (undo.op === 'added') return [{ method: 'DELETE', path: `/tasks/${t}/checklist/${itemId}` }];
+      if (undo.op === 'edited') {
+        return [
+          {
+            method: 'PATCH',
+            path: `/tasks/${t}/checklist/${itemId}`,
+            body: { title: before.title, done: before.done },
+          },
+        ];
+      }
+      if (undo.op === 'removed' && before.title) {
+        const body = {
+          title: before.title,
+          ...(typeof before.position === 'number' ? { position: before.position } : {}),
+        };
+        return [
+          { method: 'POST', path: `/tasks/${t}/checklist`, body, ...(before.done ? { tickCreatedItem: true } : {}) },
+        ];
+      }
+      return null;
+    }
+    case 'task.relation_changed':
+    case 'project.relation_changed': {
+      const r = changes.relation;
+      if (!isChange(r)) return null;
+      const project = e.action === 'project.relation_changed';
+      const base = project ? `/projects/${t}/relations` : `/tasks/${t}/relations`;
+      const added = r.from === null;
+      const v = (added ? r.to : r.from) as Record<string, unknown> | null;
+      const other = num(project ? v?.projectId : v?.taskId);
+      if (!v || !other || typeof v.kind !== 'string') return null;
+      if (added) return [{ method: 'DELETE', path: `${base}/${v.kind}/${other}` }];
+      return [
+        { method: 'POST', path: base, body: { kind: v.kind, [project ? 'relatedProjectId' : 'relatedTaskId']: other } },
+      ];
+    }
+    case 'task.attachment_changed': {
+      const id = num(undo.attachmentId);
+      return id ? [{ method: 'DELETE', path: `/attachments/${id}` }] : null;
+    }
+    case 'comment.created': {
+      const id = num(undo.commentId);
+      return id ? [{ method: 'DELETE', path: `/comments/${id}` }] : null;
+    }
+    case 'project.share_changed': {
+      const s = changes.share;
+      const target = changes.target as { type?: string; id?: number } | undefined;
+      const id = num(target?.id);
+      if (!isChange(s) || !id || (target?.type !== 'user' && target?.type !== 'team')) return null;
+      const base = `/projects/${t}/${target.type === 'user' ? 'users' : 'teams'}`;
+      if (s.from === null) return [{ method: 'DELETE', path: `${base}/${id}` }];
+      if (s.to === null) {
+        return [
+          {
+            method: 'POST',
+            path: base,
+            body: { [target.type === 'user' ? 'userId' : 'teamId']: id, permission: s.from },
+          },
+        ];
+      }
+      return [{ method: 'PUT', path: `${base}/${id}`, body: { permission: s.from } }];
+    }
+    default:
+      return null;
+  }
+}
