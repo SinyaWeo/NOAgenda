@@ -1,6 +1,18 @@
 import { MultiUserOnly } from '../../common/decorators/multi-user-only.decorator';
 import type { AuthRequest } from '../../common/auth-user';
-import { Controller, Get, Post, Put, Delete, Param, Body, Request, ForbiddenException } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Param,
+  Body,
+  Request,
+  ForbiddenException,
+  UseGuards,
+} from '@nestjs/common';
+import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { AddProjectUserDto, SetPermissionDto } from './dto/project-sharing.dto';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import { ProjectUserService } from './project-user.service';
@@ -59,7 +71,9 @@ export class ProjectUserController {
     return this.projectUserService.findByProject(projectId);
   }
 
+  // A lasting channel (it would keep working after the token is revoked): interactive sessions only.
   @Post()
+  @UseGuards(NoApiTokenGuard)
   async add(
     @Param('projectId') projectId: number,
     @Body() body: AddProjectUserDto,
@@ -97,7 +111,9 @@ export class ProjectUserController {
     return member;
   }
 
+  // A lasting channel (it would keep working after the token is revoked): interactive sessions only.
   @Put(':userId')
+  @UseGuards(NoApiTokenGuard)
   async update(
     @Param('projectId') projectId: number,
     @Param('userId') userId: number,

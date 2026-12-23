@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { NodeStatus, RepeatMode } from '../../node/node.entity';
 import { parseDay, plan } from '../../template/template-tree';
+import { MAX_LABELS_PER_NODE } from '../../template/template.types';
 import { toTemplateTree } from '../import-tree';
 import { MAX_IMPORT_NODES, type ImportNode } from '../import.types';
 
@@ -73,6 +74,12 @@ describe('toTemplateTree', () => {
     expect(b.title).toBe('—');
     expect(b.priority).toBeNull();
     expect(b.percentDone).toBe(0);
+  });
+
+  it('keeps at most MAX_LABELS_PER_NODE labels on a task', () => {
+    const many = Array.from({ length: 3000 }, (_, i) => ({ title: `lbl${i}` }));
+    const res = toTemplateTree(project([task({ title: 'T', labels: many })]), TZ, titles);
+    expect(res.tree.root.children[0].labels).toHaveLength(MAX_LABELS_PER_NODE);
   });
 
   it('completes the columns and keeps a placement only when the status matches', () => {

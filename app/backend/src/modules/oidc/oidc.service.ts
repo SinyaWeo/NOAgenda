@@ -211,11 +211,15 @@ export class OidcService {
    * First sign-in with this provider: link to the account with the same email address, if the provider has
    * verified that address and the admin allows it. Never a second account of the same provider: if the user
    * already linked one, a different one with the same address is not linked silently.
+   * Only an account whose address is confirmed, or one the admin created whose invitation is still pending (its
+   * password is random and nobody knows it): someone who registered with another person's address and never
+   * confirmed it must not receive that person's SSO sign-in (pre-hijacking).
    */
   private async linkByEmail(provider: OidcProvider, claims: OidcClaims): Promise<User | null> {
     if (!provider.linkByEmail || !claims.email || !claims.emailVerified) return null;
     const user = await this.users.findByEmail(claims.email);
     if (!user) return null;
+    if (!user.isEmailConfirmed && !user.invitedAt) return null;
     if (await this.identities.existsBy({ userId: user.id, providerId: provider.id })) return null;
     try {
       await this.saveIdentity(user.id, provider.id, claims, new Date());
@@ -223,7 +227,7 @@ export class OidcService {
       if (isDuplicate(e)) return null;
       throw e;
     }
-    // The provider has verified the very address the account uses.
+    // A pending invitation: the provider has verified the very address the admin entered.
     if (!user.isEmailConfirmed) {
       await this.users.update(user.id, { isEmailConfirmed: true });
       user.isEmailConfirmed = true;

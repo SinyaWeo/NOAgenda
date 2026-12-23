@@ -6,6 +6,7 @@ import { Permission } from '../../project-user/project-user.entity';
 import { AddProjectTeamDto, SetPermissionDto } from '../../project-user/dto/project-sharing.dto';
 import { ProjectTeamController } from '../project-team.controller';
 import { ProjectTeamService } from '../project-team.service';
+import { OUTSIDE_TEAM_SHARE } from '../../project-user/share-audit';
 
 const req = authReq(7);
 
@@ -69,7 +70,11 @@ describe('ProjectTeamController', () => {
   let controller: ProjectTeamController;
 
   beforeEach(() => {
-    access = { assertProject: jest.fn(async () => undefined) };
+    access = {
+      assertProject: jest.fn(async () => undefined),
+      teamInProjectTeams: jest.fn(async () => true),
+      ownsProjectTree: jest.fn(async () => false),
+    };
     service = {
       findByProject: jest.fn(async () => []),
       findOne: jest.fn(async () => ({ id: 1, permission: Permission.READ, team: { id: 5, name: 'Ops' } })),
@@ -119,6 +124,31 @@ describe('ProjectTeamController', () => {
     await controller.add(3, { teamId: 5, permission: Permission.WRITE }, req);
     expect(service.canUseTeam).toHaveBeenCalledWith(7, 5);
     expect(service.add).toHaveBeenCalledWith(3, 5, Permission.WRITE);
+  });
+
+  it('a Manager cannot bring in a team that has no grant here or above (an ad-hoc team could take in anyone)', async () => {
+    access.teamInProjectTeams.mockResolvedValue(false);
+    await expect(controller.add(3, { teamId: 5, permission: Permission.ADMIN }, req)).rejects.toThrow(
+      OUTSIDE_TEAM_SHARE,
+    );
+    expect(access.teamInProjectTeams).toHaveBeenCalledWith(5, 3);
+    expect(service.add).not.toHaveBeenCalled();
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it('the owner may bring in any team of theirs, and the log marks it as from outside', async () => {
+    access.teamInProjectTeams.mockResolvedValue(false);
+    access.ownsProjectTree.mockResolvedValue(true);
+    await controller.add(3, { teamId: 5 }, req);
+    expect(access.ownsProjectTree).toHaveBeenCalledWith(7, 3);
+    expect(service.add).toHaveBeenCalled();
+    expect(shareChanges()[0]).toEqual(expect.objectContaining({ outsideTeam: true }));
+  });
+
+  it('a Manager may add a team already shared on a project above, unmarked', async () => {
+    await controller.add(3, { teamId: 5 }, req);
+    expect(access.ownsProjectTree).not.toHaveBeenCalled();
+    expect(shareChanges()[0]).not.toHaveProperty('outsideTeam');
   });
 
   it('add refuses a team the caller does not belong to', async () => {

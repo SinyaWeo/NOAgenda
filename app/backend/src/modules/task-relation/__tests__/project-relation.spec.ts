@@ -66,6 +66,27 @@ describe('ProjectRelationController', () => {
     );
   });
 
+  it('removing logs only a relation that existed, and names the other project only to someone who can read it', async () => {
+    service.remove.mockResolvedValue(0);
+    await controller.remove(7, 8, RelationKind.RELATED, req);
+    expect(events.emit).not.toHaveBeenCalled();
+    service.remove.mockResolvedValue(1);
+    await controller.remove(7, 8, RelationKind.RELATED, req);
+    expect(events.emit).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        changes: { relation: { from: { kind: 'related', projectId: 8, title: 'P8' }, to: null } },
+      }),
+    );
+    access.level.mockResolvedValue(Access.NONE);
+    await controller.remove(7, 9, RelationKind.RELATED, req);
+    expect(events.emit).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        changes: { relation: { from: { kind: 'related', projectId: 9, title: null }, to: null } },
+      }),
+    );
+    expect(nodes.findById).not.toHaveBeenCalledWith(9);
+  });
+
   it('refuses without the right to edit the project (write-only grant)', async () => {
     access.assertCanModify.mockRejectedValue(new ForbiddenException());
     await expect(controller.create(7, { relatedProjectId: 8, kind: RelationKind.RELATED }, req)).rejects.toBeInstanceOf(

@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
 import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
-import { NodeAccessService } from '../node/node-access.service';
+import { Access, NodeAccessService } from '../node/node-access.service';
 import { NodeService } from '../node/node.service';
 import { NodeType, type Node } from '../node/node.entity';
 import { DomainEvents } from '../../common/domain-events';
@@ -103,8 +103,12 @@ export class ProjectRelationController {
     if (!PROJECT_RELATION_KINDS.includes(kind)) throw new BadRequestException('Unknown relation kind');
     const project = await this.project(projectId);
     await this.access.assertCanModify(req.user.userId, project);
-    await this.relations.remove(Number(projectId), Number(relatedProjectId), kind);
-    const other = await this.nodes.findById(Number(relatedProjectId));
+    // Log only a relation that existed, and name the other project only to someone who can read it.
+    if (!(await this.relations.remove(Number(projectId), Number(relatedProjectId), kind))) return;
+    const other =
+      (await this.access.level(req.user.userId, Number(relatedProjectId))) >= Access.READ
+        ? await this.nodes.findById(Number(relatedProjectId))
+        : null;
     this.audit(project, req.user.userId, relatedProjectId, other, kind, false);
   }
 }

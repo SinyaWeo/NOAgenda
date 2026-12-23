@@ -13,9 +13,8 @@ import {
   ForbiddenException,
   Request,
 } from '@nestjs/common';
-import { usesLimitedToken } from '../../common/request-context';
-import { TOKEN_LIMITED } from '../../common/token-limit';
 import type { TokenScope } from '../../common/token-scope';
+import { INTERACTIVE_ONLY } from '../auth/no-api-token.guard';
 import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
 import { NeedsApproval } from '../../common/decorators/needs-approval.decorator';
 import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
@@ -121,7 +120,8 @@ export class ProjectController {
     await this.access.assertProjectParent(data.parentId); // a subproject goes under a project, never a task
     // Sharing with a team at creation: checked before anything is created.
     if (teamId !== undefined) {
-      if (usesLimitedToken()) throw new ForbiddenException(TOKEN_LIMITED); // it shares nothing
+      // Sharing is a lasting channel (it outlives the token): interactive sessions only.
+      if (req.user.viaApiToken) throw new ForbiddenException(INTERACTIVE_ONLY);
       if (await this.appSettings.singleUserMode()) throw new ForbiddenException(NOT_IN_SINGLE_USER_MODE);
       if (!(await this.projectTeams.canUseTeam(req.user.userId, teamId))) throw new ForbiddenException();
     }

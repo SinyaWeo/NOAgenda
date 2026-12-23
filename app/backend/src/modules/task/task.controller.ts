@@ -128,8 +128,9 @@ export class TaskController {
       key,
       () => this.createTask(body, req),
       (task) => task.id,
+      // The replay re-checks access: whoever lost it since the first request gets 404, not the current task.
       async (id) => {
-        if (usesLimitedToken()) await this.access.assertRead(req.user.userId, id);
+        await this.access.assertRead(req.user.userId, id);
         return this.requireTask(id);
       },
     );

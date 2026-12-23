@@ -134,6 +134,15 @@ describe('ProjectController', () => {
     expect(service.create).not.toHaveBeenCalled();
   });
 
+  it('an API token creates no project shared with a team: sharing outlives the token', async () => {
+    await expect(
+      controller.create({ name: 'P', teamId: 3 }, {
+        user: { userId: 7, viaApiToken: true, apiTokenId: 2 },
+      } as AuthRequest),
+    ).rejects.toThrow('This action requires an interactive login, not an API token');
+    expect(service.create).not.toHaveBeenCalled();
+  });
+
   it('create refuses a team in single-user mode', async () => {
     settings.singleUserMode.mockResolvedValue(true);
     await expect(controller.create({ name: 'P', teamId: 3 }, req)).rejects.toBeInstanceOf(ForbiddenException);

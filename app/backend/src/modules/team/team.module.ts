@@ -7,9 +7,10 @@ import { TeamAccessService } from './team-access.service';
 import { TeamController } from './team.controller';
 import { MfaModule } from '../mfa/mfa.module';
 import { NodeModule } from '../node/node.module';
+import { SessionModule } from '../session/session.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Team, TeamMember]), MfaModule, NodeModule],
+  imports: [TypeOrmModule.forFeature([Team, TeamMember]), MfaModule, NodeModule, SessionModule],
   providers: [TeamService, TeamAccessService],
   controllers: [TeamController],
   exports: [TeamService, TeamAccessService],

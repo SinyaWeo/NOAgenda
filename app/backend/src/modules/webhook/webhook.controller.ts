@@ -13,7 +13,9 @@ import {
   NotFoundException,
   HttpCode,
   HttpStatus,
+  UseGuards,
 } from '@nestjs/common';
+import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { Throttle } from '@nestjs/throttler';
 import { WebhookService } from './webhook.service';
 import { WebhookDispatcher, DeliveryResult } from './webhook-dispatcher.service';
@@ -64,7 +66,9 @@ export class WebhookController {
     return maskSecret(webhook);
   }
 
+  // A lasting channel (it would keep working after the token is revoked): interactive sessions only.
   @Post()
+  @UseGuards(NoApiTokenGuard)
   async create(@Request() req: AuthRequest, @Body() body: CreateWebhookDto): Promise<Webhook> {
     const projectId = body.projectId;
     if (projectId !== undefined) await this.access.assertAdmin(req.user.userId, projectId);
@@ -82,7 +86,9 @@ export class WebhookController {
     );
   }
 
+  // A lasting channel (it would keep working after the token is revoked): interactive sessions only.
   @Put(':id')
+  @UseGuards(NoApiTokenGuard)
   async update(
     @Param('id') id: number,
     @Body() body: UpdateWebhookDto,

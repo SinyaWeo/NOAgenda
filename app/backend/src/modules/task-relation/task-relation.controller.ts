@@ -13,7 +13,7 @@ import {
 import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
 import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { AddRelationDto } from '../task-assignee/dto/task-links.dto';
-import { NodeAccessService } from '../node/node-access.service';
+import { Access, NodeAccessService } from '../node/node-access.service';
 import { TaskRelationService, dependencyEdge, relationAuditValue, visibleRelations } from './task-relation.service';
 import { TaskService } from '../task/task.service';
 import { TaskRelation, RelationKind } from './task-relation.entity';
@@ -97,8 +97,13 @@ export class TaskRelationController {
   ): Promise<void> {
     const task = await this.task(taskId);
     await this.access.assertWrite(req.user.userId, Number(taskId));
-    await this.taskRelationService.remove(taskId, relatedTaskId, kind);
-    const other = await this.taskService.findById(Number(relatedTaskId));
+    // Log only a relation that existed, and name the other task only to someone who can read it: the id in the
+    // path must not reveal anything (the answer is the same either way).
+    if (!(await this.taskRelationService.remove(taskId, relatedTaskId, kind))) return;
+    const other =
+      (await this.access.level(req.user.userId, Number(relatedTaskId))) >= Access.READ
+        ? await this.taskService.findById(Number(relatedTaskId))
+        : null;
     this.audit(task, req.user.userId, relatedTaskId, other, kind, false);
   }
 }

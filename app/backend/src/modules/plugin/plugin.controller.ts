@@ -1,5 +1,6 @@
 import type { AuthRequest } from '../../common/auth-user';
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Request, UseGuards } from '@nestjs/common';
+import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { Throttle } from '@nestjs/throttler';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -54,8 +55,9 @@ export class UserPluginController {
     return this.plugins.userList(req.user.userId);
   }
 
+  // A lasting channel (it would keep working after the token is revoked): interactive sessions only.
   @Put(':key')
-  @UseGuards(NotInDemoGuard)
+  @UseGuards(NoApiTokenGuard, NotInDemoGuard)
   async update(
     @Param('key') key: string,
     @Body() body: UpdateUserPluginDto,

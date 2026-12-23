@@ -1,6 +1,6 @@
 /**
- * Curated development milestones, newest first. Texts: auth.about.timeline.<id>.title/.body (en + cs).
- * Empty until version 1.0.0 is deployed; the About page shows the section only when there are entries.
+ * Curated development milestones, newest first, starting with version 1.0.0. Texts:
+ * auth.about.timeline.<id>.title/.body (en + cs). The About page shows the section only when there are entries.
  */
 export interface TimelineEntry {
 	id: string;
@@ -8,4 +8,4 @@ export interface TimelineEntry {
 	date: string;
 }
 
-export const TIMELINE: readonly TimelineEntry[] = [];
+export const TIMELINE: readonly TimelineEntry[] = [{ id: 'v1', date: '2026-12-23' }];

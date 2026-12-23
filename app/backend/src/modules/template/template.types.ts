@@ -85,6 +85,10 @@ export const MAX_TEMPLATE_NODES = 500;
 export const MAX_TEMPLATE_DEPTH = 20;
 export const MAX_TEMPLATE_BYTES = 2_000_000;
 export const MAX_TEMPLATES_PER_USER = 100;
+/** Labels kept on one task or project of a template or import; more are dropped. */
+export const MAX_LABELS_PER_NODE = 20;
+/** New personal labels one template use or import may create; titles beyond that are not created. */
+export const MAX_NEW_LABELS = 100;
 
 export const TEMPLATE_TOO_LARGE = 'This is too large to save as a template';
 export const TEMPLATE_LIMIT_REACHED = 'You have reached the maximum number of templates';

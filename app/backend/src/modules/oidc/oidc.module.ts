@@ -1,3 +1,4 @@
+import { SessionModule } from '../session/session.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { UserModule } from '../user/user.module';
@@ -12,7 +13,7 @@ import { OidcAdminController, UserIdentityController } from './oidc.controller';
  * AuthController (`/auth/oidc/...`), which imports this module.
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([OidcProvider, UserIdentity]), UserModule],
+  imports: [TypeOrmModule.forFeature([OidcProvider, UserIdentity]), UserModule, SessionModule],
   providers: [OidcClient, OidcService],
   controllers: [UserIdentityController, OidcAdminController],
   exports: [OidcService],

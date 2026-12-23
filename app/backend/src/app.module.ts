@@ -3,9 +3,10 @@ import { RequestContextMiddleware } from './common/request-context';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { StepUpGuard } from './common/guards/step-up.guard';
+import { PublicUsersInterceptor } from './common/interceptors/public-users.interceptor';
 import { MfaEnrollmentGuard } from './common/guards/mfa-enrollment.guard';
 import { MfaModule } from './modules/mfa/mfa.module';
 import { SingleUserModeGuard } from './common/guards/single-user-mode.guard';
@@ -144,6 +145,7 @@ import { MailModule } from './modules/mail/mail.module';
   controllers: [AppController],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_INTERCEPTOR, useClass: PublicUsersInterceptor },
     // Default-deny: every route needs a session or API token unless it is marked @Public().
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     // Who must use 2FA and has not set it up can only set it up (@AllowWithoutMfa routes).

@@ -768,7 +768,7 @@ ok('an admin can open the admin area', new URL(page.url()).pathname === '/admin/
 // ---------- single sign-on (OpenID Connect) against the mock IdP (mock-idp/server.mjs)
 const ISSUER = process.env.MOCK_IDP_ISSUER || 'https://mock-idp:9443';
 const IDP_NAME = `Mock IdP ${run}`;
-/** Admin changes ask for the password again (step-up) unless it was given recently. */
+/** Admin changes (and linking a sign-in method) ask for the password again (step-up) unless it was given recently. */
 async function stepUpIfAsked(p) {
   const field = p.locator('#step-up-password');
   if (await field.waitFor({ state: 'visible', timeout: 4000 }).then(() => true, () => false)) {
@@ -890,6 +890,7 @@ const adminSub = `admin-${run}`, otherMail = `elsewhere-${run}@gmail.test`;
 await page.goto(BASE + '/user/settings/security');
 const linked = page.locator('[data-testid=linked-accounts]');
 await linked.locator(`button:has-text("Link ${IDP_NAME}")`).click();
+await stepUpIfAsked(page); // a linked sign-in outlives a password change, so linking needs the password again
 await atIdp(page, { sub: adminSub, email: otherMail, verified: false });
 await page.waitForURL(/\/user\/settings\/security/);
 await linked.waitFor();

@@ -1,6 +1,18 @@
 import { MultiUserOnly } from '../../common/decorators/multi-user-only.decorator';
 import type { AuthRequest } from '../../common/auth-user';
-import { Controller, Get, Post, Put, Delete, Param, Body, Request, ForbiddenException } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Param,
+  Body,
+  Request,
+  ForbiddenException,
+  UseGuards,
+} from '@nestjs/common';
+import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { AddProjectTeamDto, SetPermissionDto } from '../project-user/dto/project-sharing.dto';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import { NodeService } from '../node/node.service';
@@ -8,7 +20,7 @@ import { ProjectTeamService } from './project-team.service';
 import { ProjectTeam } from './project-team.entity';
 import { Permission } from '../project-user/project-user.entity';
 import { DomainEvents } from '../../common/domain-events';
-import { auditShareChange } from '../project-user/share-audit';
+import { OUTSIDE_TEAM_SHARE, auditShareChange } from '../project-user/share-audit';
 
 @MultiUserOnly()
 @Controller('projects/:projectId/teams')
@@ -27,6 +39,7 @@ export class ProjectTeamController {
     grant: ProjectTeam | null,
     from: Permission | null,
     to: Permission | null,
+    outsideTeam = false,
   ): Promise<void> {
     return auditShareChange(this.events, this.nodes, {
       projectId,
@@ -34,6 +47,7 @@ export class ProjectTeamController {
       target: { type: 'team', id: teamId, name: grant?.team?.name ?? null },
       from,
       to,
+      outsideTeam,
     });
   }
 
@@ -43,8 +57,14 @@ export class ProjectTeamController {
     return this.projectTeamService.findByProject(projectId);
   }
 
-  /** Only a team the caller belongs to: its members are the people the caller works with. */
+  /**
+   * Only a team the caller belongs to: its members are the people the caller works with. A Manager may add only
+   * a team that already has a grant here or on a project above it; any other team needs the owner (a team the
+   * Manager runs could take in anyone afterwards).
+   */
+  // A lasting channel (it would keep working after the token is revoked): interactive sessions only.
   @Post()
+  @UseGuards(NoApiTokenGuard)
   async add(
     @Param('projectId') projectId: number,
     @Body() body: AddProjectTeamDto,
@@ -54,6 +74,9 @@ export class ProjectTeamController {
     const teamId = Number(body.teamId);
     await this.access.assertProject(req.user.userId, pid, Access.ADMIN);
     if (!(await this.projectTeamService.canUseTeam(req.user.userId, teamId))) throw new ForbiddenException();
+    const outside = !(await this.access.teamInProjectTeams(teamId, pid));
+    if (outside && !(await this.access.ownsProjectTree(req.user.userId, pid)))
+      throw new ForbiddenException(OUTSIDE_TEAM_SHARE);
     const entry = await this.projectTeamService.add(projectId, body.teamId, body.permission);
     const saved = await this.projectTeamService.findOne(pid, teamId);
     await this.audit(
@@ -63,11 +86,14 @@ export class ProjectTeamController {
       saved,
       null,
       saved?.permission ?? body.permission ?? Permission.READ,
+      outside,
     );
     return entry;
   }
 
+  // A lasting channel (it would keep working after the token is revoked): interactive sessions only.
   @Put(':teamId')
+  @UseGuards(NoApiTokenGuard)
   async update(
     @Param('projectId') projectId: number,
     @Param('teamId') teamId: number,

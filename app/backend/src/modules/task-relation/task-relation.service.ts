@@ -119,7 +119,9 @@ export class TaskRelationService {
     return false;
   }
 
-  async remove(taskId: number, relatedTaskId: number, kind: RelationKind): Promise<void> {
-    await this.repo.delete({ node: { id: taskId }, relatedNode: { id: relatedTaskId }, kind });
+  /** Delete the relation; returns how many rows went (0 when there was none). */
+  async remove(taskId: number, relatedTaskId: number, kind: RelationKind): Promise<number> {
+    const result = await this.repo.delete({ node: { id: taskId }, relatedNode: { id: relatedTaskId }, kind });
+    return result.affected ?? 0;
   }
 }

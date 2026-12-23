@@ -30,9 +30,9 @@ function build(nodes: N[], grants: Record<number, string[]> = {}, assigned: [num
         sql.includes('isArchived')
           ? // archivedRootsOf: archived nodes at or above each start node, nearest first
             args.flatMap((start) => {
-              const out: { start: number; id: number; type: string; title: null; name: null }[] = [];
+              const out: { start: number; id: number; type: string; title: string; name: null }[] = [];
               for (let cur = nodes.find((n) => n.id === start); cur; cur = nodes.find((n) => n.id === cur?.parentId)) {
-                if (cur.isArchived) out.push({ start, id: cur.id, type: cur.type, title: null, name: null });
+                if (cur.isArchived) out.push({ start, id: cur.id, type: cur.type, title: `A${cur.id}`, name: null });
               }
               return out;
             })
@@ -128,6 +128,19 @@ describe('NodeAccessService', () => {
     expect(await svc.level(ME, 11)).toBe(Access.WRITE);
     expect(await svc.level(ME, 12)).toBe(Access.WRITE);
     expect(await svc.level(3, 11)).toBe(Access.NONE);
+  });
+
+  it("the top-level creator owns the whole personal tree, also an assignee's subtask; the assignee only writes", async () => {
+    // 11: OTHER's personal task assigned to me; 12: a subtask I created in it; 13: a subtask of that, by OTHER
+    const nodes = [task(11, null, OTHER), task(12, 11, ME), task(13, 12, OTHER)];
+    const svc = build(nodes, {}, [[11, ME]]);
+    expect(await svc.level(OTHER, 12)).toBe(Access.ADMIN);
+    expect(await svc.level(OTHER, 13)).toBe(Access.ADMIN);
+    expect(await svc.level(ME, 12)).toBe(Access.WRITE);
+    // Unassigned: nothing is left, not even on the subtask I created.
+    const after = build(nodes);
+    expect(await after.level(ME, 12)).toBe(Access.NONE);
+    await expect(after.assertRead(ME, 12)).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('owner has ADMIN on project and on its tasks/subtasks', async () => {
@@ -242,6 +255,20 @@ describe('NodeAccessService', () => {
       await expect(svc.assertCanReparent(ME, [12], 10)).rejects.toBeInstanceOf(ForbiddenException);
     });
 
+    it("refuses an assignee taking someone else's task into another personal tree or to the top level", async () => {
+      // 14: my personal task; 15: a subtask of 12 (OTHER's task assigned to me) that I created; 16: another one
+      const svc = build([...nodes, task(14, null, ME), task(15, 12, ME), task(16, 12, OTHER)], grants, assigned);
+      await expect(svc.assertCanReparent(ME, [12], 14)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(svc.assertCanReparent(ME, [15], 14)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(svc.assertCanReparent(ME, [15], null)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(svc.assertCanReparent(ME, [15], 10)).rejects.toBeInstanceOf(ForbiddenException);
+      // Re-nesting inside the shared task stays open to the assignee.
+      await expect(svc.assertCanReparent(ME, [15], 16)).resolves.toBeUndefined();
+      await expect(svc.assertCanReparent(ME, [15], 12)).resolves.toBeUndefined();
+      // The owner may take it anywhere.
+      await expect(svc.assertCanReparent(OTHER, [15], null)).resolves.toBeUndefined();
+    });
+
     it('allows moving a project task between projects with write on the target', async () => {
       const svc = build(nodes, grants, assigned);
       await expect(svc.assertCanReparent(ME, [21], 10)).resolves.toBeUndefined();
@@ -339,6 +366,14 @@ describe('NodeAccessService', () => {
     expect(await svc.inProjectTeams(3, 21)).toBe(false);
   });
 
+  it('teamInProjectTeams looks for a grant of that team on the project and every project above it', async () => {
+    // The mock answers the team query like a grant query: [teamId, ...projectIds].
+    const svc = build([project(20, OTHER), project(21, OTHER, 20), project(30, OTHER)], { [20 * 1000 + 7]: ['write'] });
+    expect(await svc.teamInProjectTeams(7, 21)).toBe(true);
+    expect(await svc.teamInProjectTeams(7, 30)).toBe(false);
+    expect(await svc.teamInProjectTeams(8, 21)).toBe(false);
+  });
+
   it('rejects a parent chain that already loops', async () => {
     const svc = build([task(11, 12, ME), task(12, 11, ME), task(13, null, ME)]);
     await expect(svc.assertNoCycle(13, 11)).rejects.toBeInstanceOf(BadRequestException);
@@ -375,6 +410,15 @@ describe('NodeAccessService', () => {
         [archived(project(10, ME)), project(12, ME, 10), task(11, 10, OTHER), task(13, 12, OTHER), project(20, ME)],
         {},
       );
+
+    it("names the archived project only to someone who can read it (not to a subproject's grantee)", async () => {
+      // 30: OTHER's archived project; 31: a subproject in it shared with me
+      const svc = build([archived(project(30, OTHER)), project(31, OTHER, 30)], { [31 * 1000 + ME]: ['read'] });
+      const as = (userId: number) =>
+        runInRequest({ user: { userId, username: 'u', role: UserRole.USER } }, () => svc.archivedRoot(31));
+      await expect(as(ME)).resolves.toMatchObject({ id: 30, title: null });
+      await expect(as(OTHER)).resolves.toMatchObject({ id: 30, title: 'A30' });
+    });
 
     it('still reads, but refuses writes to the archived node and anything inside', async () => {
       const svc = tree();

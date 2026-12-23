@@ -11,7 +11,13 @@ import { TemplateService } from '../template.service';
 import { TemplateController } from '../template.controller';
 import { Template } from '../template.entity';
 import { BUILTIN_TEMPLATES } from '../template.builtins';
-import { MAX_TEMPLATES_PER_USER, TEMPLATE_WRONG_PARENT, type TemplateTree } from '../template.types';
+import {
+  MAX_LABELS_PER_NODE,
+  MAX_NEW_LABELS,
+  MAX_TEMPLATES_PER_USER,
+  TEMPLATE_WRONG_PARENT,
+  type TemplateTree,
+} from '../template.types';
 
 import { Comment } from '../../comment/comment.entity';
 import { ChecklistItem } from '../../checklist-item/checklist-item.entity';
@@ -377,6 +383,20 @@ describe('TemplateController', () => {
       );
       expect(linked(db)).toEqual([1, 2]);
       expect(db.rows(Label).filter((l) => l.createdBy === 5)).toEqual([]);
+    });
+
+    it('creates at most MAX_NEW_LABELS new labels per use, and links at most MAX_LABELS_PER_NODE per task', async () => {
+      const { svc, db } = build([...builtins]);
+      const tree = taskWith(Array.from({ length: 30 }, (_, i) => ({ title: `a${i}`, color: null })));
+      tree.root.children = Array.from({ length: 10 }, (_, n) => ({
+        ...taskWith(Array.from({ length: 30 }, (_, i) => ({ title: `t${n}-${i}`, color: null }))).root,
+      }));
+      await svc.instantiate(tree, 5, { imported: true });
+      expect(db.rows(Label).filter((l) => l.createdBy === 5)).toHaveLength(MAX_NEW_LABELS);
+      const perNode = new Map<number, number>();
+      for (const l of db.rows(TaskLabel) as { node: { id: number } }[])
+        perNode.set(l.node.id, (perNode.get(l.node.id) ?? 0) + 1);
+      expect(Math.max(...perNode.values())).toBeLessThanOrEqual(MAX_LABELS_PER_NODE);
     });
 
     it("prefers the user's own label of the same name over a built-in", async () => {

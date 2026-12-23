@@ -26,6 +26,8 @@ import {
   type SourceNode,
 } from './template-tree';
 import {
+  MAX_LABELS_PER_NODE,
+  MAX_NEW_LABELS,
   MAX_TEMPLATES_PER_USER,
   TEMPLATE_LIMIT_REACHED,
   type TemplateBucket,
@@ -387,23 +389,28 @@ export class TemplateService {
         builtinByTitle.set(norm(this.translator.t(lang, `label.builtin.${l.builtinKey}`)), l);
     }
 
+    // At most MAX_LABELS_PER_NODE labels per node, and at most MAX_NEW_LABELS new personal labels per use: a file
+    // must not be able to fill someone's label list with thousands of entries.
+    const labelsOf = (p: (typeof planned)[number]) => p.node.labels.slice(0, MAX_LABELS_PER_NODE);
     const wanted = new Map<string, string | null>();
     for (const p of planned)
-      for (const l of p.node.labels)
+      for (const l of labelsOf(p))
         if (!(l.builtinKey && byKey.has(l.builtinKey)) && l.title && !wanted.has(l.title)) wanted.set(l.title, l.color);
     const mine = wanted.size ? await repo.find({ where: { createdBy: userId, title: In([...wanted.keys()]) } }) : [];
     const byTitle = new Map(mine.map((l) => [l.title, l]));
+    let added = 0;
     for (const [title, color] of wanted) {
       if (byTitle.has(title)) continue;
       const builtin = builtinByTitle.get(norm(title));
-      byTitle.set(
-        title,
-        builtin ?? (await repo.save(repo.create({ title, color: color ?? undefined, createdBy: userId }))),
-      );
+      if (builtin) byTitle.set(title, builtin);
+      else if (added < MAX_NEW_LABELS) {
+        added++;
+        byTitle.set(title, await repo.save(repo.create({ title, color: color ?? undefined, createdBy: userId })));
+      }
     }
     const links = planned.flatMap((p) => {
       const ids = new Set<number>();
-      for (const l of p.node.labels) {
+      for (const l of labelsOf(p)) {
         const label = (l.builtinKey && byKey.get(l.builtinKey)) || byTitle.get(l.title);
         if (label) ids.add(label.id);
       }

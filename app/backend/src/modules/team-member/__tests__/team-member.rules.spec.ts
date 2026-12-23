@@ -18,7 +18,11 @@ function build(target: { role: TeamRole }, managerCount = 2) {
     add: jest.fn(async () => member),
     assertNotLastManager: jest.fn(async () => undefined),
   };
-  const access = { assertManage: jest.fn(async () => undefined), assertView: jest.fn(async () => undefined) };
+  const access = {
+    assertManage: jest.fn(async () => undefined),
+    assertView: jest.fn(async () => undefined),
+    assertAdminAction: jest.fn(async () => undefined),
+  };
   const ctrl = new TeamMemberController(
     asMock<TeamMemberService>(service),
     asMock<TeamService>({ findAll: jest.fn(async () => []) }),
@@ -43,11 +47,19 @@ describe('team member rules', () => {
     expect(service.remove).not.toHaveBeenCalled();
   });
 
-  it('the app admin can remove a manager, but never the last one', async () => {
-    const { ctrl, service } = build({ role: TeamRole.MANAGER });
+  it('the app admin can remove a manager (session with step-up), but never the last one', async () => {
+    const { ctrl, service, access } = build({ role: TeamRole.MANAGER });
     await ctrl.remove(9, authReq(1, { role: UserRole.ADMIN }));
+    expect(access.assertAdminAction).toHaveBeenCalledWith(expect.objectContaining({ userId: 1 }));
     expect(service.assertNotLastManager).toHaveBeenCalled();
     expect(service.remove).toHaveBeenCalledWith(9);
+  });
+
+  it('removing a manager stops when the admin check fails', async () => {
+    const { ctrl, service, access } = build({ role: TeamRole.MANAGER });
+    access.assertAdminAction.mockRejectedValueOnce(new ForbiddenException());
+    await expect(ctrl.remove(9, authReq(1, { role: UserRole.ADMIN }))).rejects.toBeInstanceOf(ForbiddenException);
+    expect(service.remove).not.toHaveBeenCalled();
   });
 
   it('new members are always plain members', async () => {

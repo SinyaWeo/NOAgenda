@@ -6,7 +6,7 @@ export const pendingStepUp = $state<{ current: { resolve: (ok: boolean) => void 
 let inFlight: Promise<boolean> | null = null;
 
 /**
- * Ask the admin to re-enter their password (step-up login, needed for admin changes). Resolves `true`
+ * Ask the user to re-enter their password (step-up login, needed for admin changes and a few sensitive ones). Resolves `true`
  * once the server accepted it, `false` when they cancelled. Requests that need it at the same time share
  * one prompt.
  */
@@ -19,7 +19,7 @@ export function requestStepUp(): Promise<boolean> {
 	return inFlight;
 }
 
-/** The server's answer when an admin change needs a step-up first. */
+/** The server's answer when a change needs a step-up first. */
 export async function needsStepUp(res: Response): Promise<boolean> {
 	if (res.status !== 403) return false;
 	try {

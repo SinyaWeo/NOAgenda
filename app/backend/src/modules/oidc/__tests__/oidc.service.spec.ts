@@ -145,10 +145,20 @@ describe('OidcService', () => {
       expect(mail.send).toHaveBeenCalledWith(expect.objectContaining({ to: 'alice@example.com' }));
     });
 
-    it('confirms the account email when the provider verified the same address', async () => {
-      const { svc, users } = build({ userByEmail: { ...ALICE, isEmailConfirmed: false } });
-      await svc.signIn(flow(), 'code=c');
+    it('links an invited account whose invitation is pending, and confirms its email', async () => {
+      const { svc, users, identities } = build({
+        userByEmail: { ...ALICE, isEmailConfirmed: false, invitedAt: new Date() },
+      });
+      await expect(svc.signIn(flow(), 'code=c')).resolves.toMatchObject({ id: 7 });
+      expect(identities).toHaveLength(1);
       expect(users.update).toHaveBeenCalledWith(7, { isEmailConfirmed: true });
+    });
+
+    it('never links a self-registered account whose email is unconfirmed (pre-hijacking)', async () => {
+      const { svc, users, identities } = build({ userByEmail: { ...ALICE, isEmailConfirmed: false } });
+      await expect(svc.signIn(flow(), 'code=c')).rejects.toMatchObject({ response: SSO_NOT_LINKED });
+      expect(identities).toHaveLength(0);
+      expect(users.update).not.toHaveBeenCalled();
     });
 
     it.each([

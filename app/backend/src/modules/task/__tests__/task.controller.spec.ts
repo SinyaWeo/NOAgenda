@@ -20,6 +20,7 @@ describe('TaskController', () => {
   let controller: TaskController;
   let service: TaskService;
   let access: NodeAccessService;
+  let idempotency: IdempotencyService;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -51,6 +52,29 @@ describe('TaskController', () => {
     controller = module.get<TaskController>(TaskController);
     service = module.get<TaskService>(TaskService);
     access = module.get<NodeAccessService>(NodeAccessService);
+    idempotency = module.get<IdempotencyService>(IdempotencyService);
+  });
+
+  describe('POST /tasks with a repeated Idempotency-Key', () => {
+    type Replay = (id: number) => Promise<unknown>;
+    const replaying = () =>
+      jest
+        .mocked(idempotency.once)
+        .mockImplementationOnce((_u, _s, _k, _create, _id, replay) => (replay as Replay)(41) as never);
+
+    it('answers 404 to someone who lost access since the first request, without loading the task', async () => {
+      replaying();
+      jest.mocked(access.assertRead).mockRejectedValueOnce(new NotFoundException());
+      await expect(controller.create({ title: 'x' }, authReq(2), 'key-1')).rejects.toBeInstanceOf(NotFoundException);
+      expect(access.assertRead).toHaveBeenCalledWith(2, 41);
+      expect(service.findById).not.toHaveBeenCalled();
+    });
+
+    it('returns the task created the first time to someone who can still read it', async () => {
+      replaying();
+      jest.mocked(service.findById).mockResolvedValueOnce({ id: 41, type: NodeType.TASK } as never);
+      await expect(controller.create({ title: 'x' }, authReq(2), 'key-1')).resolves.toMatchObject({ id: 41 });
+    });
   });
 
   it('should be defined', () => {

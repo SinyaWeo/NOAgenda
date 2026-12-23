@@ -20,7 +20,7 @@ export const messages: Record<keyof typeof en, Message> = {
 		'K registraci musíte souhlasit s Podmínkami použití a Zásadami ochrany osobních údajů',
 	'errors.server.wrongCurrentPassword': 'Nesprávné stávající heslo',
 	'errors.server.wrongPassword': 'Nesprávné heslo',
-	'errors.server.stepUpRequired': 'Změny v administraci vyžadují nejprve potvrzení hesla',
+	'errors.server.stepUpRequired': 'Tato změna vyžaduje nejprve potvrzení hesla',
 	'errors.server.singleUserMode': 'V režimu jednoho uživatele není k dispozici',
 	'errors.server.singleUserOn': 'Režim jednoho uživatele už je zapnutý',
 	'errors.server.singleUserOff': 'Režim jednoho uživatele není zapnutý',

@@ -55,6 +55,7 @@ export class TeamMemberController {
     await this.teamAccess.assertManage(req.user, member.team.id);
     if (member.role === TeamRole.MANAGER) {
       if (req.user.role !== UserRole.ADMIN) throw new ForbiddenException('Only an admin can remove a manager');
+      await this.teamAccess.assertAdminAction(req.user);
       await this.teamMemberService.assertNotLastManager(member);
     }
     return this.teamMemberService.remove(member.id);

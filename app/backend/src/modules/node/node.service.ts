@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, Not, Repository } from 'typeorm';
 import { diffFields, fullOldTexts, type FieldChanges } from '../../common/diff-fields';
 import { omit } from '../../common/omit';
-import { tokenLimitOf, usesLimitedToken } from '../../common/request-context';
+import { tokenLimitOf } from '../../common/request-context';
 import { sqlRunner } from '../../common/sql';
 import { existsSync, unlink } from 'fs';
 import { resolve } from 'path';
@@ -198,8 +198,9 @@ export class NodeService {
 
   async findById(id: number): Promise<Node | null> {
     const node = await this.nodeRepository.findOne({ where: { id }, relations: { parent: true, children: true } });
-    // The project above may be outside what a limited API token can reach; its id is all such a token learns.
-    if (node?.type === NodeType.PROJECT && usesLimitedToken()) delete node.parent;
+    // A project's parent row is never returned, only `parentId`: a grant on a subproject does not let anyone read
+    // the project above it. (A task's parent is the project or task it sits in, which its reader can read.)
+    if (node?.type === NodeType.PROJECT) delete node.parent;
     if (node?.children) node.children = node.children.filter((c) => c.type !== NodeType.IDEA);
     return node;
   }

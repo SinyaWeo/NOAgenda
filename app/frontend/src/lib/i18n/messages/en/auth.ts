@@ -5,7 +5,7 @@ export const messages = {
 	'auth.loginFailed': 'Login failed',
 	'auth.stepUp.title': 'Confirm your password',
 	'auth.stepUp.text':
-		'Admin changes need your password again. You will not be asked again for a while on this device.',
+		'This change needs your password again. You will not be asked again for a while on this device.',
 	'auth.stepUp.confirm': 'Confirm',
 	'auth.loadAccountFailed': 'Unable to load your account',
 	'auth.unknownError': 'Unknown error',
@@ -106,9 +106,12 @@ export const messages = {
 	'auth.about.terms': 'Terms of Service',
 	'auth.about.privacy': 'Privacy Policy',
 	'auth.about.timeline.heading': 'Project timeline',
+	'auth.about.timeline.v1.title': 'Version 1.0.0',
+	'auth.about.timeline.v1.body':
+		'The first stable release: list, table, Kanban, Gantt, calendar and mind map views; teams with roles and per-project permissions; trash, archive and history; two-factor sign-in and single sign-on; imports from Trello, Todoist and Vikunja; offline use; and safe access for AI agents through MCP.',
 	'auth.stepUp.codeTitle': 'Confirm it is you',
 	'auth.stepUp.codeText':
-		'Admin changes need a code from your authenticator app. You will not be asked again for a while on this device.',
+		'This change needs a code from your authenticator app. You will not be asked again for a while on this device.',
 	'auth.mfa.title': 'Two-factor authentication',
 	'auth.mfa.prompt': 'Enter the 6-digit code from your authenticator app.',
 	'auth.mfa.recoveryPrompt': 'Enter one of your recovery codes. Each code works only once.',

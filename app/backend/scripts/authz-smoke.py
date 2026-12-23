@@ -204,6 +204,15 @@ s, _ = call('POST', f'/projects/{cpid}/users', {'userId': cid, 'permission': 'wr
 s, carolp = call('POST', '/projects', {'name': 'Carol own'}, C)
 s, _ = call('POST', f'/projects/{cpid}/relations', {'relatedProjectId': carolp['id'], 'kind': 'related'}, C); check('a write grant cannot change project relations', s, 403)
 s, _ = call('DELETE', f'{PREL}/blocks/{ap2id}', None, A); check('alice removes the relation', s, 200)
+# A relation delete never reveals the other end: no title of a task the caller cannot see, nothing logged for nothing.
+s, ctk = call('POST', '/tasks', {'title': 'carol relation probe'}, C)
+s, _ = call('DELETE', f"/tasks/{ctk['id']}/relations/related/{tid}", None, C); check('deleting a relation that does not exist answers like any other', s, 200)
+s, _ = call('DELETE', f'/projects/{carolp["id"]}/relations/related/{pid}', None, C); check('...also for projects', s, 200)
+time.sleep(1)
+s, r = call('GET', f"/activity?nodeId={ctk['id']}", None, C)
+check("...and logs nothing, so no hidden task's title reaches the log", (s, [e for e in r.get('items', []) if e['action'] == 'task.relation_changed'], 'secret task' in json.dumps(r)), (200, [], False))
+s, r = call('GET', f"/activity?nodeId={carolp['id']}", None, C)
+check("...nor a hidden project's name", (s, [e for e in r.get('items', []) if e['action'] == 'project.relation_changed']), (200, []))
 
 # --- 3c3. project deadline: a task after it is saved (warned), a project deadline before its contents is refused
 s, dp = call('POST', '/projects', {'name': 'Deadline', 'dueDate': '2027-03-10T12:00:00Z'}, A); dpid = dp['id']
@@ -306,6 +315,14 @@ s, got = call('GET', f'/projects/{imp["id"]}', None, A); check('the imported pro
 s, _ = call('GET', f'/projects/{imp["id"]}', None, Bt); check('bob cannot read the imported project', s, 404)
 s, sub = upload('/import/csv', 'Sub.csv', CSV_IMPORT, A, {'parentId': pid, 'name': 'Below'}); check('alice imports under her project', s, 201)
 s, got = call('GET', f'/projects/{sub["id"]}', None, A); check('the import sits under the chosen project', got.get('parentId'), pid)
+# A file cannot fill someone's label list: a capped number of labels per task and of new labels per import.
+CAP_CSV = 'title,labels\nMany labels,"' + ';'.join(f'cap-{i}' for i in range(3000)) + '"\n' + ''.join(
+    f'Row {n},"' + ';'.join(f'cap-{n}-{i}' for i in range(30)) + '"\n' for n in range(10))
+s, capimp = upload('/import/csv', 'Labels.csv', CAP_CSV, A); check('alice imports a file with thousands of labels', s, 201)
+s, labels = call('GET', '/labels', None, A)
+check('...which creates at most 100 new labels', (s, 0 < len([l for l in labels if l['title'].startswith('cap-')]) <= 100), (200, True))
+s, tasks = call('GET', f'/tasks?projectId={capimp["id"]}', None, A)
+check('...and at most 20 on a task', (s, max(len(t.get('labels') or []) for t in tasks) <= 20), (200, True))
 
 # --- 3h. an API token never deletes for good: the trash only with a session; comments and attachments have no trash
 s, wt = call('POST', '/tokens', {'name': 'alice script', 'scope': 'delete', 'approvalKinds': []}, A); check('alice makes a delete token', s, 201)
@@ -336,6 +353,16 @@ TK = {}
 for sc in ('read', 'add', 'write', 'archive', 'delete'):
     s, r = call('POST', '/tokens', {'name': 'scope ' + sc, 'scope': sc, 'approvalKinds': []}, A); check(f'alice makes a token: {sc}', (s, r.get('scope')), (201, sc)); TK[sc] = r
 s, sp = call('POST', '/projects', {'name': 'scope probe'}, A); s, st = call('POST', '/tasks', {'title': 'scope probe', 'parentId': sp['id']}, A)
+# Channels that would outlive the token are for a person to open, whatever the scope.
+WT = TK['write']['rawToken']
+for what, m, path, body in [
+    ('a webhook', 'POST', '/webhooks', {'url': 'https://8.8.8.8/hook', 'event': '*'}),
+    ('a project share with a person', 'POST', f"/projects/{sp['id']}/users", {'userId': bid, 'permission': 'admin'}),
+    ('a project share with a team', 'POST', f"/projects/{sp['id']}/teams", {'teamId': 1, 'permission': 'admin'}),
+    ('a notification channel', 'PUT', '/user/plugins/chat-webhook', {'settings': {'url': 'https://8.8.8.8/hook'}}),
+    ('a Telegram link', 'POST', '/user/plugins/telegram/link', {}),
+]:
+    s, _ = call(m, path, body, WT); check(f'a write token cannot open {what}', s, 403)
 s, si = call('POST', '/ideas', {'text': 'scope probe'}, A); s, sl = call('POST', '/labels', {'title': 'scope probe'}, A)
 PT, PP, PI = f'/tasks/{st["id"]}', f'/projects/{sp["id"]}', f'/ideas/{si["id"]}'
 call('POST', PT + '/labels', {'labelId': sl['id']}, A)
@@ -678,6 +705,32 @@ s, _ = call('POST', '/tasks/schedule', SCHED, Bt); check('bob(write) can resched
 s, _ = call('POST', f'/projects/{pid}/buckets', {'title': 'x', 'status': 'open'}, Bt); check('bob(write) cannot add buckets', s, 403)
 s, r = call('PUT', f'/tasks/{tid}', {'bucketId': bks[0]['id']}, Bt); check('bob(write) can move a task between buckets', s, 200)
 s, _ = call('POST', '/comments', {'content': 'hi', 'taskId': tid}, Bt); check('bob(write) can comment', s, 201)
+s, cl = call('GET', f'/comments?taskId={tid}', None, Bt)
+authors = [c['author'] for c in cl if c.get('author')] if s == 200 else []
+check("a collaborator gets only the public fields of comment authors (no email, role or lock state)", (s, bool(authors), all(set(a) <= {'id', 'username', 'name', 'avatarUrl'} for a in authors)), (200, True, True))
+s, ps = call('GET', f'/projects/{pid}/users', None, A)
+check("the share list names people by their public fields only", (s, all(set(e['user']) <= {'id', 'username', 'name', 'avatarUrl'} for e in ps if e.get('user'))), (200, True))
+s, me = call('GET', '/users/me', None, Bt); check('a user still gets their own whole row', (s, me.get('email'), me.get('role')), (200, 'bob@example.com', 'user'))
+# A repeated Idempotency-Key does not outlive the access it was sent with.
+s, ip = call('POST', '/projects', {'name': 'Replay probe'}, A)
+s, _ = call('POST', f"/projects/{ip['id']}/users", {'userId': bid, 'permission': 'write'}, A)
+s, rt1 = call('POST', '/tasks', {'title': 'bob keyed', 'parentId': ip['id']}, Bt, {'Idempotency-Key': 'replay-after-revoke-1'}); check('bob creates a task with a key', s, 201)
+s, _ = call('DELETE', f"/projects/{ip['id']}/users/{bid}", None, A)
+s, _ = call('PUT', f"/tasks/{rt1['id']}", {'description': 'private notes of alice'}, A)
+s, r = call('POST', '/tasks', {'title': 'bob keyed', 'parentId': ip['id']}, Bt, {'Idempotency-Key': 'replay-after-revoke-1'})
+check('after losing access, repeating the key gets 404, not the current task', (s, 'private notes' in json.dumps(r)), (404, False))
+# A grant on a subproject does not show the project above it.
+s, pp = call('POST', '/projects', {'name': 'Parent secret', 'description': 'parent notes'}, A)
+s, ps2 = call('POST', '/projects', {'name': 'Shared sub', 'parentId': pp['id']}, A)
+s, _ = call('POST', f"/projects/{ps2['id']}/users", {'userId': cid, 'permission': 'read'}, A)
+s, _ = call('GET', f"/projects/{pp['id']}", None, C); check('a subproject grantee cannot open the parent', s, 404)
+s, got = call('GET', f"/projects/{ps2['id']}", None, C)
+check('...and the subproject does not carry its row', (s, 'parent' in got, 'Parent secret' in json.dumps(got), got.get('parentId')), (200, False, False, pp['id']))
+s, _ = call('PATCH', f"/projects/{pp['id']}/archive", None, A)
+s, got = call('GET', f"/projects/{ps2['id']}", None, C)
+check("...nor its name once it is archived", (s, (got.get('archivedRoot') or {}).get('id'), (got.get('archivedRoot') or {}).get('title')), (200, pp['id'], None))
+s, got = call('GET', f"/projects/{ps2['id']}", None, A); check('the owner still sees which project it is', (got.get('archivedRoot') or {}).get('title'), 'Parent secret')
+s, _ = call('PATCH', f"/projects/{pp['id']}/unarchive", None, A)
 s, _ = call('PUT', f'/projects/{pid}', {'name': 'hijack'}, Bt); check('bob(write) cannot edit project', s, 403)
 s, _ = call('DELETE', f'/projects/{pid}', None, Bt); check('bob(write) cannot delete project', s, 403)
 s, _ = call('PUT', f'/tasks/{tid}', {'projectId': 999999}, Bt); check('cannot move task to missing project', s, 404)
@@ -829,6 +882,8 @@ s, _ = call('POST', '/team-members', {'teamId': tm, 'userId': bid}, A); check('m
 check('new members are plain members', (team_role(A, tm, 'bob') or {}).get('role'), 'member')
 s, _ = call('POST', '/team-members', {'teamId': tm, 'userId': bid}, A); check('adding twice is a conflict', s, 409)
 s, _ = call('GET', f'/teams/{tm}', None, Bt); check('member can view the team', s, 200)
+s, ms = call('GET', f'/team-members?teamId={tm}', None, Bt)
+check("a member sees the other members' public fields only", (s, all(set(m['user']) <= {'id', 'username', 'name', 'avatarUrl'} for m in ms)), (200, True))
 s, _ = call('PUT', f'/teams/{tm}', {'name': 'x'}, Bt); check('member cannot edit the team', s, 403)
 s, _ = call('POST', '/team-members', {'teamId': tm, 'userId': cid}, Bt); check('member cannot add members', s, 403)
 s, _ = call('DELETE', f'/team-members/{team_role(A, tm, "alice")["id"]}', None, Bt); check('member cannot remove members', s, 403)
@@ -857,6 +912,12 @@ s, r = call('GET', f"/activity?projectId={tp['id']}", None, A)
 shares = [e['changes'] for e in r.get('items', []) if e['action'] == 'project.share_changed'] if s == 200 else []
 check('every share change is in the project activity (team at creation, manager, outsider in and out)', len(shares), 4)
 check('the outsider grant is flagged', all(c.get('outsideTeam') for c in shares if (c.get('target') or {}).get('id') == cid), True)
+# ...and not through a team either: a team the Manager runs could take in anyone, before or after the grant
+s, adhoc = call('POST', '/teams', {'name': 'Bob ad-hoc'}, Bt); check('the Manager makes a team of his own', s, 201)
+s, _ = call('POST', '/team-members', {'teamId': adhoc['id'], 'userId': cid}, Bt); check('...and puts an outsider in it', s, 201)
+s, _ = call('POST', f"/projects/{tp['id']}/teams", {'teamId': adhoc['id'], 'permission': 'admin'}, Bt); check("a Manager cannot share with a team outside the project's teams", s, 403)
+s, _ = call('GET', f"/projects/{tp['id']}", None, C); check('so the outsider still cannot open the project', s, 404)
+s, _ = call('DELETE', f"/teams/{adhoc['id']}", None, Bt)
 s, _ = call('DELETE', f"/projects/{tp['id']}/users/{bid}", None, A)  # bob keeps only the team's access below
 # assignment never opens a project: a team member without access is neither offered nor accepted
 s, cl = call('POST', '/projects', {'name': 'Closed'}, A)
@@ -868,6 +929,19 @@ s, _ = call('DELETE', f"/projects/{cl['id']}", None, A)
 s, mine = call('POST', '/tasks', {'title': 'personal', 'assigneeId': bid}, A); check('alice creates a personal task for bob', s, 201)
 s, _ = call('PUT', f"/tasks/{mine['id']}", {'parentId': tp['id']}, Bt); check("an assignee cannot move the creator's personal task into a project", s, 403)
 s, _ = call('PATCH', f"/nodes/{mine['id']}/move", {'parentId': tp['id']}, Bt); check('nor through /nodes/:id/move', s, 403)
+# The creator of the top-level task owns the whole personal tree; an assignee cannot carry it off in two steps.
+s, bsub = call('POST', '/nodes', {'type': 'task', 'title': 'subtask by the assignee', 'parentId': mine['id']}, Bt); check('the assignee adds a subtask', s, 201)
+s, _ = call('GET', f"/tasks/{bsub['id']}", None, A); check("the creator opens the assignee's subtask in her own task", s, 200)
+s, _ = call('POST', '/nodes', {'type': 'task', 'title': 'x', 'parentId': bsub['id']}, A); check('...and adds to it', s, 201)
+s, hold = call('POST', '/tasks', {'title': 'holder'}, Bt)
+s, _ = call('PATCH', f"/nodes/{mine['id']}/move", {'parentId': hold['id']}, Bt); check("an assignee cannot move the creator's task under his own task", s, 403)
+s, _ = call('PATCH', f"/nodes/{bsub['id']}/move", {'parentId': hold['id']}, Bt); check('...nor his subtask in it', s, 403)
+s, _ = call('PATCH', f"/nodes/{bsub['id']}/move", {'parentId': None}, Bt); check('...nor to his top level', s, 403)
+s, _ = call('GET', f"/tasks/{mine['id']}", None, A); check('the creator still has her task', s, 200)
+s, _ = call('DELETE', f"/tasks/{mine['id']}/assignees/{bid}", None, A); check('the creator unassigns him', s, [200, 204])
+s, _ = call('GET', f"/nodes/{bsub['id']}", None, Bt); check('...which ends his access, also to the subtask he created', s, 404)
+s, _ = call('PATCH', f"/nodes/{bsub['id']}/move", {'parentId': hold['id']}, Bt); check('...so he cannot move it away either', s, 404)
+s, _ = call('DELETE', f"/tasks/{hold['id']}", None, Bt)
 s, _ = call('PUT', f"/tasks/{mine['id']}", {'parentId': pid}, A); check('the creator moves the personal task into a project', s, 200)
 s, _ = call('PUT', f"/tasks/{mine['id']}", {'parentId': None}, A); check('and back out of it', s, 200)
 s, sub = call('POST', '/projects', {'name': 'Subproject', 'parentId': tp['id']}, A); check('alice creates a subproject of the team project', s, 201)
@@ -1008,6 +1082,8 @@ s, _ = call('POST', '/auth/oidc/callback', {'flow': forged, 'query': 'code=c&sta
 s, _ = call('POST', '/auth/oidc/callback', {'flow': 'enc:v1:00000000:AAAA:AAAA', 'query': 'code=c'}); check('a forged sealed flow is refused', s, 401)
 s, _ = call('POST', '/auth/oidc/callback', {'query': 'code=c'}); check('the callback validates its input', s, 400)
 s, r = call('GET', '/user/identities', None, A); check('alice has no linked accounts', (s, r), (200, []))
+s, r = call('POST', '/user/identities/nope/link', None, A); check('linking needs a recent step-up (a linked sign-in outlives a password change)', (s, r.get('code')), (403, 'STEP_UP_REQUIRED'))
+s, _ = call('POST', '/user/step-up', {'password': 'password123'}, A); check('alice steps up', s, 200)
 s, _ = call('POST', '/user/identities/nope/link', None, A); check('linking an unknown provider is refused', s, 404)
 s, _ = call('POST', '/user/identities/link/callback', {'flow': forged, 'query': 'code=c'}, A); check('a forged link flow is refused', s, 401)
 s, _ = call('POST', '/user/identities/link/callback', {'flow': forged, 'query': 'code=c'}); check('linking needs a session', s, 401)
@@ -1028,6 +1104,15 @@ if SQL:
     s, r = call('POST', '/admin/users', {'username': 'invitee', 'email': 'invitee@example.com'}, D)
     check('adding a user without a step-up is refused', (s, r.get('code')), (403, 'STEP_UP_REQUIRED'))
     s, _ = call('POST', '/user/step-up', {'password': 'wrong-password'}, D); check('step-up refuses a wrong password', s, 400)
+    # The admin counts as manager of every team, but only as an admin: a session with a step-up, never a token.
+    s, r = call('POST', '/team-members', {'teamId': tm, 'userId': did}, D); check('the admin cannot join a team without a step-up', (s, r.get('code')), (403, 'STEP_UP_REQUIRED'))
+    s, r = call('PUT', f'/teams/{tm}', {'requireMfa': False}, D); check("...nor change a team's settings", (s, r.get('code')), (403, 'STEP_UP_REQUIRED'))
+    s, _ = call('GET', f'/team-members?teamId={tm}', None, D); check('reading a team needs no step-up', s, 200)
+    s, dtk = call('POST', '/tokens', {'name': 'admin script', 'scope': 'write', 'approvalKinds': []}, D); DT = dtk['rawToken']
+    s, _ = call('POST', '/team-members', {'teamId': tm, 'userId': did}, DT); check("an admin's API token cannot add the admin to a team", s, 404)
+    s, _ = call('GET', f'/team-members?teamId={tm}', None, DT); check("...nor list another team's members", s, 404)
+    s, _ = call('GET', f'/teams/{tm}/projects', None, DT); check("...nor list another team's projects", s, 404)
+    s, _ = call('DELETE', f"/tokens/{dtk['id']}", None, D)
     s, _ = call('POST', '/user/step-up', {'password': 'password123'}, D); check('an admin steps up', s, 200)
     # Plugins: the admin switches the chat webhook on; each user sets up their own, write-only address.
     s, pl = call('GET', '/admin/plugins', None, D); check('admin lists the built-in plugins', (s, [p['key'] for p in pl]), (200, ['chat-webhook', 'sso', 'telegram']))

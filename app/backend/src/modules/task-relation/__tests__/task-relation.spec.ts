@@ -16,6 +16,7 @@ describe('TaskRelationController', () => {
   let tasks: Mocks;
   let access: Mocks;
   let controller: TaskRelationController;
+  let events: Mocks;
 
   beforeEach(() => {
     service = {
@@ -35,7 +36,7 @@ describe('TaskRelationController', () => {
       asMock<TaskRelationService>(service),
       asMock<TaskService>(tasks),
       asMock<NodeAccessService>(access),
-      asMock<DomainEvents>({ emit: jest.fn() }),
+      asMock<DomainEvents>((events = { emit: jest.fn() })),
     );
   });
 
@@ -165,6 +166,29 @@ describe('TaskRelationController', () => {
     expect(service.remove).toHaveBeenCalledWith(7, 8, RelationKind.BLOCKED_BY);
   });
 
+  const removedValue = () =>
+    (events.emit.mock.calls[0][0] as { changes: { relation: { from: unknown } } }).changes.relation.from;
+
+  it('remove logs a relation that existed, with the title of a task the user can read', async () => {
+    service.remove.mockResolvedValue(1);
+    tasks.findById.mockImplementation(async (id: number) => ({ id, type: NodeType.TASK, title: `T${id}` }));
+    await controller.remove(7, 8, RelationKind.RELATED, req);
+    expect(removedValue()).toEqual({ kind: 'related', taskId: 8, title: 'T8' });
+  });
+
+  it('remove never reveals the title of a task the user cannot see, and logs nothing that was not there', async () => {
+    tasks.findById.mockImplementation(async (id: number) => ({ id, type: NodeType.TASK, title: `T${id}` }));
+    access.level.mockResolvedValue(Access.NONE);
+    service.remove.mockResolvedValue(0);
+    await expect(controller.remove(7, 153, RelationKind.RELATED, req)).resolves.toBeUndefined();
+    expect(events.emit).not.toHaveBeenCalled();
+    expect(tasks.findById).not.toHaveBeenCalledWith(153);
+    service.remove.mockResolvedValue(1);
+    await controller.remove(7, 153, RelationKind.RELATED, req);
+    expect(removedValue()).toEqual({ kind: 'related', taskId: 153, title: null });
+    expect(tasks.findById).not.toHaveBeenCalledWith(153);
+  });
+
   it('remove blocked when write denied', async () => {
     access.assertWrite.mockRejectedValue(new ForbiddenException());
     await expect(controller.remove(7, 8, RelationKind.RELATED, req)).rejects.toBeInstanceOf(ForbiddenException);
@@ -199,8 +223,11 @@ describe('TaskRelationService', () => {
     expect(repo.save).toHaveBeenCalled();
   });
 
-  it('remove deletes by exact node/related/kind', async () => {
-    await svc.remove(7, 8, RelationKind.DUPLICATE_OF);
+  it('remove deletes by exact node/related/kind and says how many rows went', async () => {
+    repo.delete.mockResolvedValue({ affected: 1 });
+    await expect(svc.remove(7, 8, RelationKind.DUPLICATE_OF)).resolves.toBe(1);
+    repo.delete.mockResolvedValue({});
+    await expect(svc.remove(7, 8, RelationKind.DUPLICATE_OF)).resolves.toBe(0);
     expect(repo.delete).toHaveBeenCalledWith({ node: { id: 7 }, relatedNode: { id: 8 }, kind: 'duplicate_of' });
   });
 

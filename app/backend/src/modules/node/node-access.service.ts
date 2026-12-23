@@ -73,8 +73,8 @@ export const ARCHIVED_PARENT_MESSAGE = 'This item is inside an archived project.
  * - A task inside a project: exactly the access the user has on that project
  *   (being the task's creator adds nothing, so removing someone from a project
  *   also removes their access to what they created there).
- * - A personal task (no project above it): its creator => ADMIN; a user assigned to
- *   its top-level task (`task_assignees`) => WRITE.
+ * - A personal task (no project above it): the creator of its top-level task => ADMIN, for the whole tree;
+ *   a user assigned to the top-level task (`task_assignees`) => WRITE (also on subtasks they created).
  * - An idea: always NONE here (see IdeaService); a parent project never grants access to it.
  * - Anything else (including nodes with no owner / creator and no grant): NONE.
  *   Missing ownership information never grants access.
@@ -105,7 +105,9 @@ export class NodeAccessService {
       if (cur.parentId == null) {
         if (start.type !== NodeType.TASK) return Access.NONE;
         const personal = tokenLimitOf(userId)?.limit.personal;
-        if (start.createdBy != null && start.createdBy === userId)
+        // Only the creator of the top-level task owns the tree: someone who created a subtask in it (an assignee)
+        // gets only what assignment gives, and loses it with the assignment.
+        if (cur.type === NodeType.TASK && cur.createdBy != null && cur.createdBy === userId)
           return this.withinToken(userId, Access.ADMIN, personal);
         // A personal task's assignee may work on it (and its subtasks): WRITE, never ADMIN.
         return cur.type === NodeType.TASK && (await this.isAssignee(userId, cur.id))
@@ -294,9 +296,10 @@ export class NodeAccessService {
   async archivedRoot(nodeId: number): Promise<ArchivedRoot | null> {
     const roots = await archivedRootsOf(sqlRunner(this.nodeRepository.manager), [nodeId]);
     const root = roots.get(nodeId) ?? null;
-    // It may be a project above those a limited API token can reach: such a token does not learn its name.
+    // It may be a project above what the caller can read (a subproject grant, or a limited API token): such a caller
+    // learns only that it is archived, not its name.
     const user = currentUser();
-    if (root && user?.apiTokenLimit && (await this.level(user.userId, root.id)) === Access.NONE) {
+    if (root && user && (await this.level(user.userId, root.id)) === Access.NONE) {
       return { ...root, title: null };
     }
     return root;
@@ -391,16 +394,21 @@ export class NodeAccessService {
    * project above it, owns it), or for a personal task the creator of its top-level task. Null for an
    * unknown, trashed or idea node, or a broken chain.
    */
-  async ownerContext(
-    nodeId: number,
-  ): Promise<{ node: Node; projectId: number | null; personalOwner: number | null } | null> {
+  async ownerContext(nodeId: number): Promise<{
+    node: Node;
+    projectId: number | null;
+    personalOwner: number | null;
+    personalRoot: number | null;
+  } | null> {
     const node = await this.nodeRepository.findOneBy({ id: nodeId });
     if (!node || node.type === NodeType.IDEA) return null;
     let cur: Node | null = node;
     for (let depth = 0; cur && depth < MAX_DEPTH; depth++) {
-      if (cur.type === NodeType.PROJECT) return { node, projectId: cur.id, personalOwner: null };
+      if (cur.type === NodeType.PROJECT) return { node, projectId: cur.id, personalOwner: null, personalRoot: null };
       if (cur.parentId == null) {
-        return cur.type === NodeType.TASK ? { node, projectId: null, personalOwner: cur.createdBy ?? null } : null;
+        return cur.type === NodeType.TASK
+          ? { node, projectId: null, personalOwner: cur.createdBy ?? null, personalRoot: cur.id }
+          : null;
       }
       cur = await this.nodeRepository.findOneBy({ id: cur.parentId });
     }
@@ -431,6 +439,22 @@ export class NodeAccessService {
       `SELECT 1 AS one FROM project_teams pt JOIN team_members tm ON tm.teamId = pt.teamId
         WHERE tm.userId = ? AND pt.projectId IN (${ids.map(() => '?').join(',')}) LIMIT 1`,
       [userId, ...ids],
+    );
+    return rows.length > 0;
+  }
+
+  /**
+   * Whether the team already has a grant on the project or on a project above it. A Manager may give a team
+   * access only then (raise what it has, or repeat it on a subproject); bringing in any other team needs the
+   * owner (`ownsProjectTree`), because a team's own managers can add anyone to it afterwards.
+   */
+  async teamInProjectTeams(teamId: number, projectId: number): Promise<boolean> {
+    const q = sqlRunner(this.nodeRepository.manager);
+    const ids = [...new Set((await projectAncestors(q, [projectId])).map((r) => r.id))];
+    if (!ids.length) return false;
+    const rows = await q<{ one: number }>(
+      `SELECT 1 AS one FROM project_teams WHERE teamId = ? AND projectId IN (${ids.map(() => '?').join(',')}) LIMIT 1`,
+      [teamId, ...ids],
     );
     return rows.length > 0;
   }
@@ -470,10 +494,12 @@ export class NodeAccessService {
 
   /**
    * Check the caller may move existing node(s) under `parentId` (null = top level). Besides
-   * `assertCanUseAsParent` (write on the target, no cycle): taking a personal task out of
-   * personal space (into a project) needs ADMIN on it, i.e. only its creator may, since the
-   * move replaces creator/assignee access with the project's grants. Moves within or between
-   * projects keep needing only WRITE (checked by the caller via `assertCanModify`/`assertWrite`).
+   * `assertCanUseAsParent` (write on the target, no cycle): a node in personal space may leave its
+   * personal tree (into a project, under another personal task, or to the top level, where it would
+   * become its creator's own task) only with ADMIN on it, i.e. only the top-level task's creator may,
+   * since the move changes who owns it. An assignee may still re-nest it within the same tree. Moves
+   * within or between projects keep needing only WRITE (checked by the caller via
+   * `assertCanModify`/`assertWrite`).
    * Moving a project needs ownership of it or of a project above it (`ownsProjectTree`): its new
    * parent's owner gains ADMIN over it, so a Manager grant must not be able to carry it off.
    */
@@ -493,10 +519,17 @@ export class NodeAccessService {
       parentId === null ? nodeIds : [...nodeIds, Number(parentId)],
     );
     const target = parentId === null ? undefined : projectOf.get(Number(parentId));
+    const targetRoot = parentId === null || target !== undefined ? null : await this.personalRootOf(Number(parentId));
     for (const id of nodeIds) {
-      const current = projectOf.get(id);
-      if (current === undefined && current !== target) await this.assert(userId, id, Access.ADMIN);
+      if (projectOf.get(id) !== undefined) continue; // in a project: WRITE, checked by the caller
+      const root = await this.personalRootOf(id);
+      if (targetRoot === null || root === null || root !== targetRoot) await this.assert(userId, id, Access.ADMIN);
     }
+  }
+
+  /** The top-level task of a personal node's tree; null when a project is above it (or the chain is broken). */
+  private async personalRootOf(nodeId: number): Promise<number | null> {
+    return (await this.ownerContext(nodeId))?.personalRoot ?? null;
   }
 
   /** A project goes at the top level or under another project, never under a task (400 otherwise). */

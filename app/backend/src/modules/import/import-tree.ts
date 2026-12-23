@@ -3,6 +3,7 @@ import { NodeStatus } from '../node/node.entity';
 import { BUCKET_STATUSES } from '../node/node.service';
 import { dayDiff, toZoned, type Zoned } from '../../common/zoned-time';
 import {
+  MAX_LABELS_PER_NODE,
   MAX_TEMPLATE_DEPTH,
   TEMPLATE_VERSION,
   type TemplateBucket,
@@ -90,6 +91,7 @@ export function toTemplateTree(
     };
     const seen = new Set<string>();
     for (const l of n.labels ?? []) {
+      if (out.labels.length >= MAX_LABELS_PER_NODE) break;
       const title = text(l.title, MAX_LABEL);
       if (!title || seen.has(title.toLowerCase())) continue;
       seen.add(title.toLowerCase());

@@ -20,6 +20,8 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { UserRole } from '../user/user-role.enum';
 import { OidcService, type IdentityView, type OidcProviderView } from './oidc.service';
+import { SessionService } from '../session/session.service';
+import { assertSteppedUp } from '../../common/step-up';
 import { CreateOidcProviderDto, OidcCallbackDto, UpdateOidcProviderDto } from './dto/oidc.dto';
 
 /**
@@ -29,19 +31,26 @@ import { CreateOidcProviderDto, OidcCallbackDto, UpdateOidcProviderDto } from '.
 @Controller('user/identities')
 @UseGuards(NoApiTokenGuard)
 export class UserIdentityController {
-  constructor(private readonly oidc: OidcService) {}
+  constructor(
+    private readonly oidc: OidcService,
+    private readonly sessions: SessionService,
+  ) {}
 
   @Get()
   list(@Request() req: AuthRequest): Promise<IdentityView[]> {
     return this.oidc.identitiesOf(req.user.userId);
   }
 
-  /** Begin linking: returns the IdP URL to open and the sealed flow to send back with the answer. */
+  /**
+   * Begin linking: returns the IdP URL to open and the sealed flow to send back with the answer. Needs a recent
+   * step-up: a linked identity outlives a password change, so a briefly stolen session must not add one.
+   */
   @Post(':slug/link')
   @UseGuards(NotInDemoGuard)
   @Throttle({ default: { ttl: 60000, limit: 20 } })
   @HttpCode(HttpStatus.OK)
-  start(@Param('slug') slug: string, @Request() req: AuthRequest): Promise<{ url: string; flow: string }> {
+  async start(@Param('slug') slug: string, @Request() req: AuthRequest): Promise<{ url: string; flow: string }> {
+    await assertSteppedUp(this.sessions, req.user);
     return this.oidc.start(slug, 'link', { userId: req.user.userId, sessionId: req.user.sessionId });
   }
 

@@ -16,7 +16,7 @@ export const messages = {
 	'errors.server.termsRequired': 'You must accept the Terms of Service and Privacy Policy to register',
 	'errors.server.wrongCurrentPassword': 'Incorrect current password',
 	'errors.server.wrongPassword': 'Incorrect password',
-	'errors.server.stepUpRequired': 'Admin changes need your password confirmed first',
+	'errors.server.stepUpRequired': 'This change needs your password confirmed first',
 	'errors.server.singleUserMode': 'Not available in single-user mode',
 	'errors.server.singleUserOn': 'Single-user mode is already on',
 	'errors.server.singleUserOff': 'Single-user mode is not on',

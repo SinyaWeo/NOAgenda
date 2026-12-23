@@ -3,20 +3,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Team } from './team.entity';
 import { TeamMember, TeamRole } from '../team-member/team-member.entity';
-import { User } from '../user/user.entity';
+import { publicUser, type UserSummary } from '../../common/public-user';
 
-export type UserSummary = Pick<User, 'id' | 'username' | 'name' | 'avatarUrl'>;
+export type { UserSummary } from '../../common/public-user';
 
 export interface AdminTeam extends Team {
   members: { id: number; role: TeamRole; user: UserSummary }[];
 }
-
-const summary = (user: User): UserSummary => ({
-  id: user.id,
-  username: user.username,
-  name: user.name,
-  avatarUrl: user.avatarUrl,
-});
 
 @Injectable()
 export class TeamService {
@@ -56,7 +49,7 @@ export class TeamService {
   async findAssignableUsers(managerId: number): Promise<UserSummary[]> {
     const byId = new Map<number, UserSummary>();
     for (const { user } of await this.managedMembers(managerId)) {
-      if (user && user.id !== managerId) byId.set(user.id, summary(user));
+      if (user && user.id !== managerId) byId.set(user.id, publicUser(user));
     }
     return [...byId.values()];
   }
@@ -79,7 +72,7 @@ export class TeamService {
       ...team,
       members: members
         .filter((m) => m.team.id === team.id)
-        .map((m) => ({ id: m.id, role: m.role, user: summary(m.user) })),
+        .map((m) => ({ id: m.id, role: m.role, user: publicUser(m.user) })),
     }));
   }
 

@@ -8,7 +8,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'auth.loginFailed': 'Přihlášení se nezdařilo',
 	'auth.stepUp.title': 'Potvrďte heslo',
 	'auth.stepUp.text':
-		'Změny v administraci vyžadují znovu zadat heslo. Na tomto zařízení se na něj chvíli nebudeme ptát.',
+		'Tato změna vyžaduje znovu zadat heslo. Na tomto zařízení se na něj chvíli nebudeme ptát.',
 	'auth.stepUp.confirm': 'Potvrdit',
 	'auth.loadAccountFailed': 'Účet se nepodařilo načíst',
 	'auth.unknownError': 'Neznámá chyba',
@@ -108,9 +108,12 @@ export const messages: Record<keyof typeof en, Message> = {
 	'auth.about.terms': 'Podmínky používání',
 	'auth.about.privacy': 'Zásady ochrany osobních údajů',
 	'auth.about.timeline.heading': 'Časová osa projektu',
+	'auth.about.timeline.v1.title': 'Verze 1.0.0',
+	'auth.about.timeline.v1.body':
+		'První stabilní vydání: zobrazení seznam, tabulka, Kanban, Gantt, kalendář a myšlenková mapa; týmy s rolemi a oprávněními k projektům; koš, archiv a historie změn; dvoufázové přihlášení a jednotné přihlašování (SSO); import z Trella, Todoistu a Vikunji; práce offline; a bezpečný přístup AI agentů přes MCP.',
 	'auth.stepUp.codeTitle': 'Potvrďte, že jste to vy',
 	'auth.stepUp.codeText':
-		'Změny v administraci vyžadují kód z ověřovací aplikace. Na tomto zařízení se na něj chvíli nebudeme ptát znovu.',
+		'Tato změna vyžaduje kód z ověřovací aplikace. Na tomto zařízení se na něj chvíli nebudeme ptát znovu.',
 	'auth.mfa.title': 'Dvoufázové ověření',
 	'auth.mfa.prompt': 'Zadejte šestimístný kód z ověřovací aplikace.',
 	'auth.mfa.recoveryPrompt': 'Zadejte jeden ze záložních kódů. Každý kód platí jen jednou.',
