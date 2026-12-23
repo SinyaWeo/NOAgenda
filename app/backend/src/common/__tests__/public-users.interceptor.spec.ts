@@ -16,7 +16,7 @@ const fullUser = (): User =>
     role: UserRole.ADMIN,
     isLocked: false,
     failedLoginAttempts: 3,
-    totpEnabledAt: new Date(),
+    totpEnabledAt: new Date('2026-12-01T10:00:00Z'),
   });
 const PUBLIC = { id: 9, username: 'bob', name: 'Bob', avatarUrl: '/a.png' };
 
