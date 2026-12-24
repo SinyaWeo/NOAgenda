@@ -143,14 +143,14 @@
 
 	function openRepeat() {
 		editing = null;
-		repeatForm = formFromTask(task, userTimeZone());
+		repeatForm = formFromTask(task);
 		repeatOpen = true;
 	}
 
 	async function saveRepeat() {
 		savingRepeat = true;
 		try {
-			if (await onUpdate(repeatPayload(repeatForm, userTimeZone()))) repeatOpen = false;
+			if (await onUpdate(repeatPayload(repeatForm))) repeatOpen = false;
 		} finally {
 			savingRepeat = false;
 		}
@@ -159,7 +159,7 @@
 	const TIME_FLAG = { startDate: 'startHasTime', dueDate: 'dueHasTime' } as const;
 
 	/**
-	 * Save a day with an optional "HH:MM" (none: a whole day, stored as its noon). The editor stays open so a
+	 * Save a day with an optional "HH:MM" (none: a whole day). The editor stays open so a
 	 * time can follow the day; clearing the date closes it.
 	 */
 	async function saveDate(field: 'startDate' | 'dueDate', day: string, time: string) {
@@ -499,7 +499,7 @@
 									<Input
 										type="date"
 										size="sm"
-										value={isoToDateInput(value, userTimeZone())}
+										value={isoToDateInput(value, hasTime, userTimeZone())}
 										aria-label={t(d.label)}
 										onchange={(e) =>
 											saveDate(
@@ -520,7 +520,7 @@
 										onchange={(e) =>
 											saveDate(
 												d.field,
-												isoToDateInput(value, userTimeZone()),
+												isoToDateInput(value, hasTime, userTimeZone()),
 												(e.target as HTMLInputElement).value
 											)}
 									/>
@@ -546,7 +546,7 @@
 										<Button
 											size="xs"
 											color="light"
-											onclick={() => saveDate(d.field, isoToDateInput(value, userTimeZone()), '')}
+											onclick={() => saveDate(d.field, isoToDateInput(value, hasTime, userTimeZone()), '')}
 										>
 											{t('tasks.details.removeTime')}
 										</Button>

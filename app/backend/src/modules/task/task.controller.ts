@@ -42,6 +42,7 @@ import {
   ScheduleDto,
   archiveScope,
 } from '../node/dto/node.dto';
+import { parseDate } from '../../common/whole-day';
 
 const MAX_OCCURRENCE_RANGE_MS = 100 * 24 * 3600 * 1000;
 
@@ -211,8 +212,8 @@ export class TaskController {
     return this.taskService.reschedule(
       body.changes.map((c) => ({
         id: c.id,
-        startDate: c.startDate ? new Date(c.startDate) : null,
-        dueDate: c.dueDate ? new Date(c.dueDate) : null,
+        startDate: c.startDate ? parseDate(c.startDate) : null,
+        dueDate: c.dueDate ? parseDate(c.dueDate) : null,
       })),
       req.user.userId,
     );
@@ -244,7 +245,7 @@ export class TaskController {
           id,
           safeBody,
           req.user.userId,
-          cycleDue === undefined ? undefined : cycleDue === null ? null : new Date(cycleDue),
+          cycleDue === undefined ? undefined : cycleDue === null ? null : parseDate(cycleDue),
         )
       : await this.taskService.findById(existing.id);
     if (!task) throw new NotFoundException();

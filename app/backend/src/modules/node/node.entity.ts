@@ -69,8 +69,8 @@ export class Node extends BaseEntity {
   dueDate?: Date;
 
   /**
-   * Whether `dueDate` carries a time of day. Without one it is a whole day, stored as noon of that day in
-   * the user's zone (safe across zone and clock changes) and due until the day ends.
+   * Whether `dueDate` carries a time of day. Without one it is a whole day, the same one in every time zone (stored as
+   * its noon UTC, see `common/whole-day.ts`), and due until that day ends.
    */
   @Column({ default: false })
   dueHasTime!: boolean;
@@ -91,7 +91,7 @@ export class Node extends BaseEntity {
   @Column({ type: 'varchar', length: 13, nullable: true })
   repeatWeekdays?: string | null;
 
-  /** The series ends with the last occurrence due on this day (inclusive). */
+  /** The series ends with the last occurrence due on this day (inclusive; a whole day). */
   @Column({ nullable: true, type: 'datetime' })
   repeatUntil?: Date | null;
 

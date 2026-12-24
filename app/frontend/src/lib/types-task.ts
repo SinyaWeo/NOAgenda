@@ -80,6 +80,7 @@ export interface TaskOccurrence {
 	dueDate: string;
 	/** The repeating task's due date has a time of day (each cycle keeps it). */
 	dueHasTime: boolean;
+	startHasTime: boolean;
 	startDate: string | null;
 	status: 'open' | 'in_progress' | 'done' | null;
 	priority: number | null;

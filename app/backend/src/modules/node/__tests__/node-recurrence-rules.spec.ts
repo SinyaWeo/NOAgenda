@@ -1,4 +1,4 @@
-import { nextOccurrence, parseWeekdays, recurrenceOnCompletion } from '../node-recurrence';
+import { nextOccurrence, occurrencesBetween, parseWeekdays, recurrenceOnCompletion } from '../node-recurrence';
 import type { Node } from '../node.entity';
 import { NodeStatus, NodeType, RepeatMode } from '../node.entity';
 
@@ -78,29 +78,55 @@ describe('weekly', () => {
   });
 });
 
-describe('date-only values (noon in the profile zone) far from UTC', () => {
-  // The frontend saves a picked day as noon in the user's profile zone, so the day stays the same in that zone.
+describe('whole days far from UTC', () => {
+  // A whole day is stored as its noon UTC wherever it was picked; only "today" depends on the zone.
   const KIRITIMATI = 'Pacific/Kiritimati'; // UTC+14
   const PAGO_PAGO = 'Pacific/Pago_Pago'; // UTC-11
+  const day = (key: string) => d(`${key}T12:00:00.000Z`);
+  const whole = (over: Record<string, unknown> = {}) =>
+    task({ dueDate: day('2026-03-10'), dueHasTime: false, ...over });
 
-  it('"same weekday" is the picked weekday', () => {
-    // Tue 2026-03-10 noon in Kiritimati is still Monday in UTC
-    const kiri = task({ repeatMode: RepeatMode.WEEKLY, dueDate: d('2026-03-09T22:00:00Z') });
-    expect(next(kiri, '2026-03-09T23:00:00Z', KIRITIMATI)).toBe('2026-03-16T22:00:00.000Z');
-    // Tue 2026-03-10 noon in Pago Pago is already Wednesday in UTC
-    const pago = task({ repeatMode: RepeatMode.WEEKLY, dueDate: d('2026-03-10T23:00:00Z') });
-    expect(next(pago, '2026-03-11T00:00:00Z', PAGO_PAGO)).toBe('2026-03-17T23:00:00.000Z');
+  it.each([KIRITIMATI, PAGO_PAGO, PRAGUE])('"same weekday" is the picked weekday (%s)', (zone) => {
+    expect(next(whole({ repeatMode: RepeatMode.WEEKLY }), '2026-03-10T12:00:00Z', zone)).toBe(
+      '2026-03-17T12:00:00.000Z',
+    );
   });
 
-  it('"until" includes the picked day and not the day after', () => {
-    const due = d('2026-03-09T22:00:00Z'); // Tue 03-10 noon in Kiritimati
-    const until = (iso: string) => task({ repeatAfter: 7, dueDate: due, repeatUntil: d(iso) });
-    expect(next(until('2026-03-16T22:00:00Z'), '2026-03-09T23:00:00Z', KIRITIMATI)).toBe('2026-03-16T22:00:00.000Z');
-    expect(next(until('2026-03-15T22:00:00Z'), '2026-03-09T23:00:00Z', KIRITIMATI)).toBeUndefined();
-    const pagoDue = d('2026-03-10T23:00:00Z'); // Tue 03-10 noon in Pago Pago
-    const pago = (iso: string) => task({ repeatAfter: 7, dueDate: pagoDue, repeatUntil: d(iso) });
-    expect(next(pago('2026-03-17T23:00:00Z'), '2026-03-11T00:00:00Z', PAGO_PAGO)).toBe('2026-03-17T23:00:00.000Z');
-    expect(next(pago('2026-03-16T23:00:00Z'), '2026-03-11T00:00:00Z', PAGO_PAGO)).toBeUndefined();
+  it.each([KIRITIMATI, PAGO_PAGO, PRAGUE])('"until" includes the picked day and not the day after (%s)', (zone) => {
+    const until = (key: string) => whole({ repeatAfter: 7, repeatUntil: day(key) });
+    expect(next(until('2026-03-17'), '2026-03-10T12:00:00Z', zone)).toBe('2026-03-17T12:00:00.000Z');
+    expect(next(until('2026-03-16'), '2026-03-10T12:00:00Z', zone)).toBeUndefined();
+  });
+
+  it('a cycle is over once its day has ended in the zone of the series', () => {
+    // 10:30Z on the 11th is already the 12th in Kiritimati, still the 10th in Pago Pago (UTC-11: 23:30).
+    const daily = whole({ repeatAfter: 1, dueDate: day('2026-03-05') });
+    expect(next(daily, '2026-03-11T10:30:00Z', KIRITIMATI)).toBe('2026-03-12T12:00:00.000Z');
+    expect(next(daily, '2026-03-11T10:30:00Z', PAGO_PAGO)).toBe('2026-03-10T12:00:00.000Z');
+  });
+
+  it('a calendar gets the cycles of exactly the days it shows', () => {
+    // One day, 12 March, on the wall clock in Kiritimati.
+    const [from, to] = [d('2026-03-11T10:00:00Z'), d('2026-03-12T09:59:59.999Z')];
+    const daily = whole({ repeatAfter: 1 });
+    const shown = occurrencesBetween(daily, from, to, KIRITIMATI, 10, null, d('2026-03-10T00:00:00Z'));
+    expect(shown.map((o) => o.dueDate)).toEqual([day('2026-03-12')]);
+  });
+
+  it('counting from completion takes the day it is there', () => {
+    const t = whole({ repeatMode: RepeatMode.FROM_CURRENT_DATE, repeatAfter: 1 });
+    expect(next(t, '2026-03-11T10:30:00Z', KIRITIMATI)).toBe('2026-03-13T12:00:00.000Z');
+  });
+
+  it('a timed start of a whole-day task keeps its time of day across a clock change', () => {
+    const t = whole({
+      repeatAfter: 1,
+      dueDate: day('2026-03-28'),
+      startDate: d('2026-03-28T08:00:00Z'),
+      startHasTime: true,
+    });
+    const cycle = nextOccurrence(t, d('2026-03-28T09:00:00Z'), PRAGUE);
+    expect([cycle?.dueDate, cycle?.startDate]).toEqual([day('2026-03-29'), d('2026-03-29T07:00:00Z')]);
   });
 });
 

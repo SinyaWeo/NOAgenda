@@ -3,7 +3,7 @@
 	import UseTemplateDialog from '#lib/components/UseTemplateDialog.svelte';
 	import ProjectDateFields from '#lib/components/ProjectDateFields.svelte';
 	import { wholeDayFields } from '#lib/dates.js';
-	import { authSession, userTimeZone } from '#lib/auth.svelte.js';
+	import { authSession } from '#lib/auth.svelte.js';
 	import type { TemplateSummary } from '#lib/types-misc.js';
 	import { errMessage } from '#lib/errors.js';
 	import { apiGetAuth, apiPostAuth } from '#lib/api.js';
@@ -73,7 +73,7 @@
 			const project = await apiPostAuth<Project>('/projects', {
 				name,
 				description,
-				...wholeDayFields({ startDate: { day: startDay }, dueDate: { day: dueDay } }, userTimeZone()),
+				...wholeDayFields({ startDate: { day: startDay }, dueDate: { day: dueDay } }),
 				...(parentId ? { parentId: Number(parentId) } : {}),
 				...(teamId && !singleUserMode.current && !foreignParent
 					? { teamId: Number(teamId), teamPermission }

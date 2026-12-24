@@ -22,7 +22,11 @@ export class TaskCompletion extends BaseEntity {
   @Column({ type: 'datetime', nullable: true })
   dueDate?: Date | null;
 
-  /** Finished in time, judged when it was completed (null: recorded before this was kept). */
+  /** Whether that due date had a time of day (see `Node.dueHasTime`). */
+  @Column({ default: false })
+  dueHasTime!: boolean;
+
+  /** Finished in time, judged when it was completed (null: it had no due date to miss). */
   @Column({ type: 'boolean', nullable: true })
   onTime?: boolean | null;
 

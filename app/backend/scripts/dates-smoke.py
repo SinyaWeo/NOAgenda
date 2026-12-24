@@ -8,8 +8,9 @@ due, reminders keep their time of day, and undoing an API token's completion tak
    REGISTRATION_RATE_LIMIT=100.
 Usage:  BASE_URL=http://127.0.0.1:3000 SQL_CMD=... python3 scripts/dates-smoke.py
 """
-import json, os, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
+import json, os, re, subprocess, sys, threading, time, urllib.error, urllib.request, uuid
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 B = os.environ.get('BASE_URL', 'http://127.0.0.1:3000')
 SQL = os.environ['SQL_CMD']
@@ -118,6 +119,43 @@ check('a task cannot start after it is due', http('POST', '/tasks', {'title': 'x
 t = task(A, startDate=iso(day + timedelta(hours=2)), startHasTime=True, dueDate=iso(day))
 move = {'id': t['id'], 'startDate': iso(day + timedelta(days=1, hours=2)), 'dueDate': iso(day + timedelta(days=1))}
 check('an afternoon start on a whole-day due date can be moved', http('POST', '/tasks/schedule', {'changes': [move]}, A)[0], 200)
+
+# ---- whole days are the same day for everybody
+nid, N = user('Pacific/Auckland')
+ok('POST', f"/projects/{project['id']}/users", {'userId': nid, 'permission': 'write'}, P)
+check('a bare day, noon UTC and local noon or midnight are stored as the day meant',
+      [task(N, dueDate=v)['dueDate'] for v in ('2027-01-15', '2027-01-15T12:00:00.000Z', '2027-01-14T23:00:00.000Z', '2027-01-14T11:00:00.000Z')],
+      ['2027-01-15T12:00:00.000Z'] * 4)
+x = task(N, projectId=project['id'], startDate='2027-01-14', dueDate='2027-01-15')
+timed = task(N, projectId=project['id'], dueDate='2027-01-14T20:00:00.000Z', dueHasTime=True) # 09:00 on the 15th in Auckland
+def due_on(tok, start, end): return {i['id'] for i in ok('GET', f"/tasks?dueAfter={start}&dueBefore={end}&limit=100", token=tok)} & {x['id'], timed['id']}
+check('the 15th in Auckland, Prague and Honolulu all have it; the timed one is on its instant',
+      [due_on(N, '2027-01-14T11:00:00.000Z', '2027-01-15T10:59:59.999Z'), due_on(P, '2027-01-14T23:00:00.000Z', '2027-01-15T22:59:59.999Z'), due_on(H, '2027-01-15T10:00:00.000Z', '2027-01-16T09:59:59.999Z')],
+      [{x['id'], timed['id']}, {x['id']}, {x['id']}])
+check('and the days before and after do not',
+      [x['id'] in due_on(*a) for a in ((N, '2027-01-13T11:00:00.000Z', '2027-01-14T10:59:59.999Z'), (N, '2027-01-15T11:00:00.000Z', '2027-01-16T10:59:59.999Z'), (H, '2027-01-14T10:00:00.000Z', '2027-01-15T09:59:59.999Z'), (H, '2027-01-16T10:00:00.000Z', '2027-01-17T09:59:59.999Z'))],
+      [False] * 4)
+def feed_of(tok):
+    s, text = http('GET', f"/calendar/{ok('POST', '/calendar-feeds', {'name': 'F'}, tok)['rawToken']}.ics"); assert s == 200
+    event = text[text.index(f"UID:task-{x['id']}@"):]; return re.findall(r'VALUE=DATE:(\d+)', event[:event.index('END:VEVENT')])
+check('their calendar feeds agree', [feed_of(u) for u in (N, P, H)], [['20270114', '20270116']] * 3)
+for u, zone in ((N, 'Pacific/Auckland'), (H, 'Pacific/Honolulu')):
+    local = datetime.now(ZoneInfo(zone))
+    ids = [task(u, dueDate=f"{local + timedelta(days=d):%Y-%m-%d}")['id'] for d in (-1, 0, 1)]
+    late = {i['id'] for i in ok('GET', '/tasks?overdue=true&limit=100', token=u)}
+    check(f'overdue is by the day where the reader is ({zone})', [i in late for i in ids], [True, False, False])
+r = ok('PUT', f"/tasks/{x['id']}", {'dueHasTime': True}, N)
+check('a day given a time becomes its noon there, and a day again without it', [r['dueDate'], ok('PUT', f"/tasks/{x['id']}", {'dueHasTime': False}, N)['dueDate']], ['2027-01-14T23:00:00.000Z', '2027-01-15T12:00:00.000Z'])
+a, b = task(N, dueDate='2027-01-15'), task(N, dueDate='2027-01-14T20:00:00.000Z', dueHasTime=True)
+r = ok('POST', '/tasks/bulk', {'ids': [a['id'], b['id']], 'data': {'dueDate': '2027-01-19T23:00:00.000Z'}}, N)
+check('a bulk move takes a day as a day and a time as a time', [get(N, a)['dueDate'], get(N, b)['dueDate']], ['2027-01-20T12:00:00.000Z', '2027-01-19T23:00:00.000Z'])
+for _ in range(20):
+    log = [e for e in ok('GET', f"/activity?nodeId={a['id']}", token=N)['items'] if e['action'] == 'task.updated']
+    if log: break
+    time.sleep(.1)
+check('history shows days as days', log[0]['changes']['dueDate'], {'from': '2027-01-15', 'to': '2027-01-20'})
+ok('POST', f"/tasks/{a['id']}/reminders", {'daysBefore': 1, 'atTime': '09:00'}, N)
+check('a reminder a day before is on the day before there', ok('GET', f"/tasks/{a['id']}/reminders", token=N)[0]['reminderDate'], '2027-01-18T20:00:00.000Z')
 
 # ---- undo
 tk = ok('POST', '/tokens', {'name': 'agent', 'scope': 'write', 'approvalKinds': []}, A)

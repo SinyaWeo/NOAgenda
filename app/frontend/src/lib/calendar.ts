@@ -1,10 +1,13 @@
 /**
  * Calendar maths on plain calendar days ("2026-11-16" keys) in a time zone.
  *
- * Tasks store instants; a calendar shows them on the day they fall on *in the user's zone*, so a task due
+ * A whole-day date is stored as noon UTC of its day and is that day for everybody (`keyToDate`, `dayOf`). A timed one
+ * is an instant; a calendar shows it on the day it falls on *in the user's zone*, so a task due
  * 23:30 in Prague is not shown on the next day for someone whose browser sits in UTC. Day keys are compared
  * and shifted with UTC date arithmetic, which has no daylight-saving days to trip over.
  */
+
+import type { Task } from '#lib/types.js';
 
 export type DayKey = string;
 
@@ -38,7 +41,7 @@ export function keyParts(key: DayKey): { year: number; month: number; day: numbe
 	return { year, month, day };
 }
 
-/** UTC noon of a day: safe to hand to an Intl formatter that runs in UTC. */
+/** UTC noon of a day: how a whole day is stored, and safe to hand to an Intl formatter that runs in UTC. */
 export function keyToDate(key: DayKey): Date {
 	const { year, month, day } = keyParts(key);
 	return new Date(Date.UTC(year, month - 1, day, 12));
@@ -100,6 +103,14 @@ export function dayKeyOf(value: string | Date, timeZone: string): DayKey {
 	return dayKey(w.year, w.month, w.day);
 }
 
+/** The zone to read a date in: a whole day (no time) is the same day everywhere. */
+const dateZone = (hasTime: boolean | null | undefined, timeZone: string) => (hasTime ? timeZone : 'UTC');
+
+/** The calendar day of a task's date: its own for a whole day, the one it falls on in `timeZone` for a timed one. */
+export function dayOf(value: string | Date, hasTime: boolean | null | undefined, timeZone: string): DayKey {
+	return dayKeyOf(value, dateZone(hasTime, timeZone));
+}
+
 /** Milliseconds `timeZone` is ahead of UTC at the instant `ms`. */
 function offsetAt(ms: number, timeZone: string): number {
 	const w = wallClock(ms, timeZone);
@@ -118,11 +129,6 @@ function instantAt(w: Wall, timeZone: string): Date {
 	return new Date(hits.length ? Math.min(...hits) : wall - Math.min(...offsets));
 }
 
-/** Noon of a calendar day in `timeZone`: the instant a date-only value is stored as. */
-export function noonOn(key: DayKey, timeZone: string): Date {
-	return instantAt({ ...keyParts(key), hour: 12, minute: 0, second: 0 }, timeZone);
-}
-
 /** The instant a calendar day reads `hour:minute` on the wall clock in `timeZone`. */
 export function timeOn(key: DayKey, hour: number, minute: number, timeZone: string): Date {
 	return instantAt({ ...keyParts(key), hour, minute, second: 0 }, timeZone);
@@ -134,8 +140,14 @@ export function timeOfDay(value: string | Date, timeZone: string): { hour: numbe
 	return { hour: w.hour, minute: w.minute };
 }
 
-/** `value` moved to another calendar day, keeping its time of day in `timeZone`. */
-export function moveToDay(value: string | Date, target: DayKey, timeZone: string): Date {
+/** A task's date moved to another calendar day: a whole day to that day, a timed one keeping its time in `timeZone`. */
+export function moveToDay(
+	value: string | Date,
+	hasTime: boolean | null | undefined,
+	target: DayKey,
+	timeZone: string
+): Date {
+	if (!hasTime) return keyToDate(target);
 	const w = wallClock(new Date(value).getTime(), timeZone);
 	const t = keyParts(target);
 	return instantAt({ ...w, year: t.year, month: t.month, day: t.day }, timeZone);
@@ -169,10 +181,15 @@ export function monthGrid(year: number, month: number, weekStart: WeekStart): Da
 }
 
 /** Group items by the day their date falls on. */
-export function bucketByDay<T>(items: T[], dateOf: (item: T) => string, timeZone: string): Map<DayKey, T[]> {
+export function bucketByDay<T>(
+	items: T[],
+	dateOf: (item: T) => string,
+	timed: (item: T) => boolean,
+	timeZone: string
+): Map<DayKey, T[]> {
 	const out = new Map<DayKey, T[]>();
 	for (const item of items) {
-		const key = dayKeyOf(dateOf(item), timeZone);
+		const key = dayOf(dateOf(item), timed(item), timeZone);
 		const list = out.get(key);
 		if (list) list.push(item);
 		else out.set(key, [item]);
@@ -193,18 +210,19 @@ export function sortDay<T>(items: T[], timed: (item: T) => boolean, at: (item: T
 
 /** The new dates when a task is dropped on `target`: the due date moves there and the start date by the same number of days. */
 export function rescheduled(
-	task: { dueDate?: string | null; startDate?: string | null },
+	task: Pick<Task, 'dueDate' | 'dueHasTime' | 'startDate' | 'startHasTime'>,
 	target: DayKey,
 	timeZone: string
 ): { dueDate: string; startDate?: string } {
 	const out: { dueDate: string; startDate?: string } = {
-		dueDate: moveToDay(task.dueDate as string, target, timeZone).toISOString()
+		dueDate: moveToDay(task.dueDate as string, task.dueHasTime, target, timeZone).toISOString()
 	};
 	if (task.startDate && task.dueDate) {
-		const delta = diffDaysKey(dayKeyOf(task.dueDate, timeZone), target);
+		const delta = diffDaysKey(dayOf(task.dueDate, task.dueHasTime, timeZone), target);
 		out.startDate = moveToDay(
 			task.startDate,
-			addDaysKey(dayKeyOf(task.startDate, timeZone), delta),
+			task.startHasTime,
+			addDaysKey(dayOf(task.startDate, task.startHasTime, timeZone), delta),
 			timeZone
 		).toISOString();
 	}

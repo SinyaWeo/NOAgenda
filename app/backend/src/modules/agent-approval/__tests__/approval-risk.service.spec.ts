@@ -70,6 +70,7 @@ async function query(sql: string, params: unknown[] = []): Promise<object[]> {
   if (sql.includes('FROM project_users')) {
     return projectUsers.filter((r) => ids.includes(r.projectId)).map((r) => ({ userId: r.userId }));
   }
+  if (sql.includes('SELECT timezone')) return [{ timezone: 'Pacific/Auckland' }];
   if (sql.includes('FROM task_assignees')) return assignees.filter((r) => ids.includes(r.nodeId));
   throw new Error(`unexpected SQL: ${sql}`);
 }
@@ -271,10 +272,13 @@ describe('ApprovalRiskService', () => {
       kind: 'move',
       summary: { to: { id: 1 }, audience: 1 },
     });
-    const changes = ids(11).map((id) => ({ id, startDate: null, dueDate: '2026-12-24T11:00:00.000Z' }));
+    const changes = ids(11).map((id) => ({ id, startDate: null, dueDate: '2026-12-23T23:00:00.000Z' })); // noon there
     expect(await assess(request('POST', '/tasks/schedule', {}, { changes }))).toMatchObject({
       kind: 'bulk',
-      summary: { count: 11, dates: expect.arrayContaining([expect.objectContaining({ id: 100 })]) },
+      summary: {
+        count: 11,
+        dates: expect.arrayContaining([expect.objectContaining({ id: 100, to: { start: null, due: '2026-12-24' } })]),
+      },
     });
   });
 

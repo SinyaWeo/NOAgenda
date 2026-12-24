@@ -4,6 +4,7 @@
 	import { apiGetAuth, apiPostAuth } from '#lib/api.js';
 	import { refreshPendingApprovals } from '#lib/approvals.svelte.js';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import { formatDateText } from '#lib/dates.js';
 	import { errMessage } from '#lib/errors.js';
 	import { fmt, t } from '#lib/i18n/index.js';
 	import { localizeServerMessage } from '#lib/i18n/server-messages.js';
@@ -77,7 +78,7 @@
 	const failure = (p: Proposal) =>
 		p.result?.message ? localizeServerMessage(p.result.message) : t('common.somethingWentWrong');
 	const shown = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
-	const day = (v: string | null) => (v ? fmt.dateTime(v) : t('approvals.noDate'));
+	const day = (v: string | null) => (v ? formatDateText(v) : t('approvals.noDate'));
 </script>
 
 <svelte:head>

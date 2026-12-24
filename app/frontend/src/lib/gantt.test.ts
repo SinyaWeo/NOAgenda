@@ -13,9 +13,12 @@ const span = (start: string, end: string): Span => ({ start, end });
 describe('spanOf', () => {
 	it('uses the calendar days of the profile zone, with either date alone as a one-day bar', () => {
 		// 23:30 UTC on Dec 1 is already Dec 2 in Prague.
-		expect(spanOf({ id: 1, startDate: '2026-12-01T23:30:00Z', dueDate: '2026-12-04T11:00:00Z' }, TZ)).toEqual(
-			span('2026-12-02', '2026-12-04')
-		);
+		expect(
+			spanOf(
+				{ id: 1, startDate: '2026-12-01T23:30:00Z', startHasTime: true, dueDate: '2026-12-04T12:00:00Z' },
+				TZ
+			)
+		).toEqual(span('2026-12-02', '2026-12-04'));
 		expect(spanOf({ id: 1, dueDate: '2026-12-04T11:00:00Z' }, TZ)).toEqual(span('2026-12-04', '2026-12-04'));
 		expect(spanOf({ id: 1, startDate: '2026-12-04T11:00:00Z' }, TZ)).toEqual(
 			span('2026-12-04', '2026-12-04')
@@ -46,7 +49,13 @@ describe('dragSpan', () => {
 
 describe('datesFor', () => {
 	it('keeps the time of day of existing dates', () => {
-		const task = { id: 7, startDate: '2026-12-01T08:15:00Z', dueDate: '2026-12-03T16:45:00Z' };
+		const task = {
+			id: 7,
+			startDate: '2026-12-01T08:15:00Z',
+			startHasTime: true,
+			dueDate: '2026-12-03T16:45:00Z',
+			dueHasTime: true
+		};
 		expect(datesFor(task, span('2026-12-05', '2026-12-08'), TZ)).toEqual({
 			id: 7,
 			startDate: '2026-12-05T08:15:00.000Z',
@@ -54,8 +63,8 @@ describe('datesFor', () => {
 		});
 	});
 
-	it('a task with only a due date gets a start (noon) once it spans several days, and none for one day', () => {
-		const task = { id: 7, dueDate: '2026-12-03T16:45:00Z' };
+	it('a task with only a due date gets a start (a whole day) once it spans several days, and none for one day', () => {
+		const task = { id: 7, dueDate: '2026-12-03T16:45:00Z', dueHasTime: true };
 		expect(datesFor(task, span('2026-12-04', '2026-12-04'), TZ)).toEqual({
 			id: 7,
 			startDate: null,
@@ -63,17 +72,17 @@ describe('datesFor', () => {
 		});
 		expect(datesFor(task, span('2026-12-01', '2026-12-03'), TZ)).toEqual({
 			id: 7,
-			startDate: '2026-12-01T11:00:00.000Z', // noon in Prague
+			startDate: '2026-12-01T12:00:00.000Z',
 			dueDate: '2026-12-03T16:45:00.000Z'
 		});
 	});
 
 	it('a task with only a start date gets a due date once it spans several days', () => {
-		const task = { id: 7, startDate: '2026-12-03T09:00:00Z' };
+		const task = { id: 7, startDate: '2026-12-03T09:00:00Z', startHasTime: true };
 		expect(datesFor(task, span('2026-12-03', '2026-12-05'), TZ)).toEqual({
 			id: 7,
 			startDate: '2026-12-03T09:00:00.000Z',
-			dueDate: '2026-12-05T11:00:00.000Z'
+			dueDate: '2026-12-05T12:00:00.000Z'
 		});
 	});
 });

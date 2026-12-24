@@ -4,6 +4,7 @@ import {
 	dateInputToIso,
 	dateTimeToIso,
 	exceedsDeadline,
+	formatDateText,
 	formatTaskDate,
 	isOverdue,
 	isoToDateInput,
@@ -29,25 +30,27 @@ describe('date-only form values', () => {
 			it(`round-trips the picked day in profile zone ${profile} with the browser in ${browser}`, () => {
 				env.TZ = browser;
 				for (const day of ['2026-11-16', '2026-01-01', '2026-12-31', '2028-02-29', '2026-03-29']) {
-					const iso = dateInputToIso(day, profile)!;
-					expect(isoToDateInput(iso, profile), `${day} in ${profile}`).toBe(day);
+					const iso = dateInputToIso(day)!;
+					expect(isoToDateInput(iso, false, profile), `${day} in ${profile}`).toBe(day);
 				}
 			});
 		}
 	}
-	it('stores noon of the picked day in the profile zone, whatever the browser zone', () => {
-		env.TZ = 'Pacific/Kiritimati'; // UTC+14
-		expect(dateInputToIso('2026-03-10', 'America/Los_Angeles')).toBe('2026-03-10T19:00:00.000Z');
-		expect(dateInputToIso('2026-03-10', 'UTC')).toBe('2026-03-10T12:00:00.000Z');
-		env.TZ = 'Pacific/Pago_Pago'; // UTC-11
-		expect(dateInputToIso('2026-03-10', 'Pacific/Kiritimati')).toBe('2026-03-09T22:00:00.000Z');
+	it('stores a picked day as noon UTC, whatever zone the browser is in', () => {
+		for (const browser of ['Pacific/Kiritimati', 'Pacific/Pago_Pago']) {
+			env.TZ = browser;
+			expect(dateInputToIso('2026-03-10')).toBe('2026-03-10T12:00:00.000Z');
+		}
+	});
+	it('a timed date shows the day it falls on in the profile zone', () => {
+		expect(isoToDateInput('2026-03-10T12:00:00Z', true, 'Pacific/Auckland')).toBe('2026-03-11');
 	});
 	it('handles empty and invalid input', () => {
-		expect(dateInputToIso('', 'UTC')).toBeNull();
-		expect(dateInputToIso(undefined, 'UTC')).toBeNull();
-		expect(dateInputToIso('garbage', 'UTC')).toBeNull();
-		expect(isoToDateInput(null, 'UTC')).toBe('');
-		expect(isoToDateInput('nope', 'UTC')).toBe('');
+		expect(dateInputToIso('')).toBeNull();
+		expect(dateInputToIso(undefined)).toBeNull();
+		expect(dateInputToIso('garbage')).toBeNull();
+		expect(isoToDateInput(null, false, 'UTC')).toBe('');
+		expect(isoToDateInput('nope', true, 'UTC')).toBe('');
 	});
 });
 
@@ -65,8 +68,8 @@ describe('isSaneDay', () => {
 describe('time of day', () => {
 	const TZ = 'Europe/Prague';
 
-	it('a day without a time is its noon; with one, that wall-clock time', () => {
-		expect(dateTimeToIso('2026-12-05', '', TZ)).toEqual({ iso: '2026-12-05T11:00:00.000Z', hasTime: false });
+	it('a day without a time is a whole day; with one, that wall-clock time', () => {
+		expect(dateTimeToIso('2026-12-05', '', TZ)).toEqual({ iso: '2026-12-05T12:00:00.000Z', hasTime: false });
 		expect(dateTimeToIso('2026-12-05', '09:30', TZ)).toEqual({
 			iso: '2026-12-05T08:30:00.000Z',
 			hasTime: true
@@ -77,7 +80,7 @@ describe('time of day', () => {
 			hasTime: true
 		});
 		expect(dateTimeToIso('2026-12-05', '25:00', TZ)).toEqual({
-			iso: '2026-12-05T11:00:00.000Z',
+			iso: '2026-12-05T12:00:00.000Z',
 			hasTime: false
 		});
 		expect(dateTimeToIso('', '09:30', TZ)).toEqual({ iso: null, hasTime: false });
@@ -95,8 +98,19 @@ describe('time of day', () => {
 		expect(formatTaskDate(iso, true)).toMatch(/\d:\d\d/);
 	});
 
+	it('a whole day reads the same in every zone, and is overdue once it ended there', () => {
+		const task = { dueDate: '2026-12-05T12:00:00.000Z', dueHasTime: false, status: 'open' as const };
+		expect(formatTaskDate(task.dueDate, false)).toContain('5');
+		expect(formatDateText('2026-12-05')).toBe(formatTaskDate(task.dueDate, false));
+		expect(formatDateText('2026-12-05T08:30:00.000Z')).toMatch(/\d:\d\d/);
+		const now = new Date('2026-12-05T10:30:00Z'); // 23:30 on the 5th in Auckland
+		expect(isOverdue(task, 'Pacific/Auckland', now)).toBe(false);
+		expect(isOverdue(task, 'Pacific/Auckland', new Date('2026-12-05T11:30:00Z'))).toBe(true);
+		expect(isOverdue(task, 'Pacific/Honolulu', new Date('2026-12-06T09:30:00Z'))).toBe(false);
+	});
+
 	it('a whole-day task is overdue once its day has ended; a timed one once its time passed', () => {
-		const wholeDay = { dueDate: '2026-12-05T11:00:00.000Z', dueHasTime: false, status: 'open' as const };
+		const wholeDay = { dueDate: '2026-12-05T12:00:00.000Z', dueHasTime: false, status: 'open' as const };
 		const timed = { dueDate: '2026-12-05T08:30:00.000Z', dueHasTime: true, status: 'open' as const };
 		const lateEvening = new Date('2026-12-05T22:30:00Z'); // 23:30 in Prague, still the 5th
 		const nextDay = new Date('2026-12-05T23:30:00Z'); // 00:30 on the 6th in Prague
@@ -111,22 +125,22 @@ describe('time of day', () => {
 
 describe('project deadline', () => {
 	const Z = 'Europe/Prague';
-	// 10 Jan as a whole day (its noon in Prague).
-	const wholeDay = { date: '2030-01-10T11:00:00Z', hasTime: false };
+	// 10 Jan as a whole day.
+	const wholeDay = { date: '2030-01-10T12:00:00Z', hasTime: false };
 
 	it('compares days unless both sides have a time, like the API', () => {
-		expect(exceedsDeadline('2030-01-10T11:00:00Z', false, wholeDay, Z)).toBe(false);
-		expect(exceedsDeadline('2030-01-11T11:00:00Z', false, wholeDay, Z)).toBe(true);
+		expect(exceedsDeadline('2030-01-10T12:00:00Z', false, wholeDay, Z)).toBe(false);
+		expect(exceedsDeadline('2030-01-11T12:00:00Z', false, wholeDay, Z)).toBe(true);
 		expect(exceedsDeadline('2030-01-10T22:30:00Z', true, wholeDay, Z)).toBe(false); // 23:30 local
 		expect(exceedsDeadline('2030-01-10T23:30:00Z', true, wholeDay, Z)).toBe(true); // next day local
 		const timed = { date: '2030-01-10T15:00:00Z', hasTime: true };
 		expect(exceedsDeadline('2030-01-10T15:01:00Z', true, timed, Z)).toBe(true);
-		expect(exceedsDeadline('2030-01-10T11:00:00Z', false, timed, Z)).toBe(false);
+		expect(exceedsDeadline('2030-01-10T12:00:00Z', false, timed, Z)).toBe(false);
 	});
 
 	it('warns only for an open task with a deadline above it', () => {
 		const task = {
-			dueDate: '2030-01-12T11:00:00Z',
+			dueDate: '2030-01-12T12:00:00Z',
 			dueHasTime: false,
 			status: 'open' as const,
 			projectDeadline: { ...wholeDay, projectId: 1 }
@@ -139,15 +153,13 @@ describe('project deadline', () => {
 });
 
 describe('wholeDayFields', () => {
-	it('sends changed days as noon without a time, cleared ones as null, and leaves the rest out', () => {
-		const out = wholeDayFields(
-			{ startDate: { day: '2030-01-05', loaded: '2030-01-05' }, dueDate: { day: '2030-01-10', loaded: '' } },
-			'UTC'
-		);
+	it('sends changed days without a time, cleared ones as null, and leaves the rest out', () => {
+		const out = wholeDayFields({
+			startDate: { day: '2030-01-05', loaded: '2030-01-05' },
+			dueDate: { day: '2030-01-10', loaded: '' }
+		});
 		expect(out).toEqual({ dueDate: '2030-01-10T12:00:00.000Z', dueHasTime: false });
-		expect(
-			wholeDayFields({ startDate: { day: '', loaded: '2030-01-05' }, dueDate: { day: '' } }, 'UTC')
-		).toEqual({
+		expect(wholeDayFields({ startDate: { day: '', loaded: '2030-01-05' }, dueDate: { day: '' } })).toEqual({
 			startDate: null,
 			startHasTime: false
 		});

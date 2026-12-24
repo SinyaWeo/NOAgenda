@@ -459,6 +459,7 @@ export interface CompletionHistory {
 		id: number;
 		completedAt: string;
 		dueDate: string | null;
+		dueHasTime: boolean;
 		completedBy: number | null;
 		/** Finished in time, judged by the server. */
 		onTime: boolean;

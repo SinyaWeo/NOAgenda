@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
 import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
-import { daysBeforeAt } from '../../common/zoned-time';
+import { daysBeforeAt } from '../../common/whole-day';
 import { NodeService } from '../node/node.service';
 import { AddReminderDto } from '../task-assignee/dto/task-links.dto';
 import { NodeAccessService } from '../node/node-access.service';
@@ -58,7 +58,12 @@ export class TaskReminderController {
     // Counted in the creator's time zone, which is also used whenever the due date moves it later.
     const timeZone = await this.nodes.userTimeZone(req.user.userId);
     const atTime = body.atTime as string;
-    const date = daysBeforeAt(new Date(task.dueDate), body.daysBefore, atTime, timeZone);
+    const date = daysBeforeAt(
+      { date: new Date(task.dueDate), hasTime: !!task.dueHasTime },
+      body.daysBefore,
+      atTime,
+      timeZone,
+    );
     return this.taskReminderService.create(taskId, date, req.user.userId, { daysBefore: body.daysBefore, atTime });
   }
 

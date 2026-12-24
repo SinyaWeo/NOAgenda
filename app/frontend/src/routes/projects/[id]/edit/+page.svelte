@@ -66,8 +66,8 @@
 			if (isStale()) return;
 			name = p.name ?? '';
 			description = p.description ?? '';
-			loadedStart = startDay = isoToDateInput(p.startDate, userTimeZone());
-			loadedDue = dueDay = isoToDateInput(p.dueDate, userTimeZone());
+			loadedStart = startDay = isoToDateInput(p.startDate, p.startHasTime, userTimeZone());
+			loadedDue = dueDay = isoToDateInput(p.dueDate, p.dueHasTime, userTimeZone());
 			loadedParentId = p.parentId != null ? String(p.parentId) : '';
 			parentId = loadedParentId;
 			canRemove = p.canRemove === true;
@@ -91,13 +91,10 @@
 			await apiPutAuth(`/projects/${page.params.id}`, {
 				name,
 				description,
-				...wholeDayFields(
-					{
-						startDate: { day: startDay, loaded: loadedStart },
-						dueDate: { day: dueDay, loaded: loadedDue }
-					},
-					userTimeZone()
-				),
+				...wholeDayFields({
+					startDate: { day: startDay, loaded: loadedStart },
+					dueDate: { day: dueDay, loaded: loadedDue }
+				}),
 				...(parentId !== loadedParentId ? { parentId: parentId ? Number(parentId) : null } : {})
 			});
 			showToast(t('projects.edit.saved'), 'success');

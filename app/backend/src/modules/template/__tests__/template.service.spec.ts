@@ -162,8 +162,8 @@ describe('TemplateService.instantiate', () => {
     expect(project).toMatchObject({ ownerId: 5, parentId: null });
     expect(design).toMatchObject({ parentId: project.id, status: NodeStatus.OPEN, createdBy: 5, priority: 2 });
     expect(sketch.parentId).toBe(design.id);
-    // Day 3 after 2027-01-04 at 17:00 Prague (UTC+1).
-    expect((design.dueDate as Date).toISOString()).toBe('2027-01-07T16:00:00.000Z');
+    // Day 3 after 2027-01-04; without `dueTimed` a whole day.
+    expect((design.dueDate as Date).toISOString()).toBe('2027-01-07T12:00:00.000Z');
     expect(ship).toMatchObject({ repeatMode: RepeatMode.DEFAULT, repeatAfter: 1 });
 
     // The template's columns, and the task in the second open one.

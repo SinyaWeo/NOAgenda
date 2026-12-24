@@ -64,8 +64,8 @@ export function parseWeekdays(value: string | null | undefined): number[] {
 	return [...new Set(days)].sort((a, b) => a - b);
 }
 
-/** The form for a task's rule; `timeZone` is the one the end date is shown in (`userTimeZone()`). */
-export function formFromTask(task: RepeatFields, timeZone: string): RepeatForm {
+/** The form for a task's rule. */
+export function formFromTask(task: RepeatFields): RepeatForm {
 	if (!task.repeatAfter || task.repeatAfter < 1) return emptyRepeat();
 	const kind = isKind(task.repeatMode) && task.repeatMode !== 'none' ? task.repeatMode : 'default';
 	const end: RepeatEnd = task.repeatCount ? 'count' : task.repeatUntil ? 'until' : 'never';
@@ -74,18 +74,15 @@ export function formFromTask(task: RepeatFields, timeZone: string): RepeatForm {
 		every: task.repeatAfter,
 		weekdays: parseWeekdays(task.repeatWeekdays),
 		end,
-		until: isoToDateInput(task.repeatUntil, timeZone),
+		until: isoToDateInput(task.repeatUntil, false, 'UTC'),
 		count: task.repeatCount ?? 5,
 		alsoUntil: !!task.repeatCount && !!task.repeatUntil,
 		resetSubtasks: task.repeatResetSubtasks !== false
 	};
 }
 
-/**
- * The API fields for a form; every one of them is sent so that clearing a rule really clears it.
- * `timeZone` is the one the end date was picked in (`userTimeZone()`).
- */
-export function repeatPayload(form: RepeatForm, timeZone: string) {
+/** The API fields for a form; every one of them is sent so that clearing a rule really clears it. */
+export function repeatPayload(form: RepeatForm) {
 	if (form.kind === 'none') {
 		return {
 			repeatAfter: null,
@@ -104,9 +101,7 @@ export function repeatPayload(form: RepeatForm, timeZone: string) {
 				? parseWeekdays(form.weekdays.join(',')).join(',')
 				: null,
 		repeatUntil:
-			form.end === 'until' || (form.end === 'count' && form.alsoUntil)
-				? dateInputToIso(form.until, timeZone)
-				: null,
+			form.end === 'until' || (form.end === 'count' && form.alsoUntil) ? dateInputToIso(form.until) : null,
 		repeatCount: form.end === 'count' ? Math.max(1, Math.floor(Number(form.count) || 1)) : null,
 		repeatResetSubtasks: form.resetSubtasks
 	};
@@ -127,8 +122,7 @@ export function weekdayName(day: number, style: 'short' | 'long' = 'short'): str
 
 /** "Every 2 weeks on Mon, Wed - 3 occurrences left" in the current language; '' when the task does not repeat. */
 export function describeRepeat(task: RepeatFields): string {
-	// Only the rule is read here; the end date is formatted from `task.repeatUntil` itself, so any zone will do.
-	const form = formFromTask(task, 'UTC');
+	const form = formFromTask(task);
 	if (form.kind === 'none') return '';
 	const count = form.every;
 	let text: string;
@@ -157,7 +151,7 @@ export function describeRepeat(task: RepeatFields): string {
 	}
 	if (form.end === 'count') text += ` · ${t('tasks.repeat.summary.left', { count: form.count })}`;
 	if ((form.end === 'until' || form.alsoUntil) && task.repeatUntil) {
-		text += ` · ${t('tasks.repeat.summary.until', { date: fmt.date(task.repeatUntil) })}`;
+		text += ` · ${t('tasks.repeat.summary.until', { date: fmt.day(task.repeatUntil) })}`;
 	}
 	return text;
 }

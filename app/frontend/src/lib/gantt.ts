@@ -1,9 +1,9 @@
-import { addDaysKey, dayKeyOf, diffDaysKey, moveToDay, noonOn, type DayKey } from '#lib/calendar.js';
+import { addDaysKey, dayOf, diffDaysKey, keyToDate, moveToDay, type DayKey } from '#lib/calendar.js';
 import type { TaskDependency } from '#lib/dependencies.js';
 
 /**
  * Gantt scheduling logic, kept free of the DOM so it can be tested. Everything works in calendar days
- * (DayKey, "2026-12-01") of the user's profile zone, like the date fields and the calendar.
+ * (DayKey, "2026-12-01"), those of timed dates in the user's profile zone, like the date fields and the calendar.
  *
  * A dependency A -> B means "B cannot start before A is finished": B has to start on a later day than A ends.
  */
@@ -19,7 +19,9 @@ export type DragMode = 'move' | 'start' | 'end';
 interface Dated {
 	id: number;
 	startDate?: string | null;
+	startHasTime?: boolean;
 	dueDate?: string | null;
+	dueHasTime?: boolean;
 }
 
 /** New dates for one task, as POST /tasks/schedule takes them. */
@@ -31,11 +33,11 @@ export interface DateChange {
 
 /** The days a task covers, or null when it has no dates (it is then not on the chart). */
 export function spanOf(task: Dated, timeZone: string): Span | null {
-	const first = task.startDate ?? task.dueDate;
-	const last = task.dueDate ?? task.startDate;
-	if (!first || !last) return null;
-	const a = dayKeyOf(first, timeZone);
-	const b = dayKeyOf(last, timeZone);
+	const start = task.startDate ? dayOf(task.startDate, task.startHasTime, timeZone) : null;
+	const due = task.dueDate ? dayOf(task.dueDate, task.dueHasTime, timeZone) : null;
+	const a = start ?? due;
+	const b = due ?? start;
+	if (!a || !b) return null;
 	return a <= b ? { start: a, end: b } : { start: b, end: a };
 }
 
@@ -57,26 +59,31 @@ function startingOn(span: Span, start: DayKey): Span {
 
 /**
  * The task's dates for a new span. Existing dates keep their time of day; a date the task did not have
- * yet (stretching a task that only had a due date) is set to noon, as the date fields do.
+ * yet (stretching a task that only had a due date) is a whole day.
  */
 export function datesFor(task: Dated, span: Span, timeZone: string): DateChange {
-	const at = (value: string | null | undefined, key: DayKey) =>
-		(value ? moveToDay(value, key, timeZone) : noonOn(key, timeZone)).toISOString();
+	const newStart = (key: DayKey) =>
+		(task.startDate
+			? moveToDay(task.startDate, task.startHasTime, key, timeZone)
+			: keyToDate(key)
+		).toISOString();
+	const newDue = (key: DayKey) =>
+		(task.dueDate ? moveToDay(task.dueDate, task.dueHasTime, key, timeZone) : keyToDate(key)).toISOString();
 	const oneDay = span.start === span.end;
 	if (task.startDate && task.dueDate) {
-		return { id: task.id, startDate: at(task.startDate, span.start), dueDate: at(task.dueDate, span.end) };
+		return { id: task.id, startDate: newStart(span.start), dueDate: newDue(span.end) };
 	}
 	if (task.dueDate) {
 		return {
 			id: task.id,
-			startDate: oneDay ? null : at(null, span.start),
-			dueDate: at(task.dueDate, span.end)
+			startDate: oneDay ? null : newStart(span.start),
+			dueDate: newDue(span.end)
 		};
 	}
 	return {
 		id: task.id,
-		startDate: at(task.startDate, span.start),
-		dueDate: oneDay ? null : at(null, span.end)
+		startDate: newStart(span.start),
+		dueDate: oneDay ? null : newDue(span.end)
 	};
 }
 

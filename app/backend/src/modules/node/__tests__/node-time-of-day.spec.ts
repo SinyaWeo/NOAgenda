@@ -68,21 +68,68 @@ describe('NodeService time of day', () => {
     expect(undated.nodeRepo.update.mock.calls[0][1]).toMatchObject({ startHasTime: false });
   });
 
+  it('a date without a time is saved as its day, whatever instant was sent for it', async () => {
+    const day = new Date('2026-12-05T12:00:00Z');
+    const auckland = build(task({ dueDate: new Date('2026-12-01T12:00:00Z') }), 'Pacific/Auckland');
+    // Local noon there is 23:00 the day before in UTC.
+    await auckland.svc.update(5, { dueDate: new Date('2026-12-04T23:00:00Z') }, 3);
+    await auckland.svc.update(
+      5,
+      { dueDate: '2026-12-05' as unknown as Date, repeatUntil: new Date('2026-12-04T23:00:00Z') },
+      3,
+    );
+    await auckland.svc.updateMany([5], { dueDate: new Date('2026-12-04T23:00:00Z') }, 3);
+    expect(auckland.nodeRepo.update.mock.calls.map((c) => c[1].dueDate)).toEqual([day, day, day]);
+    expect(auckland.nodeRepo.update.mock.calls[1][1].repeatUntil).toEqual(day);
+    await auckland.svc
+      .create({ type: NodeType.PROJECT, startDate: new Date('2026-12-04T23:00:00Z') }, 3)
+      .catch(() => 0);
+    expect(auckland.nodeRepo.create.mock.calls[0][0].startDate).toEqual(day);
+  });
+
+  it('a flag changed on its own turns a day into its noon there, and a time into its day', async () => {
+    const whole = build(task({ dueDate: new Date('2026-12-05T12:00:00Z') }), 'Pacific/Auckland');
+    await whole.svc.update(5, { dueHasTime: true }, 3);
+    expect(whole.nodeRepo.update.mock.calls[0][1]).toEqual({
+      dueHasTime: true,
+      dueDate: new Date('2026-12-04T23:00:00Z'),
+    });
+    const timed = build(task({ dueDate: new Date('2026-12-04T20:00:00Z'), dueHasTime: true }), 'Pacific/Auckland');
+    await timed.svc.update(5, { dueHasTime: false }, 3);
+    expect(timed.nodeRepo.update.mock.calls[0][1]).toEqual({
+      dueHasTime: false,
+      dueDate: new Date('2026-12-05T12:00:00Z'),
+    });
+  });
+
+  it('a search by due date takes whole days by the user calendar and timed ones by the instant', async () => {
+    const { svc, qb } = build(null, 'Pacific/Auckland');
+    const [dueAfter, dueBefore] = [new Date('2026-12-04T11:00:00Z'), new Date('2026-12-05T10:59:59.999Z')]; // the 5th there
+    await svc.findAll({ type: NodeType.TASK, userId: 3, dueAfter, dueBefore });
+    const params = Object.assign({}, ...qb.andWhere.mock.calls.map((c) => c[1]));
+    expect(params).toMatchObject({
+      dueAfter,
+      dueBefore,
+      dueAfterDay: new Date('2026-12-05T00:00:00Z'),
+      dueBeforeDay: new Date('2026-12-05T23:59:59.999Z'),
+    });
+  });
+
   it('bulk edits clear the flag with the date and ignore a flag on its own', async () => {
     const { svc, nodeRepo } = build(task({ dueDate: DUE, dueHasTime: true }));
     await svc.updateMany([5], { dueDate: null as unknown as Date, startHasTime: true });
     expect(nodeRepo.update.mock.calls[0][1]).toEqual({ dueDate: null, dueHasTime: false });
   });
 
-  it('overdue: a timed task after its time, a whole-day task once its day has ended in the user zone', async () => {
+  it('overdue: a timed task after its time, a whole-day task once its day is before today in the user zone', async () => {
     const { svc, qb } = build();
     // 23:30 UTC on 4 December is already 00:30 on 5 December in Prague.
     const now = new Date('2026-12-04T23:30:00Z');
     const bounds = await svc.overdueBounds(3, now);
-    expect(bounds).toEqual({ now, dayStart: new Date('2026-12-04T23:00:00Z') });
+    expect(bounds).toEqual({ now, today: new Date('2026-12-05T12:00:00Z') });
     await svc.findAll({ type: NodeType.TASK, overdue: bounds });
-    const call = qb.andWhere.mock.calls.find((c) => String(c[0]).includes(':odDayStart'));
-    expect(call?.[0]).toContain('node.dueHasTime = true OR node.dueDate < :odDayStart');
-    expect(call?.[1]).toEqual({ odNow: now, odDayStart: bounds.dayStart });
+    const call = qb.andWhere.mock.calls.find((c) => String(c[0]).includes(':odToday'));
+    expect(call?.[0]).toBe('node.dueDate < IF(node.dueHasTime, :odNow, :odToday)');
+    expect(call?.[1]).toEqual({ odNow: now, odToday: bounds.today });
   });
 });

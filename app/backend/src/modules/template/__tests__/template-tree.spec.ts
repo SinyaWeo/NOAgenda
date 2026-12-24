@@ -35,7 +35,9 @@ describe('buildTree', () => {
         bucketId: 11,
         // 2026-03-10 09:30 Prague (winter time, UTC+1)
         startDate: new Date('2026-03-10T08:30:00Z'),
+        startHasTime: true,
         dueDate: new Date('2026-03-12T16:00:00Z'),
+        dueHasTime: true,
         children: [n({ id: 3, type: NodeType.TASK, title: 'Sketch', bucketId: 12 })],
       }),
       n({
@@ -44,10 +46,11 @@ describe('buildTree', () => {
         title: 'Ship',
         // 2026-04-01 17:00 Prague (summer time, UTC+2)
         dueDate: new Date('2026-04-01T15:00:00Z'),
+        dueHasTime: true,
         repeatMode: RepeatMode.WEEKLY,
         repeatAfter: 1,
         repeatWeekdays: '1,5',
-        repeatUntil: new Date('2026-05-01T15:00:00Z'),
+        repeatUntil: new Date('2026-05-01T12:00:00Z'),
         repeatResetSubtasks: false,
       }),
       n({ id: 5, type: NodeType.TASK, title: 'Old', isArchived: true }),
@@ -88,7 +91,7 @@ describe('buildTree', () => {
     expect(design.start).toEqual({ day: 0, time: '09:30' });
     expect(design.due).toEqual({ day: 2, time: '17:00' });
     expect(ship.due).toEqual({ day: 22, time: '17:00' });
-    expect(ship.repeatUntil).toEqual({ day: 52, time: '17:00' });
+    expect(ship.repeatUntil).toEqual({ day: 52, time: '12:00' });
     expect(ship).toMatchObject({ repeatMode: RepeatMode.WEEKLY, repeatAfter: 1, repeatWeekdays: '1,5' });
     expect(ship.repeatResetSubtasks).toBe(false);
   });
@@ -135,14 +138,22 @@ describe('plan', () => {
           id: 1,
           type: NodeType.TASK,
           title: 'Root',
-          dueDate: new Date('2026-03-10T08:30:00Z'), // 09:30 Prague
-          children: [n({ id: 2, type: NodeType.TASK, title: 'Later', dueDate: new Date('2026-03-12T16:00:00Z') })],
+          dueDate: new Date('2026-03-10T12:00:00Z'), // a whole day
+          children: [
+            n({
+              id: 2,
+              type: NodeType.TASK,
+              title: 'Later',
+              dueDate: new Date('2026-03-12T16:00:00Z'),
+              dueHasTime: true,
+            }),
+          ],
         }),
       ),
     );
     // Start on 2026-03-28: the second date (+2 days) is after the switch to summer time.
     const planned = plan(tree, { year: 2026, month: 3, day: 28 }, 'Europe/Prague');
-    expect(planned[0].dueDate?.toISOString()).toBe('2026-03-28T08:30:00.000Z');
+    expect(planned[0].dueDate?.toISOString()).toBe('2026-03-28T12:00:00.000Z');
     expect(planned[1].dueDate?.toISOString()).toBe('2026-03-30T15:00:00.000Z');
     expect(planned[1].parent).toBe(0);
   });
@@ -161,7 +172,7 @@ describe('plan', () => {
               title: 'Timed',
               dueDate: new Date('2026-03-12T16:00:00Z'),
               dueHasTime: true,
-              startDate: new Date('2026-03-10T11:00:00Z'),
+              startDate: new Date('2026-03-10T12:00:00Z'),
               startHasTime: false,
             }),
             n({ id: 3, type: NodeType.TASK, title: 'No date', dueHasTime: true }),

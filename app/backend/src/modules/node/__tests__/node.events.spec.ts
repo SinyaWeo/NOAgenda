@@ -131,8 +131,8 @@ describe('NodeService announces changes', () => {
   describe('reschedule (Gantt)', () => {
     const d = (s: string) => new Date(s);
     const two = () => [
-      task({ id: 5, startDate: d('2026-12-01T11:00:00Z'), dueDate: d('2026-12-03T11:00:00Z') }),
-      task({ id: 6, startDate: d('2026-12-04T11:00:00Z'), dueDate: d('2026-12-05T11:00:00Z') }),
+      task({ id: 5, startDate: d('2026-12-01T12:00:00Z'), dueDate: d('2026-12-03T12:00:00Z') }),
+      task({ id: 6, startDate: d('2026-12-04T12:00:00Z'), dueDate: d('2026-12-05T12:00:00Z') }),
     ];
 
     it('writes every task in one transaction, realigns reminders only where the due date moved, and announces each', async () => {
@@ -145,17 +145,17 @@ describe('NodeService announces changes', () => {
       repo.manager.transaction.mockImplementation(async (fn: (m: object) => unknown) => fn(inner));
       await svc.reschedule(
         [
-          { id: 5, startDate: d('2026-12-02T11:00:00Z'), dueDate: d('2026-12-04T11:00:00Z') },
-          { id: 6, startDate: d('2026-12-05T11:00:00Z'), dueDate: d('2026-12-05T11:00:00Z') },
+          { id: 5, startDate: d('2026-12-02T12:00:00Z'), dueDate: d('2026-12-04T12:00:00Z') },
+          { id: 6, startDate: d('2026-12-05T12:00:00Z'), dueDate: d('2026-12-05T12:00:00Z') },
         ],
         3,
       );
       expect(repo.manager.transaction).toHaveBeenCalledTimes(1);
       expect(repo.update).toHaveBeenCalledWith(5, {
-        startDate: d('2026-12-02T11:00:00Z'),
-        dueDate: d('2026-12-04T11:00:00Z'),
+        startDate: d('2026-12-02T12:00:00Z'),
+        dueDate: d('2026-12-04T12:00:00Z'),
       });
-      expect(repo.update).toHaveBeenCalledWith(6, expect.objectContaining({ startDate: d('2026-12-05T11:00:00Z') }));
+      expect(repo.update).toHaveBeenCalledWith(6, expect.objectContaining({ startDate: d('2026-12-05T12:00:00Z') }));
       // Relative reminders are looked up for task 5 only (6 kept its due date).
       const reminderLookups = inner.query.mock.calls.filter(([sql]) => String(sql).includes('task_reminders'));
       expect(reminderLookups.length).toBeGreaterThan(0);
@@ -173,21 +173,21 @@ describe('NodeService announces changes', () => {
       const { svc, repo } = build(two());
       await expect(
         svc.reschedule([
-          { id: 5, startDate: d('2026-12-09T11:00:00Z'), dueDate: d('2026-12-03T11:00:00Z') },
-          { id: 6, startDate: null, dueDate: d('2026-12-03T11:00:00Z') },
+          { id: 5, startDate: d('2026-12-09T12:00:00Z'), dueDate: d('2026-12-03T12:00:00Z') },
+          { id: 6, startDate: null, dueDate: d('2026-12-03T12:00:00Z') },
         ]),
       ).rejects.toThrow(/start after/);
       await expect(
         svc.reschedule([
-          { id: 5, startDate: null, dueDate: d('2026-12-03T11:00:00Z') },
-          { id: 5, startDate: null, dueDate: d('2026-12-04T11:00:00Z') },
+          { id: 5, startDate: null, dueDate: d('2026-12-03T12:00:00Z') },
+          { id: 5, startDate: null, dueDate: d('2026-12-04T12:00:00Z') },
         ]),
       ).rejects.toThrow(/only once/);
       const { svc: one, repo: repo1 } = build([two()[0]]);
       await expect(
         one.reschedule([
-          { id: 5, startDate: null, dueDate: d('2026-12-03T11:00:00Z') },
-          { id: 404, startDate: null, dueDate: d('2026-12-03T11:00:00Z') },
+          { id: 5, startDate: null, dueDate: d('2026-12-03T12:00:00Z') },
+          { id: 404, startDate: null, dueDate: d('2026-12-03T12:00:00Z') },
         ]),
       ).rejects.toThrow(/Not Found/);
       expect(repo.update).not.toHaveBeenCalled();

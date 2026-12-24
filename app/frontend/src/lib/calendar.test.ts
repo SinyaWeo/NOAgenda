@@ -8,7 +8,6 @@ import {
 	effectiveZone,
 	monthGrid,
 	moveToDay,
-	noonOn,
 	rescheduled,
 	timeOn,
 	weekRow,
@@ -33,10 +32,6 @@ describe('day keys', () => {
 		expect(effectiveZone('UTC')).toBe('UTC');
 		expect(effectiveZone('Not/AZone')).toBe(effectiveZone(null));
 		expect(effectiveZone(undefined)).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
-	});
-	it('noon of a day is counted in the zone', () => {
-		expect(noonOn('2026-03-10', 'Pacific/Kiritimati').toISOString()).toBe('2026-03-09T22:00:00.000Z');
-		expect(noonOn('2026-03-29', 'Europe/Prague').toISOString()).toBe('2026-03-29T10:00:00.000Z');
 	});
 });
 
@@ -63,26 +58,43 @@ describe('grids', () => {
 
 describe('moving to another day', () => {
 	it('keeps the time of day in the zone', () => {
-		const out = moveToDay('2026-11-16T08:30:00Z', '2026-11-20', 'Europe/Prague');
+		const out = moveToDay('2026-11-16T08:30:00Z', true, '2026-11-20', 'Europe/Prague');
 		expect(out.toISOString()).toBe('2026-11-20T08:30:00.000Z');
 	});
 	it('keeps the local time across a clock change', () => {
 		// 09:00 Prague on 2026-03-24 (+01:00) moved past 2026-03-29 (+02:00) is 09:00 local = 07:00Z
-		const out = moveToDay('2026-03-24T08:00:00Z', '2026-03-31', 'Europe/Prague');
+		const out = moveToDay('2026-03-24T08:00:00Z', true, '2026-03-31', 'Europe/Prague');
 		expect(out.toISOString()).toBe('2026-03-31T07:00:00.000Z');
 	});
 	it('moves the start date by the same number of days', () => {
 		const out = rescheduled(
-			{ dueDate: '2026-11-16T09:00:00Z', startDate: '2026-11-14T09:00:00Z' },
+			{
+				dueDate: '2026-11-16T09:00:00Z',
+				dueHasTime: true,
+				startDate: '2026-11-14T09:00:00Z',
+				startHasTime: true
+			},
 			'2026-11-20',
 			'UTC'
 		);
 		expect(out).toEqual({ dueDate: '2026-11-20T09:00:00.000Z', startDate: '2026-11-18T09:00:00.000Z' });
 	});
 	it('leaves out the start date when there is none', () => {
-		expect(rescheduled({ dueDate: '2026-11-16T09:00:00Z' }, '2026-11-17', 'UTC')).toEqual({
+		expect(rescheduled({ dueDate: '2026-11-16T09:00:00Z', dueHasTime: true }, '2026-11-17', 'UTC')).toEqual({
 			dueDate: '2026-11-17T09:00:00.000Z'
 		});
+	});
+	it('a whole day goes to exactly the day it is dropped on, a timed start keeps its time', () => {
+		for (const zone of ['Pacific/Auckland', 'Europe/Prague', 'Pacific/Honolulu']) {
+			const task = { dueDate: '2026-11-16T12:00:00Z', startDate: '2026-11-15T12:00:00Z' };
+			expect(rescheduled(task, '2026-11-20', zone)).toEqual({
+				dueDate: '2026-11-20T12:00:00.000Z',
+				startDate: '2026-11-19T12:00:00.000Z'
+			});
+		}
+		const timed = { dueDate: '2026-11-16T12:00:00Z', startDate: '2026-11-14T20:00:00Z', startHasTime: true };
+		// 09:00 on the 15th in Auckland.
+		expect(rescheduled(timed, '2026-11-17', 'Pacific/Auckland').startDate).toBe('2026-11-15T20:00:00.000Z');
 	});
 });
 
@@ -95,10 +107,22 @@ describe('bounds and buckets', () => {
 		const m = bucketByDay(
 			[{ d: '2026-11-16T23:30:00Z' }, { d: '2026-11-16T10:00:00Z' }],
 			(x) => x.d,
+			() => true,
 			'Europe/Prague'
 		);
 		expect(m.get('2026-11-17')).toHaveLength(1);
 		expect(m.get('2026-11-16')).toHaveLength(1);
+	});
+	it('buckets a whole day on its own day in every zone', () => {
+		for (const zone of ['Pacific/Kiritimati', 'Pacific/Pago_Pago']) {
+			const m = bucketByDay(
+				['2026-11-16T12:00:00Z'],
+				(x) => x,
+				() => false,
+				zone
+			);
+			expect([...m.keys()]).toEqual(['2026-11-16']);
+		}
 	});
 });
 

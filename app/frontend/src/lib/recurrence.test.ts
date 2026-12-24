@@ -4,7 +4,7 @@ const showToast = vi.fn();
 vi.mock('#lib/toast.svelte.js', () => ({ showToast: (...a: unknown[]) => showToast(...a) }));
 vi.mock('#lib/i18n/index.js', () => ({
 	t: (key: string, params?: Record<string, unknown>) => `${key}:${params?.date ?? ''}`,
-	fmt: { date: (d: string) => `D(${d})` }
+	fmt: { date: (d: string) => `D(${d})`, day: (d: string) => `D(${d})` }
 }));
 
 import { announceRecurrence, cycleOf, statusFields } from './recurrence';

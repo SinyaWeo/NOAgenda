@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('#lib/i18n/index.js', () => ({
 	locale: { current: 'en' },
-	fmt: { date: (d: string) => `D(${d})` },
+	fmt: { day: (d: string) => `D(${d})` },
 	t: (key: string, params?: Record<string, unknown>) => (params ? `${key}:${JSON.stringify(params)}` : key)
 }));
 
@@ -16,15 +16,13 @@ import {
 	weekdayName
 } from './repeat';
 
-const ZONE = 'Europe/Prague';
-
 describe('repeat form', () => {
 	beforeEach(() => vi.clearAllMocks());
 
 	it('a task that does not repeat gives the empty form, and clearing sends nulls for every field', () => {
-		expect(formFromTask({ repeatAfter: null }, ZONE)).toEqual(emptyRepeat());
-		expect(formFromTask({ repeatAfter: 0, repeatMode: 'weekly' }, ZONE)).toEqual(emptyRepeat());
-		expect(repeatPayload(emptyRepeat(), ZONE)).toEqual({
+		expect(formFromTask({ repeatAfter: null })).toEqual(emptyRepeat());
+		expect(formFromTask({ repeatAfter: 0, repeatMode: 'weekly' })).toEqual(emptyRepeat());
+		expect(repeatPayload(emptyRepeat())).toEqual({
 			repeatAfter: null,
 			repeatMode: null,
 			repeatWeekdays: null,
@@ -35,16 +33,13 @@ describe('repeat form', () => {
 	});
 
 	it('reads a weekly task with an end date and writes the same rule back', () => {
-		const form = formFromTask(
-			{
-				repeatAfter: 2,
-				repeatMode: 'weekly',
-				repeatWeekdays: '5,1,3',
-				repeatUntil: '2030-12-31T11:00:00.000Z', // noon in Prague
-				repeatCount: null
-			},
-			ZONE
-		);
+		const form = formFromTask({
+			repeatAfter: 2,
+			repeatMode: 'weekly',
+			repeatWeekdays: '5,1,3',
+			repeatUntil: '2030-12-31T12:00:00.000Z',
+			repeatCount: null
+		});
 		expect(form).toMatchObject({
 			kind: 'weekly',
 			every: 2,
@@ -52,41 +47,38 @@ describe('repeat form', () => {
 			end: 'until',
 			until: '2030-12-31'
 		});
-		const payload = repeatPayload(form, ZONE);
+		const payload = repeatPayload(form);
 		expect(payload).toMatchObject({
 			repeatAfter: 2,
 			repeatMode: 'weekly',
 			repeatWeekdays: '1,3,5',
 			repeatCount: null
 		});
-		expect(payload.repeatUntil).toBe('2030-12-31T11:00:00.000Z');
+		expect(payload.repeatUntil).toBe('2030-12-31T12:00:00.000Z');
 	});
 
 	it('resets subtasks unless the task opts out, and sends the choice back', () => {
-		expect(formFromTask({ repeatAfter: 1 }, ZONE).resetSubtasks).toBe(true);
-		const form = formFromTask({ repeatAfter: 1, repeatResetSubtasks: false }, ZONE);
+		expect(formFromTask({ repeatAfter: 1 }).resetSubtasks).toBe(true);
+		const form = formFromTask({ repeatAfter: 1, repeatResetSubtasks: false });
 		expect(form.resetSubtasks).toBe(false);
-		expect(repeatPayload(form, ZONE).repeatResetSubtasks).toBe(false);
-		expect(repeatPayload({ ...form, kind: 'none' }, ZONE).repeatResetSubtasks).toBe(true);
+		expect(repeatPayload(form).repeatResetSubtasks).toBe(false);
+		expect(repeatPayload({ ...form, kind: 'none' }).repeatResetSubtasks).toBe(true);
 	});
 
 	it('a count wins over an end date, and unknown or missing modes read as plain days', () => {
 		expect(
-			formFromTask(
-				{
-					repeatAfter: 3,
-					repeatMode: 'default',
-					repeatCount: 4,
-					repeatUntil: '2030-01-01T00:00:00Z'
-				},
-				ZONE
-			)
+			formFromTask({
+				repeatAfter: 3,
+				repeatMode: 'default',
+				repeatCount: 4,
+				repeatUntil: '2030-01-01T00:00:00Z'
+			})
 		).toMatchObject({
 			end: 'count',
 			count: 4
 		});
-		expect(formFromTask({ repeatAfter: 3, repeatMode: 'someday' }, ZONE).kind).toBe('default');
-		expect(formFromTask({ repeatAfter: 3, repeatMode: null }, ZONE).kind).toBe('default');
+		expect(formFromTask({ repeatAfter: 3, repeatMode: 'someday' }).kind).toBe('default');
+		expect(formFromTask({ repeatAfter: 3, repeatMode: null }).kind).toBe('default');
 	});
 
 	it('a rule that ends both by count and by date keeps both, until another end is chosen', () => {
@@ -94,28 +86,28 @@ describe('repeat form', () => {
 			repeatAfter: 1,
 			repeatMode: 'default',
 			repeatCount: 4,
-			repeatUntil: '2030-01-01T11:00:00Z'
+			repeatUntil: '2030-01-01T12:00:00Z'
 		};
-		const form = formFromTask(task, ZONE);
-		expect(repeatPayload(form, ZONE)).toMatchObject({
+		const form = formFromTask(task);
+		expect(repeatPayload(form)).toMatchObject({
 			repeatCount: 4,
 			repeatUntil: expect.stringMatching(/^2030-01-01T/) as string
 		});
-		expect(repeatPayload({ ...form, end: 'never' }, ZONE)).toMatchObject({
+		expect(repeatPayload({ ...form, end: 'never' })).toMatchObject({
 			repeatCount: null,
 			repeatUntil: null
 		});
-		expect(repeatPayload({ ...form, end: 'until' }, ZONE).repeatCount).toBeNull();
+		expect(repeatPayload({ ...form, end: 'until' }).repeatCount).toBeNull();
 	});
 
 	it('only the weekly rule sends weekdays, and the interval is a whole number of at least 1', () => {
 		const form = { ...emptyRepeat(), kind: 'monthly' as const, every: 0, weekdays: [1, 2] };
-		expect(repeatPayload(form, ZONE)).toMatchObject({ repeatAfter: 1, repeatWeekdays: null });
-		expect(repeatPayload({ ...form, kind: 'weekly', every: 2.7 }, ZONE)).toMatchObject({
+		expect(repeatPayload(form)).toMatchObject({ repeatAfter: 1, repeatWeekdays: null });
+		expect(repeatPayload({ ...form, kind: 'weekly', every: 2.7 })).toMatchObject({
 			repeatAfter: 2,
 			repeatWeekdays: '1,2'
 		});
-		expect(repeatPayload({ ...form, end: 'count', count: 0 }, ZONE).repeatCount).toBe(1);
+		expect(repeatPayload({ ...form, end: 'count', count: 0 }).repeatCount).toBe(1);
 	});
 
 	it('weekday helpers', () => {

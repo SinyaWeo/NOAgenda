@@ -10,6 +10,7 @@
 		dayBounds,
 		dayKey,
 		dayKeyOf,
+		dayOf,
 		keyParts,
 		keyToDate,
 		monthGrid,
@@ -63,7 +64,7 @@
 	const title = $derived(
 		mode === 'month'
 			? fmt.monthYear(keyToDate(dayKey(keyParts(focus).year, keyParts(focus).month, 1)))
-			: `${fmt.date(keyToDate(days[0]))} – ${fmt.date(keyToDate(days[6]))}`
+			: `${fmt.day(keyToDate(days[0]))} – ${fmt.day(keyToDate(days[6]))}`
 	);
 	const headers = $derived(weekRow(todayKey, weekStart).map((k) => fmt.weekdayShort(keyToDate(k))));
 
@@ -130,7 +131,7 @@
 				occurrence
 			}))
 		];
-		const days = bucketByDay(entries, (e) => e.date, zone);
+		const days = bucketByDay(entries, (e) => e.date, timed, zone);
 		for (const [key, list] of days)
 			days.set(
 				key,
@@ -185,7 +186,7 @@
 		e.preventDefault();
 		const task = tasks.find((x) => x.id === draggingId);
 		onDragEnd();
-		if (!task?.dueDate || dayKeyOf(task.dueDate, zone) === key) return;
+		if (!task?.dueDate || dayOf(task.dueDate, task.dueHasTime, zone) === key) return;
 		try {
 			const updated = await apiPutAuth<Task>(`/tasks/${task.id}`, rescheduled(task, key, zone));
 			tasks = tasks.map((x) => (x.id === task.id ? updated : x));
@@ -274,7 +275,7 @@
 		{#each agendaDays as key (key)}
 			{const entries = $derived(byDay.get(key) ?? [])}
 			<section class={['calendar-agenda-day', { 'calendar-day-today': key === todayKey }]}>
-				<h3 class="calendar-agenda-date">{fmt.dateLong(keyToDate(key))}</h3>
+				<h3 class="calendar-agenda-date">{fmt.dayLong(keyToDate(key))}</h3>
 				{#each entries as entry (entry.kind + entry.id + entry.date)}
 					{@render chip(entry)}
 				{:else}
@@ -305,7 +306,7 @@
 				]}
 				role="gridcell"
 				tabindex="-1"
-				aria-label={fmt.dateLong(keyToDate(key))}
+				aria-label={fmt.dayLong(keyToDate(key))}
 				ondragover={(e) => onDragOver(e, key)}
 				ondragleave={(e) => {
 					if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) overDay = null;

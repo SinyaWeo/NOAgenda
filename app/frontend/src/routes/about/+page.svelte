@@ -84,7 +84,7 @@
 					<span
 						class="absolute -start-1.5 mt-1.5 h-3 w-3 rounded-full border border-white bg-gray-300 dark:border-gray-900 dark:bg-gray-600"
 					></span>
-					<time class="text-sm text-gray-500 dark:text-gray-400">{fmt.date(entry.date)}</time>
+					<time class="text-sm text-gray-500 dark:text-gray-400">{fmt.day(entry.date)}</time>
 					<h3 class="text-lg font-semibold text-gray-900 dark:text-white">
 						{t(`auth.about.timeline.${entry.id}.title` as 'auth.about.license')}
 					</h3>

@@ -23,14 +23,17 @@ function current(): Formatters {
 }
 
 /**
- * Dates and numbers in the current language and the user's saved time zone: `{fmt.date(task.dueDate)}`.
+ * Dates and numbers in the current language and the user's saved time zone: `{fmt.date(task.createdAt)}`.
+ * A task's or project's date may be a whole day, which no zone moves: `formatTaskDate` (lib/dates.ts) or `fmt.day`.
  * Reactive like `t`: each call reads the current language and time zone.
  */
 export const fmt: Formatters = {
 	date: (v) => current().date(v),
+	day: (v) => current().day(v),
 	dateTime: (v) => current().dateTime(v),
 	time: (v) => current().time(v),
 	dateLong: (v) => current().dateLong(v),
+	dayLong: (v) => current().dayLong(v),
 	number: (v) => current().number(v),
 	weekdayShort: (day) => current().weekdayShort(day),
 	monthYear: (day) => current().monthYear(day)

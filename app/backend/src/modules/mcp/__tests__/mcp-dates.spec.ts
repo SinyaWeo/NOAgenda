@@ -3,9 +3,11 @@ import { formatLocalDate, parseLocalDate } from '../mcp-dates';
 const PRAGUE = 'Europe/Prague';
 
 describe('MCP dates', () => {
-  it('a whole day is stored as noon in the user’s zone', () => {
-    expect(parseLocalDate('2030-07-01', PRAGUE)).toEqual({ iso: '2030-07-01T10:00:00.000Z', hasTime: false });
-    expect(parseLocalDate('2030-01-01', PRAGUE)).toEqual({ iso: '2030-01-01T11:00:00.000Z', hasTime: false });
+  it('a whole day is the same day in every zone', () => {
+    for (const zone of [PRAGUE, 'Pacific/Auckland', 'Pacific/Honolulu']) {
+      expect(parseLocalDate('2030-07-01', zone)).toEqual({ iso: '2030-07-01T12:00:00.000Z', hasTime: false });
+      expect(formatLocalDate('2030-07-01T12:00:00.000Z', false, zone)).toBe('2030-07-01');
+    }
   });
   it('a time is read in the user’s zone', () => {
     expect(parseLocalDate('2030-07-01T09:30', PRAGUE)).toEqual({ iso: '2030-07-01T07:30:00.000Z', hasTime: true });

@@ -1,3 +1,5 @@
+import { dateText, parseDate } from './whole-day';
+
 const IGNORED = new Set([
   'id',
   'createdAt',
@@ -20,8 +22,8 @@ export type FieldChanges = Record<string, { from: unknown; to: unknown }>;
 function comparable(value: unknown): unknown {
   if (value === undefined || value === null) return null;
   if (value instanceof Date) return value.getTime();
-  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value)) {
-    const t = Date.parse(value);
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}(T|$)/.test(value)) {
+    const t = parseDate(value).getTime();
     return Number.isNaN(t) ? value : t;
   }
   return value;
@@ -34,6 +36,21 @@ function shown(value: unknown): unknown {
   return value;
 }
 
+/** Task and project dates, with the flag that says whether they have a time (null: always a whole day). */
+const DATE_FLAGS: Record<string, string | null> = {
+  dueDate: 'dueHasTime',
+  startDate: 'startHasTime',
+  repeatUntil: null,
+};
+
+/** A date as history shows it: a whole day as "2027-03-05", so nobody reads it in a time zone. */
+function shownDate(value: unknown, field: string, row: Record<string, unknown>): unknown {
+  const date = value ? parseDate(value as string | Date) : null;
+  if (!date || Number.isNaN(date.getTime())) return shown(value);
+  const flag = DATE_FLAGS[field];
+  return dateText(date, flag !== null && !!row[flag]);
+}
+
 /** The fields of `change` that differ from `before`: `{ field: { from, to } }`. Long text is shortened for display only. */
 export function diffFields(before: object, change: object): FieldChanges {
   const out: FieldChanges = {};
@@ -42,7 +59,11 @@ export function diffFields(before: object, change: object): FieldChanges {
     if (IGNORED.has(key) || value === undefined) continue;
     const a = comparable(old[key]);
     const b = comparable(value);
-    if (a !== b && JSON.stringify(a) !== JSON.stringify(b)) out[key] = { from: shown(old[key]), to: shown(value) };
+    if (a === b || JSON.stringify(a) === JSON.stringify(b)) continue;
+    out[key] =
+      key in DATE_FLAGS
+        ? { from: shownDate(old[key], key, old), to: shownDate(value, key, { ...old, ...change }) }
+        : { from: shown(old[key]), to: shown(value) };
   }
   return out;
 }

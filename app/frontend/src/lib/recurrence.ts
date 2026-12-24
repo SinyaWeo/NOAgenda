@@ -38,6 +38,12 @@ export function announceRecurrence(
 		return true;
 	}
 	if (!updated.dueDate) return false;
-	showToast(t('tasks.repeat.nextCycle', { date: fmt.date(updated.dueDate) }), 'success', 5000);
+	showToast(
+		t('tasks.repeat.nextCycle', {
+			date: updated.dueHasTime ? fmt.date(updated.dueDate) : fmt.day(updated.dueDate)
+		}),
+		'success',
+		5000
+	);
 	return true;
 }

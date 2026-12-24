@@ -93,16 +93,16 @@ describe('the zone of the series', () => {
 });
 
 describe('whole-day tasks are due until the day ends', () => {
-  const daily = task({ repeatMode: RepeatMode.DEFAULT, dueDate: d('2027-05-09T10:00:00Z') });
+  const daily = task({ repeatMode: RepeatMode.DEFAULT, dueDate: d('2027-05-09T12:00:00Z') });
   it.each(['2027-05-10T08:00:00Z', '2027-05-10T12:00:00Z', '2027-05-10T21:00:00Z'])(
     'an overdue one completed at %s is due today',
-    (now) => expect(nextOccurrence(daily, d(now), PRAGUE)?.dueDate).toEqual(d('2027-05-10T10:00:00Z')),
+    (now) => expect(nextOccurrence(daily, d(now), PRAGUE)?.dueDate).toEqual(d('2027-05-10T12:00:00Z')),
   );
   it('and tomorrow once today is over', () => {
-    expect(nextOccurrence(daily, d('2027-05-10T22:30:00Z'), PRAGUE)?.dueDate).toEqual(d('2027-05-11T10:00:00Z'));
+    expect(nextOccurrence(daily, d('2027-05-10T22:30:00Z'), PRAGUE)?.dueDate).toEqual(d('2027-05-11T12:00:00Z'));
   });
   it('one completed on its day goes to the next', () => {
-    expect(nextOccurrence(daily, d('2027-05-09T06:00:00Z'), PRAGUE)?.dueDate).toEqual(d('2027-05-10T10:00:00Z'));
+    expect(nextOccurrence(daily, d('2027-05-09T06:00:00Z'), PRAGUE)?.dueDate).toEqual(d('2027-05-10T12:00:00Z'));
   });
 });
 
@@ -111,6 +111,7 @@ it('the start date keeps its time of day across a clock change', () => {
     repeatMode: RepeatMode.DEFAULT,
     dueHasTime: true,
     dueDate: d('2027-03-27T09:00:00Z'), // 10:00 CET
+    startHasTime: true,
     startDate: d('2027-03-26T08:00:00Z'), // 09:00 CET the day before
   });
   const next = nextOccurrence({ ...t, repeatAfter: 2 } as Node, d('2027-03-27T09:00:00Z'), PRAGUE);
@@ -124,8 +125,8 @@ describe('isOnTime', () => {
   it('a timed task by its time, a whole-day one by the end of its day in the series zone', () => {
     expect(on('2027-05-10T18:00:00Z', true, '2027-05-10T18:00:00Z')).toBe(true);
     expect(on('2027-05-10T18:00:00Z', true, '2027-05-11T05:00:00Z')).toBe(false);
-    expect(on('2027-05-10T10:00:00Z', false, '2027-05-10T21:59:00Z')).toBe(true);
-    expect(on('2027-05-10T10:00:00Z', false, '2027-05-10T22:01:00Z')).toBe(false);
+    expect(on('2027-05-10T12:00:00Z', false, '2027-05-10T21:59:00Z')).toBe(true);
+    expect(on('2027-05-10T12:00:00Z', false, '2027-05-10T22:01:00Z')).toBe(false);
     expect(isOnTime({ dueDate: undefined, dueHasTime: false }, d('2027-05-10T10:00:00Z'), 'UTC')).toBe(true);
   });
 });

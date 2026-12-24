@@ -18,6 +18,7 @@ export interface CompletionHistory {
     id: number;
     completedAt: Date;
     dueDate: Date | null;
+    dueHasTime: boolean;
     /** Finished in time. */
     onTime: boolean;
     completedBy: number | null;
@@ -71,6 +72,7 @@ export class TaskCompletionService {
         id: r.id,
         completedAt: r.completedAt,
         dueDate: r.dueDate ?? null,
+        dueHasTime: !!r.dueHasTime,
         onTime: wasOnTime(r),
         completedBy: r.completedBy ?? null,
         itemsDone: r.itemsDone ?? null,
@@ -80,17 +82,13 @@ export class TaskCompletionService {
   }
 }
 
-/**
- * Was this cycle finished in time? Judged when it was completed, in the task's own zone (`isOnTime`). Rows from
- * before that was kept only have the due date: they get until 12 hours after it, the end of a whole day.
- */
-export function wasOnTime(r: Pick<TaskCompletion, 'completedAt' | 'dueDate' | 'onTime'>): boolean {
-  if (r.onTime != null) return r.onTime;
-  return !r.dueDate || new Date(r.completedAt).getTime() <= new Date(r.dueDate).getTime() + 12 * 3600_000;
+/** Was this cycle finished in time? Judged when it was completed, in the task's own zone (`isOnTime`). */
+export function wasOnTime(r: Pick<TaskCompletion, 'onTime'>): boolean {
+  return r.onTime !== false;
 }
 
 /** How many of the latest completions in a row were on time (rows newest first). */
-export function streakOf(rows: Pick<TaskCompletion, 'completedAt' | 'dueDate' | 'onTime'>[]): number {
+export function streakOf(rows: Pick<TaskCompletion, 'onTime'>[]): number {
   const late = rows.findIndex((r) => !wasOnTime(r));
   return late < 0 ? rows.length : late;
 }

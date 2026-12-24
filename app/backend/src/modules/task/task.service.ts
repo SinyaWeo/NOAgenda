@@ -45,6 +45,7 @@ export interface TaskOccurrence {
   dueDate: Date;
   /** Each cycle keeps the task's time of day. */
   dueHasTime: boolean;
+  startHasTime: boolean;
   startDate: Date | null;
   status: NodeStatus | null;
   priority: number | null;
@@ -143,6 +144,7 @@ export class TaskService {
           title: t.title ?? null,
           dueDate: o.dueDate,
           dueHasTime: !!t.dueHasTime,
+          startHasTime: !!t.startHasTime,
           startDate: o.startDate ?? null,
           status: t.status ?? null,
           priority: t.priority ?? null,

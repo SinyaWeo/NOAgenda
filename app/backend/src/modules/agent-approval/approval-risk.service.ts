@@ -6,6 +6,8 @@ import type { AuthRequest } from '../../common/auth-user';
 import { usesLimitedToken } from '../../common/request-context';
 import { sqlRunner } from '../../common/sql';
 import { sha256 } from '../../common/tokens';
+import { dateText, parseDate, toWholeDay } from '../../common/whole-day';
+import { safeTimeZone } from '../../common/zoned-time';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import { Node, NodeType } from '../node/node.entity';
 import { normalizeParentRefs } from '../node/node-payload';
@@ -72,7 +74,8 @@ const clip = (v: unknown) =>
   typeof v === 'string' && v.length > MAX_FIELD_TEXT ? `${v.slice(0, MAX_FIELD_TEXT)}…` : v;
 /** Whether `after` holds someone `before` does not. */
 const addsTo = (after: Set<number>, before: Set<number>) => [...after].some((id) => !before.has(id));
-const iso = (d: Date | null | undefined) => (d ? new Date(d).toISOString() : null);
+/** A date in the summary: a whole day as "2027-03-05", a timed one as the instant. */
+const when = (d: Date | null | undefined, hasTime: boolean) => (d ? dateText(new Date(d), hasTime) : null);
 
 /**
  * Whether an API token's request to a route marked @NeedsApproval() is risky, and what its owner must be shown to
@@ -347,7 +350,9 @@ export class ApprovalRiskService {
     if (ids.some((id) => id === null)) return null;
     const tasks = await this.visible(userId, ids as number[]);
     const byId = new Map(tasks.map((t) => [t.id, t]));
-    const date = (v: unknown) => (typeof v === 'string' ? v : null);
+    const zone = await this.timeZone(userId);
+    const newDate = (v: unknown, hasTime: boolean) =>
+      typeof v === 'string' ? when(hasTime ? parseDate(v) : toWholeDay(v, zone), hasTime) : null;
     return {
       kind: 'bulk',
       summary: {
@@ -359,8 +364,8 @@ export class ApprovalRiskService {
           return {
             id: t.id,
             title: titleOf(t),
-            from: { start: iso(t.startDate), due: iso(t.dueDate) },
-            to: { start: date(c.startDate), due: date(c.dueDate) },
+            from: { start: when(t.startDate, t.startHasTime), due: when(t.dueDate, t.dueHasTime) },
+            to: { start: newDate(c.startDate, t.startHasTime), due: newDate(c.dueDate, t.dueHasTime) },
           };
         }),
       },
@@ -478,6 +483,14 @@ export class ApprovalRiskService {
       tasks.map((t) => t.id),
     );
     for (const r of rows) people.add(Number(r.userId));
+  }
+
+  private async timeZone(userId: number): Promise<string> {
+    const [user] = await sqlRunner(this.nodes.manager)<{ timezone: string | null }>(
+      'SELECT timezone FROM users WHERE id = ?',
+      [userId],
+    );
+    return safeTimeZone(user?.timezone);
   }
 
   private item(n: Node): { id: number; type: string; title: string } {

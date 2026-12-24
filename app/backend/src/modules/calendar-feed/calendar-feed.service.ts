@@ -10,7 +10,8 @@ import { MailService } from '../mail/mail.service';
 import { mfaMissingSql } from '../mfa/mfa-policy';
 import { randomToken, sha256 } from '../../common/tokens';
 import { sqlRunner } from '../../common/sql';
-import { safeTimeZone, fromZoned, toZoned } from '../../common/zoned-time';
+import { dayDiff, safeTimeZone, fromZoned, toZoned } from '../../common/zoned-time';
+import { dayOf } from '../../common/whole-day';
 import { buildCalendar, type IcalDay, type IcalEvent } from '../../common/ical';
 
 /** Prefix of the raw token in a feed URL (tells it apart from API tokens). */
@@ -147,10 +148,15 @@ export class CalendarFeedService {
     if (scope) qb.andWhere('node.id IN (:...ids)', { ids: [...scope] });
     const tasks = await qb.getMany();
 
-    const day = (d: Date): IcalDay => {
-      const z = toZoned(d, timeZone);
+    const day = (d: Date, hasTime: boolean): IcalDay => {
+      const z = dayOf(d, hasTime, timeZone);
       return { year: z.year, month: z.month, day: z.day };
     };
+    /** A whole-day event up to `end`, from its start day when there is one that is not later. */
+    const span = (start: IcalDay | null, end: IcalDay) => ({
+      start: start && dayDiff(start, end) >= 0 ? start : end,
+      end,
+    });
     const describe = (t: Node) => (t.description ? t.description.slice(0, MAX_DESCRIPTION) : null);
 
     const out: IcalEvent[] = tasks.map((t) => {
@@ -168,7 +174,7 @@ export class CalendarFeedService {
         const from = start && t.startHasTime && start < due ? start : null;
         return { ...base, startAt: from ?? due, endAt: from ? due : new Date(due.getTime() + TIMED_MS) };
       }
-      return { ...base, start: day(start && start <= due ? start : due), end: day(due) };
+      return { ...base, ...span(start && day(start, !!t.startHasTime), day(due, false)) };
     });
 
     const byId = new Map(tasks.map((t) => [t.id, t]));
@@ -183,7 +189,7 @@ export class CalendarFeedService {
       if (out.length >= MAX_EVENTS) break;
       if (scope && !scope.has(o.taskId)) continue;
       if (o.status === NodeStatus.DONE) continue;
-      const d = day(o.dueDate);
+      const d = day(o.dueDate, o.dueHasTime);
       const base = {
         uid: `task-${o.taskId}-${d.year}${String(d.month).padStart(2, '0')}${String(d.day).padStart(2, '0')}@noagenda`,
         summary: o.title ?? '',
@@ -193,7 +199,7 @@ export class CalendarFeedService {
       out.push(
         o.dueHasTime
           ? { ...base, startAt: o.dueDate, endAt: new Date(o.dueDate.getTime() + TIMED_MS) }
-          : { ...base, start: o.startDate && o.startDate <= o.dueDate ? day(o.startDate) : d, end: d },
+          : { ...base, ...span(o.startDate && day(o.startDate, o.startHasTime), d) },
       );
     }
     return out;

@@ -143,18 +143,21 @@ function fieldKey(field: string): string {
 	return field.startsWith('repeat') ? 'repeat' : field;
 }
 
-function valueText(field: string, v: unknown, t: Translate, dateTime: (v: string) => string): string {
+function valueText(field: string, v: unknown, t: Translate, dateText: (v: string) => string): string {
 	if (v == null || v === '') return t('activity.noValue');
 	if (field === 'status') return t(k(`common.status.${text(v)}`));
 	if (field === 'priority') return t(k(`common.priority.${text(v)}`));
-	if (DATE_FIELDS.has(field)) return dateTime(text(v));
+	if (DATE_FIELDS.has(field)) return dateText(text(v));
 	if (field === 'percentDone') return `${text(v)} %`;
 	if (field === 'parentId') return `#${text(v)}`;
 	return text(v);
 }
 
-/** The field-by-field details of an edit ("Priority: Low → High"). Empty for entries that say it all in the sentence. */
-export function changeLines(e: ActivityEntry, t: Translate, dateTime: (v: string) => string): string[] {
+/**
+ * The field-by-field details of an edit ("Priority: Low → High"). Empty for entries that say it all in the sentence.
+ * `dateText` is `formatDateText`: whole days come as "2026-11-16".
+ */
+export function changeLines(e: ActivityEntry, t: Translate, dateText: (v: string) => string): string[] {
 	if (e.action === 'project.owner_changed') {
 		const reason = text(e.changes?.reason);
 		return reason ? [t('activity.reason', { reason })] : [];
@@ -166,7 +169,7 @@ export function changeLines(e: ActivityEntry, t: Translate, dateTime: (v: string
 		const link = e.changes?.link as { prefix?: unknown; expiresAt?: unknown } | undefined;
 		const lines = link?.prefix ? [t('activity.shareLink.prefix', { prefix: text(link.prefix) })] : [];
 		if (link?.expiresAt)
-			lines.push(t('activity.shareLink.expires', { date: dateTime(text(link.expiresAt)) }));
+			lines.push(t('activity.shareLink.expires', { date: dateText(text(link.expiresAt)) }));
 		return lines;
 	}
 	if (!e.action.endsWith('.updated') || !e.changes) return [];
@@ -187,8 +190,8 @@ export function changeLines(e: ActivityEntry, t: Translate, dateTime: (v: string
 		lines.push(
 			t('activity.change', {
 				field: name,
-				from: valueText(field, value.from, t, dateTime),
-				to: valueText(field, value.to, t, dateTime)
+				from: valueText(field, value.from, t, dateText),
+				to: valueText(field, value.to, t, dateText)
 			})
 		);
 	}

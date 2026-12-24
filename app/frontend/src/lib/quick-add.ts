@@ -3,7 +3,7 @@ import {
 	dayKey,
 	dayKeyOf,
 	keyParts,
-	noonOn,
+	keyToDate,
 	timeOn,
 	weekdayOfKey,
 	type DayKey
@@ -386,7 +386,7 @@ export function parseQuickAdd(line: string, ctx: QuickAddContext): QuickAddResul
 	const due = s.day
 		? clock
 			? timeOn(s.day, clock.hour, clock.minute, ctx.timeZone)
-			: noonOn(s.day, ctx.timeZone)
+			: keyToDate(s.day)
 		: null;
 
 	const title = words

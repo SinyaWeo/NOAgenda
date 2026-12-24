@@ -83,7 +83,9 @@
 				<li class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
 					<span>{fmt.dateTime(c.completedAt)}</span>
 					{#if c.dueDate}<span class="text-xs text-gray-500 dark:text-gray-400">
-							({t('tasks.repeat.history.dueFor', { date: fmt.date(c.dueDate) })})
+							({t('tasks.repeat.history.dueFor', {
+								date: c.dueHasTime ? fmt.date(c.dueDate) : fmt.day(c.dueDate)
+							})})
 						</span>{/if}
 					{#if c.itemsTotal != null}<span class="text-xs text-gray-700 dark:text-gray-300">
 							{t('tasks.repeat.history.items', { done: c.itemsDone ?? 0, total: c.itemsTotal })}

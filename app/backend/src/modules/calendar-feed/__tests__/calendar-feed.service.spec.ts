@@ -101,16 +101,15 @@ describe('CalendarFeedService', () => {
     expect(repo.update).toHaveBeenLastCalledWith(1, { suspendedAt: null });
   });
 
-  it('render lists visible open tasks as all-day events in the owner zone', async () => {
+  it('render lists visible open tasks as all-day events on their own day in every zone', async () => {
     const { svc, qb, repo } = build({
       tasks: [
         {
           id: 7,
           title: 'Pay rent',
           description: 'Bank',
-          // 23:30 UTC is already the next day in Prague.
-          dueDate: new Date('2026-12-01T23:30:00Z'),
-          startDate: new Date('2026-11-30T11:00:00Z'),
+          dueDate: new Date('2026-12-02T12:00:00Z'),
+          startDate: new Date('2026-11-30T12:00:00Z'),
           updatedAt: new Date('2026-11-20T08:00:00Z'),
         },
       ],
@@ -169,7 +168,7 @@ describe('CalendarFeedService', () => {
         {
           id: 3,
           title: 'Mixed',
-          startDate: new Date('2026-12-01T11:00:00Z'),
+          startDate: new Date('2026-12-01T12:00:00Z'),
           startHasTime: false,
           dueDate: new Date('2026-12-07T15:00:00Z'),
           dueHasTime: true,

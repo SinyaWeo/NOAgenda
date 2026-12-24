@@ -1,26 +1,30 @@
-import { dayBounds, dayKey, dayKeyOf, noonOn, timeOfDay, timeOn } from '#lib/calendar.js';
+import { dayBounds, dayKey, dayKeyOf, dayOf, keyToDate, timeOfDay, timeOn } from '#lib/calendar.js';
 import { fmt } from '#lib/i18n/index.js';
 import type { ProjectDeadline, Task } from '#lib/types.js';
 
 /**
  * Date-only form fields ("2026-11-16") <-> the ISO timestamps the API stores.
  *
- * A picked day is stored as noon of that day in the user's profile zone (`userTimeZone()`), and read back
- * in the same zone. The backend works out repeat dates ("same weekday", "until") in that zone too, so
- * both sides agree on the day even when the browser sits in a zone far away from the profile's.
+ * A picked day is a calendar day, the same one for everybody: it is stored as noon UTC of that day and read back in
+ * UTC (the backend's `common/whole-day.ts`). Only a date with a time is an instant, read in the user's profile zone
+ * (`userTimeZone()`).
  */
-export function dateInputToIso(value: string | null | undefined, timeZone: string): string | null {
+export function dateInputToIso(value: string | null | undefined): string | null {
 	if (!value) return null;
 	const [y, m, d] = value.split('-').map(Number);
 	if (!y || !m || !d) return null;
-	return noonOn(dayKey(y, m, d), timeZone).toISOString();
+	return keyToDate(dayKey(y, m, d)).toISOString();
 }
 
-export function isoToDateInput(iso: string | null | undefined, timeZone: string): string {
+export function isoToDateInput(
+	iso: string | null | undefined,
+	hasTime: boolean | undefined,
+	timeZone: string
+): string {
 	if (!iso) return '';
 	const d = new Date(iso);
 	if (Number.isNaN(d.getTime())) return '';
-	return dayKeyOf(d, timeZone);
+	return dayOf(d, hasTime, timeZone);
 }
 
 /**
@@ -32,17 +36,17 @@ export function isSaneDay(day: string): boolean {
 	return year >= 1900 && year <= 2200;
 }
 
-/** A picked day plus an optional "HH:MM": that wall-clock time, or the day's noon (a whole day) without one. */
+/** A picked day plus an optional "HH:MM": that wall-clock time, or the whole day without one. */
 export function dateTimeToIso(
 	day: string | null | undefined,
 	time: string | null | undefined,
 	timeZone: string
 ): { iso: string | null; hasTime: boolean } {
-	const iso = dateInputToIso(day, timeZone);
+	const iso = dateInputToIso(day);
 	const m = /^(\d{1,2}):(\d{2})$/.exec(time ?? '');
 	if (!iso || !m || Number(m[1]) > 23 || Number(m[2]) > 59) return { iso, hasTime: false };
 	return {
-		iso: timeOn(dayKeyOf(iso, timeZone), Number(m[1]), Number(m[2]), timeZone).toISOString(),
+		iso: timeOn(dayKeyOf(iso, 'UTC'), Number(m[1]), Number(m[2]), timeZone).toISOString(),
 		hasTime: true
 	};
 }
@@ -58,7 +62,12 @@ export function isoToTimeInput(iso: string | null | undefined, timeZone: string)
 
 /** A task's date as text: with its time when it has one, otherwise just the day. */
 export function formatTaskDate(value: string | null | undefined, hasTime: boolean | undefined): string {
-	return hasTime ? fmt.dateTime(value) : fmt.date(value);
+	return hasTime ? fmt.dateTime(value) : fmt.day(value);
+}
+
+/** A date from the history or an approval: "2026-11-16" is a whole day, anything else an instant. */
+export function formatDateText(value: string): string {
+	return /^\d{4}-\d{2}-\d{2}$/.test(value) ? fmt.day(value) : fmt.dateTime(value);
 }
 
 /**
@@ -73,12 +82,12 @@ export function isOverdue(
 	if (!task.dueDate || task.status === 'done') return false;
 	const due = new Date(task.dueDate);
 	if (task.dueHasTime) return due.getTime() < now.getTime();
-	return dayKeyOf(due, timeZone) < dayKeyOf(now, timeZone);
+	return dayOf(due, false, timeZone) < dayKeyOf(now, timeZone);
 }
 
 /**
  * Is a due date past a project deadline? The same rule as the API: two timed values compare as instants,
- * anything else by calendar day in `timeZone` (a whole-day date lasts until its day ends).
+ * anything else by calendar day (a whole-day date lasts until its day ends).
  */
 export function exceedsDeadline(
 	due: string,
@@ -87,7 +96,7 @@ export function exceedsDeadline(
 	timeZone: string
 ): boolean {
 	if (dueHasTime && deadline.hasTime) return new Date(due).getTime() > new Date(deadline.date).getTime();
-	return dayKeyOf(due, timeZone) > dayKeyOf(deadline.date, timeZone);
+	return dayOf(due, dueHasTime, timeZone) > dayOf(deadline.date, deadline.hasTime, timeZone);
 }
 
 /** An open task due after the project deadline it lives under (it is allowed, the UI warns). */
@@ -100,12 +109,11 @@ export function pastProjectDeadline(
 }
 
 /**
- * The whole-day date fields to send for a form ("2030-01-10" values): each changed one as its noon with no time
+ * The whole-day date fields to send for a form ("2030-01-10" values): each changed one as a day with no time
  * of day, null when it was cleared; unchanged ones are left out, so they keep what they had.
  */
 export function wholeDayFields(
-	fields: Record<'startDate' | 'dueDate', { day: string; loaded?: string }>,
-	timeZone: string
+	fields: Record<'startDate' | 'dueDate', { day: string; loaded?: string }>
 ): Record<string, string | boolean | null> {
 	const out: Record<string, string | boolean | null> = {};
 	for (const [field, flag] of [
@@ -114,7 +122,7 @@ export function wholeDayFields(
 	] as const) {
 		const { day, loaded = '' } = fields[field];
 		if (day === loaded) continue;
-		out[field] = day ? dateInputToIso(day, timeZone) : null;
+		out[field] = day ? dateInputToIso(day) : null;
 		out[flag] = false;
 	}
 	return out;
@@ -126,7 +134,7 @@ export function earliestDeadline<T extends Pick<ProjectDeadline, 'date' | 'hasTi
 	timeZone: string
 ): T | null {
 	const end = (d: T) =>
-		(d.hasTime ? new Date(d.date) : dayBounds(dayKeyOf(d.date, timeZone), timeZone).end).getTime();
+		(d.hasTime ? new Date(d.date) : dayBounds(dayOf(d.date, false, timeZone), timeZone).end).getTime();
 	let best: T | null = null;
 	for (const d of deadlines) if (!best || end(d) < end(best)) best = d;
 	return best;

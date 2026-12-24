@@ -43,7 +43,8 @@ import { Notification, type NotificationType } from '../modules/notification/not
 import { ShareLink } from '../modules/share-link/share-link.entity';
 import { SHARE_TOKEN_PREFIX } from '../modules/share-link/share-link.constants';
 import { randomToken, sha256 } from '../common/tokens';
-import { addDaysZoned, dayDiff, daysBeforeAt, fromZoned, safeTimeZone, toZoned } from '../common/zoned-time';
+import { addDaysZoned, dayDiff, fromZoned, safeTimeZone, toZoned } from '../common/zoned-time';
+import { dayOf, daysBeforeAt, wholeDay } from '../common/whole-day';
 
 const PASSWORD = DEMO_PASSWORD;
 const HOUR = 60 * 60 * 1000;
@@ -284,15 +285,19 @@ async function seed(m: EntityManager): Promise<{ counts: Record<string, number>;
     return user;
   };
 
-  /** `offsetDays` from today at this wall-clock time in the user's zone (noon: how a whole-day date is stored). */
-  const wallClock = (user: User, offsetDays: number, hour = 12, minute = 0): Date => {
+  /** The whole day `offsetDays` from today in the user's zone. */
+  const dayFromNow = (user: User, offsetDays: number): Date =>
+    wholeDay(addDaysZoned(toZoned(now, safeTimeZone(user.timezone)), offsetDays));
+
+  /** `offsetDays` from today at this wall-clock time in the user's zone. */
+  const wallClock = (user: User, offsetDays: number, hour: number, minute = 0): Date => {
     const tz = safeTimeZone(user.timezone);
     return fromZoned({ ...addDaysZoned(toZoned(now, tz), offsetDays), hour, minute, second: 0, ms: 0 }, tz);
   };
-  /** Whole days from today to `date` in the user's zone. */
-  const dayOffset = (user: User, date: Date): number => {
+  /** Whole days from today in the user's zone to `date`. */
+  const dayOffset = (user: User, date: Date, hasTime = false): number => {
     const tz = safeTimeZone(user.timezone);
-    return dayDiff(toZoned(now, tz), toZoned(date, tz));
+    return dayDiff(toZoned(now, tz), dayOf(date, hasTime, tz));
   };
 
   /**
@@ -404,7 +409,7 @@ async function seed(m: EntityManager): Promise<{ counts: Record<string, number>;
       // The first open task of a shared project is due at a time of day (14:00 in the owner's zone); the rest are
       // whole days, stored as noon.
       const timed = i === 0 && !!opts.assignees && status !== NodeStatus.DONE;
-      const dueDate = wallClock(ownerUser, offset, timed ? 14 : 12);
+      const dueDate = timed ? wallClock(ownerUser, offset, 14) : dayFromNow(ownerUser, offset);
       // Every few projects the second task repeats (weekly, or at the end of each month).
       const repeat = i === 1 && opts.seedIndex % 3 === 0 && status !== NodeStatus.DONE;
       const task = await m.save(
@@ -417,7 +422,7 @@ async function seed(m: EntityManager): Promise<{ counts: Record<string, number>;
           position: (i + 1) * 1024,
           percentDone: status === NodeStatus.DONE ? 100 : status === NodeStatus.IN_PROGRESS ? 50 : 0,
           // A start date a few days before the due date, so the timeline shows real bars.
-          startDate: wallClock(ownerUser, offset - (1 + ((opts.seedIndex + i) % 6))),
+          startDate: dayFromNow(ownerUser, offset - (1 + ((opts.seedIndex + i) % 6))),
           dueDate,
           dueHasTime: timed,
           repeatMode: repeat ? (opts.seedIndex % 2 === 0 ? RepeatMode.WEEKLY : RepeatMode.MONTH_END) : undefined,
@@ -449,7 +454,12 @@ async function seed(m: EntityManager): Promise<{ counts: Record<string, number>;
     const open = tasks.filter((t) => t.status !== NodeStatus.DONE && t.dueDate);
     const upcoming = open.find((t) => (t.dueDate as Date).getTime() > now.getTime() + 2 * DAY);
     if (upcoming) {
-      const at = daysBeforeAt(upcoming.dueDate as Date, 1, '09:00', safeTimeZone(ownerUser.timezone));
+      const at = daysBeforeAt(
+        { date: upcoming.dueDate as Date, hasTime: upcoming.dueHasTime },
+        1,
+        '09:00',
+        safeTimeZone(ownerUser.timezone),
+      );
       if (at > now) await remind(upcoming, at, { daysBefore: 1, atTime: '09:00' });
     }
     const fixed = open.find((t) => t !== upcoming);
@@ -513,13 +523,13 @@ async function seed(m: EntityManager): Promise<{ counts: Record<string, number>;
     opts: { overrun?: boolean; alsoFits?: Date[] } = {},
   ): Promise<Date> {
     const user = userOf(owner);
-    const days = (list: (Date | undefined)[]) => list.filter((d): d is Date => !!d).map((d) => dayOffset(user, d));
-    const starts = days(tasks.map((t) => t.startDate));
-    const dues = days([...tasks.map((t) => t.dueDate), ...(opts.alsoFits ?? [])]);
-    const openDues = days(tasks.filter((t) => t.status !== NodeStatus.DONE).map((t) => t.dueDate));
+    const duesOf = (list: Node[]) => list.flatMap((t) => (t.dueDate ? [dayOffset(user, t.dueDate, t.dueHasTime)] : []));
+    const starts = tasks.flatMap((t) => (t.startDate ? [dayOffset(user, t.startDate, t.startHasTime)] : []));
+    const dues = [...duesOf(tasks), ...(opts.alsoFits ?? []).map((d) => dayOffset(user, d))];
+    const openDues = duesOf(tasks.filter((t) => t.status !== NodeStatus.DONE));
     const dueOffset = opts.overrun && openDues.length ? Math.max(...openDues) - 2 : Math.max(0, ...dues) + 3;
-    const startDate = wallClock(user, Math.min(dueOffset, ...starts) - 1);
-    const dueDate = wallClock(user, dueOffset);
+    const startDate = dayFromNow(user, Math.min(dueOffset, ...starts) - 1);
+    const dueDate = dayFromNow(user, dueOffset);
     await m.update(Node, { id: project.id }, { startDate, dueDate, startHasTime: false, dueHasTime: false });
     Object.assign(project, { startDate, dueDate });
     return dueDate;
@@ -696,7 +706,7 @@ async function seed(m: EntityManager): Promise<{ counts: Record<string, number>;
           status: done ? NodeStatus.DONE : NodeStatus.OPEN,
           priority: k === 1 ? 3 : 2,
           percentDone: done ? 100 : 0,
-          dueDate: k === 1 ? wallClock(user, 1) : undefined,
+          dueDate: k === 1 ? dayFromNow(user, 1) : undefined,
           dueHasTime: false,
           createdBy: user.id,
           inbox: !done,

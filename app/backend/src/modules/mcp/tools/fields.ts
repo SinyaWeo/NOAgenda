@@ -44,7 +44,7 @@ export function pageOf<T>(all: T[], pageNumber: number, limit: number) {
   return { items: all.slice(start, start + limit), page: pageNumber, total: all.length };
 }
 
-const parsed = (text: string, timeZone: string, wholeDay?: 'noon' | 'start' | 'end') => {
+const parsed = (text: string, timeZone: string, wholeDay?: 'start' | 'end') => {
   const value = parseLocalDate(text, timeZone, wholeDay);
   if (!value) throw new McpInputError(`"${text}" is not a valid date`);
   return value;

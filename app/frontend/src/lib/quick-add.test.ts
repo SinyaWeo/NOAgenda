@@ -37,7 +37,7 @@ describe('parseQuickAdd', () => {
 		]
 	};
 	const parse = (line: string, c: Partial<QuickAddContext> = {}) => parseQuickAdd(line, { ...ctx, ...c });
-	const noon = (day: string) => new Date(`${day}T11:00:00Z`).toISOString();
+	const noon = (day: string) => new Date(`${day}T12:00:00Z`).toISOString();
 
 	it('leaves a plain title alone', () => {
 		expect(parse('Buy milk')).toEqual({
@@ -129,10 +129,10 @@ describe('parseQuickAdd', () => {
 		);
 	});
 
-	it('stores noon in the user zone across a daylight-saving change', () => {
+	it('stores a whole day as that day, also on a clock change', () => {
 		// Sunday 29 March 2026: Prague moves from UTC+1 to UTC+2.
 		expect(parse('Brunch sunday', { now: new Date('2026-03-27T09:00:00Z') }).dueDate).toBe(
-			'2026-03-29T10:00:00.000Z'
+			'2026-03-29T12:00:00.000Z'
 		);
 	});
 

@@ -2,7 +2,8 @@ import { BadRequestException } from '@nestjs/common';
 import { NodeStatus, NodeType, type Node } from '../node/node.entity';
 import type { RelationKind } from '../task-relation/task-relation.entity';
 import { isSaneYear } from '../../common/is-sane-date';
-import { addDaysZoned, dayDiff, fromZoned, toZoned, type Zoned } from '../../common/zoned-time';
+import { addDaysZoned, dayDiff, fromZoned, type Zoned } from '../../common/zoned-time';
+import { dateZone, dayOf } from '../../common/whole-day';
 import {
   MAX_TEMPLATE_BYTES,
   MAX_TEMPLATE_DEPTH,
@@ -64,15 +65,18 @@ export function buildTree(input: SnapshotInput): TemplateTree {
 
   let anchor: Day | null = null;
   for (const n of nodes) {
-    for (const d of [n.startDate, n.dueDate]) {
+    for (const [d, timed] of [
+      [n.startDate, n.startHasTime],
+      [n.dueDate, n.dueHasTime],
+    ] as const) {
       if (!d) continue;
-      const z = toZoned(new Date(d), timeZone);
+      const z = dayOf(new Date(d), timed, timeZone);
       if (!anchor || dayDiff(anchor, z) < 0) anchor = z;
     }
   }
-  const rel = (d: Date | null | undefined): DayTime | undefined => {
+  const rel = (d: Date | null | undefined, timed: boolean): DayTime | undefined => {
     if (!d || !anchor) return undefined;
-    const z = toZoned(new Date(d), timeZone);
+    const z = dayOf(new Date(d), timed, timeZone);
     return { day: dayDiff(anchor, z), time: `${pad(z.hour)}:${pad(z.minute)}` };
   };
 
@@ -98,8 +102,8 @@ export function buildTree(input: SnapshotInput): TemplateTree {
       // Everything starts open, so only a placement in an open column is kept (e.g. "Backlog" vs "This week").
       if (column && column.status === NodeStatus.OPEN) out.bucket = column.index;
     }
-    const start = rel(n.startDate);
-    const due = rel(n.dueDate);
+    const start = rel(n.startDate, n.startHasTime);
+    const due = rel(n.dueDate, n.dueHasTime);
     if (start) out.start = start;
     if (due) out.due = due;
     if (start && n.startHasTime) out.startTimed = true;
@@ -108,7 +112,7 @@ export function buildTree(input: SnapshotInput): TemplateTree {
       out.repeatMode = n.repeatMode ?? null;
       out.repeatAfter = n.repeatAfter;
       out.repeatWeekdays = n.repeatWeekdays ?? null;
-      const until = rel(n.repeatUntil);
+      const until = rel(n.repeatUntil, false);
       if (until) out.repeatUntil = until;
       out.repeatCount = n.repeatCount ?? null;
     }
@@ -194,12 +198,12 @@ export interface PlannedNode {
   repeatUntil: Date | null;
 }
 
-/** The instant of a template date when the template starts on `startDay` in `timeZone`. */
-export function dateOf(at: DayTime | undefined, startDay: Day, timeZone: string): Date | null {
+/** A template date when the template starts on `startDay`: a time of day in `timeZone`, or without one a whole day. */
+export function dateOf(at: DayTime | undefined, timed: boolean, startDay: Day, timeZone: string): Date | null {
   if (!at) return null;
-  const [hour, minute] = at.time.split(':').map(Number);
+  const [hour, minute] = (timed ? at.time : '12:00').split(':').map(Number);
   const day = addDaysZoned({ ...startDay, hour: 0, minute: 0, second: 0, ms: 0 }, at.day);
-  return fromZoned({ ...day, hour: hour || 0, minute: minute || 0, second: 0, ms: 0 }, timeZone);
+  return fromZoned({ ...day, hour: hour || 0, minute: minute || 0, second: 0, ms: 0 }, dateZone(timed, timeZone));
 }
 
 /** Lay a template out on the calendar, starting on `startDay`. */
@@ -209,9 +213,9 @@ export function plan(tree: TemplateTree, startDay: Day, timeZone: string): Plann
     parent,
     project,
     node,
-    startDate: dateOf(node.start, startDay, timeZone),
-    dueDate: dateOf(node.due, startDay, timeZone),
-    repeatUntil: dateOf(node.repeatUntil, startDay, timeZone),
+    startDate: dateOf(node.start, node.startTimed === true, startDay, timeZone),
+    dueDate: dateOf(node.due, node.dueTimed === true, startDay, timeZone),
+    repeatUntil: dateOf(node.repeatUntil, false, startDay, timeZone),
   }));
 }
 

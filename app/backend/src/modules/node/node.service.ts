@@ -26,7 +26,16 @@ import {
   VISIBLE_TO_USER_SQL,
 } from './node-sql';
 import { isOnTime, isRecurring, recurrenceOnCompletion, seriesFields } from './node-recurrence';
-import { daysBeforeAt, fromZoned, safeTimeZone, shiftByDays, startsAfterDue, toZoned } from '../../common/zoned-time';
+import { fromZoned, safeTimeZone, shiftByDays, toZoned } from '../../common/zoned-time';
+import {
+  clockAsUtc,
+  dayOf,
+  daysBeforeAt,
+  parseDate,
+  startsAfterDue,
+  toWholeDay,
+  wholeDay,
+} from '../../common/whole-day';
 import { earliestDeadline, exceedsDeadline, type Deadline } from '../../common/deadline';
 import { KanbanBucket } from '../kanban-bucket/kanban-bucket.entity';
 import { Translator } from '../../i18n/translator.service';
@@ -93,8 +102,8 @@ export interface NodeFilter {
   excludeDone?: boolean;
   /** Only tasks that repeat. */
   recurringOnly?: boolean;
-  /** Only tasks past due at `now`; whole-day ones count from `dayStart`, the start of today (`overdueBounds`). */
-  overdue?: { now: Date; dayStart: Date };
+  /** Only tasks past due at `now`; whole-day ones before `today` in the user's zone (`overdueBounds`). */
+  overdue?: { now: Date; today: Date };
   /** Only nodes in this user's Inbox (created by them and not sorted yet). */
   inboxOf?: number;
 }
@@ -105,6 +114,12 @@ const MAX_TREE_DEPTH = 64;
 /** Safety ceiling for list endpoints that did not ask for a page size. */
 const MAX_LIST = 1000;
 const marks = (n: number) => Array(n).fill('?').join(',');
+
+/** The date fields of a change, as far as it has them. */
+function pickDates(data: Partial<Node>): Partial<Node> {
+  const keys = ['dueDate', 'startDate', 'repeatUntil'] as const;
+  return Object.fromEntries(keys.filter((k) => data[k] !== undefined).map((k) => [k, data[k]]));
+}
 
 @Injectable()
 export class NodeService {
@@ -158,17 +173,26 @@ export class NodeService {
       qb.andWhere('node.inbox = true AND node.createdBy = :inboxOf', { inboxOf: filter.inboxOf });
     }
     if (filter.priority !== undefined) qb.andWhere('node.priority = :priority', { priority: filter.priority });
-    if (filter.dueBefore) {
-      qb.andWhere(
-        filter.includeUndated ? '(node.dueDate IS NULL OR node.dueDate <= :dueBefore)' : 'node.dueDate <= :dueBefore',
-        { dueBefore: filter.dueBefore },
-      );
+    if (filter.dueBefore || filter.dueAfter) {
+      // Whole days are compared by the user's calendar, timed dates by the instant.
+      const zone = await this.userTimeZone(filter.userId);
+      if (filter.dueBefore) {
+        qb.andWhere(
+          `(node.dueDate <= IF(node.dueHasTime, :dueBefore, :dueBeforeDay)${filter.includeUndated ? ' OR node.dueDate IS NULL' : ''})`,
+          { dueBefore: filter.dueBefore, dueBeforeDay: clockAsUtc(filter.dueBefore, zone) },
+        );
+      }
+      if (filter.dueAfter) {
+        qb.andWhere('node.dueDate >= IF(node.dueHasTime, :dueAfter, :dueAfterDay)', {
+          dueAfter: filter.dueAfter,
+          dueAfterDay: clockAsUtc(filter.dueAfter, zone),
+        });
+      }
     }
-    if (filter.dueAfter) qb.andWhere('node.dueDate >= :dueAfter', { dueAfter: filter.dueAfter });
     if (filter.overdue) {
-      qb.andWhere('(node.dueDate < :odNow AND (node.dueHasTime = true OR node.dueDate < :odDayStart))', {
+      qb.andWhere('node.dueDate < IF(node.dueHasTime, :odNow, :odToday)', {
         odNow: filter.overdue.now,
-        odDayStart: filter.overdue.dayStart,
+        odToday: filter.overdue.today,
       });
     }
 
@@ -402,7 +426,8 @@ export class NodeService {
 
   /** `copy`: a copy of an existing node, taken as it is. */
   async create(input: Partial<Node>, actorId?: number, copy = false): Promise<Node> {
-    const data = { ...input };
+    let data = { ...input };
+    if (!copy && this.touchesSchedule(data)) data = this.wholeDays(null, data, await this.userTimeZone(actorId));
     if (!copy && data.type === NodeType.TASK && (data.dueDate || data.repeatAfter)) {
       const timeZone = await this.userTimeZone(actorId);
       this.assertDateOrder(null, data, timeZone);
@@ -549,9 +574,9 @@ export class NodeService {
 
   /** Does `data` touch the dates or the repeat rule (what `assertDateOrder` and `seriesFields` look at)? */
   private touchesSchedule(data: Partial<Node>): boolean {
-    return (['startDate', 'dueDate', 'startHasTime', 'dueHasTime', 'repeatAfter', 'repeatMode'] as const).some(
-      (key) => data[key] !== undefined,
-    );
+    return (
+      ['startDate', 'dueDate', 'startHasTime', 'dueHasTime', 'repeatAfter', 'repeatMode', 'repeatUntil'] as const
+    ).some((key) => data[key] !== undefined);
   }
 
   /**
@@ -567,11 +592,14 @@ export class NodeService {
     const existing = await this.nodeRepository.findOne({ where: { id } });
     const left = input.parentId !== undefined ? await this.projectIdsOf([id]) : null;
     // Dropping a task into a bucket sets its status first, so a "done" bucket completes a repeating task too.
-    const data = this.applyTimeFlags(existing, await this.applyBucketRules(existing, input));
-    if (existing?.type === NodeType.TASK && this.touchesSchedule(data)) {
+    let data = this.applyTimeFlags(existing, await this.applyBucketRules(existing, input));
+    if (existing && this.touchesSchedule(data)) {
       const timeZone = await this.timeZoneOf(manager, actorId);
-      this.assertDateOrder(existing, data, timeZone);
-      Object.assign(data, seriesFields(existing, data, timeZone));
+      data = this.wholeDays(existing, data, timeZone);
+      if (existing.type === NodeType.TASK) {
+        this.assertDateOrder(existing, data, timeZone);
+        Object.assign(data, seriesFields(existing, data, timeZone));
+      }
     }
     // Switching between text and checklist turns description lines into items or items into lines.
     const checklist = existing ? await this.checklistSwitch(manager, existing, data) : null;
@@ -594,7 +622,8 @@ export class NodeService {
     let cycle: CompletedCycle | null = null;
     if (existing && this.completesRepeatingTask(existing, data)) {
       // One completion at a time: the next cycle is worked out from the row as it is once it is locked.
-      const seenDue = cycleDue !== undefined ? cycleDue : (existing.dueDate ?? null);
+      let seenDue = cycleDue !== undefined ? cycleDue : (existing.dueDate ?? null);
+      if (seenDue && !existing.dueHasTime) seenDue = toWholeDay(seenDue, await this.timeZoneOf(manager, actorId));
       const result = await manager.transaction(async (m) => {
         const locked = await m.getRepository(Node).findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
         if (!locked) return null;
@@ -739,10 +768,9 @@ export class NodeService {
     return value !== false;
   }
 
-  /** What "overdue" means right now for this user: past `now`, or for a whole-day task, before today began in their zone. */
-  async overdueBounds(userId?: number, now = new Date()): Promise<{ now: Date; dayStart: Date }> {
-    const tz = await this.userTimeZone(userId);
-    return { now, dayStart: fromZoned({ ...toZoned(now, tz), hour: 0, minute: 0, second: 0, ms: 0 }, tz) };
+  /** What "overdue" means right now for this user: past `now`, or for a whole-day task, a day before their today. */
+  async overdueBounds(userId?: number, now = new Date()): Promise<{ now: Date; today: Date }> {
+    return { now, today: wholeDay(toZoned(now, await this.userTimeZone(userId))) };
   }
 
   /**
@@ -758,6 +786,33 @@ export class NodeService {
       const value = out[date] !== undefined ? out[date] : existing?.[date];
       if (!value && (out[flag] === true || (out[date] === null && existing?.[flag]))) out[flag] = false;
     }
+    return out;
+  }
+
+  /**
+   * Dates without a time of day as they are stored: a calendar day, whatever instant the client sent for it
+   * (`toWholeDay`, in the sender's zone). A flag changed on its own turns the date there is into a day, or a day into
+   * its noon in that zone. `repeatUntil` is always a day.
+   */
+  private wholeDays(existing: Node | null, data: Partial<Node>, timeZone: string): Partial<Node> {
+    const out = { ...data };
+    for (const [date, flag] of [
+      ['dueDate', 'dueHasTime'],
+      ['startDate', 'startHasTime'],
+    ] as const) {
+      const had = !!existing?.[flag];
+      const timed = out[flag] !== undefined ? !!out[flag] : had;
+      const value = out[date];
+      if (value) out[date] = timed ? parseDate(value) : toWholeDay(value, timeZone);
+      else if (value === undefined && existing?.[date] && timed !== had) {
+        const old = new Date(existing[date]);
+        const noon = { hour: 12, minute: 0, second: 0, ms: 0 };
+        out[date] = timed
+          ? fromZoned({ ...dayOf(old, false, timeZone), ...noon }, timeZone)
+          : wholeDay(toZoned(old, timeZone));
+      }
+    }
+    if (out.repeatUntil) out.repeatUntil = toWholeDay(out.repeatUntil, timeZone);
     return out;
   }
 
@@ -782,19 +837,20 @@ export class NodeService {
     items?: ChecklistCount,
   ): Promise<number> {
     const due = change.dueDate !== undefined ? change.dueDate : task.dueDate;
+    const dueHasTime = !!due && !!(change.dueHasTime ?? task.dueHasTime);
     const now = new Date();
     const onTime = isOnTime(
       {
         dueDate: due,
-        dueHasTime: change.dueHasTime ?? task.dueHasTime,
+        dueHasTime,
         repeatZone: change.repeatZone ?? task.repeatZone,
       },
       now,
       timeZone,
     );
     const result: { insertId?: number } = await m.query(
-      'INSERT INTO task_completions (nodeId, completedAt, completedBy, dueDate, onTime, itemsDone, itemsTotal) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [task.id, now, actorId ?? null, due ?? null, onTime, items?.done ?? null, items?.total ?? null],
+      'INSERT INTO task_completions (nodeId, completedAt, completedBy, dueDate, dueHasTime, onTime, itemsDone, itemsTotal) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [task.id, now, actorId ?? null, due ?? null, dueHasTime, onTime, items?.done ?? null, items?.total ?? null],
     );
     return Number(result.insertId ?? 0);
   }
@@ -848,7 +904,12 @@ export class NodeService {
       await this.moveReminder(
         m,
         r.id,
-        daysBeforeAt(new Date(r.dueDate), r.daysBefore, r.atTime, safeTimeZone(r.timezone)),
+        daysBeforeAt(
+          { date: new Date(r.dueDate), hasTime: !!Number(r.dueHasTime) },
+          r.daysBefore,
+          r.atTime,
+          safeTimeZone(r.timezone),
+        ),
       );
     }
   }
@@ -869,13 +930,14 @@ export class NodeService {
     const existing = await this.nodeRepository.find({ where: { id: In(ids) } });
     const left = data.parentId !== undefined ? await this.projectIdsOf(ids) : null;
     const zone = await this.timeZoneOf(this.nodeRepository.manager, actorId);
-    // Setting a date sets the zone of each series; it differs per task only by whether the date is new for it.
-    const series = new Map<number, Partial<Node>>();
+    // What differs per task: how a date reads (some have a time, others a whole day), and the zone of its series.
+    const own = new Map<number, Partial<Node>>();
     if (this.touchesSchedule(data)) {
       for (const n of existing) {
-        this.assertDateOrder(n, data, zone);
-        const fields = seriesFields(n, data, zone);
-        if (Object.keys(fields).length) series.set(n.id, fields);
+        const dated = this.wholeDays(n, data, zone);
+        this.assertDateOrder(n, dated, zone);
+        const fields = { ...pickDates(dated), ...seriesFields(n, dated, zone) };
+        if (Object.keys(fields).length) own.set(n.id, fields);
       }
     }
     /** What was really saved to each node (a repeating task is not left done). */
@@ -897,7 +959,7 @@ export class NodeService {
       for (const n of locked) {
         // Completed by someone else a moment ago: this one gets the rest of the change only.
         if (await this.alreadyCompleted(m, n, seenDue.get(n.id) ?? null)) {
-          saved.set(n.id, omit(data, 'status', 'percentDone'));
+          saved.set(n.id, { ...omit(data, 'status', 'percentDone'), ...own.get(n.id) });
         } else if (this.completesRepeatingTask(n, data)) repeating.push(n);
       }
       const deadlines = await this.deadlinesOf(
@@ -907,25 +969,24 @@ export class NodeService {
       );
       const cycles = new Map<number, NonNullable<ReturnType<typeof recurrenceOnCompletion>>>();
       for (const node of repeating) {
-        const change = { ...data, ...series.get(node.id) };
+        const change = { ...data, ...own.get(node.id) };
         const r = recurrenceOnCompletion(node, change, new Date(), zone, deadlines.get(node.id) ?? null);
         if (r) cycles.set(node.id, r);
       }
       // Counted before anything is unticked: each completed cycle keeps the items done at that moment.
       const itemCounts = await this.checklistCountsOf(m, repeating);
       const plain = ids.filter((id) => !cycles.has(id) && !saved.has(id));
-      for (const id of plain) saved.set(id, data);
-      if (plain.length) await repo.update(plain, data);
+      for (const id of plain) saved.set(id, own.has(id) ? { ...data, ...own.get(id) } : data);
+      const same = plain.filter((id) => !own.has(id));
+      if (same.length) await repo.update(same, data);
       for (const [id, change] of saved) {
         if (change !== data && Object.keys(change).length) await repo.update(id, change);
-        const fields = series.get(id);
-        if (fields) await repo.update(id, fields);
       }
       for (const node of repeating) {
         const completionId = await this.recordCompletion(
           m,
           node,
-          { ...data, ...series.get(node.id) },
+          { ...data, ...own.get(node.id) },
           zone,
           actorId,
           itemCounts.get(node.id),
@@ -995,22 +1056,23 @@ export class NodeService {
     const timeZone = await this.userTimeZone(actorId);
     const writes = changes.map((c) => {
       const node = before.get(c.id) as Node;
-      const data = this.applyTimeFlags(node, { startDate: c.startDate, dueDate: c.dueDate } as Partial<Node>);
+      const dates = { startDate: c.startDate, dueDate: c.dueDate } as Partial<Node>;
+      const data = this.wholeDays(node, this.applyTimeFlags(node, dates), timeZone);
       this.assertDateOrder(node, data, timeZone);
       return { id: c.id, data: { ...data, ...seriesFields(node, data, timeZone) } };
     });
     await this.nodeRepository.manager.transaction(async (m) => {
       const repo = m.getRepository(Node);
       for (const w of writes) await repo.update(w.id, w.data);
-      const dueMoved = changes.filter((c) => time(before.get(c.id)?.dueDate) !== time(c.dueDate)).map((c) => c.id);
+      const dueMoved = writes.filter((w) => time(before.get(w.id)?.dueDate) !== time(w.data.dueDate)).map((w) => w.id);
       if (dueMoved.length) await this.realignRelativeReminders(m, dueMoved);
     });
     const nodes = await this.nodeRepository.find({ where: { id: In(ids) } });
     for (const n of nodes) {
       const old = before.get(n.id);
-      const c = changes.find((x) => x.id === n.id);
+      const written = writes.find((w) => w.id === n.id)?.data;
       const changesOf =
-        old && c ? diffFields(old, { startDate: c.startDate, dueDate: c.dueDate } as Partial<Node>) : {};
+        old && written ? diffFields(old, { startDate: written.startDate, dueDate: written.dueDate }) : {};
       this.announce('updated', n, undefined, { actorId: actorId ?? null, changes: changesOf });
     }
     return nodes;

@@ -13,7 +13,7 @@
 		downloadAuthFile
 	} from '#lib/api.js';
 	import { authSession, userTimeZone } from '#lib/auth.svelte.js';
-	import { addDaysKey, dayKeyOf, moveToDay } from '#lib/calendar.js';
+	import { addDaysKey, dayKeyOf, dayOf, moveToDay } from '#lib/calendar.js';
 	import { errMessage } from '#lib/errors.js';
 	import { loadOnParamChange } from '#lib/param-loader.svelte.js';
 	import { goto } from '$app/navigation';
@@ -302,12 +302,15 @@
 	}
 	const updatePercentDone = (value: number) => updateTask({ percentDone: value });
 	const updateStatus = (status: string) => updateTask(statusFields(task, status));
-	/** Move the due date (or today) by whole days in the profile zone, keeping its time of day there. */
+	/** Move the due date (or today) by whole days, keeping its time of day in the profile zone if it has one. */
 	function deferDueDate(days: number) {
 		const zone = userTimeZone();
-		const base = task?.dueDate ? new Date(task.dueDate) : new Date();
-		const target = addDaysKey(dayKeyOf(base, zone), days);
-		return updateTask({ dueDate: moveToDay(base, target, zone).toISOString() });
+		const { dueDate, dueHasTime } = task ?? {};
+		const from = dueDate ? dayOf(dueDate, dueHasTime, zone) : dayKeyOf(new Date(), zone);
+		const target = addDaysKey(from, days);
+		return updateTask({
+			dueDate: moveToDay(dueDate ?? '', !!dueDate && dueHasTime, target, zone).toISOString()
+		});
 	}
 	async function postComment(content: string): Promise<boolean> {
 		const id = page.params.id;

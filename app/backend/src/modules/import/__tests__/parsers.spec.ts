@@ -21,16 +21,16 @@ function withSkips(parser: ImportParser, content: string) {
 }
 
 describe('parseExportDate', () => {
-  it('reads timestamps as is and bare days as noon in the user zone', () => {
+  it('reads timestamps as is and bare days as whole days', () => {
     expect(parseExportDate('2026-12-05T09:00:00.000Z', TZ)?.toISOString()).toBe('2026-12-05T09:00:00.000Z');
     // Without an offset it is the user's clock, whatever zone the server runs in.
     expect(parseExportDate('2026-12-05T09:00', TZ)?.toISOString()).toBe('2026-12-05T08:00:00.000Z');
     expect(parseExportDate('2026-12-05T09:00:30.123', TZ)?.toISOString()).toBe('2026-12-05T08:00:30.000Z');
     expect(parseExportDate('2026-12-05T09:00:00+0300', TZ)).toEqual(new Date('2026-12-05T09:00:00+0300'));
     expect(parseExportDate('2026-02-31T09:00', TZ)).toBeNull();
-    expect(parseExportDate('2026-12-05', TZ)?.toISOString()).toBe('2026-12-05T11:00:00.000Z');
-    expect(parseExportDate('5. 12. 2026', TZ)?.toISOString()).toBe('2026-12-05T11:00:00.000Z');
-    expect(parseExportDate('12/05/2026', TZ)?.toISOString()).toBe('2026-12-05T11:00:00.000Z');
+    expect(parseExportDate('2026-12-05', TZ)?.toISOString()).toBe('2026-12-05T12:00:00.000Z');
+    expect(parseExportDate('5. 12. 2026', TZ)?.toISOString()).toBe('2026-12-05T12:00:00.000Z');
+    expect(parseExportDate('12/05/2026', TZ)?.toISOString()).toBe('2026-12-05T12:00:00.000Z');
   });
   it('rejects nonsense and Vikunja’s empty date', () => {
     for (const v of [
@@ -142,7 +142,7 @@ describe('parseTodoist', () => {
     expect(inbox).toMatchObject({ title: 'Inbox zero', priority: null, comments: ['Remember the archive'] });
     expect(inbox.bucket).toBeUndefined();
     expect(inbox.labels).toEqual([{ title: 'email' }]);
-    expect(inbox.due?.toISOString()).toBe('2026-12-05T11:00:00.000Z');
+    expect(inbox.due?.toISOString()).toBe('2026-12-05T12:00:00.000Z');
     expect(inbox.dueTimed).toBeUndefined();
     expect(trip).toMatchObject({ title: 'Plan trip', priority: 4, bucket: 0, description: 'Book early' });
     expect(trip.repeat).toEqual({ mode: RepeatMode.WEEKLY, after: 2 });
@@ -288,7 +288,7 @@ describe('parseGenericCsv', () => {
     const [a, b] = root.children;
     expect(a).toMatchObject({ status: NodeStatus.DONE, priority: 3, bucket: 0 });
     expect(a.labels).toEqual([{ title: 'doma' }, { title: 'rychlé' }]);
-    expect(a.due?.toISOString()).toBe('2026-12-05T11:00:00.000Z');
+    expect(a.due?.toISOString()).toBe('2026-12-05T12:00:00.000Z');
     expect(a.dueTimed).toBe(false);
     expect(b).toMatchObject({ status: NodeStatus.OPEN, priority: 2, bucket: 1 });
     expect(root.buckets).toEqual([
@@ -364,7 +364,7 @@ describe('what the parsers report as left out', () => {
     expect(root.children.map((c) => [c.title, c.due?.toISOString() ?? null])).toEqual([
       ['A', null],
       ['B', null],
-      ['C', '2026-03-01T11:00:00.000Z'],
+      ['C', '2026-03-01T12:00:00.000Z'],
     ]);
     expect(skipped).toEqual({ untitled: 1, invalidDate: 2 });
   });

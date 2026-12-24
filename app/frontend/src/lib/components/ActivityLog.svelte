@@ -2,6 +2,7 @@
 	import { t, fmt } from '#lib/i18n/index.js';
 	import { apiGetAuth } from '#lib/api.js';
 	import { changeLines, describeActivity } from '#lib/activity.js';
+	import { formatDateText } from '#lib/dates.js';
 	import type { ActivityEntry, ActivityPage } from '#lib/types.js';
 	import { Button } from 'flowbite-svelte';
 
@@ -80,7 +81,7 @@
 				data-activity-action={e.action}
 			>
 				<p class="text-sm text-gray-800 dark:text-gray-200 m-0">{describeActivity(e, t)}</p>
-				{#each changeLines(e, t, fmt.dateTime) as line (line)}
+				{#each changeLines(e, t, formatDateText) as line (line)}
 					<p class="text-xs text-gray-500 dark:text-gray-400 m-0 ml-3">{line}</p>
 				{/each}
 				<p class="text-xs text-gray-500 dark:text-gray-400 m-0">

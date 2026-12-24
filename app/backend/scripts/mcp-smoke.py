@@ -86,7 +86,7 @@ ok, me = tool(R, 'get_current_user'); check('the user and zone are reported', (m
 ok, p = tool(W, 'create_project', name='Launch', dueDate='2030-12-31'); check('create a project', (ok, p.get('dueDate')), (True, '2030-12-31'))
 ok, t = tool(W, 'create_task', title='Write plan', projectId=p['id'], dueDate='2030-07-01', priority=3)
 check('create a task with a whole-day date', (ok, t['dueDate'], t['projectId'], t['parentTaskId']), (True, '2030-07-01', p['id'], None))
-s, raw = http('GET', f"/tasks/{t['id']}", None, ajwt); check('...stored as noon in Prague', (raw['dueDate'], raw['dueHasTime']), ('2030-07-01T10:00:00.000Z', False))
+s, raw = http('GET', f"/tasks/{t['id']}", None, ajwt); check('...stored as a whole day', (raw['dueDate'], raw['dueHasTime']), ('2030-07-01T12:00:00.000Z', False))
 ok, sub = tool(W, 'create_task', title='Outline', parentTaskId=t['id'], dueDate='2030-07-01T09:30')
 check('create a subtask with a time', (ok, sub['dueDate'], sub['parentTaskId'], sub['projectId']), (True, '2030-07-01T09:30', t['id'], p['id']))
 ok, l = tool(R, 'list_tasks', dueAfter='2030-07-01', dueBefore='2030-07-01'); check('a day as a range finds both', sorted(x['id'] for x in l['tasks']), sorted([t['id'], sub['id']]))

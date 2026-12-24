@@ -1,7 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { NodeStatus } from '../node/node.entity';
 import { BUCKET_STATUSES } from '../node/node.service';
-import { dayDiff, toZoned, type Zoned } from '../../common/zoned-time';
+import { dayDiff, type Zoned } from '../../common/zoned-time';
+import { dayOf, toWholeDay } from '../../common/whole-day';
 import {
   MAX_LABELS_PER_NODE,
   MAX_TEMPLATE_DEPTH,
@@ -33,6 +34,10 @@ const text = (s: string | null | undefined, max: number): string | null => {
 };
 const validDate = (d: Date | null | undefined): Date | null => (d && !Number.isNaN(d.getTime()) ? d : null);
 
+/** The wall clock of a parsed date; without a time only its day counts. */
+const read = (d: Date, timed: boolean | undefined, timeZone: string): Zoned =>
+  dayOf(timed ? d : toWholeDay(d, timeZone), timed, timeZone);
+
 export interface ImportPlan {
   tree: TemplateTree;
   /** "YYYY-MM-DD" in the user's zone: the earliest date, so `instantiate` puts every date back where it was. */
@@ -60,10 +65,13 @@ export function toTemplateTree(
     if (depth > MAX_TEMPLATE_DEPTH || ++count > MAX_IMPORT_NODES) throw new BadRequestException(IMPORT_TOO_LARGE);
     if (n.type === 'project') projects++;
     else tasks++;
-    for (const d of [n.start, n.due]) {
+    for (const [d, timed] of [
+      [n.start, n.startTimed],
+      [n.due, n.dueTimed],
+    ] as const) {
       const v = validDate(d);
       if (!v) continue;
-      const z = toZoned(v, timeZone);
+      const z = read(v, timed, timeZone);
       if (!anchor || dayDiff(anchor, z) < 0) anchor = z;
     }
     for (const c of n.children) visit(c, depth + 1);
@@ -71,10 +79,10 @@ export function toTemplateTree(
   visit(root, 0);
   if (!tasks && projects <= 1) throw new BadRequestException(IMPORT_EMPTY);
 
-  const rel = (d: Date | null | undefined) => {
+  const rel = (d: Date | null | undefined, timed: boolean | undefined) => {
     const v = validDate(d);
     if (!v || !anchor) return undefined;
-    const z = toZoned(v, timeZone);
+    const z = read(v, timed, timeZone);
     return { day: dayDiff(anchor, z), time: `${pad(z.hour)}:${pad(z.minute)}` };
   };
 
@@ -128,8 +136,8 @@ export function toTemplateTree(
       }
     }
 
-    let start = rel(n.start);
-    const due = rel(n.due);
+    let start = rel(n.start, n.startTimed);
+    const due = rel(n.due, n.dueTimed);
     if (
       start &&
       due &&

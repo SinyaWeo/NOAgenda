@@ -13,6 +13,7 @@ import {
   toZoned,
 } from '../../common/zoned-time';
 import { exceedsDeadline, type Deadline } from '../../common/deadline';
+import { clockAsUtc, dateZone, dayOf } from '../../common/whole-day';
 
 type Repeating = Pick<
   Node,
@@ -26,7 +27,7 @@ type Repeating = Pick<
   | 'repeatUntil'
   | 'repeatCount'
 > &
-  Partial<Pick<Node, 'dueHasTime' | 'repeatZone' | 'repeatAnchor'>>;
+  Partial<Pick<Node, 'dueHasTime' | 'startHasTime' | 'repeatZone' | 'repeatAnchor'>>;
 
 export interface NextOccurrence {
   dueDate: Date;
@@ -111,6 +112,9 @@ const weekOfMonth = (z: Zoned) => Math.min(5, Math.ceil(z.day / 7));
 
 /** The cycles of a series by number: 1 is the first after the current due date. Every one is computed directly. */
 interface Series {
+  /** The zone the series is counted in: what "today" and a time of day mean for it. */
+  zone: string;
+  /** The zone its due dates are read in: `zone` when they have a time, UTC for whole days (`dateZone`). */
   tz: string;
   base: Zoned;
   anchor: Zoned;
@@ -121,20 +125,23 @@ interface Series {
   near: (day: Zoned) => number;
 }
 
-/** `from`: when the current cycle is completed (now, or a later due date when looking ahead). */
-function seriesOf(task: Repeating, from: Date, timeZone: string): Series {
-  const tz = safeTimeZone(task.repeatZone || timeZone);
+/** `ahead`: the current cycle is completed at `now`, or when it is due if that is later (looking ahead). */
+function seriesOf(task: Repeating, now: Date, timeZone: string, ahead = false): Series {
+  const zone = safeTimeZone(task.repeatZone || timeZone);
+  const hasTime = !!task.dueDate && !!task.dueHasTime;
+  const tz = dateZone(hasTime, zone);
   const n = task.repeatAfter as number;
-  const fz = toZoned(from, tz);
+  const today = toZoned(now, zone);
   // Without a due date the series counts from today, as a whole day (noon), not from the moment of completion.
-  const base = task.dueDate ? toZoned(new Date(task.dueDate), tz) : { ...fz, hour: 12, minute: 0, second: 0, ms: 0 };
+  const base = task.dueDate ? toZoned(new Date(task.dueDate), tz) : { ...today, hour: 12, minute: 0, second: 0, ms: 0 };
+  const completed = ahead && dayDiff(today, base) > 0 ? base : today;
   const anchor = anchorOf(task, base, tz);
   const on = (day: Pick<Zoned, 'year' | 'month' | 'day'>) =>
     fromZoned(
       { ...base, hour: anchor.hour, minute: anchor.minute, year: day.year, month: day.month, day: day.day },
       tz,
     );
-  const common = { tz, base, anchor, hasTime: !!task.dueDate && !!task.dueHasTime };
+  const common = { zone, tz, base, anchor, hasTime };
 
   const everyDays = (start: Zoned): Series => ({
     ...common,
@@ -152,7 +159,7 @@ function seriesOf(task: Repeating, from: Date, timeZone: string): Series {
 
   switch (task.repeatMode) {
     case RepeatMode.FROM_CURRENT_DATE:
-      return everyDays(fz);
+      return everyDays(completed);
     case RepeatMode.MONTHLY:
       return everyMonths((year, month) => Math.min(anchor.day, daysInMonth(year, month)));
     case RepeatMode.MONTH_END:
@@ -196,7 +203,7 @@ function firstCycle(s: Series, day: Zoned, reached: (due: Date) => boolean): num
 
 /** The first cycle not over at `now`: a timed one still ahead, a whole-day one today or later. */
 function firstOpenCycle(s: Series, now: Date): number {
-  const today = toZoned(now, s.tz);
+  const today = toZoned(now, s.zone);
   return firstCycle(s, today, (due) =>
     s.hasTime ? due.getTime() > now.getTime() : dayDiff(today, toZoned(due, s.tz)) >= 0,
   );
@@ -208,8 +215,9 @@ const isStorable = (d: Date) => Number.isFinite(d.getTime()) && d.getUTCFullYear
 /** Is this date past the end of the series (`repeatUntil`, the project deadline, or the end of time)? */
 function isPastEnd(task: Repeating, due: Date, s: Series, deadline: Deadline | null): boolean {
   if (!isStorable(due)) return true;
-  if (task.repeatUntil && dayDiff(toZoned(new Date(task.repeatUntil), s.tz), toZoned(due, s.tz)) > 0) return true;
-  return !!deadline && exceedsDeadline(due, s.hasTime, deadline, s.tz);
+  if (task.repeatUntil && dayDiff(dayOf(new Date(task.repeatUntil), false, s.zone), toZoned(due, s.tz)) > 0)
+    return true;
+  return !!deadline && exceedsDeadline(due, s.hasTime, deadline, s.zone);
 }
 
 function occurrence(task: Repeating, s: Series, dueDate: Date): NextOccurrence {
@@ -217,11 +225,13 @@ function occurrence(task: Repeating, s: Series, dueDate: Date): NextOccurrence {
   const out: NextOccurrence = {
     dueDate,
     shiftDays,
-    repeatZone: s.tz,
+    repeatZone: s.zone,
     // A series without a due date starts at its first cycle.
     repeatAnchor: anchorText(task.dueDate ? s.anchor : toZoned(dueDate, s.tz)),
   };
-  if (task.startDate && shiftDays !== null) out.startDate = shiftByDays(new Date(task.startDate), shiftDays, s.tz);
+  if (task.startDate && shiftDays !== null) {
+    out.startDate = shiftByDays(new Date(task.startDate), shiftDays, dateZone(task.startHasTime, s.zone));
+  }
   return out;
 }
 
@@ -270,14 +280,16 @@ export function occurrencesBetween(
   now = new Date(),
 ): NextOccurrence[] {
   if (!isRecurring(task) || !task.dueDate) return [];
-  const s = seriesOf(task, new Date(Math.max(now.getTime(), new Date(task.dueDate).getTime())), timeZone);
+  const s = seriesOf(task, now, timeZone, true);
   const first = firstOpenCycle(s, now);
   const last = typeof task.repeatCount === 'number' ? first + task.repeatCount - 2 : Infinity;
   const out: NextOccurrence[] = [];
-  const start = firstCycle(s, toZoned(from, s.tz), (due) => due.getTime() >= from.getTime());
+  // Whole days are looked up by the days of the reader's calendar, not by its instants.
+  const [lower, upper] = s.hasTime ? [from, to] : [clockAsUtc(from, timeZone), clockAsUtc(to, timeZone)];
+  const start = firstCycle(s, toZoned(lower, s.tz), (due) => due.getTime() >= lower.getTime());
   for (let k = Math.max(first, start); k <= last && out.length < max; k++) {
     const due = s.at(k);
-    if (isPastEnd(task, due, s, deadline) || due.getTime() > to.getTime()) break;
+    if (isPastEnd(task, due, s, deadline) || due.getTime() > upper.getTime()) break;
     out.push(occurrence(task, s, due));
   }
   return out;
@@ -292,8 +304,8 @@ export function isOnTime(
   if (!task.dueDate) return true;
   const due = new Date(task.dueDate);
   if (task.dueHasTime) return completedAt.getTime() <= due.getTime();
-  const tz = safeTimeZone(task.repeatZone || timeZone);
-  return dayDiff(toZoned(due, tz), toZoned(completedAt, tz)) <= 0;
+  const zone = safeTimeZone(task.repeatZone || timeZone);
+  return dayDiff(dayOf(due, false, zone), toZoned(completedAt, zone)) <= 0;
 }
 
 /**
@@ -339,6 +351,7 @@ export function recurrenceOnCompletion(
     repeatUntil: pick('repeatUntil'),
     repeatCount: pick('repeatCount'),
     dueHasTime: pick('dueHasTime'),
+    startHasTime: pick('startHasTime'),
     repeatZone: pick('repeatZone'),
     repeatAnchor: pick('repeatAnchor'),
   };

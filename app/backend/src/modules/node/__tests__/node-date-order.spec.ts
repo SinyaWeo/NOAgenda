@@ -1,13 +1,13 @@
 import { asMock } from '../../../common/__tests__/test-utils';
-import { startsAfterDue } from '../../../common/zoned-time';
+import { startsAfterDue } from '../../../common/whole-day';
 import { NodeService, START_AFTER_DUE } from '../node.service';
 import type { Node } from '../node.entity';
 import { NodeType } from '../node.entity';
 
 const d = (s: string) => new Date(s);
-const day = d('2027-05-10T10:00:00Z'); // noon in Prague
-const afternoon = d('2027-05-10T12:00:00Z'); // 14:00 in Prague
-const later = d('2027-05-15T10:00:00Z');
+const day = d('2027-05-10T12:00:00Z'); // a whole day
+const afternoon = d('2027-05-10T13:00:00Z'); // 15:00 in Prague
+const later = d('2027-05-15T12:00:00Z');
 
 function build(stored: Partial<Node>[]) {
   const nodes = stored.map((n, i) => ({ id: i + 1, type: NodeType.TASK, title: 'T', ...n }) as Node);

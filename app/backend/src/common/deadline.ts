@@ -1,19 +1,14 @@
-import { dayDiff, fromZoned, safeTimeZone, toZoned } from './zoned-time';
+import { dayOf, type TaskDate } from './whole-day';
+import { dayDiff, fromZoned, safeTimeZone } from './zoned-time';
 
-/**
- * A project's due date as a deadline for what is inside it. Without a time of day it is a whole day
- * (stored as its noon in the user's zone) and lasts until that day ends.
- */
-export interface Deadline {
-  date: Date;
-  hasTime: boolean;
-}
+/** A project's due date as a deadline for what is inside it. Without a time of day it lasts until that day ends. */
+export type Deadline = TaskDate;
 
 /** The last moment a deadline still allows: the instant itself, or the end of its day in `timeZone`. */
 export function deadlineEnd(deadline: Deadline, timeZone: string): Date {
   if (deadline.hasTime) return deadline.date;
   const tz = safeTimeZone(timeZone);
-  return fromZoned({ ...toZoned(deadline.date, tz), hour: 23, minute: 59, second: 59, ms: 999 }, tz);
+  return fromZoned({ ...dayOf(deadline.date, false, tz), hour: 23, minute: 59, second: 59, ms: 999 }, tz);
 }
 
 /**
@@ -23,7 +18,7 @@ export function deadlineEnd(deadline: Deadline, timeZone: string): Date {
 export function exceedsDeadline(due: Date, dueHasTime: boolean, deadline: Deadline, timeZone: string): boolean {
   if (dueHasTime && deadline.hasTime) return due.getTime() > deadline.date.getTime();
   const tz = safeTimeZone(timeZone);
-  return dayDiff(toZoned(deadline.date, tz), toZoned(due, tz)) > 0;
+  return dayDiff(dayOf(deadline.date, deadline.hasTime, tz), dayOf(due, dueHasTime, tz)) > 0;
 }
 
 /** The strictest of several deadlines (the one that ends first), or null when there is none. */

@@ -275,6 +275,7 @@ export interface RelativeReminderRow {
   daysBefore: number;
   atTime: string;
   dueDate: Date | string | null;
+  dueHasTime: number | boolean;
   /** The time zone of whoever set the reminder (null: unknown, counted in UTC). */
   timezone: string | null;
 }
@@ -285,7 +286,7 @@ export async function relativeReminders(q: SqlRunner, nodeIds: number[]): Promis
   for (const part of chunks(nodeIds)) {
     out.push(
       ...(await q<RelativeReminderRow>(
-        `SELECT r.id, r.daysBefore, r.atTime, n.dueDate, u.timezone
+        `SELECT r.id, r.daysBefore, r.atTime, n.dueDate, n.dueHasTime, u.timezone
            FROM task_reminders r
            JOIN nodes n ON n.id = r.nodeId AND n.deletedAt IS NULL
            LEFT JOIN users u ON u.id = r.createdBy

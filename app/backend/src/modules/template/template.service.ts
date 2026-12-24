@@ -13,7 +13,8 @@ import { Comment } from '../comment/comment.entity';
 import { ChecklistItem, MAX_CHECKLIST_ITEMS, MAX_CHECKLIST_TITLE } from '../checklist-item/checklist-item.entity';
 import { SUPPORTED_LANGUAGES, Translator } from '../../i18n/translator.service';
 import { assertTokenChangeRoom } from '../../common/token-change-limit';
-import { daysBeforeAt, safeTimeZone, toZoned } from '../../common/zoned-time';
+import { safeTimeZone, toZoned } from '../../common/zoned-time';
+import { daysBeforeAt } from '../../common/whole-day';
 import { Template } from './template.entity';
 import { BUILTIN_TEMPLATES, builtinTemplate } from './template.builtins';
 import {
@@ -332,7 +333,8 @@ export class TemplateService {
       const reminders = planned.flatMap((p) =>
         p.dueDate && p.node.type === 'task'
           ? p.node.reminders.map((r) => {
-              const at = daysBeforeAt(p.dueDate as Date, r.daysBefore, r.atTime, timeZone);
+              const due = { date: p.dueDate as Date, hasTime: p.node.dueTimed === true };
+              const at = daysBeforeAt(due, r.daysBefore, r.atTime, timeZone);
               return {
                 node: { id: created[p.index].id },
                 reminderDate: at,

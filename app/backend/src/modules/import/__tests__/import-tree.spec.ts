@@ -19,9 +19,12 @@ describe('toTemplateTree', () => {
   it('puts every date back where it was when laid out from its start date', () => {
     const due = new Date('2026-12-05T16:30:00Z');
     const start = new Date('2026-11-30T08:00:00Z');
-    const late = new Date('2027-03-29T10:00:00Z'); // after the switch to summer time
+    const late = new Date('2027-03-29T12:00:00Z'); // after the switch to summer time
     const res = toTemplateTree(
-      project([task({ start, due }), task({ due: late, children: [task({ due: start })] })]),
+      project([
+        task({ start, due, startTimed: true, dueTimed: true }),
+        task({ due: late, children: [task({ due: start })] }),
+      ]),
       TZ,
       titles,
     );
@@ -31,7 +34,8 @@ describe('toTemplateTree', () => {
       [null, null],
       [start.toISOString(), due.toISOString()],
       [null, late.toISOString()],
-      [null, start.toISOString()],
+      // Without a time only the day counts.
+      [null, '2026-11-30T12:00:00.000Z'],
     ]);
     expect(res).toMatchObject({ projects: 1, tasks: 3 });
   });
@@ -133,7 +137,7 @@ describe('toTemplateTree', () => {
   });
 
   it('keeps an afternoon start on the whole day a task is due', () => {
-    const noon = new Date('2026-12-05T11:00:00Z');
+    const noon = new Date('2026-12-05T12:00:00Z');
     const start = new Date('2026-12-05T13:00:00Z');
     const tree = (over: Partial<ImportNode>) =>
       toTemplateTree(project([task({ start, due: noon, startTimed: true, ...over })]), TZ, titles).tree.root

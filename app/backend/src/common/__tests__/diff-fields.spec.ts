@@ -1,4 +1,4 @@
-import { diffFields } from '../diff-fields';
+import { diffFields, matchesShown } from '../diff-fields';
 
 describe('diffFields', () => {
   it('lists only the fields that really change', () => {
@@ -14,9 +14,23 @@ describe('diffFields', () => {
   it('compares dates by instant whether they are Dates or ISO strings', () => {
     const d = new Date('2026-05-01T10:00:00.000Z');
     expect(diffFields({ dueDate: d }, { dueDate: '2026-05-01T10:00:00.000Z' })).toEqual({});
-    expect(diffFields({ dueDate: d }, { dueDate: '2026-05-02T10:00:00.000Z' })).toEqual({
+    expect(diffFields({ dueDate: d, dueHasTime: true }, { dueDate: '2026-05-02T10:00:00.000Z' })).toEqual({
       dueDate: { from: '2026-05-01T10:00:00.000Z', to: '2026-05-02T10:00:00.000Z' },
     });
+  });
+
+  it('shows whole days as days, by the flag before and after, and undo can compare them', () => {
+    const day = new Date('2026-05-01T12:00:00.000Z');
+    const at = new Date('2026-05-01T07:00:00.000Z');
+    expect(diffFields({ dueDate: day, dueHasTime: false }, { dueDate: at, dueHasTime: true })).toEqual({
+      dueDate: { from: '2026-05-01', to: '2026-05-01T07:00:00.000Z' },
+      dueHasTime: { from: false, to: true },
+    });
+    expect(diffFields({ repeatUntil: null }, { repeatUntil: day })).toEqual({
+      repeatUntil: { from: null, to: '2026-05-01' },
+    });
+    expect(matchesShown(day, '2026-05-01')).toBe(true);
+    expect(matchesShown(day, '2026-05-02')).toBe(false);
   });
 
   it('notices a change after the shortened part of long text, and shortens only what it shows', () => {
