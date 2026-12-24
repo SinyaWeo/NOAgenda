@@ -8,7 +8,17 @@
 	import type { Project } from '#lib/types.js';
 
 	type Source = 'trello' | 'todoist' | 'vikunja' | 'csv';
-	type SkipReason = 'archived' | 'untitled' | 'invalidDate' | 'unknownRow';
+	type SkipReason =
+		| 'archived'
+		| 'untitled'
+		| 'invalidDate'
+		| 'unknownRow'
+		| 'attachments'
+		| 'shortened'
+		| 'overLimit'
+		| 'startAfterDue'
+		| 'column'
+		| 'ambiguousDate';
 	interface ImportResult {
 		id: number;
 		name: string;
@@ -25,7 +35,13 @@
 		archived: 'settings.import.skipped.archived',
 		untitled: 'settings.import.skipped.untitled',
 		invalidDate: 'settings.import.skipped.invalidDate',
-		unknownRow: 'settings.import.skipped.unknownRow'
+		unknownRow: 'settings.import.skipped.unknownRow',
+		attachments: 'settings.import.skipped.attachments',
+		shortened: 'settings.import.skipped.shortened',
+		overLimit: 'settings.import.skipped.overLimit',
+		startAfterDue: 'settings.import.skipped.startAfterDue',
+		column: 'settings.import.skipped.column',
+		ambiguousDate: 'settings.import.skipped.ambiguousDate'
 	};
 
 	const SOURCES: { value: Source; label: MessageKey; help: MessageKey; accept: string }[] = [

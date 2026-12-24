@@ -27,7 +27,8 @@ const parseWhen = (v: unknown): Date | null => {
 /**
  * A Trello board exported as JSON (board menu → Print, export and share → Export as JSON). Open lists
  * become the project's board columns (a column named like "Done" or "Doing" gets that status), open
- * cards its tasks, checklist items their subtasks, and card comments their comments. A card id listed twice
+ * cards its tasks, checklist items their subtasks (under a subtask with the checklist's name when a card has several),
+ * and card comments their comments. Links attached to a card are added to its description; files are only counted. A card id listed twice
  * is taken once, and a card without an id gets no checklists or comments: otherwise a small file could hang the
  * same list on thousands of cards.
  */
@@ -100,6 +101,15 @@ export const parseTrello: ImportParser = (content, _timeZone, skip) => {
     unique.reduce((n, c) => n + checklistsOf(str(c.id)).reduce((m, cl) => m + arr(cl.checkItems).length, 1), 0),
   );
 
+  const itemOf = (i: Record<string, unknown>): ImportNode => ({
+    type: 'task',
+    title: str(i.name),
+    status: i.state === 'complete' ? NodeStatus.DONE : NodeStatus.OPEN,
+    due: when(i.due),
+    dueTimed: !!parseWhen(i.due),
+    children: [],
+  });
+
   const children: ImportNode[] = unique.map((c) => {
     const id = str(c.id);
     const bucket = columnOf.get(str(c.idList)) as number;
@@ -107,13 +117,21 @@ export const parseTrello: ImportParser = (content, _timeZone, skip) => {
     const cardLabels = arr(c.idLabels)
       .map((id) => labels.get(str(id)))
       .filter((l): l is { title: string; color: string | null } => !!l);
-    const items = checklistsOf(id)
+    const lists = checklistsOf(id)
       .sort(byPos)
-      .flatMap((cl) => arr(cl.checkItems).filter(isObject).sort(byPos));
+      .map((cl) => ({ title: str(cl.name), items: arr(cl.checkItems).filter(isObject).sort(byPos).map(itemOf) }))
+      .filter((cl) => cl.items.length);
+    const attachments = arr(c.attachments).filter(isObject);
+    // `isUpload` false: a link somebody pasted, which works outside Trello too.
+    const links = attachments.filter((a) => a.isUpload === false && str(a.url));
+    if (attachments.length > links.length) skip('attachments', attachments.length - links.length);
+    const linkLines = links.map(
+      (a) => (str(a.name) && str(a.name) !== str(a.url) ? `${str(a.name)}: ` : '') + str(a.url),
+    );
     return {
       type: 'task',
       title: str(c.name),
-      description: str(c.desc) || null,
+      description: [str(c.desc), linkLines.join('\n')].filter(Boolean).join('\n\n') || null,
       status,
       bucket,
       // Trello always stores a time with its dates.
@@ -123,14 +141,15 @@ export const parseTrello: ImportParser = (content, _timeZone, skip) => {
       dueTimed: !!parseWhen(c.due),
       labels: cardLabels,
       comments: (id && comments.get(id)) || [],
-      children: items.map((i) => ({
-        type: 'task',
-        title: str(i.name),
-        status: i.state === 'complete' ? NodeStatus.DONE : NodeStatus.OPEN,
-        due: when(i.due),
-        dueTimed: !!parseWhen(i.due),
-        children: [],
-      })),
+      children:
+        lists.length > 1
+          ? lists.map((cl) => ({
+              type: 'task',
+              title: cl.title,
+              status: cl.items.every((i) => i.status === NodeStatus.DONE) ? NodeStatus.DONE : NodeStatus.OPEN,
+              children: cl.items,
+            }))
+          : (lists[0]?.items ?? []),
     };
   });
 

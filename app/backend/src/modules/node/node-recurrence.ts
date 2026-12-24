@@ -107,6 +107,24 @@ function anchorOf(task: Repeating, due: Zoned, tz: string): Zoned {
   return { ...due, hour: a.hour, minute: a.minute };
 }
 
+/** The day a monthly series belongs to (31), when its due date is only the last day of a shorter month; else null. */
+export function monthlyDay(task: Repeating, timeZone: string): number | null {
+  if (task.repeatMode !== RepeatMode.MONTHLY || !task.dueDate) return null;
+  const tz = dateZone(!!task.dueHasTime, safeTimeZone(task.repeatZone || timeZone));
+  const due = toZoned(new Date(task.dueDate), tz);
+  const { day } = anchorOf(task, due, tz);
+  return day > due.day ? day : null;
+}
+
+/** The anchor that makes a series due on `due` belong to `day`, or null when `due` is not the end of a shorter month. */
+export function monthEndAnchor(day: number, due: Date | null, hasTime: boolean, timeZone: string): string | null {
+  if (!due) return null;
+  const z = toZoned(due, dateZone(hasTime, timeZone));
+  if (day > 31 || day <= z.day || z.day !== daysInMonth(z.year, z.month)) return null;
+  // January has every day; `anchorOf` looks only at the day and the time.
+  return anchorText({ ...z, month: 1, day });
+}
+
 /** 1-4, or 5 for "the last one" (a day after the 28th). */
 const weekOfMonth = (z: Zoned) => Math.min(5, Math.ceil(z.day / 7));
 

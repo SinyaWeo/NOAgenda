@@ -88,11 +88,11 @@ export const messages = {
 	'settings.import.source.vikunja': 'Vikunja (data.json)',
 	'settings.import.source.csv': 'Spreadsheet (CSV)',
 	'settings.import.help.trello':
-		'In Trello open the board, then Menu → Print, export and share → Export as JSON. Lists become board columns, cards tasks, checklist items subtasks, and card comments comments.',
+		'In Trello open the board, then Menu → Print, export and share → Export as JSON. Lists become board columns, cards tasks, checklist items subtasks, and card comments comments. Links attached to cards go to the description; files are not imported.',
 	'settings.import.help.todoist':
 		'In Todoist open the project, then the project menu → Export as a template → Download CSV. Sections become board columns, indented tasks subtasks, @labels labels and notes comments.',
 	'settings.import.help.vikunja':
-		'In Vikunja go to Settings → Export your data, unzip the downloaded file and pick data.json from it. Projects keep their nesting; attachments are not imported.',
+		'In Vikunja go to Settings → Export your data, unzip the downloaded file and pick data.json from it. Projects keep their nesting and board columns; attachments are not imported.',
 	'settings.import.help.csv':
 		'A CSV with a header row, one task per row (comma or semicolon separated). Recognized columns: title, description, due, start, priority (1-5 or low/medium/high/urgent), status (open / in progress / done), labels (separated by , ; or |) and column.',
 	'settings.import.file': 'File',
@@ -113,12 +113,20 @@ export const messages = {
 	'settings.import.detected': 'The file is a {source} export, so it was imported as one.',
 	'settings.import.encoding':
 		'The file was not saved as UTF-8 and was read as Central European (Windows-1250). Check that accented letters look right.',
-	'settings.import.skipped.title': 'Not imported:',
+	'settings.import.skipped.title': 'Left out or changed:',
 	'settings.import.skipped.archived': 'archived items: {count}',
 	'settings.import.skipped.untitled': 'rows without a title: {count}',
 	'settings.import.skipped.invalidDate':
 		'dates that could not be read (the tasks were kept without them): {count}',
 	'settings.import.skipped.unknownRow': 'rows of an unknown kind: {count}',
+	'settings.import.skipped.attachments': 'attached files: {count}',
+	'settings.import.skipped.shortened': 'texts shortened because they were too long: {count}',
+	'settings.import.skipped.overLimit': 'labels or comments over the limit for one task: {count}',
+	'settings.import.skipped.startAfterDue': 'start dates later than the due date (left out): {count}',
+	'settings.import.skipped.column':
+		'tasks moved to another board column, because their status did not match the original one: {count}',
+	'settings.import.skipped.ambiguousDate':
+		'dates such as 05/12/2027 were read with the month first; please check them: {count}',
 
 	'settings.tokens.title': 'API Tokens',
 	'settings.tokens.created': "Token created — copy it now, it won't be shown again:",

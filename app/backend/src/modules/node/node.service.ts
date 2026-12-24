@@ -46,9 +46,12 @@ import {
 } from '../../common/whole-day';
 import { earliestDeadline, exceedsDeadline, type Deadline } from '../../common/deadline';
 import { KanbanBucket } from '../kanban-bucket/kanban-bucket.entity';
+import { TaskAssignee } from '../task-assignee/task-assignee.entity';
+import { TaskLabel } from '../task-label/task-label.entity';
 import { Translator } from '../../i18n/translator.service';
 import {
   checklistCounts,
+  checklistSnapshot,
   checklistTitles,
   itemsToText,
   linesToItems,
@@ -56,6 +59,7 @@ import {
   replaceChecklist,
   untickChecklists,
   type ChecklistCount,
+  type ChecklistSwitch,
 } from './node-checklist';
 
 /** The statuses every project keeps a Kanban bucket for, in board order. */
@@ -134,6 +138,19 @@ function pickDates(data: Partial<Node>): Partial<Node> {
   return Object.fromEntries(keys.filter((k) => data[k] !== undefined).map((k) => [k, data[k]]));
 }
 
+/** A move or a new status may have taken a task out of its board column: part of the change, so an undo can put it back. */
+function leftColumn(before: Pick<Node, 'bucketId'>, after: Pick<Node, 'bucketId'>): FieldChanges {
+  return before.bucketId != null && after.bucketId === null ? { bucketId: { from: before.bucketId, to: null } } : {};
+}
+
+const COPY_SUFFIX = ' (copy)';
+const MAX_NAME = 255;
+/** The name of a copy, cut so that it still fits. */
+function copyName(name: string): string {
+  const kept = name.slice(0, MAX_NAME - COPY_SUFFIX.length).replace(/[\ud800-\udbff]$/, '');
+  return `${kept.trimEnd()}${COPY_SUFFIX}`;
+}
+
 @Injectable()
 export class NodeService {
   constructor(
@@ -185,7 +202,9 @@ export class NodeService {
     }
 
     if (filter.status) {
-      qb.andWhere('node.status = :status', { status: filter.status });
+      // A task nobody has given a status yet is open: that is how every list shows it.
+      const or = filter.status === NodeStatus.OPEN ? " OR (node.status IS NULL AND node.type = 'task')" : '';
+      qb.andWhere(`(node.status = :status${or})`, { status: filter.status });
     }
     if (filter.excludeDone) qb.andWhere("(node.status IS NULL OR node.status != 'done')");
     if (filter.recurringOnly) qb.andWhere('node.repeatAfter > 0');
@@ -498,8 +517,25 @@ export class NodeService {
     return parent?.ownerId ?? creatorId ?? undefined;
   }
 
-  /** `copy`: a copy of an existing node, taken as it is. */
-  async create(input: Partial<Node>, actorId?: number, copy = false): Promise<Node> {
+  /** For a copy made in one transaction (a template): may subprojects due then be placed under `parentId`? */
+  async assertSubprojectsFit(
+    m: EntityManager,
+    parentId: number,
+    dues: { dueDate: Date; dueHasTime: boolean }[],
+    timeZone: string,
+  ): Promise<void> {
+    const above = dues.length ? (await this.projectDeadlines([parentId], timeZone, m)).get(parentId) : undefined;
+    if (above && dues.some((d) => exceedsDeadline(d.dueDate, d.dueHasTime, above, timeZone)))
+      throw new BadRequestException(SUBPROJECT_AFTER_PARENT);
+  }
+
+  /** `fill`: `input` is a copy of an existing node, taken as it is, and this adds what belongs to it. */
+  async create(
+    input: Partial<Node>,
+    actorId?: number,
+    fill?: (m: EntityManager, node: Node) => Promise<void>,
+  ): Promise<Node> {
+    const copy = !!fill;
     let data = { ...input };
     if (!copy && this.touchesSchedule(data)) data = this.wholeDays(null, data, await this.userTimeZone(actorId));
     if (!copy && data.type === NodeType.TASK && (data.dueDate || data.repeatAfter)) {
@@ -526,6 +562,7 @@ export class NodeService {
       const repo = m.getRepository(Node);
       const node = await repo.save(repo.create(row));
       if (node.type === NodeType.PROJECT) await this.seedBuckets(m, node.id, actorId ?? node.ownerId);
+      await fill?.(m, node);
       return node;
     });
     this.announce('created', saved, undefined, { actorId: actorId ?? null });
@@ -549,8 +586,8 @@ export class NodeService {
   }
 
   /** A duplicated project gets the same columns as its original (instead of the defaults). */
-  private async copyBuckets(fromId: number, toId: number): Promise<void> {
-    const repo = this.nodeRepository.manager.getRepository(KanbanBucket);
+  private async copyBuckets(m: EntityManager, fromId: number, toId: number): Promise<void> {
+    const repo = m.getRepository(KanbanBucket);
     const source = await repo.find({ where: { projectId: fromId }, order: { position: 'ASC', id: 'ASC' } });
     if (!source.length) return;
     await repo.delete({ projectId: toId });
@@ -751,11 +788,11 @@ export class NodeService {
     if (node) {
       this.announce('updated', node, undefined, {
         actorId: actorId ?? null,
-        changes: before ? diffFields(before, change) : {},
+        changes: before ? { ...diffFields(before, change), ...leftColumn(before, node) } : {},
         before: before ?? undefined,
         saved: change,
         fromProjectId: left?.get(id),
-        ...(cycle ? { undo: { cycle } } : {}),
+        undo: { ...(cycle ? { cycle } : {}), ...(checklist?.before.length ? { checklist: checklist.before } : {}) },
       });
     }
     return node;
@@ -782,7 +819,7 @@ export class NodeService {
     m: EntityManager,
     existing: Node | null,
     data: Partial<Node>,
-    checklist: { items: string[] } | null,
+    checklist: ChecklistSwitch | null,
   ): Promise<Partial<Node>> {
     if (!Object.keys(data).length || !existing) return data;
     const { id } = existing;
@@ -825,7 +862,7 @@ export class NodeService {
     m: EntityManager,
     existing: Node,
     data: Partial<Node>,
-  ): Promise<{ items: string[] } | null> {
+  ): Promise<ChecklistSwitch | null> {
     if (data.isChecklist === undefined) return null;
     if (existing.type !== NodeType.TASK) {
       if (data.isChecklist) throw new BadRequestException(ONLY_TASKS_CHECKLIST);
@@ -839,10 +876,14 @@ export class NodeService {
     const description = data.description !== undefined ? data.description : existing.description;
     if (data.isChecklist) {
       data.description = '';
-      return { items: linesToItems(description) };
+      return { items: linesToItems(description), before: [] };
     }
-    data.description = itemsToText(description, await checklistTitles(m, existing.id));
-    return { items: [] };
+    const before = await checklistSnapshot(m, existing.id);
+    data.description = itemsToText(
+      description,
+      before.map((i) => i.title),
+    );
+    return { items: [], before };
   }
 
   /** Item counts of the checklist tasks among `nodes` (at their current state, so before any reset). */
@@ -1140,7 +1181,7 @@ export class NodeService {
       const cycle = completed.get(n.id);
       this.announce('updated', n, projects.get(n.id) ?? null, {
         actorId: actorId ?? null,
-        changes: old ? diffFields(old, change) : {},
+        changes: old ? { ...diffFields(old, change), ...leftColumn(old, n) } : {},
         before: old,
         saved: change,
         fromProjectId: left?.get(n.id),
@@ -1199,7 +1240,7 @@ export class NodeService {
   async move(id: number, parentId: number | null, actorId?: number): Promise<Node | null> {
     const before = await this.nodeRepository.findOne({
       where: { id },
-      select: { id: true, type: true, parentId: true, dueDate: true, dueHasTime: true },
+      select: { id: true, type: true, parentId: true, dueDate: true, dueHasTime: true, bucketId: true },
     });
     if (before?.type === NodeType.PROJECT && (before.parentId ?? null) !== parentId) {
       const m = this.nodeRepository.manager;
@@ -1215,7 +1256,10 @@ export class NodeService {
     });
     const node = await this.findById(id);
     if (node) {
-      const changes = { parentId: { from: before?.parentId ?? null, to: parentId } };
+      const changes = {
+        parentId: { from: before?.parentId ?? null, to: parentId },
+        ...(before ? leftColumn(before, node) : {}),
+      };
       this.announce('updated', node, undefined, { actorId: actorId ?? null, changes, fromProjectId: left.get(id) });
     }
     return node;
@@ -1382,30 +1426,45 @@ export class NodeService {
     return node;
   }
 
+  /**
+   * A copy next to the original, made by `userId`: a project with its columns (no tasks), or a task with its labels and
+   * checklist, assigned to them. Like anything new it starts open, with nothing done, and never archived.
+   */
   async duplicate(id: number, userId: number): Promise<Node | null> {
     const original = await this.findById(id);
     if (!original) return null;
     const data = omit(original, 'id', 'createdAt', 'updatedAt', 'parent', 'children');
-    const suffix = original.type === NodeType.PROJECT ? ' (copy)' : ' (copy)';
-    const copy = await this.create(
+    const started = original.status != null && original.status !== NodeStatus.OPEN;
+    return this.create(
       {
         ...data,
-        name: original.name ? `${original.name}${suffix}` : undefined,
-        title: original.title ? `${original.title}${suffix}` : undefined,
+        name: original.name ? copyName(original.name) : undefined,
+        title: original.title ? copyName(original.title) : undefined,
         ownerId: original.type === NodeType.PROJECT ? userId : original.ownerId,
         // The copy is made by the caller: keeping the original's author would credit them with it.
         createdBy: userId,
+        isArchived: false,
+        percentDone: 0,
+        // The Inbox is its creator's: a copy of somebody else's task was never captured into this one.
+        inbox: original.inbox === true && original.createdBy === userId,
+        // The column it is in stands for the status it does not keep.
+        ...(started ? { status: NodeStatus.OPEN, bucketId: null } : {}),
       },
       userId,
-      true,
+      async (m, copy) => {
+        if (copy.type === NodeType.PROJECT) return this.copyBuckets(m, original.id, copy.id);
+        await m.getRepository(TaskAssignee).insert({ node: { id: copy.id }, user: { id: userId } });
+        const labels = await m
+          .getRepository(TaskLabel)
+          .find({ where: { node: { id: original.id } }, relations: { label: true } });
+        if (labels.length)
+          await m
+            .getRepository(TaskLabel)
+            .insert(labels.map((l) => ({ node: { id: copy.id }, label: { id: l.label.id } })));
+        // The same items, all unticked.
+        if (copy.isChecklist) await replaceChecklist(m, copy.id, await checklistTitles(m, original.id));
+      },
     );
-    if (copy.type === NodeType.PROJECT) await this.copyBuckets(original.id, copy.id);
-    // A checklist copy starts with the same items, all unticked.
-    if (copy.isChecklist) {
-      const m = this.nodeRepository.manager;
-      await replaceChecklist(m, copy.id, await checklistTitles(m, original.id));
-    }
-    return copy;
   }
 
   /** Done/total items of the checklist tasks among `nodes` (for list counters). */

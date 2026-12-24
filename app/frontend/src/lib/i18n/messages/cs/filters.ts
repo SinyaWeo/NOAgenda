@@ -25,7 +25,9 @@ export const messages: Record<keyof typeof en, Message> = {
 
 	'filters.chip.status': 'Stav: {value}',
 	'filters.chip.priority': 'Priorita: {value}',
-	'filters.chip.project': 'Projekt č. {id}',
+	'filters.chip.project': 'Projekt: {name}',
+	'filters.chip.projectId': 'Projekt č. {id}',
+	'filters.chip.projectGone': 'Projekt: už není dostupný',
 	'filters.chip.search': 'Hledání: {value}',
 	'filters.chip.due': 'Termín: {value}',
 	'filters.chip.hideDone': 'Skrýt hotové',

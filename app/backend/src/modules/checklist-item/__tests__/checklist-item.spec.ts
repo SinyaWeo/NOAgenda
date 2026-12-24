@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { asMock, authReq } from '../../../common/__tests__/test-utils';
+import { Activity } from '../../activity/activity.entity';
 import { NodeType, type Node } from '../../node/node.entity';
 import { MAX_CHECKLIST_ITEMS, type ChecklistItem } from '../checklist-item.entity';
 import { ChecklistItemController, NOT_A_CHECKLIST } from '../checklist-item.controller';
@@ -173,5 +174,44 @@ describe('ChecklistItemController', () => {
   it('a text task is not a checklist: writes are a bad request', async () => {
     const { controller } = build({ task: { isChecklist: false } });
     await expect(controller.update(5, 1, { done: true }, req)).rejects.toThrow(BadRequestException);
+  });
+});
+
+describe('ChecklistItemService.restore', () => {
+  const kept = [
+    { id: 11, title: 'one', position: 0, done: true, doneAt: '2027-01-01T10:00:00.000Z' },
+    { id: 12, title: 'two', position: 1, done: false, doneAt: null },
+  ];
+  function setup(entry: object | null) {
+    const items = {
+      delete: jest.fn(async () => undefined),
+      insert: jest.fn(async () => undefined),
+      find: jest.fn(async () => kept),
+    };
+    const activities = { findOneBy: jest.fn(async () => entry) };
+    const manager: object = {
+      getRepository: (e: unknown) => (e === Activity ? activities : items),
+      transaction: jest.fn(async (_level: string, fn: (m: object) => unknown): Promise<unknown> => fn(manager)),
+    };
+    return { svc: new ChecklistItemService(asMock({ ...items, manager })), items, activities };
+  }
+
+  it('puts the items back with their ids and ticks, from an entry of the caller', async () => {
+    const { svc, items, activities } = setup({ undoData: { checklist: kept } });
+    await svc.restore(5, 77, 3);
+    expect(activities.findOneBy).toHaveBeenCalledWith({ id: 77, nodeId: 5, actorId: 3, action: 'task.updated' });
+    expect(items.delete).toHaveBeenCalledWith({ nodeId: 5 });
+    expect(items.insert).toHaveBeenCalledWith([
+      { ...kept[0], nodeId: 5, doneAt: new Date('2027-01-01T10:00:00.000Z') },
+      { ...kept[1], nodeId: 5 },
+    ]);
+  });
+
+  it('answers 404 for any other entry and leaves the items alone', async () => {
+    for (const entry of [null, { undoData: null }, { undoData: { checklist: [] } }]) {
+      const { svc, items } = setup(entry);
+      await expect(svc.restore(5, 77, 3)).rejects.toBeInstanceOf(NotFoundException);
+      expect(items.delete).not.toHaveBeenCalled();
+    }
   });
 });

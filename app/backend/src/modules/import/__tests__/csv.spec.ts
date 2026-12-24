@@ -38,3 +38,17 @@ describe('CSV limits (an export is untrusted)', () => {
     expect(() => parseCsv('title\n' + 'x\n'.repeat(MAX_CSV_ROWS + 1))).toThrow('too many items');
   });
 });
+
+describe('a quote inside a field', () => {
+  it('is just a character and does not swallow the rows below', () => {
+    expect(parseCsv('title,notes\nBuy 5" pipe,x\nSecond,y')).toEqual([
+      ['title', 'notes'],
+      ['Buy 5" pipe', 'x'],
+      ['Second', 'y'],
+    ]);
+  });
+
+  it('still opens a field after spaces', () => {
+    expect(parseCsv('a, "b, c"\n')).toEqual([['a', 'b, c']]);
+  });
+});

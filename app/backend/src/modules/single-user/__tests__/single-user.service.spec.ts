@@ -105,6 +105,31 @@ describe('SingleUserService.enable', () => {
       expect(c.sql).toContain('builtinKey IS NULL');
   });
 
+  it('keeps the sole user’s own project webhooks', async () => {
+    const { svc, calls } = build();
+    await svc.enable({ userId: 1, confirmUsername: 'alice' }, ACTOR);
+    const del = calls.find((c) => c.sql.startsWith('DELETE FROM webhook'));
+    expect(del?.sql).toContain('userId IS NULL AND (createdBy IS NULL OR createdBy <> ?)');
+    expect(del?.params).toEqual([1, 1]);
+  });
+
+  it('takes the names of the others out of the history while their accounts still exist', async () => {
+    const { svc, calls } = build();
+    await svc.enable({ userId: 1, confirmUsername: 'alice' }, ACTOR);
+    const at = (s: string) => idx(calls, (sql) => sql.startsWith(s));
+    for (const s of [
+      'UPDATE activities SET actorName = NULL',
+      'UPDATE node_revisions SET actorName = NULL',
+      "UPDATE activities SET changes = JSON_SET(changes, '$.target.name', NULL)",
+      "UPDATE activities SET changes = JSON_SET(changes, '$.assignee.from'",
+      "UPDATE activities SET changes = JSON_SET(changes, '$.owner.to'",
+      'DELETE FROM notifications WHERE JSON_VALID(params)',
+    ]) {
+      expect(at(s)).toBeGreaterThan(-1);
+      expect(at(s)).toBeLessThan(at('DELETE FROM users'));
+    }
+  });
+
   it('removes the other users avatars after the commit, only inside uploads/', async () => {
     const { svc } = build((sql) =>
       sql.startsWith('SELECT avatarUrl FROM users') ? [{ avatarUrl: '/uploads/avatars/bob.png' }] : undefined,
@@ -163,7 +188,7 @@ describe('SingleUserService.disable / status', () => {
 });
 
 describe('SingleUserService.preview', () => {
-  it('counts what would change and plans the label merge case-insensitively', async () => {
+  it('counts what would change and plans the label merge', async () => {
     const { svc } = build((sql) => {
       if (sql.startsWith('SELECT type, COUNT(*)'))
         return [
@@ -171,13 +196,8 @@ describe('SingleUserService.preview', () => {
           { type: 'task', n: '5' },
         ];
       if (sql.startsWith('SELECT COUNT(*) AS n, COALESCE(SUM(size)')) return [{ n: '3', bytes: '1024' }];
-      if (sql.startsWith('SELECT createdBy, title FROM labels'))
-        return [
-          { createdBy: 1, title: 'Urgent' },
-          { createdBy: 2, title: 'urgent' },
-          { createdBy: 2, title: 'Home' },
-          { createdBy: 3, title: 'Home' },
-        ];
+      // The database compares the names (case and accents), so it counts them too.
+      if (sql.includes('FROM labels l')) return [{ total: '3', merged: '2' }];
       if (sql.startsWith('SELECT id, url FROM webhook'))
         return [{ id: 4, url: secretBox().encrypt('https://hook', 'webhook.url') }];
       if (sql.includes('COUNT(*)')) return [{ n: 1 }];
@@ -189,5 +209,6 @@ describe('SingleUserService.preview', () => {
     expect(p.attachments).toEqual({ count: 3, bytes: 1024 });
     expect(p.labels).toEqual({ moved: 1, merged: 2 });
     expect(p.webhooks).toEqual([{ id: 4, url: 'https://hook' }]);
+    expect(p.personal).toEqual({ reminders: 1, templates: 1, filters: 1 });
   });
 });

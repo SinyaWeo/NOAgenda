@@ -663,6 +663,8 @@ Copy `app/backend/.env.example` and `app/frontend/.env.example` first.
 - `app/backend/scripts/dates-smoke.py` — repeating tasks and dates: one tick completes one cycle (also when sent twice), series keep
   their day and time zone, whole days are the same day in every time zone, very old tasks stay fast, reminders keep their time of day, undoing an API token's completion. Needs
   `REGISTRATION_RATE_LIMIT=100` and a way to run SQL (see the file header).
+- `app/backend/scripts/copy-smoke.py` — imports, templates, duplicating, undoing an API token's changes, the "open" filter and the switch to
+  single-user mode. Needs a way to run SQL (see the file header); it ends by deleting every account but one, so run it last.
 - `app/backend/scripts/background-smoke.py` — work done after a request: webhooks and chat channels (repeats, backlog, outages, locked
   accounts), reminders, the notification list, and stopping the server without losing anything. Needs `TRUST_PROXY=1`,
   `WEBHOOK_ALLOW_PRIVATE=true` (never on a real instance without need) and a way to run SQL; it stops the API at the end (see the file header).

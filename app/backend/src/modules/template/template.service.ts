@@ -13,7 +13,7 @@ import { Comment } from '../comment/comment.entity';
 import { ChecklistItem, MAX_CHECKLIST_ITEMS, MAX_CHECKLIST_TITLE } from '../checklist-item/checklist-item.entity';
 import { SUPPORTED_LANGUAGES, Translator } from '../../i18n/translator.service';
 import { assertTokenChangeRoom } from '../../common/token-change-limit';
-import { sqlRunner } from '../../common/sql';
+import { chunks, sqlRunner } from '../../common/sql';
 import { inTransaction } from '../../common/transaction';
 import { holdLive } from '../node/node-sql';
 import { safeTimeZone, toZoned } from '../../common/zoned-time';
@@ -29,6 +29,7 @@ import {
   parseDay,
   plan,
   type SourceNode,
+  type SnapshotInput,
 } from './template-tree';
 import {
   MAX_LABELS_PER_NODE,
@@ -135,17 +136,21 @@ export class TemplateService {
     const m = this.ds.manager;
 
     const labels = new Map<number, TemplateLabel[]>();
-    const labelRows: { nodeId: number; title: string; color: string | null; builtinKey: string | null }[] = await m
-      .getRepository(TaskLabel)
-      .createQueryBuilder('tl')
-      .innerJoin('tl.label', 'l')
-      .select('tl.nodeId', 'nodeId')
-      .addSelect('l.title', 'title')
-      .addSelect('l.color', 'color')
-      .addSelect('l.builtinKey', 'builtinKey')
-      .where('tl.nodeId IN (:...ids)', { ids })
-      .orderBy('l.title', 'ASC')
-      .getRawMany();
+    const labelRows: { nodeId: number; title: string; color: string | null; builtinKey: string | null }[] = [];
+    for (const part of chunks(ids))
+      labelRows.push(
+        ...(await m
+          .getRepository(TaskLabel)
+          .createQueryBuilder('tl')
+          .innerJoin('tl.label', 'l')
+          .select('tl.nodeId', 'nodeId')
+          .addSelect('l.title', 'title')
+          .addSelect('l.color', 'color')
+          .addSelect('l.builtinKey', 'builtinKey')
+          .where('tl.nodeId IN (:...part)', { part })
+          .orderBy('l.title', 'ASC')
+          .getRawMany<(typeof labelRows)[number]>()),
+      );
     for (const r of labelRows) {
       const list = labels.get(Number(r.nodeId)) ?? [];
       if (r.builtinKey) {
@@ -158,16 +163,22 @@ export class TemplateService {
     }
 
     const reminders = new Map<number, { daysBefore: number; atTime: string }[]>();
-    const reminderRows: { nodeId: number; daysBefore: number; atTime: string }[] = await m
-      .getRepository(TaskReminder)
-      .createQueryBuilder('r')
-      .select('r.nodeId', 'nodeId')
-      .addSelect('r.daysBefore', 'daysBefore')
-      .addSelect('r.atTime', 'atTime')
-      .where('r.nodeId IN (:...ids)', { ids })
-      .andWhere('r.daysBefore IS NOT NULL')
-      .andWhere('r.atTime IS NOT NULL')
-      .getRawMany();
+    const reminderRows: { nodeId: number; daysBefore: number; atTime: string }[] = [];
+    for (const part of chunks(ids))
+      reminderRows.push(
+        ...(await m
+          .getRepository(TaskReminder)
+          .createQueryBuilder('r')
+          .select('r.nodeId', 'nodeId')
+          .addSelect('r.daysBefore', 'daysBefore')
+          .addSelect('r.atTime', 'atTime')
+          .where('r.nodeId IN (:...part)', { part })
+          .andWhere('r.daysBefore IS NOT NULL')
+          .andWhere('r.atTime IS NOT NULL')
+          // Other people's reminders are theirs: they must not go off for whoever uses the template.
+          .andWhere('r.createdBy = :userId', { userId })
+          .getRawMany<(typeof reminderRows)[number]>()),
+      );
     for (const r of reminderRows) {
       const list = reminders.get(Number(r.nodeId)) ?? [];
       if (!list.some((x) => x.daysBefore === Number(r.daysBefore) && x.atTime === r.atTime))
@@ -185,17 +196,19 @@ export class TemplateService {
       for (const r of rows) checklists.set(r.nodeId, [...(checklists.get(r.nodeId) ?? []), r.title]);
     }
 
-    const relations: { nodeId: number; relatedId: number; kind: RelationKind }[] = (
-      await m
+    // `buildTree` keeps only those with both ends in the template.
+    const relations: SnapshotInput['relations'] = [];
+    for (const part of chunks(ids)) {
+      const rows = await m
         .getRepository(TaskRelation)
         .createQueryBuilder('r')
         .select('r.nodeId', 'nodeId')
         .addSelect('r.relatedNodeId', 'relatedId')
         .addSelect('r.kind', 'kind')
-        .where('r.nodeId IN (:...ids)', { ids })
-        .andWhere('r.relatedNodeId IN (:...ids)', { ids })
-        .getRawMany<{ nodeId: number; relatedId: number; kind: RelationKind }>()
-    ).map((r) => ({ nodeId: Number(r.nodeId), relatedId: Number(r.relatedId), kind: r.kind }));
+        .where('r.nodeId IN (:...part)', { part })
+        .getRawMany<{ nodeId: number; relatedId: number; kind: RelationKind }>();
+      relations.push(...rows.map((r) => ({ nodeId: Number(r.nodeId), relatedId: Number(r.relatedId), kind: r.kind })));
+    }
 
     const buckets = new Map<number, (TemplateBucket & { id: number })[]>();
     if (projectIds.length) {
@@ -246,7 +259,13 @@ export class TemplateService {
     const ownerId = opts.parentId != null ? await this.nodes.subprojectOwner(opts.parentId, userId) : userId;
 
     const root = await inTransaction(this.ds, async (m) => {
-      if (opts.parentId != null && !(await holdLive(sqlRunner(m), opts.parentId))) throw new NotFoundException();
+      if (opts.parentId != null) {
+        if (!(await holdLive(sqlRunner(m), opts.parentId))) throw new NotFoundException();
+        const dues = planned.flatMap((p) =>
+          p.node.type === 'project' && p.dueDate ? [{ dueDate: p.dueDate, dueHasTime: p.node.dueTimed === true }] : [],
+        );
+        await this.nodes.assertSubprojectsFit(m, opts.parentId, dues, timeZone);
+      }
       const nodeRepo = m.getRepository(Node);
       const created: Node[] = [];
       const columns = new Map<number, KanbanBucket[]>();
@@ -288,6 +307,7 @@ export class TemplateService {
                   repeatUntil: p.repeatUntil,
                   repeatCount: n.repeatCount ?? null,
                   repeatZone: timeZone,
+                  repeatAnchor: p.repeatAnchor,
                 }
               : {}),
             repeatResetSubtasks: n.repeatResetSubtasks !== false,
@@ -391,8 +411,9 @@ export class TemplateService {
 
   /**
    * Links the planned labels. A built-in (by key) is used as it is; a title is the user's own label of that
-   * name, else a built-in whose title matches in any language (so an import's "urgent" or "naléhavé" lands on
-   * the built-in), else a new personal label.
+   * name (as the database compares names: case and accents do not matter, and two such labels cannot exist), else a
+   * built-in whose title matches in any language (so an import's "urgent" or "naléhavé" lands on the built-in), else a
+   * new personal label.
    */
   private async attachLabels(
     m: EntityManager,
@@ -419,16 +440,26 @@ export class TemplateService {
     for (const p of planned)
       for (const l of labelsOf(p))
         if (!(l.builtinKey && byKey.has(l.builtinKey)) && l.title && !wanted.has(l.title)) wanted.set(l.title, l.color);
-    const mine = wanted.size ? await repo.find({ where: { createdBy: userId, title: In([...wanted.keys()]) } }) : [];
-    const byTitle = new Map(mine.map((l) => [l.title, l]));
+    const byTitle = new Map<string, Label>();
+    const byFolded = new Map<string, Label>();
+    const known = (l: Label) => {
+      byTitle.set(l.title, l);
+      if (!byFolded.has(folded(l.title))) byFolded.set(folded(l.title), l);
+    };
+    for (const titles of chunks([...wanted.keys()]))
+      (await repo.find({ where: { createdBy: userId, title: In(titles) } })).forEach(known);
     let added = 0;
     for (const [title, color] of wanted) {
       if (byTitle.has(title)) continue;
-      const builtin = builtinByTitle.get(norm(title));
-      if (builtin) byTitle.set(title, builtin);
+      const existing = byFolded.get(folded(title)) ?? builtinByTitle.get(norm(title));
+      if (existing) byTitle.set(title, existing);
       else if (added < MAX_NEW_LABELS) {
         added++;
-        byTitle.set(title, await repo.save(repo.create({ title, color: color ?? undefined, createdBy: userId })));
+        // The last word on "the same name" is the database's: its unique index would refuse the whole import.
+        const same = await repo.findOne({ where: { createdBy: userId, title } });
+        const label = same ?? (await repo.save(repo.create({ title, color: color ?? undefined, createdBy: userId })));
+        known(label);
+        byTitle.set(title, label);
       }
     }
     const links = planned.flatMap((p) => {
@@ -458,6 +489,9 @@ export class TemplateService {
     };
   }
 }
+
+/** A label name without case and accents, close to how the database compares names. */
+const folded = (title: string): string => title.trim().normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 
 function summary(t: Template): TemplateSummary {
   return {

@@ -18,6 +18,7 @@ import {
   MAX_IMPORT_BUCKETS,
   MAX_IMPORT_NODES,
   type ImportNode,
+  type Skip,
 } from './import.types';
 
 const MAX_TITLE = 255;
@@ -32,6 +33,8 @@ const text = (s: string | null | undefined, max: number): string | null => {
   const t = (s ?? '').trim();
   return t ? t.slice(0, max) : null;
 };
+const columnLimit = (n: number | null): number | null =>
+  n !== null && Number.isInteger(n) && n > 0 && n <= 100000 ? n : null;
 const validDate = (d: Date | null | undefined): Date | null => (d && !Number.isNaN(d.getTime()) ? d : null);
 
 /** The wall clock of a parsed date; without a time only its day counts. */
@@ -50,13 +53,19 @@ export interface ImportPlan {
  * Clean up a parsed import and turn it into a template tree: texts trimmed to the API's limits,
  * priorities and progress clamped, labels deduplicated, columns completed with `defaultTitle` for any
  * status they lack, and a column placement dropped when its status does not match the task's.
- * Dates become day offsets from the earliest one, on the user's wall clock.
+ * Dates become day offsets from the earliest one, on the user's wall clock. `skip` is told what did not fit.
  */
 export function toTemplateTree(
   root: ImportNode,
   timeZone: string,
   defaultTitle: (status: NodeStatus) => string,
+  skip: Skip = () => undefined,
 ): ImportPlan {
+  /** A text cut to `max`, reported when something was lost. */
+  const fit = (s: string | null | undefined, max: number): string | null => {
+    if ((s ?? '').trim().length > max) skip('shortened');
+    return text(s, max);
+  };
   let count = 0;
   let projects = 0;
   let tasks = 0;
@@ -91,8 +100,8 @@ export function toTemplateTree(
     const status = isProject ? undefined : (n.status ?? NodeStatus.OPEN);
     const out: TemplateNode = {
       type: n.type,
-      title: text(n.title, MAX_TITLE) ?? '—',
-      description: text(n.description, MAX_TEXT),
+      title: fit(n.title, MAX_TITLE) ?? '—',
+      description: fit(n.description, MAX_TEXT),
       priority: Number.isInteger(n.priority) && (n.priority as number) >= 1 ? Math.min(n.priority as number, 5) : null,
       labels: [],
       reminders: [],
@@ -100,23 +109,29 @@ export function toTemplateTree(
     };
     const seen = new Set<string>();
     for (const l of n.labels ?? []) {
-      if (out.labels.length >= MAX_LABELS_PER_NODE) break;
       const title = text(l.title, MAX_LABEL);
       if (!title || seen.has(title.toLowerCase())) continue;
+      if (out.labels.length >= MAX_LABELS_PER_NODE) {
+        skip('overLimit');
+        break;
+      }
       seen.add(title.toLowerCase());
       out.labels.push({ title, color: l.color && HEX.test(l.color) ? l.color : null });
     }
-    const comments = (n.comments ?? [])
-      .map((c) => text(c, MAX_TEXT))
-      .filter((c): c is string => !!c)
-      .slice(0, MAX_COMMENTS_PER_NODE);
+    const written = (n.comments ?? []).filter((c) => c.trim());
+    if (written.length > MAX_COMMENTS_PER_NODE) skip('overLimit', written.length - MAX_COMMENTS_PER_NODE);
+    const comments = written.slice(0, MAX_COMMENTS_PER_NODE).map((c) => fit(c, MAX_TEXT) as string);
     if (comments.length) out.comments = comments;
 
     let below = columns;
     if (isProject) {
       const given = (n.buckets ?? [])
         .slice(0, MAX_IMPORT_BUCKETS)
-        .map((b) => ({ title: text(b.title, MAX_TITLE) ?? defaultTitle(b.status), status: b.status, limit: null }))
+        .map((b) => ({
+          title: text(b.title, MAX_TITLE) ?? defaultTitle(b.status),
+          status: b.status,
+          limit: columnLimit(b.limit),
+        }))
         .filter((b) => BUCKET_STATUSES.includes(b.status as (typeof BUCKET_STATUSES)[number]));
       if (given.length) {
         for (const s of BUCKET_STATUSES)
@@ -128,7 +143,10 @@ export function toTemplateTree(
       out.status = status;
       if (n.percentDone != null && Number.isFinite(n.percentDone))
         out.percentDone = Math.max(0, Math.min(100, Math.round(n.percentDone)));
-      if (n.bucket !== undefined && columns?.[n.bucket] && columns[n.bucket].status === status) out.bucket = n.bucket;
+      if (n.bucket !== undefined) {
+        if (columns?.[n.bucket]?.status === status) out.bucket = n.bucket;
+        else skip('column');
+      }
       if (n.repeat && Number.isInteger(n.repeat.after) && n.repeat.after >= 1 && n.repeat.after <= 100000) {
         out.repeatMode = n.repeat.mode;
         out.repeatAfter = n.repeat.after;
@@ -142,8 +160,10 @@ export function toTemplateTree(
       start &&
       due &&
       (start.day > due.day || (start.day === due.day && n.startTimed && n.dueTimed && start.time > due.time))
-    )
+    ) {
       start = undefined;
+      skip('startAfterDue');
+    }
     if (start) out.start = start;
     if (due) out.due = due;
     if (start && n.startTimed) out.startTimed = true;

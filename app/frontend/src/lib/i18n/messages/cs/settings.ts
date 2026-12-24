@@ -90,11 +90,11 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.import.source.vikunja': 'Vikunja (data.json)',
 	'settings.import.source.csv': 'Tabulka (CSV)',
 	'settings.import.help.trello':
-		'V Trellu otevřete nástěnku a zvolte Nabídka → Tisk, export a sdílení → Exportovat jako JSON. Seznamy se stanou sloupci nástěnky, karty úkoly, položky checklistů podúkoly a komentáře komentáři.',
+		'V Trellu otevřete nástěnku a zvolte Nabídka → Tisk, export a sdílení → Exportovat jako JSON. Seznamy se stanou sloupci nástěnky, karty úkoly, položky checklistů podúkoly a komentáře komentáři. Odkazy přiložené ke kartám se přidají do popisu; soubory se neimportují.',
 	'settings.import.help.todoist':
 		'V Todoistu otevřete projekt a v jeho nabídce zvolte Exportovat jako šablonu → Stáhnout CSV. Sekce se stanou sloupci nástěnky, odsazené úkoly podúkoly, @štítky štítky a poznámky komentáři.',
 	'settings.import.help.vikunja':
-		'Ve Vikunji zvolte Nastavení → Exportovat data, stažený soubor rozbalte a vyberte z něj data.json. Projekty si zachovají vnoření; přílohy se neimportují.',
+		'Ve Vikunji zvolte Nastavení → Exportovat data, stažený soubor rozbalte a vyberte z něj data.json. Projekty si zachovají vnoření i sloupce nástěnky; přílohy se neimportují.',
 	'settings.import.help.csv':
 		'CSV se záhlavím, jeden úkol na řádek (oddělené čárkou nebo středníkem). Rozpoznané sloupce: název, popis, termín, začátek, priorita (1–5 nebo nízká/střední/vysoká/urgentní), stav (otevřeno / rozpracováno / hotovo), štítky (oddělené , ; nebo |) a sloupec.',
 	'settings.import.file': 'Soubor',
@@ -117,11 +117,19 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.import.detected': 'Soubor je export z: {source}, a tak byl importován.',
 	'settings.import.encoding':
 		'Soubor nebyl uložen v UTF-8 a byl načten jako středoevropské kódování (Windows-1250). Zkontrolujte, že se znaky s diakritikou zobrazují správně.',
-	'settings.import.skipped.title': 'Neimportováno:',
+	'settings.import.skipped.title': 'Vynecháno nebo změněno:',
 	'settings.import.skipped.archived': 'archivované položky: {count}',
 	'settings.import.skipped.untitled': 'řádky bez názvu: {count}',
 	'settings.import.skipped.invalidDate': 'nečitelná data (úkoly se uložily bez nich): {count}',
 	'settings.import.skipped.unknownRow': 'řádky neznámého typu: {count}',
+	'settings.import.skipped.attachments': 'přiložené soubory: {count}',
+	'settings.import.skipped.shortened': 'texty zkrácené, protože byly příliš dlouhé: {count}',
+	'settings.import.skipped.overLimit': 'štítky nebo komentáře nad limit pro jeden úkol: {count}',
+	'settings.import.skipped.startAfterDue': 'začátky pozdější než termín (vynechány): {count}',
+	'settings.import.skipped.column':
+		'úkoly přesunuté do jiného sloupce nástěnky, protože jejich stav neodpovídal původnímu: {count}',
+	'settings.import.skipped.ambiguousDate':
+		'data jako 05/12/2027 se četla s měsícem na prvním místě, zkontrolujte je prosím: {count}',
 
 	'settings.tokens.title': 'API tokeny',
 	'settings.tokens.created': 'Token byl vytvořen. Zkopírujte si ho hned, už se znovu nezobrazí:',

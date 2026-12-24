@@ -8,20 +8,69 @@ export function saneDate(d: Date): Date | null {
   return isSaneYear(year) ? d : null;
 }
 
+const SLASHES = /^(\d{1,2})\/(\d{1,2})\/\d{4}(?:\s|$)/;
+/** A day, and maybe a time of day after it: "2026-12-05 14:00", "5.12.2026 9:30:00", "12/05/2026 2:00 PM". */
+const DAY_AND_TIME =
+  /^(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})|(\d{1,2})\/(\d{1,2})\/(\d{4}))(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s?([ap])\.?m\.?)?)?$/i;
+
+/** What comes first in dates like 05/12/2027 ('day' or 'month'), told by those that can be read only one way. */
+export function slashOrder(values: string[]): 'day' | 'month' | null {
+  let days = 0;
+  let months = 0;
+  for (const v of values) {
+    const m = SLASHES.exec(v.trim());
+    if (m && +m[1] > 12) days++;
+    else if (m && +m[2] > 12) months++;
+  }
+  return days === months ? null : days > months ? 'day' : 'month';
+}
+
+/** A date with slashes that reads as two different days, depending on what comes first. */
+export function isAmbiguousDate(value: string): boolean {
+  const m = SLASHES.exec(value.trim());
+  return !!m && +m[1] <= 12 && +m[2] <= 12 && +m[1] !== +m[2];
+}
+
+interface DayAndTime {
+  day: { year: number; month: number; day: number };
+  time: { hour: number; minute: number; second: number } | null;
+}
+
+/** The parts of a `DAY_AND_TIME` text. Midnight is how spreadsheets write a day without a time, so it is none. */
+function readDayAndTime(text: string, dayFirst: boolean): DayAndTime | null {
+  const m = DAY_AND_TIME.exec(text);
+  if (!m) return null;
+  const n = (i: number) => Number(m[i]);
+  let day: DayAndTime['day'];
+  if (m[1]) day = { year: n(1), month: n(2), day: n(3) };
+  else if (m[4]) day = { year: n(6), month: n(5), day: n(4) };
+  else day = dayFirst ? { year: n(9), month: n(8), day: n(7) } : { year: n(9), month: n(7), day: n(8) };
+  if (!m[10]) return { day, time: null };
+  let hour = n(10);
+  if (m[13]) {
+    if (hour < 1 || hour > 12) return null;
+    hour = (hour % 12) + (m[13].toLowerCase() === 'p' ? 12 : 0);
+  }
+  const time = { hour, minute: n(11), second: Number(m[12] ?? 0) };
+  if (time.hour > 23 || time.minute > 59 || time.second > 59) return null;
+  return { day, time: time.hour || time.minute || time.second ? time : null };
+}
+
 /**
- * A date from an export. A full timestamp ("2026-12-05T09:00:00Z") is taken as is (without an offset it is read in the user's zone); a bare day
- * ("2026-12-05", "5.12.2026", "12/05/2026" read as month/day) is that whole day
- * (`wholeDay`). Anything else gives null.
+ * A date from an export. A full timestamp ("2026-12-05T09:00:00Z") is taken as is (without an offset it is read in the
+ * user's zone, like "5.12.2026 14:00"); a bare day ("2026-12-05", "5.12.2026", "12/05/2026" read as month/day unless
+ * `dayFirst`) is that whole day (`wholeDay`). Anything else gives null.
  */
-export function parseExportDate(value: unknown, timeZone: string): Date | null {
+export function parseExportDate(value: unknown, timeZone: string, dayFirst = false): Date | null {
   if (typeof value !== 'string' || !value.trim()) return null;
   const v = value.trim();
-  let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
-  if (m) return bareDay(+m[1], +m[2], +m[3]);
-  m = /^(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})$/.exec(v);
-  if (m) return bareDay(+m[3], +m[2], +m[1]);
-  m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(v);
-  if (m) return bareDay(+m[3], +m[1], +m[2]);
+  const written = readDayAndTime(v, dayFirst);
+  if (written) {
+    const { year, month, day } = written.day;
+    const whole = bareDay(year, month, day);
+    if (!whole || !written.time) return whole;
+    return fromZoned({ ...written.day, ...written.time, ms: 0 }, timeZone);
+  }
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) {
     // Vikunja writes "0001-01-01T00:00:00Z" for "no date".
     if (/(Z|[+-]\d{2}:?\d{2})$/i.test(v)) return saneDate(new Date(v));
@@ -35,9 +84,11 @@ export function parseExportDate(value: unknown, timeZone: string): Date | null {
   return null;
 }
 
-/** Did the export give a time of day ("2026-12-05T09:00:00Z"), rather than a bare day? */
+/** Did the export give a time of day ("2026-12-05T09:00:00Z", "5.12.2026 14:00"), rather than a bare day? */
 export function exportHasTime(value: unknown): boolean {
-  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value.trim());
+  if (typeof value !== 'string') return false;
+  const v = value.trim();
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v) || !!readDayAndTime(v, false)?.time;
 }
 
 function bareDay(year: number, month: number, day: number): Date | null {

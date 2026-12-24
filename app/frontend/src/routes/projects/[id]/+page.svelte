@@ -115,7 +115,7 @@
 	let listLimit = $state(LIST_START);
 	const filteredTasks = $derived(
 		tasks.filter((t) => {
-			if (filterStatus && t.status !== filterStatus) return false;
+			if (filterStatus && (t.status ?? 'open') !== filterStatus) return false;
 			if (filterPriority && String(t.priority ?? 0) !== filterPriority) return false;
 			return true;
 		})

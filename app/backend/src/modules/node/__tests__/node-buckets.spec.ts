@@ -3,6 +3,8 @@ import { asMock, listsNothing, locksGranted } from '../../../common/__tests__/te
 import { NodeService } from '../node.service';
 import type { Node } from '../node.entity';
 import { NodeStatus, NodeType } from '../node.entity';
+import { TaskAssignee } from '../../task-assignee/task-assignee.entity';
+import { TaskLabel } from '../../task-label/task-label.entity';
 import { KanbanBucket } from '../../kanban-bucket/kanban-bucket.entity';
 
 const project = { id: 10, type: NodeType.PROJECT, name: 'P', parentId: null, ownerId: 3 } as Node;
@@ -161,6 +163,55 @@ describe('NodeService.duplicate attribution', () => {
     const { svc, nodeRepo } = build([{ ...project, ownerId: 3, createdBy: 3 } as Node]);
     await svc.duplicate(10, 8);
     expect(nodeRepo.save).toHaveBeenCalledWith(expect.objectContaining({ name: 'P (copy)', ownerId: 8, createdBy: 8 }));
+  });
+});
+
+describe('NodeService.duplicate of a task', () => {
+  function buildTask(over: Partial<Node>) {
+    const b = build([project, task(over)]);
+    const inserted = new Map<unknown, unknown>();
+    const repoOf = (entity: unknown) =>
+      entity === TaskLabel || entity === TaskAssignee
+        ? {
+            find: jest.fn(async () => [{ label: { id: 7 } }, { label: { id: 8 } }]),
+            insert: jest.fn(async (x: unknown) => inserted.set(entity, x)),
+          }
+        : b.nodeRepo;
+    b.nodeRepo.manager.transaction.mockImplementation(async (_level, fn) =>
+      fn({ query: locksGranted(), getRepository: repoOf }),
+    );
+    return { ...b, inserted };
+  }
+
+  it('starts open and undone, with the labels, assigned to whoever copies it', async () => {
+    const { svc, nodeRepo, inserted } = buildTask({
+      status: NodeStatus.DONE,
+      percentDone: 70,
+      bucketId: 4,
+      isArchived: true,
+      inbox: true,
+      createdBy: 3,
+    });
+    await svc.duplicate(5, 8);
+    expect(nodeRepo.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'T (copy)',
+        status: NodeStatus.OPEN,
+        percentDone: 0,
+        bucketId: null,
+        isArchived: false,
+        inbox: false,
+      }),
+    );
+    expect(inserted.get(TaskAssignee)).toEqual({ node: { id: 99 }, user: { id: 8 } });
+    expect(inserted.get(TaskLabel)).toEqual([7, 8].map((id) => ({ node: { id: 99 }, label: { id } })));
+  });
+
+  it('a long name is cut so that the copy can be saved, never in the middle of a character', async () => {
+    const { svc, nodeRepo } = buildTask({ title: 'x'.repeat(247) + '😀'.repeat(4) });
+    await svc.duplicate(5, 3);
+    const { title } = nodeRepo.save.mock.calls[0][0] as { title: string };
+    expect(title).toBe(`${'x'.repeat(247)} (copy)`);
   });
 });
 

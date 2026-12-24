@@ -48,3 +48,10 @@ export class ChecklistOrderDto {
   @Min(1, { each: true })
   ids!: number[];
 }
+
+export class RestoreChecklistDto {
+  /** The activity entry of the change that turned the checklist into text. */
+  @IsInt()
+  @Min(1)
+  entryId!: number;
+}

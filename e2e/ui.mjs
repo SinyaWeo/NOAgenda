@@ -294,6 +294,39 @@ const field = (p, label) => p.locator('dl > div').filter({ has: p.locator('dt', 
 const toast = (p, s) => p.waitForFunction((s) => document.querySelector('.toast-stack')?.textContent.includes(s), s);
 const DAY = 86400000;
 
+// Import: what was cut, guessed or left out is listed, and the stray quote does not swallow the next row.
+await page.goto(BASE + '/user/settings/import');
+await page.selectOption('#import-source', 'csv');
+await page.setInputFiles('#import-file', { name: 'List.csv', mimeType: 'text/csv', buffer: Buffer.from(`Title,Status,Due\nBuy 5" pipe,Not done,05/12/2030\nSecond,,\n${'T'.repeat(300)},,\n`) });
+await page.click('button[type=submit]');
+await page.waitForSelector('text=Left out or changed:');
+const report = await text();
+ok('an import lists what it shortened and which dates it guessed', report.includes('too long: 1') && report.includes('month first; please check them: 1'), report.slice(0, 600));
+const importedId = (await page.locator('a[href^="/projects/"]', { hasText: /open/i }).first().getAttribute('href')).split('/').pop();
+const imported = (await api(page, `/tasks?projectId=${importedId}`)).body;
+ok('..."Not done" is open and no row is lost', imported.length === 3 && imported.every((x) => x.status === 'open'), JSON.stringify(imported.map((x) => [x.title.slice(0, 20), x.status])));
+
+// A task without a status is an open one, also in the project's own filter.
+await api(page, '/tasks', 'POST', { title: 'Nobody set a status', projectId: Number(importedId) });
+await page.goto(`${BASE}/projects/${importedId}?view=list`);
+await page.waitForSelector('text=Nobody set a status');
+await page.locator('select', { has: page.locator('option[value="in_progress"]') }).first().selectOption('open');
+await page.waitForTimeout(500);
+ok('the "Open" filter keeps a task without a status', (await text()).includes('Nobody set a status'));
+
+// Saved filters name their project, and say so when it is gone.
+const gone = (await api(page, '/projects', 'POST', { name: 'Short lived' })).body.id;
+for (const [name, id] of [['By project', Number(importedId)], ['By gone project', gone]]) await api(page, '/filters', 'POST', { name, filters: { projectId: id } });
+await page.goto(BASE + '/filters');
+await page.waitForFunction(() => document.body.innerText.includes('Project: Short lived'));
+ok('a saved filter shows the name of its project', !(await text()).includes('Project #'));
+await api(page, `/projects/${gone}`, 'DELETE');
+await page.reload();
+await page.waitForFunction(() => document.body.innerText.includes('no longer available'));
+ok('...and says when the project is gone', !(await text()).includes('Project: Short lived'));
+for (const f of (await api(page, '/filters')).body.filter((f) => /^By /.test(f.name))) await api(page, `/filters/${f.id}`, 'DELETE');
+await api(page, `/projects/${importedId}`, 'DELETE');
+
 // Repeating task: a daily task marked done reopens with the next due date and counts the completed cycle.
 await page.goto(BASE + '/tasks/create');
 await page.fill('#task-title', 'Daily standup');

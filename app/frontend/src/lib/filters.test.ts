@@ -85,4 +85,13 @@ describe('describeCriteria', () => {
 		expect(chips).toHaveLength(4);
 		expect(chips.join(' ')).toMatch(/rent/);
 	});
+
+	it('names the project, and says when it is gone', () => {
+		const names = new Map([[7, 'Garden']]);
+		const nameOf = (id: number) => names.get(id) ?? null;
+		expect(describeCriteria({ projectId: 7 }, nameOf)).toEqual(['Project: Garden']);
+		expect(describeCriteria({ projectId: 8 }, nameOf)).toEqual(['Project: no longer available']);
+		// Not loaded (or offline) is not the same as deleted.
+		expect(describeCriteria({ projectId: 8 })).toEqual(['Project #8']);
+	});
 });

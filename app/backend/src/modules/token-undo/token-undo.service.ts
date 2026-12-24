@@ -7,7 +7,7 @@ import { Activity } from '../activity/activity.entity';
 import { toActivityEntry, type ActivityEntry } from '../activity/activity.service';
 import { ApiToken } from '../api-token/api-token.entity';
 import { McpApi, McpApiError } from '../mcp/mcp-api';
-import { NodeService } from '../node/node.service';
+import { BUCKET_STATUS_MISMATCH, NodeService, UNKNOWN_BUCKET } from '../node/node.service';
 import { MAX_UNDO_ENTRIES } from './dto/token-undo.dto';
 import { planUndo, type NodeNow, type PlannedUndo, type UndoSkipReason } from './token-undo.plan';
 
@@ -117,13 +117,28 @@ export class TokenUndoService {
   private async apply(api: McpApi, step: PlannedUndo): Promise<void> {
     for (const op of step.ops) {
       if (op.method === 'DELETE') await api.delete(op.path);
-      else if (op.method === 'PUT') await api.put(op.path, op.body ?? {});
+      else if (op.method === 'PUT') await this.put(api, op.path, op.body ?? {});
       else if (op.method === 'PATCH') await api.patch(op.path, op.body ?? {});
       else {
         const created = await api.post<{ item?: { id?: number } } | null>(op.path, op.body ?? {});
         const itemId = created?.item?.id;
         if (op.tickCreatedItem && itemId) await api.patch(`${op.path}/${itemId}`, { done: true });
       }
+    }
+  }
+
+  /** A board column that was deleted, or stands for another status by now, must not keep the rest from coming back. */
+  private async put(api: McpApi, path: string, body: Record<string, unknown>): Promise<void> {
+    try {
+      await api.put(path, body);
+    } catch (err) {
+      const gone =
+        err instanceof McpApiError &&
+        err.status === 400 &&
+        [UNKNOWN_BUCKET, BUCKET_STATUS_MISMATCH].includes(err.message);
+      if (!gone || body.bucketId == null) throw err;
+      const { bucketId: _column, ...rest } = body;
+      if (Object.keys(rest).length) await api.put(path, rest);
     }
   }
 

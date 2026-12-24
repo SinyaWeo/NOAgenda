@@ -42,6 +42,8 @@ export interface TemplateNode {
   /** The last day of the series. */
   repeatUntil?: DayTime;
   repeatCount?: number | null;
+  /** A monthly series that belongs to a later day than its due date shows: 31 for one due on 28 February. */
+  repeatDay?: number;
   repeatResetSubtasks?: boolean;
   /** Task only (format version 2): a checklist task, with its item titles (created unticked). */
   isChecklist?: boolean;
@@ -52,7 +54,7 @@ export interface TemplateNode {
   status?: NodeStatus;
   percentDone?: number | null;
   comments?: string[];
-  /** Reminders relative to the due date (fixed-date reminders are not kept). */
+  /** The author's own reminders relative to the due date (fixed-date ones and other people's are not kept). */
   reminders: { daysBefore: number; atTime: string }[];
   children: TemplateNode[];
 }

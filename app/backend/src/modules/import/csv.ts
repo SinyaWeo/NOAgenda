@@ -4,7 +4,8 @@ import { IMPORT_TOO_LARGE, MAX_CSV_COLUMNS, MAX_CSV_ROWS } from './import.types'
 /**
  * RFC 4180 CSV: quoted fields with doubled quotes and line breaks inside, CRLF or LF, a leading BOM
  * ignored. The delimiter is a comma or, as Czech Excel writes it, a semicolon (whichever the header
- * line has more of outside quotes). Blank lines are skipped.
+ * line has more of outside quotes). Blank lines are skipped. A quote opens a field only at its start: in
+ * `Buy 5" pipe` it is just a character, and must not swallow the rows below.
  * An export is untrusted: more than MAX_CSV_ROWS rows are refused, fields past MAX_CSV_COLUMNS ignored.
  */
 export function parseCsv(content: string): string[][] {
@@ -14,9 +15,12 @@ export function parseCsv(content: string): string[][] {
   let row: string[] = [];
   let field = '';
   let quoted = false;
+  /** Only spaces so far in this field. */
+  let blank = true;
   const endField = () => {
     if (row.length < MAX_CSV_COLUMNS) row.push(field);
     field = '';
+    blank = true;
   };
   const endRow = () => {
     endField();
@@ -35,12 +39,18 @@ export function parseCsv(content: string): string[][] {
           i++;
         } else quoted = false;
       } else field += ch;
-    } else if (ch === '"') quoted = true;
-    else if (ch === delimiter) endField();
+    } else if (ch === '"' && blank) {
+      quoted = true;
+      blank = false;
+      field = '';
+    } else if (ch === delimiter) endField();
     else if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && text[i + 1] === '\n') i++;
       endRow();
-    } else field += ch;
+    } else {
+      field += ch;
+      if (ch !== ' ' && ch !== '\t') blank = false;
+    }
   }
   endRow();
   return rows;

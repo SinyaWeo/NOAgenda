@@ -3,7 +3,7 @@ import { NodeStatus, RepeatMode } from '../../node/node.entity';
 import { parseDay, plan } from '../../template/template-tree';
 import { MAX_LABELS_PER_NODE } from '../../template/template.types';
 import { toTemplateTree } from '../import-tree';
-import { MAX_IMPORT_BUCKETS, MAX_IMPORT_NODES, type ImportNode } from '../import.types';
+import { MAX_COMMENTS_PER_NODE, MAX_IMPORT_BUCKETS, MAX_IMPORT_NODES, type ImportNode } from '../import.types';
 
 const TZ = 'Europe/Prague';
 const titles = (s: NodeStatus) => `default ${s}`;
@@ -106,7 +106,7 @@ describe('toTemplateTree', () => {
       titles,
     );
     expect(res.tree.root.buckets).toEqual([
-      { title: 'Backlog', status: NodeStatus.OPEN, limit: null },
+      { title: 'Backlog', status: NodeStatus.OPEN, limit: 3 },
       { title: 'Shipped', status: NodeStatus.DONE, limit: null },
       { title: 'default in_progress', status: NodeStatus.IN_PROGRESS, limit: null },
     ]);
@@ -163,5 +163,38 @@ describe('toTemplateTree', () => {
     expect(() => toTemplateTree(project([]), TZ, titles)).toThrow(BadRequestException);
     const many = project(Array.from({ length: MAX_IMPORT_NODES }, () => task()));
     expect(() => toTemplateTree(many, TZ, titles)).toThrow('too many items');
+  });
+});
+
+describe('what does not fit is reported', () => {
+  const plan = (t: Partial<ImportNode>, over: Partial<ImportNode> = {}) => {
+    const skipped: Record<string, number> = {};
+    const res = toTemplateTree(project([task(t)], over), TZ, titles, (reason, count = 1) => {
+      skipped[reason] = (skipped[reason] ?? 0) + count;
+    });
+    return { node: res.tree.root.children[0], skipped };
+  };
+
+  it('texts that had to be cut, and labels and comments over the limit', () => {
+    expect(plan({ title: 'T'.repeat(300), description: 'd'.repeat(30000) }).skipped).toEqual({ shortened: 2 });
+    expect(plan({ title: 'T'.repeat(255) }).skipped).toEqual({});
+    const comments = Array.from({ length: MAX_COMMENTS_PER_NODE + 5 }, () => 'c');
+    expect(plan({ comments }).skipped).toEqual({ overLimit: 5 });
+  });
+
+  it('a start after the due date is left out; the same day without a time is fine', () => {
+    const late = plan({ start: new Date('2027-05-02T12:00:00Z'), due: new Date('2027-05-01T12:00:00Z') });
+    expect(late.skipped).toEqual({ startAfterDue: 1 });
+    expect(late.node.start).toBeUndefined();
+    expect(late.node.due).toBeDefined();
+    const same = plan({ start: new Date('2027-05-01T12:00:00Z'), due: new Date('2027-05-01T12:00:00Z') });
+    expect(same.skipped).toEqual({});
+    expect(same.node.start).toBeDefined();
+  });
+
+  it('a column that stands for another status than the task has', () => {
+    const buckets = [{ title: 'Backlog', status: NodeStatus.OPEN, limit: null }];
+    expect(plan({ bucket: 0, status: NodeStatus.DONE }, { buckets }).skipped).toEqual({ column: 1 });
+    expect(plan({ bucket: 0 }, { buckets }).skipped).toEqual({});
   });
 });

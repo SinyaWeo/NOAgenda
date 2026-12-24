@@ -154,7 +154,10 @@ export const messages = {
 	'admin.singleUser.preview.labels': 'Labels taken over: {moved}, merged into same-named ones: {merged}',
 	'admin.singleUser.preview.assignments': 'Tasks reassigned to {username}: {count}',
 	'admin.singleUser.preview.sharing': 'Deleted: {teams} teams, {shares} project and idea shares',
-	'admin.singleUser.preview.webhooks': 'These webhooks of other users are deleted:',
+	'admin.singleUser.preview.personal':
+		'Deleted with the other accounts: {reminders} upcoming reminders, {templates} templates, {filters} saved filters',
+	'admin.singleUser.preview.history': 'The names of the deleted people disappear from the history',
+	'admin.singleUser.preview.webhooks': 'These webhooks, which {username} did not add, are deleted:',
 	'admin.singleUser.selfDeleted':
 		'You chose another admin: your own account is deleted too and you will be signed out.',
 	'admin.singleUser.backupConfirmed': 'A database backup was done and verified',

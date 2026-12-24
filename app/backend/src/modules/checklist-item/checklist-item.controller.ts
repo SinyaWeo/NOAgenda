@@ -12,16 +12,23 @@ import {
   Post,
   Put,
   Request,
+  UseGuards,
 } from '@nestjs/common';
 import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
 import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
+import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { DomainEvents } from '../../common/domain-events';
 import { NodeAccessService } from '../node/node-access.service';
 import { NodeService } from '../node/node.service';
 import { NodeType, type Node } from '../node/node.entity';
 import type { ChecklistItem } from './checklist-item.entity';
 import { ChecklistItemService, type ChecklistWriteResult } from './checklist-item.service';
-import { AddChecklistItemDto, ChecklistOrderDto, UpdateChecklistItemDto } from './dto/checklist-item.dto';
+import {
+  AddChecklistItemDto,
+  ChecklistOrderDto,
+  RestoreChecklistDto,
+  UpdateChecklistItemDto,
+} from './dto/checklist-item.dto';
 
 export const NOT_A_CHECKLIST = 'This task is not a checklist';
 
@@ -92,6 +99,18 @@ export class ChecklistItemController {
       itemId: result.item?.id ?? null,
     });
     return result;
+  }
+
+  /** Part of undoing an API token's switch to text (`modules/token-undo`): session only, it replaces the items. */
+  @Post('restore')
+  @UseGuards(NoApiTokenGuard)
+  async restore(
+    @Param('taskId', ParseIntPipe) taskId: number,
+    @Body() body: RestoreChecklistDto,
+    @Request() req: AuthRequest,
+  ): Promise<ChecklistItem[]> {
+    await this.checklistTask(req.user.userId, taskId);
+    return this.items.restore(taskId, body.entryId, req.user.userId);
   }
 
   @Put('order')

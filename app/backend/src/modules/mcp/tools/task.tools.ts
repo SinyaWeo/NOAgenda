@@ -354,7 +354,9 @@ const deleteChecklistItem = defineTool({
 const duplicateTask = defineTool({
   name: 'duplicate_task',
   title: 'Duplicate a task',
-  description: 'Copy a task next to the original, with its checklist items but without subtasks, comments and files.',
+  description:
+    'Copy a task next to the original, with its labels and checklist items but without subtasks, comments, reminders ' +
+    'and files. The copy is open and assigned to the user.',
   needs: 'add',
   input: z.strictObject({ taskId: id('The task') }),
   run: async ({ taskId }, ctx) => {

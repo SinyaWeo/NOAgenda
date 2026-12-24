@@ -51,12 +51,15 @@ function lookup(key: string, fallback: string): string {
 	return text === key ? fallback : text;
 }
 
+/** The name of a project; null: it is deleted or out of the viewer's reach; undefined: not known (yet). */
+export type ProjectNameOf = (id: number) => string | null | undefined;
+
 /**
  * Short human-readable chips for the criteria, in the current language, e.g. ["Status: Open", "Due: this week"].
- * The translator is a parameter (normally `t`) so tests can pass their own. */
+ * `projectName` comes from `loadFilterProjects`. */
 export function describeCriteria(
 	c: FilterCriteria | null | undefined,
-	_languageDependency?: unknown
+	projectName: ProjectNameOf = () => undefined
 ): string[] {
 	if (!c) return [];
 	const chips: string[] = [];
@@ -66,8 +69,12 @@ export function describeCriteria(
 		chips.push(
 			t('filters.chip.priority', { value: lookup(`common.priority.${c.priority}`, String(c.priority)) })
 		);
-	if (c.projectId !== undefined && c.projectId !== null)
-		chips.push(t('filters.chip.project', { id: c.projectId }));
+	if (c.projectId !== undefined && c.projectId !== null) {
+		const name = projectName(c.projectId);
+		if (name === null) chips.push(t('filters.chip.projectGone'));
+		else if (name) chips.push(t('filters.chip.project', { name }));
+		else chips.push(t('filters.chip.projectId', { id: c.projectId }));
+	}
 	if (c.search && c.search.trim()) chips.push(t('filters.chip.search', { value: c.search.trim() }));
 	if (c.due) chips.push(t('filters.chip.due', { value: lookup(`filters.due.${c.due}`, c.due) }));
 	if (c.hideDone) chips.push(t('filters.chip.hideDone'));

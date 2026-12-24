@@ -169,6 +169,62 @@ describe('planUndo', () => {
     expect(planUndo([out], [], now, new Map())[0]).toMatchObject({ status: 'skip', reason: 'not_undoable', ops: [] });
   });
 
+  it('a move out of a board column: back into the project first, then into the column', () => {
+    const e = row({
+      changes: {
+        parentId: { from: 3, to: 4 },
+        status: { from: 'open', to: 'done' },
+        title: { from: 'a', to: 'b' },
+        bucketId: { from: 6, to: null },
+      },
+    });
+    const now = new Map([[10, live({ parentId: 4, status: 'done', title: 'b', bucketId: null })]]);
+    expect(planUndo([e], [], now, new Map())[0].ops).toEqual([
+      { method: 'PUT', path: '/tasks/10', body: { title: 'a' } },
+      { method: 'PATCH', path: '/nodes/10/move', body: { parentId: 3 } },
+      { method: 'PUT', path: '/tasks/10', body: { bucketId: 6, status: 'open' } },
+    ]);
+  });
+
+  it('a completion puts the card back into its column', () => {
+    const e = row({ changes: { status: { from: 'open', to: 'done' }, bucketId: { from: 6, to: null } } });
+    expect(planUndo([e], [], new Map([[10, live({ status: 'done', bucketId: null })]]), new Map())[0].ops).toEqual([
+      { method: 'PUT', path: '/tasks/10', body: { bucketId: 6, status: 'open' } },
+    ]);
+  });
+
+  describe('a switch between checklist and text', () => {
+    const toText = () =>
+      row({
+        changes: { isChecklist: { from: true, to: false }, description: { from: 'Intro', to: 'Intro…' } },
+        undoData: { before: { description: 'Intro' }, checklist: [{ id: 1, title: 'a' }] },
+      });
+    const now = new Map([[10, live({ isChecklist: false, description: 'Intro…' })]]);
+
+    it('puts the kept items back, and the text on its own after them', () => {
+      const e = toText();
+      expect(planUndo([e], [], now, new Map())[0].ops).toEqual([
+        { method: 'PUT', path: '/tasks/10', body: { isChecklist: true } },
+        { method: 'POST', path: '/tasks/10/checklist/restore', body: { entryId: e.id } },
+        { method: 'PUT', path: '/tasks/10', body: { description: 'Intro' } },
+      ]);
+    });
+
+    it('to a checklist: back to text without doubling it, unless somebody changed the items since', () => {
+      const e = row({
+        changes: { isChecklist: { from: false, to: true }, description: { from: '- a', to: '' } },
+        undoData: { before: { description: '- a' } },
+      });
+      const list = new Map([[10, live({ isChecklist: true, description: '' })]]);
+      expect(planUndo([e], [], list, new Map())[0].ops).toEqual([
+        { method: 'PUT', path: '/tasks/10', body: { isChecklist: false } },
+        { method: 'PUT', path: '/tasks/10', body: { description: '- a' } },
+      ]);
+      const theirs = row({ action: 'task.checklist_changed', apiTokenId: null });
+      expect(planUndo([e], [theirs], list, new Map())[0]).toMatchObject({ status: 'skip', reason: 'changed_since' });
+    });
+  });
+
   it('takes back labels, assignees, checklist items, relations, files, comments and sharing', () => {
     const cases: [Partial<Activity>, unknown][] = [
       [

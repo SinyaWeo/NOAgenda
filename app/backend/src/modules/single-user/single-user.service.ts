@@ -29,13 +29,20 @@ export interface SingleUserPreview {
   shares: number;
   /** Tasks assigned to someone else, which become assigned to the sole user. */
   assignments: number;
+  /** Webhooks of the others, and project webhooks of which nobody knows who added them. */
   webhooks: { id: number; url: string }[];
+  /** What goes with the other accounts, although it is about tasks that stay or was made by hand. */
+  personal: { reminders: number; templates: number; filters: number };
 }
 
 /** Tables with everything about who shares what with whom; all emptied by the switch. */
 const SHARING_TABLES = ['idea_teams', 'project_teams', 'project_users', 'team_members', 'teams'];
 /** Per-user rows of the other accounts, deleted with them (some would cascade, some have no foreign key). */
 const PER_USER_TABLES = ['saved_filters', 'templates', 'reactions', 'notifications', 'api_tokens', 'user_sessions'];
+
+/** Not the sole user's: a webhook has either a user, or a project and whoever added it there (NULL: not known). */
+const FOREIGN_WEBHOOKS =
+  '(userId IS NOT NULL AND userId <> ?) OR (userId IS NULL AND (createdBy IS NULL OR createdBy <> ?))';
 
 const num = (v: unknown) => Number(v ?? 0);
 
@@ -89,11 +96,16 @@ export class SingleUserService {
       ),
       assignments: await count('SELECT COUNT(DISTINCT nodeId) AS n FROM task_assignees WHERE userId <> ?', [A]),
       webhooks: (
-        await q<{ id: number; url: string }>(
-          'SELECT id, url FROM webhook WHERE userId IS NULL OR userId <> ? ORDER BY id',
-          [A],
-        )
+        await q<{ id: number; url: string }>(`SELECT id, url FROM webhook WHERE ${FOREIGN_WEBHOOKS} ORDER BY id`, [
+          A,
+          A,
+        ])
       ).map((w) => ({ id: Number(w.id), url: secretBox().decrypt(w.url, 'webhook.url') })),
+      personal: {
+        reminders: await count('SELECT COUNT(*) AS n FROM task_reminders WHERE createdBy <> ? AND sentAt IS NULL', [A]),
+        templates: await count('SELECT COUNT(*) AS n FROM templates WHERE userId <> ?', [A]),
+        filters: await count('SELECT COUNT(*) AS n FROM saved_filters WHERE userId <> ?', [A]),
+      },
     };
   }
 
@@ -145,9 +157,10 @@ export class SingleUserService {
         [A],
       );
       avatars.forEach((r) => files.push(avatarFile(r.avatarUrl)));
-      await q('DELETE FROM webhook WHERE userId IS NULL OR userId <> ?', [A]);
+      await q(`DELETE FROM webhook WHERE ${FOREIGN_WEBHOOKS}`, [A, A]);
       await q('DELETE FROM task_reminders WHERE createdBy <> ?', [A]);
       for (const t of PER_USER_TABLES) await q(`DELETE FROM ${t} WHERE userId <> ?`, [A]);
+      await this.forgetNames(q, sole);
       const [others] = await q<{ n: unknown }>('SELECT COUNT(*) AS n FROM users WHERE id <> ?', [A]);
       deleted = num(others?.n);
       await q('DELETE FROM users WHERE id <> ?', [A]);
@@ -195,26 +208,57 @@ export class SingleUserService {
   }
 
   /**
-   * What mergeLabels would do: same-named labels (as the database compares them, case-insensitively) are merged.
+   * What mergeLabels would do: same-named labels (as the database compares them: case and accents do not matter) are merged.
    * Built-in labels are shared by everyone and stay as they are.
    */
   private async labelPlan(q: SqlRunner, A: number): Promise<{ moved: number; merged: number }> {
-    const labels = await q<{ createdBy: number | null; title: string }>(
-      'SELECT createdBy, title FROM labels WHERE builtinKey IS NULL ORDER BY id',
+    const [r] = await q<{ total: unknown; merged: unknown }>(
+      `SELECT COUNT(*) AS total,
+              SUM(EXISTS (SELECT 1 FROM labels o WHERE o.builtinKey IS NULL AND o.title = l.title
+                            AND (o.createdBy = ? OR o.id < l.id))) AS merged
+         FROM labels l WHERE l.builtinKey IS NULL AND (l.createdBy IS NULL OR l.createdBy <> ?)`,
+      [A, A],
     );
-    const key = (t: string) => t.trim().toLowerCase();
-    const taken = new Set(labels.filter((l) => num(l.createdBy) === A).map((l) => key(l.title)));
-    let moved = 0;
-    let merged = 0;
-    for (const l of labels) {
-      if (num(l.createdBy) === A) continue;
-      if (taken.has(key(l.title))) merged++;
-      else {
-        moved++;
-        taken.add(key(l.title));
+    return { moved: num(r?.total) - num(r?.merged), merged: num(r?.merged) };
+  }
+
+  /**
+   * The history stays, but as after any account deletion (`AccountService.forgetInHistory`) without the names of the
+   * people who are gone (called while their accounts still exist): who did something, whom a project was shared with, who had a task.
+   */
+  private async forgetNames(q: SqlRunner, sole: { id: number; username: string }): Promise<void> {
+    await q(
+      `UPDATE activities SET actorName = NULL, apiTokenName = NULL, apiTokenId = NULL, undoData = NULL
+        WHERE actorId <> ?`,
+      [sole.id],
+    );
+    await q('UPDATE node_revisions SET actorName = NULL WHERE actorId <> ?', [sole.id]);
+    await q(
+      `UPDATE activities SET changes = JSON_SET(changes, '$.target.name', NULL)
+        WHERE action = 'project.share_changed' AND JSON_VALUE(changes, '$.target.type') = 'user'
+          AND JSON_VALUE(changes, '$.target.id') <> ?`,
+      [sole.id],
+    );
+    for (const [action, field] of [
+      ['task.assignee_changed', 'assignee'],
+      ['project.owner_changed', 'owner'],
+    ]) {
+      for (const side of ['from', 'to']) {
+        const path = `$.${field}.${side}`;
+        await q(
+          `UPDATE activities SET changes = JSON_SET(changes, '${path}', JSON_COMPACT('{"deletedUser":true}'))
+            WHERE action = ? AND JSON_TYPE(JSON_EXTRACT(changes, '${path}')) = 'STRING'
+              AND BINARY JSON_VALUE(changes, '${path}') <> BINARY ?`,
+          [action, sole.username],
+        );
       }
     }
-    return { moved, merged };
+    // The sole user's own notifications say who did it ("zed assigned you ...").
+    await q(
+      `DELETE FROM notifications WHERE JSON_VALID(params)
+          AND BINARY JSON_VALUE(params, '$.actor') IN (SELECT BINARY username FROM users WHERE id <> ?)`,
+      [sole.id],
+    );
   }
 
   private async mergeLabels(q: SqlRunner, A: number): Promise<void> {

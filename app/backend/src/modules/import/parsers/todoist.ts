@@ -2,10 +2,10 @@ import { BadRequestException } from '@nestjs/common';
 import { NodeStatus, RepeatMode } from '../../node/node.entity';
 import { csvRecords } from '../csv';
 import { IMPORT_UNREADABLE, type ImportNode, type ImportParser } from '../import.types';
-import { parseExportDate } from './dates';
+import { exportHasTime, parseExportDate } from './dates';
 
-/** Todoist's API priority (4 = p1, the most urgent) to ours; 1 is Todoist's "no priority". */
-const PRIORITY: Record<string, number | null> = { '4': 4, '3': 3, '2': 2, '1': null };
+/** The file's PRIORITY (1 = p1, the most urgent, 4 = p4, none; the other way round than in Todoist's API) to ours. */
+const PRIORITY: Record<string, number | null> = { '1': 4, '2': 3, '3': 2, '4': null };
 const LABEL = /(^|\s)@([\p{L}\p{N}_-]+)/gu;
 const UNITS: Record<string, 'day' | 'week' | 'month' | 'year'> = {
   day: 'day',
@@ -35,7 +35,7 @@ function repeatOf(date: string): ImportNode['repeat'] {
  * A Todoist project exported as CSV (project menu → Export as a template). Sections become board
  * columns, INDENT gives the subtask nesting, `@label` words in a task become labels, and notes become
  * comments of the task above them. A date Todoist wrote in words that is not a plain repeat is kept in
- * the description, since it cannot be read reliably.
+ * the description, since it cannot be read reliably; so is a DEADLINE next to a date (alone it is the due date).
  */
 export const parseTodoist: ImportParser = (content, timeZone, skip) => {
   const rows = csvRecords(content);
@@ -58,6 +58,8 @@ export const parseTodoist: ImportParser = (content, timeZone, skip) => {
       ((last ?? root).comments ??= []).push(r.content);
       continue;
     }
+    // How Todoist shows the project ("view_style=board"): nothing to import.
+    if (type === 'meta') continue;
     if (type !== 'task') {
       if (type || r.content) skip('unknownRow');
       continue;
@@ -69,15 +71,21 @@ export const parseTodoist: ImportParser = (content, timeZone, skip) => {
       skip('untitled');
       continue;
     }
-    const due = parseExportDate(r.date, timeZone);
-    const repeat = due ? null : repeatOf(r.date ?? '');
-    const extra = r.date && !due && !repeat ? `Todoist: ${r.date}` : '';
+    const written = parseExportDate(r.date, timeZone);
+    const repeat = written ? null : repeatOf(r.date ?? '');
+    const deadline = r.date ? null : parseExportDate(r.deadline, timeZone);
+    const due = written ?? deadline;
+    const extra = [
+      r.date && !written && !repeat ? `Todoist: ${r.date}` : '',
+      r.deadline && !deadline ? `Todoist deadline: ${r.deadline}` : '',
+    ];
     const task: ImportNode = {
       type: 'task',
       title,
-      description: [r.description, extra].filter(Boolean).join('\n\n') || null,
+      description: [r.description, ...extra].filter(Boolean).join('\n\n') || null,
       priority: PRIORITY[r.priority] ?? null,
       due,
+      dueTimed: !!due && exportHasTime(written ? r.date : r.deadline),
       repeat,
       labels,
       children: [],

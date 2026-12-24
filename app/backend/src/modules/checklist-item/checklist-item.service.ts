@@ -1,6 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { inTransaction } from '../../common/transaction';
+import { Activity } from '../activity/activity.entity';
+import type { KeptItem } from '../node/node-checklist';
 import { ChecklistItem, MAX_CHECKLIST_ITEMS } from './checklist-item.entity';
 import type { AddChecklistItemDto, UpdateChecklistItemDto } from './dto/checklist-item.dto';
 
@@ -69,6 +72,24 @@ export class ChecklistItemService {
     await this.repo.manager.transaction(async (m) => {
       const repo = m.getRepository(ChecklistItem);
       for (const [i, id] of ids.entries()) await repo.update({ id, nodeId }, { position: i + 1 });
+    });
+    return this.findByTask(nodeId);
+  }
+
+  /**
+   * Put back the items an API token turned into text, with their ticks and ids, from what its activity entry kept. Only
+   * whoever the token acted for (`actorId`) may name the entry; anything else is 404.
+   */
+  async restore(nodeId: number, entryId: number, actorId: number): Promise<ChecklistItem[]> {
+    const entry = await this.repo.manager
+      .getRepository(Activity)
+      .findOneBy({ id: entryId, nodeId, actorId, action: 'task.updated' });
+    const kept = entry?.undoData?.checklist as KeptItem[] | undefined;
+    if (!kept?.length) throw new NotFoundException();
+    await inTransaction(this.repo.manager, async (m) => {
+      const repo = m.getRepository(ChecklistItem);
+      await repo.delete({ nodeId });
+      await repo.insert(kept.map((i) => ({ ...i, nodeId, doneAt: i.doneAt ? new Date(i.doneAt) : null })));
     });
     return this.findByTask(nodeId);
   }

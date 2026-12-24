@@ -22,7 +22,9 @@ export const messages = {
 
 	'filters.chip.status': 'Status: {value}',
 	'filters.chip.priority': 'Priority: {value}',
-	'filters.chip.project': 'Project #{id}',
+	'filters.chip.project': 'Project: {name}',
+	'filters.chip.projectId': 'Project #{id}',
+	'filters.chip.projectGone': 'Project: no longer available',
 	'filters.chip.search': 'Search: {value}',
 	'filters.chip.due': 'Due: {value}',
 	'filters.chip.hideDone': 'Hide done',

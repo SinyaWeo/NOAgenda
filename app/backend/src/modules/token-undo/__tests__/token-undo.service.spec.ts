@@ -5,7 +5,7 @@ import { asMock } from '../../../common/__tests__/test-utils';
 import type { Activity } from '../../activity/activity.entity';
 import type { ApiToken } from '../../api-token/api-token.entity';
 import { McpApi, McpApiError } from '../../mcp/mcp-api';
-import type { NodeService } from '../../node/node.service';
+import { UNKNOWN_BUCKET, type NodeService } from '../../node/node.service';
 import { TokenUndoService } from '../token-undo.service';
 
 const entry = (over: Partial<Activity>): Activity =>
@@ -82,6 +82,18 @@ describe('TokenUndoService', () => {
     expect(del).toHaveBeenCalledWith('/tasks/10/labels/3');
     expect(put).not.toHaveBeenCalled();
     expect(results.map((r) => r.status)).toEqual(['done', 'stopped', 'stopped']);
+  });
+
+  it('a board column that is gone does not keep the rest from coming back', async () => {
+    const changes = { status: { from: 'open', to: 'done' }, bucketId: { from: 6, to: null } };
+    const { svc, nodes } = build([entry({ id: 3, action: 'task.updated', changes })], true);
+    nodes.findManyWithTrashed.mockResolvedValue([{ id: 10, status: 'done', bucketId: null, deletedAt: null }]);
+    const put = jest
+      .spyOn(McpApi.prototype, 'put')
+      .mockRejectedValueOnce(new McpApiError(400, UNKNOWN_BUCKET))
+      .mockResolvedValue({});
+    expect(await svc.run(1, 7, [3], 'jwt')).toEqual([{ entryId: 3, status: 'done' }]);
+    expect(put.mock.calls.map((c) => c[1])).toEqual([{ bucketId: 6, status: 'open' }, { status: 'open' }]);
   });
 
   it('reports a refused step and goes on', async () => {

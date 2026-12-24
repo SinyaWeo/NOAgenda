@@ -28,6 +28,7 @@
 		shares: number;
 		assignments: number;
 		webhooks: { id: number; url: string }[];
+		personal: { reminders: number; templates: number; filters: number };
 	}
 
 	let status = $state<Status | null>(null);
@@ -210,9 +211,13 @@
 			</li>
 			<li>{t('admin.singleUser.preview.assignments', { username: name, count: preview.assignments })}</li>
 			<li>{t('admin.singleUser.preview.sharing', { teams: preview.teams, shares: preview.shares })}</li>
+			<li>{t('admin.singleUser.preview.personal', preview.personal)}</li>
+			<li>{t('admin.singleUser.preview.history')}</li>
 		</ul>
 		{#if preview.webhooks.length}
-			<p class="text-sm text-gray-900 dark:text-white mt-3 mb-1">{t('admin.singleUser.preview.webhooks')}</p>
+			<p class="text-sm text-gray-900 dark:text-white mt-3 mb-1">
+				{t('admin.singleUser.preview.webhooks', { username: name })}
+			</p>
 			<ul class="text-xs text-gray-600 dark:text-gray-300 pl-5 list-disc m-0 break-all">
 				{#each preview.webhooks as w (w.id)}<li>{w.url}</li>{/each}
 			</ul>

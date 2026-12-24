@@ -51,15 +51,31 @@ export interface ImportNode {
   children: ImportNode[];
 }
 
-/** Why something in the file was not imported (or imported without a value). */
-export const SKIP_REASONS = ['archived', 'untitled', 'invalidDate', 'unknownRow'] as const;
+/** Why something in the file was not imported, or not exactly as it was. */
+export const SKIP_REASONS = [
+  'archived',
+  'untitled',
+  'invalidDate',
+  'unknownRow',
+  /** Files attached to the items. */
+  'attachments',
+  /** Titles, descriptions and comments cut to the longest this app keeps. */
+  'shortened',
+  /** Labels or comments of one item over the limit. */
+  'overLimit',
+  /** A start date after the due date. */
+  'startAfterDue',
+  /** The item's status is not the one its board column stands for: it shows in the first column of its status. */
+  'column',
+  /** Kept, but may be read wrongly: "05/12/2027", when nothing in the file says whether days or months come first. */
+  'ambiguousDate',
+] as const;
 export type SkipReason = (typeof SKIP_REASONS)[number];
 /** Count `count` items (default 1) left out for `reason`. */
 export type Skip = (reason: SkipReason, count?: number) => void;
 
 /**
  * Parsers get the decoded file, the user's zone (for dates written without one), and `skip` to report what
- * they leave out: archived items, rows without a title, dates they cannot read (the item is kept without
- * the date) and rows of a kind they do not know.
+ * they leave out or change (`SKIP_REASONS`): nothing may be lost without a word.
  */
 export type ImportParser = (content: string, timeZone: string, skip: Skip) => ImportNode;

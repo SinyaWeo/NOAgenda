@@ -6,8 +6,8 @@
 	import { getCurrentUser } from '#lib/auth.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t } from '#lib/i18n/index.js';
-	import { cleanCriteria, describeCriteria } from '#lib/filters.js';
-	import { loadProjectNames } from '#lib/project-names.js';
+	import { cleanCriteria, describeCriteria, type ProjectNameOf } from '#lib/filters.js';
+	import { loadFilterProjects, loadProjectNames } from '#lib/project-names.js';
 	import { goto } from '$app/navigation';
 	import { Alert, Badge, Button, Card, Input } from 'flowbite-svelte';
 	import { FilterOutline } from 'flowbite-svelte-icons';
@@ -26,6 +26,9 @@
 	let editDescription = $state('');
 	let editCriteria = $state<FilterCriteria>({});
 	let projectNames = $state<Record<number, string>>({});
+
+	/** Names for the criteria of saved filters; a function, so replaced as a whole. */
+	let projectName = $state.raw<ProjectNameOf>(() => undefined);
 
 	const projectOptions = $derived<ProjectOption[]>(
 		Object.entries(projectNames).map(([id, name]) => ({ id: Number(id), name }))
@@ -90,6 +93,7 @@
 			return;
 		}
 		void loadProjectNames().then((n) => (projectNames = n));
+		void loadFilterProjects().then((n) => (projectName = n));
 		try {
 			await load();
 		} catch (err: unknown) {
@@ -138,7 +142,7 @@
 {:else}
 	<Card class="p-0 overflow-hidden max-w-none">
 		{#each filters as filter, i (filter.id)}
-			{const chips = $derived(describeCriteria(filter.filters, t))}
+			{const chips = $derived(describeCriteria(filter.filters, projectName))}
 			<div
 				class="flex items-center gap-3 p-4 {i < filters.length - 1
 					? 'border-b border-gray-100 dark:border-gray-700'

@@ -166,7 +166,10 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.singleUser.preview.labels': 'Převzaté štítky: {moved}, sloučené se stejnojmennými: {merged}',
 	'admin.singleUser.preview.assignments': 'Úkoly přeřazené na {username}: {count}',
 	'admin.singleUser.preview.sharing': 'Smazáno: týmy {teams}, sdílení projektů a nápadů {shares}',
-	'admin.singleUser.preview.webhooks': 'Tyto webhooky ostatních uživatelů budou smazány:',
+	'admin.singleUser.preview.personal':
+		'Smazáno s ostatními účty: nadcházející připomenutí {reminders}, šablony {templates}, uložené filtry {filters}',
+	'admin.singleUser.preview.history': 'Jména smazaných lidí zmizí z historie',
+	'admin.singleUser.preview.webhooks': 'Tyto webhooky, které {username} nepřidal(a), budou smazány:',
 	'admin.singleUser.selfDeleted':
 		'Vybrali jste jiného administrátora: váš vlastní účet bude také smazán a budete odhlášeni.',
 	'admin.singleUser.backupConfirmed': 'Záloha databáze byla provedena a ověřena',

@@ -6,7 +6,8 @@ import { MAX_IMPORT_NODES } from '../import.types';
 import { parseTodoist } from '../parsers/todoist';
 import { parseVikunja } from '../parsers/vikunja';
 import { parseGenericCsv } from '../parsers/csv-generic';
-import { parseExportDate } from '../parsers/dates';
+import { exportHasTime, isAmbiguousDate, parseExportDate, slashOrder } from '../parsers/dates';
+import { htmlToText } from '../html-text';
 import type { ImportParser } from '../import.types';
 
 const TZ = 'Europe/Prague';
@@ -139,18 +140,18 @@ describe('parseTodoist', () => {
     const root = parseTodoist(csv, TZ, noSkip);
     expect(root.buckets).toEqual([{ title: 'Next week', status: NodeStatus.OPEN, limit: null }]);
     const [inbox, trip, pack] = root.children;
-    expect(inbox).toMatchObject({ title: 'Inbox zero', priority: null, comments: ['Remember the archive'] });
+    expect(inbox).toMatchObject({ title: 'Inbox zero', priority: 4, comments: ['Remember the archive'] });
     expect(inbox.bucket).toBeUndefined();
     expect(inbox.labels).toEqual([{ title: 'email' }]);
     expect(inbox.due?.toISOString()).toBe('2026-12-05T12:00:00.000Z');
-    expect(inbox.dueTimed).toBeUndefined();
-    expect(trip).toMatchObject({ title: 'Plan trip', priority: 4, bucket: 0, description: 'Book early' });
+    expect(inbox.dueTimed).toBe(false);
+    expect(trip).toMatchObject({ title: 'Plan trip', priority: null, bucket: 0, description: 'Book early' });
     expect(trip.repeat).toEqual({ mode: RepeatMode.WEEKLY, after: 2 });
     expect(trip.labels).toEqual([{ title: 'travel' }, { title: 'family' }]);
     expect(trip.children.map((c) => c.title)).toEqual(['Flights', 'Hotel']);
     expect(trip.children[0].children[0]).toMatchObject({
       title: 'Seats',
-      priority: 2,
+      priority: 3,
       description: 'Todoist: next friday',
       due: null,
     });
@@ -332,7 +333,8 @@ describe('what the parsers report as left out', () => {
       'TYPE,CONTENT,PRIORITY,INDENT,DATE',
       'task,Real,1,1,',
       'task,@onlylabel,1,1,',
-      'meta,whatever,,,',
+      'meta,view_style=board,,,',
+      'reminder,whatever,,,',
       ',,,,',
     ].join('\n');
     const { root, skipped } = withSkips(parseTodoist, csv);
@@ -434,5 +436,186 @@ describe('a small hostile file cannot cost much', () => {
       ['Far', null, false],
     ]);
     expect(skipped).toEqual({ invalidDate: 2 });
+  });
+});
+
+describe('dates people write in spreadsheets', () => {
+  it('reads a time of day after the date, in the user’s zone; midnight is a day without a time', () => {
+    for (const v of ['2027-12-05 14:00', '5.12.2027 14:00', '12/05/2027 2:00 PM', '2027-12-05 14:00:00']) {
+      expect(parseExportDate(v, TZ)?.toISOString()).toBe('2027-12-05T13:00:00.000Z');
+      expect(exportHasTime(v)).toBe(true);
+    }
+    expect(parseExportDate('2027-12-05 00:00:00', TZ)?.toISOString()).toBe('2027-12-05T12:00:00.000Z');
+    expect(exportHasTime('2027-12-05 00:00:00')).toBe(false);
+    for (const v of ['2027-12-05 25:00', '12/05/2027 13:00 PM', '2027-12-05 14:00 or so', '31.2.2027 10:00'])
+      expect(parseExportDate(v, TZ)).toBeNull();
+  });
+
+  it('tells day/month from month/day by the dates that read only one way', () => {
+    expect(slashOrder(['05/12/2027', '13/12/2027'])).toBe('day');
+    expect(slashOrder(['05/12/2027', '12/13/2027'])).toBe('month');
+    expect(slashOrder(['05/12/2027', ''])).toBeNull();
+    expect(slashOrder(['13/12/2027', '12/13/2027'])).toBeNull();
+    expect([isAmbiguousDate('05/12/2027'), isAmbiguousDate('05/05/2027'), isAmbiguousDate('13/12/2027')]).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  it('uses that order for the whole file, and reports dates nothing decides', () => {
+    const known = withSkips(parseGenericCsv, 'title,due\nA,05/12/2027\nB,13/12/2027');
+    expect(known.root.children.map((c) => c.due?.toISOString().slice(0, 10))).toEqual(['2027-12-05', '2027-12-13']);
+    expect(known.skipped).toEqual({});
+    const unknown = withSkips(parseGenericCsv, 'title,due\nA,05/12/2027');
+    expect(unknown.root.children[0].due?.toISOString().slice(0, 10)).toBe('2027-05-12');
+    expect(unknown.skipped).toEqual({ ambiguousDate: 1 });
+  });
+});
+
+describe('spreadsheet status', () => {
+  const statuses = (csv: string) => parseGenericCsv(csv, TZ, noSkip).children.map((c) => c.status);
+
+  it('“not done” is not done', () => {
+    expect(statuses('title,status\nA,Not done\nB,To be completed\nC,Není hotovo\nD,Incomplete\nE,Done')).toEqual([
+      NodeStatus.OPEN,
+      NodeStatus.OPEN,
+      NodeStatus.OPEN,
+      NodeStatus.OPEN,
+      NodeStatus.DONE,
+    ]);
+  });
+
+  it('comes from the column when the file has none, and wins over it otherwise', () => {
+    expect(statuses('title,column\nA,Done\nB,Doing\nC,Backlog')).toEqual([
+      NodeStatus.DONE,
+      NodeStatus.IN_PROGRESS,
+      NodeStatus.OPEN,
+    ]);
+    expect(statuses('title,column,status\nA,Done,open')).toEqual([NodeStatus.OPEN]);
+  });
+});
+
+describe('what an export says besides the basics', () => {
+  it('Todoist: a deadline is the due date, or a line in the description next to a date', () => {
+    const root = parseTodoist(
+      [
+        'TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,DATE,DEADLINE',
+        'task,Alone,,1,1,,2027-03-01',
+        'task,Both,text,1,1,2027-02-01,2027-03-01',
+        'task,Timed,,1,1,2027-02-01 09:30,',
+      ].join('\n'),
+      TZ,
+      noSkip,
+    );
+    const [alone, both, timed] = root.children;
+    expect(alone.due?.toISOString().slice(0, 10)).toBe('2027-03-01');
+    expect(alone.description).toBeNull();
+    expect(both.due?.toISOString().slice(0, 10)).toBe('2027-02-01');
+    expect(both.description).toBe('text\n\nTodoist deadline: 2027-03-01');
+    expect(timed).toMatchObject({ dueTimed: true });
+  });
+
+  it('Trello: several checklists keep their names, links go to the description, files are counted', () => {
+    const { root, skipped } = withSkips(
+      parseTrello,
+      JSON.stringify({
+        lists: [{ id: 'l', name: 'Todo' }],
+        cards: [
+          {
+            id: 'c',
+            idList: 'l',
+            name: 'Card',
+            desc: 'd',
+            attachments: [
+              { url: 'https://trello.example/f.pdf', name: 'f.pdf', isUpload: true },
+              { url: 'https://x.example/page', name: 'Page', isUpload: false },
+              { url: 'https://x.example/bare', name: 'https://x.example/bare', isUpload: false },
+            ],
+          },
+        ],
+        checklists: [
+          { idCard: 'c', name: 'Packing', pos: 2, checkItems: [{ name: 'Bag', state: 'incomplete' }] },
+          { idCard: 'c', name: 'Shopping', pos: 1, checkItems: [{ name: 'Milk', state: 'complete' }] },
+        ],
+      }),
+    );
+    const [card] = root.children;
+    expect(card.description).toBe('d\n\nPage: https://x.example/page\nhttps://x.example/bare');
+    expect(card.children.map((c) => [c.title, c.status, c.children.map((i) => i.title)])).toEqual([
+      ['Shopping', NodeStatus.DONE, ['Milk']],
+      ['Packing', NodeStatus.OPEN, ['Bag']],
+    ]);
+    expect(skipped).toEqual({ attachments: 1 });
+  });
+
+  it('Vikunja: board columns, the order of subprojects, HTML as text, tasks without an id, files counted', () => {
+    const { root, skipped } = withSkips(
+      parseVikunja,
+      JSON.stringify([
+        {
+          id: 1,
+          title: 'Root',
+          tasks: [
+            { id: 1, title: 'T', description: '<p>Hi <strong>you</strong></p>', comments: [{ comment: '<p>c</p>' }] },
+            { id: 2, title: 'D', done: true, attachments: [{}, {}] },
+            { title: 'no id 1' },
+            { title: 'no id 2' },
+          ],
+          views: [
+            { id: 8, view_kind: 'list' },
+            { id: 9, view_kind: 'kanban', done_bucket_id: 6 },
+          ],
+          buckets: [
+            { id: 6, title: 'Shipped', project_view_id: 9, position: 2 },
+            { id: 5, title: 'Doing', project_view_id: 9, position: 1, limit: 4 },
+          ],
+          task_buckets: [
+            { task_id: 1, bucket_id: 5 },
+            { task_id: 2, bucket_id: 6 },
+          ],
+        },
+        ...[2, 3, 4].map((id) => ({ id, title: `Sub ${id}`, parent_project_id: 1, tasks: [] })),
+      ]),
+    );
+    expect(root.buckets).toEqual([
+      { title: 'Doing', status: NodeStatus.IN_PROGRESS, limit: 4 },
+      { title: 'Shipped', status: NodeStatus.DONE, limit: null },
+    ]);
+    expect(root.children.map((c) => c.title)).toEqual(['Sub 2', 'Sub 3', 'Sub 4', 'T', 'D', 'no id 1', 'no id 2']);
+    expect(root.children[3]).toMatchObject({
+      bucket: 0,
+      status: NodeStatus.IN_PROGRESS,
+      description: 'Hi you',
+      comments: ['c'],
+    });
+    expect(root.children[4]).toMatchObject({ bucket: 1, status: NodeStatus.DONE });
+    expect(skipped).toEqual({ attachments: 2 });
+  });
+});
+
+describe('htmlToText', () => {
+  it('keeps paragraphs, lists, ticks, links and entities', () => {
+    expect(
+      htmlToText(
+        '<h2>Plan</h2><p>a &lt; b &amp; c</p><ul><li><p>one</p></li><li data-checked="true"><p>two</p></li></ul>' +
+          '<p>See <a href="https://x.example">this</a> &#128512;</p>',
+      ),
+    ).toBe('Plan\n\na < b & c\n- one\n- [x] two\n\nSee this (https://x.example) 😀');
+  });
+
+  it('leaves a text without HTML as it is', () => {
+    for (const s of ['a < b > c', 'use <T> here', '- item\n\n\n**bold** &amp;', '']) expect(htmlToText(s)).toBe(s);
+  });
+
+  it('does not decode twice, nor make characters that do not exist', () => {
+    expect(htmlToText('<p>&amp;lt; &#xD800; &#9999999;</p>')).toBe('&lt; &#xD800; &#9999999;');
+  });
+
+  it('takes linear time on hostile input', () => {
+    const started = Date.now();
+    for (const part of ['<', '<p', '<p ', '<a href="', '<a href="x">', '<li>', '&', '<p>', '</p>\n', '<pre> ', '\n- '])
+      htmlToText('<p>' + part.repeat(100_000));
+    expect(Date.now() - started).toBeLessThan(3000);
   });
 });

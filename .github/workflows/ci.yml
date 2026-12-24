@@ -117,6 +117,12 @@ jobs:
         run: |
           SQL_CMD="mysql --protocol=TCP -h127.0.0.1 -uroot -pci-root-password noagenda_ci -N" \
           BASE_URL=http://127.0.0.1:3000 python3 scripts/dates-smoke.py
+      # Last: it ends with single-user mode, which deletes every account but one.
+      - name: Copying, importing and undoing test
+        working-directory: app/backend
+        run: |
+          SQL_CMD="mysql --protocol=TCP -h127.0.0.1 -uroot -pci-root-password noagenda_ci -N" \
+          BASE_URL=http://127.0.0.1:3000 python3 scripts/copy-smoke.py
       - if: failure()
         run: cat app/backend/api.log
 

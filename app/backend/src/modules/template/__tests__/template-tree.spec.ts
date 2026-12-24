@@ -223,3 +223,34 @@ describe('built-in templates', () => {
     for (const t of texts) expect(t).toMatch(/^template\./);
   });
 });
+
+describe('a monthly task on the 31st', () => {
+  const monthly = (dueDate: string, repeatAnchor: string | null) =>
+    buildTree(
+      input(
+        n({
+          id: 7,
+          type: NodeType.TASK,
+          title: 'Rent',
+          dueDate: new Date(dueDate),
+          repeatMode: RepeatMode.MONTHLY,
+          repeatAfter: 1,
+          repeatAnchor,
+        }),
+      ),
+    );
+
+  it('is remembered while it is due on the last day of a shorter month', () => {
+    const tree = monthly('2027-02-28T12:00:00Z', '2027-01-31T12:00');
+    expect(tree.root.repeatDay).toBe(31);
+    const at = (month: number, day: number) => plan(tree, { year: 2027, month, day }, 'Europe/Prague')[0];
+    expect(at(4, 30).repeatAnchor).toMatch(/-01-31T/);
+    // In the middle of a month there is nothing to remember: that is the new day.
+    expect(at(4, 15).repeatAnchor).toBeNull();
+    expect(at(1, 31).repeatAnchor).toBeNull();
+  });
+
+  it('an ordinary monthly task carries nothing extra', () => {
+    expect(monthly('2027-02-15T12:00:00Z', null).root.repeatDay).toBeUndefined();
+  });
+});

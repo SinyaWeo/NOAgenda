@@ -27,6 +27,33 @@ export function itemsToText(description: string | null | undefined, titles: stri
   return head && body ? `${head}\n\n${body}` : head || body;
 }
 
+/** An item as the undo of a switch to text puts it back, its id included: older entries refer to it. */
+export interface KeptItem {
+  id: number;
+  title: string;
+  position: number;
+  done: boolean;
+  doneAt: string | null;
+}
+
+/** What a switch between text and checklist does: the items the task ends up with, and the ones it had. */
+export interface ChecklistSwitch {
+  items: string[];
+  before: KeptItem[];
+}
+
+/** The items of a task, in order, as `KeptItem`s. */
+export async function checklistSnapshot(m: EntityManager, nodeId: number): Promise<KeptItem[]> {
+  const rows = await m.getRepository(ChecklistItem).find({ where: { nodeId }, order: { position: 'ASC', id: 'ASC' } });
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    position: r.position,
+    done: !!r.done,
+    doneAt: r.doneAt ? new Date(r.doneAt).toISOString() : null,
+  }));
+}
+
 /** Item titles of a task, in order. */
 export async function checklistTitles(m: EntityManager, nodeId: number): Promise<string[]> {
   const rows = await m.getRepository(ChecklistItem).find({ where: { nodeId }, order: { position: 'ASC', id: 'ASC' } });

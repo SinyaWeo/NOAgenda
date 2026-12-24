@@ -26,6 +26,8 @@ import { walk } from '../template-tree';
 
 type Row = Record<string, unknown>;
 
+const same = (a: unknown, b: unknown) => String(a).localeCompare(String(b), 'en', { sensitivity: 'base' }) === 0;
+
 /** An in-memory stand-in for the repositories `instantiate` writes through. */
 function fakeDb(existingLabels: Row[] = []) {
   let nextId = 100;
@@ -49,6 +51,11 @@ function fakeDb(existingLabels: Row[] = []) {
       'builtinKey' in where
         ? table(entity).filter((r) => r.builtinKey)
         : table(entity).filter((r) => r.createdBy === where.createdBy),
+    ),
+    // As the database compares names: neither case nor accents matter.
+    findOne: jest.fn(
+      async ({ where }: { where: Row }) =>
+        table(entity).find((r) => r.createdBy === where.createdBy && same(r.title, where.title)) ?? null,
     ),
   });
   const repos = new Map<unknown, ReturnType<typeof repo>>();
@@ -74,6 +81,7 @@ function build(existingLabels: Row[] = []) {
     findTree: jest.fn(),
     findById: jest.fn(),
     subprojectOwner: jest.fn(async () => 77),
+    assertSubprojectsFit: jest.fn(async () => undefined),
   };
   const translator = { t: jest.fn((lang: string, key: string) => `${lang}:${key}`) };
   const templateRepo = {
@@ -288,6 +296,36 @@ describe('TemplateService.instantiate', () => {
     expect(imported.db.rows(Comment)).toEqual([
       { content: 'from trello', node: { id: imported.db.rows(Node)[1].id }, author: { id: 5 } },
     ]);
+  });
+
+  it('a label that differs only by case or accents is the same one', async () => {
+    const { svc, db } = build([{ id: 7, title: 'Zahrada', createdBy: 5 }]);
+    const tree = structuredClone(projectTree);
+    tree.root.children[0].labels = [{ title: 'zahrada', color: null }];
+    tree.root.children[0].children[0].labels = [{ title: 'Kavárna', color: null }];
+    tree.root.children[1].labels = [
+      { title: 'kavarna', color: null },
+      { title: 'Kavárna', color: null },
+    ];
+    await svc.instantiate(tree, 5, {});
+    expect(db.rows(Label).map((l) => l.title)).toEqual(['Zahrada', 'Kavárna']);
+    const links = db.rows(TaskLabel) as { node: { id: number }; label: { id: number } }[];
+    expect(links).toHaveLength(3); // the last task has the label once
+  });
+
+  it('a subproject from a template respects the deadline of its parent', async () => {
+    const { svc, nodes, db } = build();
+    const tree = structuredClone(projectTree);
+    tree.root.due = { day: 3, time: '12:00' };
+    nodes.assertSubprojectsFit.mockRejectedValueOnce(new BadRequestException('late'));
+    await expect(svc.instantiate(tree, 5, { parentId: 9, startDate: '2027-01-04' })).rejects.toThrow('late');
+    expect(nodes.assertSubprojectsFit).toHaveBeenCalledWith(
+      expect.anything(),
+      9,
+      [{ dueDate: new Date('2027-01-07T12:00:00.000Z'), dueHasTime: false }],
+      'Europe/Prague',
+    );
+    expect(db.rows(Node)).toHaveLength(0);
   });
 
   it('every built-in can be used', async () => {

@@ -236,6 +236,11 @@ function planUpdate(
     }
     back[field] = field in full ? full[field] : from;
   }
+  // Switching back replaces the items (or drops them): not over somebody else's work on them.
+  const switched = 'isChecklist' in back;
+  if (switched && others.some((o) => o.id > e.id && o.nodeId === e.nodeId && o.action === 'task.checklist_changed')) {
+    return { entry: e, status: 'skip', reason: 'changed_since', ops: [] };
+  }
   if (!Object.keys(back).length) return { entry: e, status: 'skip', reason: 'not_undoable', ops: [] };
   Object.assign(node.fields, back);
 
@@ -250,10 +255,27 @@ function planUpdate(
   } else {
     // Unarchive first: an archived node is read-only. Archive again last.
     if (isArchived === false) ops.push({ method: 'PATCH', path: `/nodes/${e.nodeId}/unarchive`, body: {} });
-    if (Object.keys(rest).length) {
-      ops.push({ method: 'PUT', path: `/${e.nodeType === 'project' ? 'projects' : 'tasks'}/${e.nodeId}`, body: rest });
+    const path = `/${e.nodeType === 'project' ? 'projects' : 'tasks'}/${e.nodeId}`;
+    const put = (body: Record<string, unknown>) => {
+      if (Object.keys(body).length) ops.push({ method: 'PUT', path, body });
+    };
+    // A column belongs to one project and stands for a status: both can only come back once the task is there again.
+    const { bucketId, status, ...own } = rest;
+    const column = {
+      ...('bucketId' in rest ? { bucketId } : {}),
+      ...('status' in rest ? { status } : {}),
+    };
+    const later = 'parentId' in back && bucketId != null;
+    const { description, ...plain } = own;
+    // The switch turns text into items and back, so the text is put back on its own, after it.
+    const texts = switched && 'description' in own ? { description } : {};
+    put({ ...(switched ? plain : own), ...(later ? {} : column) });
+    if (switched && back.isChecklist && undo.checklist) {
+      ops.push({ method: 'POST', path: `/tasks/${e.nodeId}/checklist/restore`, body: { entryId: e.id } });
     }
+    put(texts);
     if ('parentId' in back) ops.push({ method: 'PATCH', path: `/nodes/${e.nodeId}/move`, body: { parentId } });
+    if (later) put(column);
     // Completing a cycle also wrote its history and opened subtasks and items again.
     const cycle = undo.cycle as { completionId?: unknown; subtasks?: unknown; items?: unknown } | undefined;
     if (cycle && num(cycle.completionId)) {

@@ -71,8 +71,11 @@ export class ImportService {
 
     const { language, timeZone } = await this.templates.userSettings(userId);
     const parsed = PARSERS[used](content, timeZone, skip);
-    const plan = toTemplateTree(parsed, timeZone, (s: NodeStatus) =>
-      this.translator.t(language, `kanban.default.${s}`),
+    const plan = toTemplateTree(
+      parsed,
+      timeZone,
+      (s: NodeStatus) => this.translator.t(language, `kanban.default.${s}`),
+      skip,
     );
     const name =
       opts.name?.trim() ||

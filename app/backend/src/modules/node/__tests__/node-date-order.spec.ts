@@ -60,7 +60,7 @@ describe('a task cannot start after it is due', () => {
   it('an older task that breaks the rule can still be edited, and copied as it is', async () => {
     const { svc, repo } = build([{ startDate: later, dueDate: day }]);
     await svc.update(1, { title: 'New', startDate: later, dueDate: day }, 3);
-    await svc.create({ type: NodeType.TASK, startDate: later, dueDate: day }, 3, true);
+    await svc.create({ type: NodeType.TASK, startDate: later, dueDate: day }, 3, async () => undefined);
     expect(repo.update).toHaveBeenCalledTimes(1);
     expect(repo.save).toHaveBeenCalledTimes(1);
   });

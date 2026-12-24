@@ -4,6 +4,7 @@ import type { RelationKind } from '../task-relation/task-relation.entity';
 import { isSaneYear } from '../../common/is-sane-date';
 import { addDaysZoned, dayDiff, fromZoned, type Zoned } from '../../common/zoned-time';
 import { dateZone, dayOf } from '../../common/whole-day';
+import { monthEndAnchor, monthlyDay } from '../node/node-recurrence';
 import {
   MAX_TEMPLATE_BYTES,
   MAX_TEMPLATE_DEPTH,
@@ -115,6 +116,8 @@ export function buildTree(input: SnapshotInput): TemplateTree {
       const until = rel(n.repeatUntil, false);
       if (until) out.repeatUntil = until;
       out.repeatCount = n.repeatCount ?? null;
+      const day = monthlyDay(n, timeZone);
+      if (day) out.repeatDay = day;
     }
     if (n.repeatResetSubtasks === false) out.repeatResetSubtasks = false;
     if (!isProject && n.isChecklist) {
@@ -196,6 +199,8 @@ export interface PlannedNode {
   startDate: Date | null;
   dueDate: Date | null;
   repeatUntil: Date | null;
+  /** What `nodes.repeatAnchor` starts with, for a series that belongs to a later day (`repeatDay`). */
+  repeatAnchor: string | null;
 }
 
 /** A template date when the template starts on `startDay`: a time of day in `timeZone`, or without one a whole day. */
@@ -208,15 +213,19 @@ export function dateOf(at: DayTime | undefined, timed: boolean, startDay: Day, t
 
 /** Lay a template out on the calendar, starting on `startDay`. */
 export function plan(tree: TemplateTree, startDay: Day, timeZone: string): PlannedNode[] {
-  return walk(tree).map(({ node, index, parent, project }) => ({
-    index,
-    parent,
-    project,
-    node,
-    startDate: dateOf(node.start, node.startTimed === true, startDay, timeZone),
-    dueDate: dateOf(node.due, node.dueTimed === true, startDay, timeZone),
-    repeatUntil: dateOf(node.repeatUntil, false, startDay, timeZone),
-  }));
+  return walk(tree).map(({ node, index, parent, project }) => {
+    const dueDate = dateOf(node.due, node.dueTimed === true, startDay, timeZone);
+    return {
+      index,
+      parent,
+      project,
+      node,
+      startDate: dateOf(node.start, node.startTimed === true, startDay, timeZone),
+      dueDate,
+      repeatUntil: dateOf(node.repeatUntil, false, startDay, timeZone),
+      repeatAnchor: node.repeatDay ? monthEndAnchor(node.repeatDay, dueDate, node.dueTimed === true, timeZone) : null,
+    };
+  });
 }
 
 /** "YYYY-MM-DD" as a calendar day (400 for anything else). */

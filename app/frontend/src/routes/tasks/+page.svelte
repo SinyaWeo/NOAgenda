@@ -7,8 +7,14 @@
 	import { apiWriteQueued, isQueued } from '#lib/outbox.svelte.js';
 	import { getCurrentUser, userTimeZone } from '#lib/auth.svelte.js';
 	import { errMessage } from '#lib/errors.js';
-	import { cleanCriteria, criteriaToQuery, describeCriteria, needsClientDueFilter } from '#lib/filters.js';
-	import { loadProjectNames } from '#lib/project-names.js';
+	import {
+		cleanCriteria,
+		criteriaToQuery,
+		describeCriteria,
+		needsClientDueFilter,
+		type ProjectNameOf
+	} from '#lib/filters.js';
+	import { loadFilterProjects, loadProjectNames } from '#lib/project-names.js';
 	import { projectOptions as treeOptions } from '#lib/project-tree.js';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -33,6 +39,8 @@
 
 	let tasks = $state<Task[]>([]);
 	let projectNames = $state<Record<number, string>>({});
+	/** Names for the project of a filter; a function, so replaced as a whole. */
+	let projectName = $state.raw<ProjectNameOf>(() => undefined);
 	/** Projects the selected tasks can be moved to (the user may write there). */
 	let moveTargets = $state<Project[]>([]);
 	let loading = $state(true);
@@ -61,7 +69,7 @@
 	const projectOptions = $derived<ProjectOption[]>(
 		Object.entries(projectNames).map(([id, name]) => ({ id: Number(id), name }))
 	);
-	const chips = $derived(describeCriteria(criteria));
+	const chips = $derived(describeCriteria(criteria, projectName));
 	/** Archived tasks (and tasks inside archived projects) are left out unless asked for (`?archived=1`). */
 	const showArchived = $derived(page.url.searchParams.get('archived') === '1');
 
@@ -226,6 +234,7 @@
 			return;
 		}
 		void loadProjectNames().then((n) => (projectNames = n));
+		void loadFilterProjects().then((n) => (projectName = n));
 		void ensureFilters();
 		try {
 			const all = await apiGetAuth<Project[]>('/nodes?type=project');

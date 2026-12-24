@@ -6,6 +6,8 @@ import { IMPORT_TOO_LARGE, IMPORT_UNREADABLE, MAX_IMPORT_NODES, MAX_JSON_VALUES 
 /** The status a board column stands for, guessed from its name (English and Czech). */
 export function statusFromName(name: string): NodeStatus {
   const n = normalizeKey(name);
+  // "Not done", "To be completed", "Není hotovo" say the opposite of the word in them.
+  if (/\b(not|never|to be|isn'?t|neni|ne|nebylo)\b/.test(n)) return NodeStatus.OPEN;
   if (/\b(done|complete|completed|finished|closed|hotovo|dokonceno|hotove|uzavreno|splneno)\b/.test(n))
     return NodeStatus.DONE;
   if (/\b(doing|in progress|progress|wip|working|ongoing|rozpracovano|rozpracovane|probiha|v reseni|delam)\b/.test(n))
