@@ -37,6 +37,8 @@
 	let canRemove = $state(false);
 	/** Sharing is managed (and the share list seen) by Managers and owners only. */
 	let canShare = $state(false);
+	/** Copying (a duplicate, a template) needs more than reading. */
+	let canCopy = $state(false);
 	/** Archived itself or inside an archived project: read-only (existing public links can still be revoked). */
 	let archived = $state(false);
 	/** Every project the user can see; the picker offers those they may write to, minus this one and its subprojects. */
@@ -72,6 +74,7 @@
 			// Sharing of an archived project (or one inside an archived project) cannot change.
 			archived = !!p.archivedRoot;
 			canShare = p.access === 'admin' && !archived;
+			canCopy = p.access === 'write' || p.access === 'admin';
 			allProjects = all;
 		}
 	);
@@ -212,30 +215,32 @@
 					{t('projects.edit.archive')}
 				</Button>
 			</div>
-			<div class="flex items-center justify-between border-t border-gray-100 dark:border-gray-700 pt-3">
-				<div>
-					<p class="font-medium text-gray-900 dark:text-white m-0">
-						{t('projects.edit.duplicateTitle')}
-					</p>
-					<p class="text-sm text-gray-500 dark:text-gray-400 m-0">{t('projects.edit.duplicateDesc')}</p>
+			{#if canCopy}
+				<div class="flex items-center justify-between border-t border-gray-100 dark:border-gray-700 pt-3">
+					<div>
+						<p class="font-medium text-gray-900 dark:text-white m-0">
+							{t('projects.edit.duplicateTitle')}
+						</p>
+						<p class="text-sm text-gray-500 dark:text-gray-400 m-0">{t('projects.edit.duplicateDesc')}</p>
+					</div>
+					<Button href="/projects/{page.params.id}/settings/duplicate" size="sm" color="light">
+						{t('projects.edit.duplicate')}
+					</Button>
 				</div>
-				<Button href="/projects/{page.params.id}/settings/duplicate" size="sm" color="light">
-					{t('projects.edit.duplicate')}
-				</Button>
-			</div>
-			<div class="flex items-center justify-between border-t border-gray-100 dark:border-gray-700 pt-3">
-				<div>
-					<p class="font-medium text-gray-900 dark:text-white m-0">{t('templates.save.action')}</p>
-					<p class="text-sm text-gray-500 dark:text-gray-400 m-0">{t('templates.save.projectDesc')}</p>
+				<div class="flex items-center justify-between border-t border-gray-100 dark:border-gray-700 pt-3">
+					<div>
+						<p class="font-medium text-gray-900 dark:text-white m-0">{t('templates.save.action')}</p>
+						<p class="text-sm text-gray-500 dark:text-gray-400 m-0">{t('templates.save.projectDesc')}</p>
+					</div>
+					<Button
+						size="sm"
+						color="light"
+						onclick={() => (templateSource = { id: Number(page.params.id), name })}
+					>
+						{t('templates.save.action')}
+					</Button>
 				</div>
-				<Button
-					size="sm"
-					color="light"
-					onclick={() => (templateSource = { id: Number(page.params.id), name })}
-				>
-					{t('templates.save.action')}
-				</Button>
-			</div>
+			{/if}
 			{#if canRemove}
 				<div class="flex items-center justify-between border-t border-gray-100 dark:border-gray-700 pt-3">
 					<div>

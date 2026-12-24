@@ -432,6 +432,10 @@ advice, so have them reviewed before you accept real users.
   needs the admin to have re-entered their password in that session within the last 15 minutes (`ADMIN_STEP_UP_MINUTES`);
   the UI asks for it and repeats the request. Reading the admin pages does not need it. Wrong passwords there count toward
   the same per-address lockout as sign-in.
+- **Re-entered passwords and 2FA codes** (step-up, changing the email or password, deleting the account, 2FA settings): 5 wrong
+  answers from one session block further tries from that session for 15 minutes, whatever address they come from
+  (`MAX_FAILED_LOGINS`, `LOCKOUT_MINUTES`; in memory). A stolen session cannot be used to guess the password, and the owner
+  can still sign in and use their other sessions.
 - Passwords: native bcrypt, cost 12 (older hashes, including ones made by the previous JavaScript implementation, keep working and
   are upgraded at next login). bcrypt only reads the first 72 bytes, so longer passwords are rejected instead of silently cut. Reset
   and verification links are single-use, stored hashed, valid 1 h / 24 h.

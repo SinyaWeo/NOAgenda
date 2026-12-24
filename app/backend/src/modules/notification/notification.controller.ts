@@ -1,5 +1,6 @@
 import type { AuthRequest } from '../../common/auth-user';
-import { Controller, Get, Post, Delete, Body, Param, NotFoundException, Request } from '@nestjs/common';
+import { Controller, Get, Post, Delete, Body, Param, NotFoundException, Request, UseGuards } from '@nestjs/common';
+import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { NotificationService } from './notification.service';
 import { Notification } from './notification.entity';
 import { CreateNotificationDto } from './dto/notification.dto';
@@ -43,6 +44,7 @@ export class NotificationController {
   }
 
   @Delete(':id')
+  @UseGuards(NoApiTokenGuard) // deleted for good, and some tell the owner what a token did
   async remove(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
     const notification = await this.notificationService.findById(id);
     if (!notification) throw new NotFoundException();

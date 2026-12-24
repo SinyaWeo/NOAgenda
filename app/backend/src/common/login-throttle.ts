@@ -1,3 +1,7 @@
+/** Wrong passwords from ONE address for ONE account before that address is locked out. */
+export const MAX_FAILED_LOGINS = Number(process.env.MAX_FAILED_LOGINS || 5);
+export const LOCKOUT_MINUTES = Number(process.env.LOCKOUT_MINUTES || 15);
+
 /**
  * Failed-login counter per (account, client IP), kept in memory. The caller names the account: by its id when it
  * exists (one account answers to several spellings of its name), by the typed name otherwise.

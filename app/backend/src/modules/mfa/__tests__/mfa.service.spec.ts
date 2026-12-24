@@ -10,6 +10,9 @@ import type { SessionService } from '../../session/session.service';
 import type { MailService } from '../../mail/mail.service';
 import { asMock } from '../../../common/__tests__/test-utils';
 
+import { MAX_FAILED_LOGINS } from '../../../common/login-throttle';
+import { ReauthLimitService } from '../../session/reauth-limit.service';
+
 jest.mock('../../../common/password');
 
 /** How MfaService stores a (normalized) recovery code. */
@@ -76,6 +79,7 @@ function build(start: Partial<Row> = {}, opts: { required?: boolean } = {}) {
     asMock<SessionService>(sessions),
     asMock<MailService>(mail),
     realTranslator(),
+    new ReauthLimitService(),
   );
   return { svc, row, users, sessions, mail };
 }
@@ -196,6 +200,19 @@ describe('MfaService disable, regenerate, admin reset', () => {
     const { recoveryCodes } = await svc.regenerateRecoveryCodes(7, totpCode(secret, totpStep()));
     expect(recoveryCodes).toHaveLength(RECOVERY_CODE_COUNT);
     expect(row.totpRecoveryCodes).not.toContain(mac('aaaaabbbbb'));
+  });
+
+  it('wrong codes are limited per session, and a right password does not reset their count', async () => {
+    const secret = generateTotpSecret();
+    const { svc, row } = build({ totpSecret: secret, totpEnabledAt: new Date() });
+    for (let i = 0; i < MAX_FAILED_LOGINS; i++)
+      await expect(svc.disable(7, 'pw', '000000', 55)).rejects.toThrow('Invalid code');
+    const right = totpCode(secret, totpStep());
+    await expect(svc.disable(7, 'pw', right, 55)).rejects.toMatchObject({ status: 429 });
+    await expect(svc.regenerateRecoveryCodes(7, right, 55)).rejects.toMatchObject({ status: 429 });
+    expect(row.totpEnabledAt).not.toBeNull();
+    await svc.disable(7, 'pw', right, 56);
+    expect(row.totpEnabledAt).toBeNull();
   });
 
   it('admin reset clears 2FA and tells the user', async () => {

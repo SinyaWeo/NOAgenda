@@ -10,9 +10,11 @@ import {
   NotFoundException,
   ForbiddenException,
   Request,
+  UseGuards,
 } from '@nestjs/common';
 import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
 import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
+import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { LabelService, canUseLabel } from './label.service';
 import { Label } from './label.entity';
 import { CreateLabelDto, UpdateLabelDto } from './dto/label.dto';
@@ -54,6 +56,7 @@ export class LabelController {
   }
 
   @Delete(':id')
+  @UseGuards(NoApiTokenGuard) // deleted for good, also from every task
   async remove(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
     const label = await this.labelService.findById(id);
     if (!label) throw new NotFoundException();

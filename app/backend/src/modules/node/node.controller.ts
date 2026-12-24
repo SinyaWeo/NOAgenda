@@ -133,7 +133,7 @@ export class NodeController {
     const source = await this.nodeService.findById(Number(id));
     if (!source) throw new NotFoundException();
     // A copy of a task lands in the same project, so it needs write access there.
-    if (source.type === NodeType.PROJECT) await this.access.assertRead(req.user.userId, source.id);
+    if (source.type === NodeType.PROJECT) await this.access.assertCanCopy(req.user.userId, source.id);
     else await this.access.assertWrite(req.user.userId, source.id);
     await this.access.assertCanUseAsParent(req.user.userId, source.parentId, source.type);
     const node = await this.nodeService.duplicate(Number(id), req.user.userId);

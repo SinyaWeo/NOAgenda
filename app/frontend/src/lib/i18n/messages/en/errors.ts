@@ -2,7 +2,7 @@ export const messages = {
 	'errors.forbidden': 'You do not have permission to do that.',
 	'errors.notFound': 'That item could not be found. It may have been deleted.',
 	'errors.tooLarge': 'That is too large to upload.',
-	'errors.rateLimited': 'Too many attempts. Please wait a minute and try again.',
+	'errors.rateLimited': 'Too many attempts. Please wait a while and try again.',
 	'errors.serverError': 'Something went wrong on our side. Please try again in a moment.',
 	'errors.sessionExpired': 'Your session has expired. Please sign in again.',
 	'errors.requestFailed': 'Request failed',

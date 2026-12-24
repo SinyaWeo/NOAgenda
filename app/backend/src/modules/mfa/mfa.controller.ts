@@ -29,7 +29,7 @@ export class MfaController {
   @UseGuards(NotInDemoGuard)
   @HttpCode(HttpStatus.OK)
   setup(@Body() body: MfaSetupDto, @Request() req: AuthRequest): Promise<{ secret: string; uri: string }> {
-    return this.mfa.setup(req.user.userId, body.password);
+    return this.mfa.setup(req.user.userId, body.password, req.user.sessionId);
   }
 
   /** Step 2: confirm with a code from the app; returns the recovery codes (shown once). */
@@ -51,6 +51,6 @@ export class MfaController {
   @UseGuards(NotInDemoGuard)
   @HttpCode(HttpStatus.OK)
   regenerate(@Body() body: MfaCodeDto, @Request() req: AuthRequest): Promise<{ recoveryCodes: string[] }> {
-    return this.mfa.regenerateRecoveryCodes(req.user.userId, body.code);
+    return this.mfa.regenerateRecoveryCodes(req.user.userId, body.code, req.user.sessionId);
   }
 }

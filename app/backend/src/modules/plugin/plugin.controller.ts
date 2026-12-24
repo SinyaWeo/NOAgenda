@@ -67,6 +67,7 @@ export class UserPluginController {
   }
 
   @Delete(':key')
+  @UseGuards(NoApiTokenGuard)
   @HttpCode(204)
   async remove(@Param('key') key: string, @Request() req: AuthRequest): Promise<void> {
     await this.plugins.userRemove(req.user.userId, key);

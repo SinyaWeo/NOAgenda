@@ -18,6 +18,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import type { User } from './user.entity';
 import { UserService } from './user.service';
 import { diskStorage } from 'multer';
 import { randomUUID } from 'crypto';
@@ -47,6 +48,7 @@ import {
   DeletionRequestDto,
 } from './dto/user-settings.dto';
 import { sniffFile } from '../../common/file-sniff';
+import { ReauthLimitService } from '../session/reauth-limit.service';
 import { AccountService } from '../account/account.service';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
@@ -58,7 +60,18 @@ export class UserSettingsController {
     private readonly emailVerification: EmailVerificationService,
     private readonly sessions: SessionService,
     private readonly account: AccountService,
+    private readonly reauth: ReauthLimitService,
   ) {}
+
+  /** 400 unless `password` is the user's; too many wrong ones block further tries from this session (429). */
+  private assertPassword(
+    req: AuthRequest,
+    user: User,
+    password: string,
+    refusal = 'Incorrect password',
+  ): Promise<void> {
+    return this.reauth.confirm(req.user, 'password', () => verifyPassword(password, user.password), refusal);
+  }
 
   /** GET /user/settings/general — return current user profile */
   @Get('settings/general')
@@ -106,7 +119,7 @@ export class UserSettingsController {
   ): Promise<{ pendingEmail: string | null }> {
     const user = await this.userService.findById(req.user.userId);
     if (!user) throw new NotFoundException();
-    if (!(await verifyPassword(body.password, user.password))) throw new BadRequestException('Incorrect password');
+    await this.assertPassword(req, user, body.password);
     if (body.email === user.email) {
       await this.emailVerification.cancelChange(user);
       return { pendingEmail: null };
@@ -177,8 +190,7 @@ export class UserSettingsController {
   async updatePassword(@Request() req: AuthRequest, @Body() body: UpdatePasswordDto) {
     const user = await this.userService.findById(req.user.userId);
     if (!user) throw new NotFoundException();
-    if (!(await verifyPassword(body.oldPassword, user.password)))
-      throw new BadRequestException('Incorrect current password');
+    await this.assertPassword(req, user, body.oldPassword, 'Incorrect current password');
     await this.userService.update(req.user.userId, { password: body.newPassword });
     // Everyone else (including a thief holding an old session) is signed out; this session stays.
     await this.sessions.revokeAllForUser(req.user.userId, req.user.sessionId);
@@ -205,7 +217,7 @@ export class UserSettingsController {
   async requestDeletion(@Request() req: AuthRequest, @Body() body: DeletionRequestDto) {
     const user = await this.userService.findById(req.user.userId);
     if (!user) throw new NotFoundException();
-    if (!(await verifyPassword(body.password, user.password))) throw new BadRequestException('Incorrect password');
+    await this.assertPassword(req, user, body.password);
     const { scheduledAt } = await this.account.requestDeletion(user.id);
     return { message: 'Account deletion scheduled', scheduledAt, graceDays: this.account.graceDays };
   }

@@ -17,15 +17,46 @@ const LAST_USER_KEY = 'noa.lastUserId';
 export const USER_STORAGE_PREFIXES = ['noa.outbox.'];
 const SAVED_AT = 'x-noa-saved-at';
 
-/** Read endpoints worth having offline (path without the query). */
-const CACHEABLE =
-	/^\/(?:users\/me|tasks|projects|nodes|ideas|labels|filters|teams|team-members|comments|attachments|notifications|templates|dependencies|quotes)(?:\/|$)/;
+/**
+ * Read endpoints worth having offline, each one listed in full (path without the query; `:id` is a number). Not
+ * here on purpose: who a project is shared with, team members, the people picker, public links, version history
+ * and the trash.
+ */
+const CACHEABLE = [
+	'/users/me',
+	'/tasks',
+	'/tasks/occurrences',
+	'/tasks/:id',
+	'/tasks/:id/assignees',
+	'/tasks/:id/checklist',
+	'/tasks/:id/completions',
+	'/tasks/:id/labels',
+	'/tasks/:id/relations',
+	'/tasks/:id/reminders',
+	'/projects',
+	'/projects/stats',
+	'/projects/:id',
+	'/projects/:id/buckets',
+	'/projects/:id/relations',
+	'/nodes',
+	'/nodes/:id',
+	'/nodes/:id/tree',
+	'/ideas',
+	'/labels',
+	'/filters',
+	'/teams',
+	'/comments',
+	'/attachments',
+	'/notifications',
+	'/templates',
+	'/dependencies'
+].map((route) => new RegExp(`^${route.replace(':id', '\\d+')}$`));
 
 /** True when a GET of `path` (as passed to the API helpers, query included) may be kept for offline use. */
 export function isCacheablePath(path: string): boolean {
 	if (/^https?:\/\//i.test(path)) return false;
 	const bare = path.split(/[?#]/)[0];
-	return CACHEABLE.test(bare);
+	return CACHEABLE.some((route) => route.test(bare));
 }
 
 let currentUser: number | null = null;

@@ -47,6 +47,27 @@ describe('isCacheablePath', () => {
 		expect(isCacheablePath('/tasks?inbox=true&excludeDone=true')).toBe(true);
 		expect(isCacheablePath('/projects/12')).toBe(true);
 		expect(isCacheablePath('/ideas')).toBe(true);
+		expect(isCacheablePath('/projects/12/buckets')).toBe(true);
+		expect(isCacheablePath('/tasks/3/checklist')).toBe(true);
+		expect(isCacheablePath('/nodes/12/tree')).toBe(true);
+	});
+
+	it('never keeps who has access, or a sub-route that is not listed', () => {
+		for (const p of [
+			'/projects/12/users',
+			'/projects/12/teams',
+			'/projects/12/anything-new',
+			'/team-members',
+			'/team-members?teamId=3',
+			'/teams/3',
+			'/teams/3/projects',
+			'/teams/assignable-users?nodeId=12',
+			'/share-links/node/12',
+			'/attachments/5/download',
+			'/ideas/trash',
+			'/tasks/3/'
+		])
+			expect(isCacheablePath(p), p).toBe(false);
 	});
 
 	it('never keeps security, admin or secret-bearing endpoints', () => {

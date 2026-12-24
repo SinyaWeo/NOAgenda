@@ -58,6 +58,22 @@ describe('what each API token scope may change', () => {
     ]);
   });
 
+  it('delete: only what goes to the trash, plus the accepted exceptions', () => {
+    // Content with no trash is deleted for good, so it needs NoApiTokenGuard. Accepted exceptions: a Kanban bucket
+    // (only the column: its tasks stay, with their status), access of people and teams, which is no content, and, with `write` above, parts of a task, whose removal
+    // is in the activity log and can be undone (Settings > API tokens) or is as easy to set again (a reminder).
+    expect(needing('delete').filter((r) => r.startsWith('DELETE'))).toEqual([
+      'DELETE /ideas/:id',
+      'DELETE /nodes/:id',
+      'DELETE /projects/:id',
+      'DELETE /projects/:projectId/buckets/:id',
+      'DELETE /projects/:projectId/teams/:teamId',
+      'DELETE /projects/:projectId/users/:userId',
+      'DELETE /tasks/:id',
+      'DELETE /team-members/:id',
+    ]);
+  });
+
   it('write: nothing that archives or restores from the trash', () => {
     expect(needing('write').filter((r) => /archive|trash/.test(r))).toEqual([]);
     expect(needing('archive')).toEqual([

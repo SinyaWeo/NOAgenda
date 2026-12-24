@@ -344,16 +344,16 @@ describe('TemplateController', () => {
       create: jest.fn(async () => ({ id: 3 })),
       detail: jest.fn(async () => ({ id: 3 })),
     };
-    const access = { assertRead: jest.fn(), assertCanUseAsParent: jest.fn() };
+    const access = { assertCanCopy: jest.fn(), assertCanUseAsParent: jest.fn() };
     const nodes = { findById: jest.fn() };
     const ctl = new TemplateController(asMock(templates), asMock(access), asMock(nodes));
     const req = authReq(5);
     return { ctl, templates, access, nodes, req };
   }
 
-  it('saving needs read access to the source', async () => {
+  it('saving needs the right to copy the source', async () => {
     const { ctl, access, templates, req } = controller();
-    access.assertRead.mockRejectedValue(new NotFoundException());
+    access.assertCanCopy.mockRejectedValue(new NotFoundException());
     await expect(ctl.create({ nodeId: 9, name: 'T' }, req)).rejects.toThrow(NotFoundException);
     expect(templates.create).not.toHaveBeenCalled();
   });

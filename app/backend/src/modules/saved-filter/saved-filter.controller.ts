@@ -1,6 +1,7 @@
 import type { AuthRequest } from '../../common/auth-user';
-import { Controller, Get, Post, Put, Delete, Body, Param, Request } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Request, UseGuards } from '@nestjs/common';
 import { CreateFilterDto, UpdateFilterDto } from './dto/saved-filter.dto';
+import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { SavedFilterService } from './saved-filter.service';
 import { SavedFilter } from './saved-filter.entity';
 
@@ -29,6 +30,7 @@ export class SavedFilterController {
   }
 
   @Delete(':id')
+  @UseGuards(NoApiTokenGuard) // deleted for good
   remove(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
     return this.service.remove(id, req.user.userId);
   }

@@ -369,6 +369,13 @@ export class NodeAccessService {
   assertWrite(userId: number, nodeId: number) {
     return this.assert(userId, nodeId, Access.WRITE);
   }
+  /**
+   * Taking a copy that outlives the access (duplicating a project, saving a template): needs WRITE, so someone
+   * who may only read does not get the whole thing as their own. An archived node may be copied: it does not change.
+   */
+  async assertCanCopy(userId: number, nodeId: number): Promise<void> {
+    this.check(await this.level(userId, nodeId), Access.WRITE);
+  }
   assertAdmin(userId: number, nodeId: number) {
     return this.assert(userId, nodeId, Access.ADMIN);
   }

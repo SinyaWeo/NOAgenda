@@ -1,6 +1,18 @@
 import type { AuthRequest } from '../../common/auth-user';
-import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Request } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Request,
+  UseGuards,
+} from '@nestjs/common';
 import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
+import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { NodeAccessService } from '../node/node-access.service';
 import { NodeService } from '../node/node.service';
 import { Node, NodeType } from '../node/node.entity';
@@ -50,7 +62,7 @@ export class TemplateController {
 
   @Post()
   async create(@Body() body: CreateTemplateDto, @Request() req: AuthRequest): Promise<TemplateDetail> {
-    await this.access.assertRead(req.user.userId, body.nodeId);
+    await this.access.assertCanCopy(req.user.userId, body.nodeId);
     const t = await this.templates.create(req.user.userId, body.nodeId, body.name, body.description);
     return this.templates.detail(t.id, req.user.userId);
   }
@@ -66,6 +78,7 @@ export class TemplateController {
   }
 
   @Delete(':id')
+  @UseGuards(NoApiTokenGuard) // deleted for good
   remove(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
     return this.templates.remove(id, req.user.userId);
   }

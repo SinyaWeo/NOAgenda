@@ -138,6 +138,7 @@ export class WebhookController {
   }
 
   @Delete(':id')
+  @UseGuards(NoApiTokenGuard) // deleted for good, with its signing secret
   async remove(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
     const webhook = await this.webhookService.findById(id);
     if (!webhook) throw new NotFoundException();

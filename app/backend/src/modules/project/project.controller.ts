@@ -173,6 +173,7 @@ export class ProjectController {
   @TokenNeeds('add')
   async duplicate(@Param('id') id: number, @Request() req: AuthRequest): Promise<Node> {
     await this.access.assertProject(req.user.userId, Number(id), Access.READ);
+    await this.access.assertCanCopy(req.user.userId, Number(id));
     const source = await this.projectService.findById(id);
     if (!source) throw new NotFoundException();
     // The copy lands under the same parent, so the caller must be allowed to put things there.

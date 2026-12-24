@@ -5,7 +5,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.forbidden': 'K tomu nemáte oprávnění.',
 	'errors.notFound': 'Položka nebyla nalezena. Možná byla smazána.',
 	'errors.tooLarge': 'Soubor je příliš velký.',
-	'errors.rateLimited': 'Příliš mnoho pokusů. Počkejte prosím minutu a zkuste to znovu.',
+	'errors.rateLimited': 'Příliš mnoho pokusů. Počkejte prosím chvíli a zkuste to znovu.',
 	'errors.serverError': 'Na naší straně došlo k chybě. Zkuste to prosím za chvíli znovu.',
 	'errors.sessionExpired': 'Platnost vašeho přihlášení vypršela. Přihlaste se prosím znovu.',
 	'errors.requestFailed': 'Požadavek se nezdařil',

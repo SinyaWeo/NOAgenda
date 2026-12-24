@@ -1,12 +1,8 @@
 import { realTranslator } from '../../../i18n/__tests__/fake-i18n';
 import { BadRequestException, ForbiddenException, HttpStatus, UnauthorizedException } from '@nestjs/common';
-import {
-  AuthService,
-  MAX_FAILED_LOGINS,
-  ACCOUNT_LOCK_THRESHOLD,
-  STEP_UP_MINUTES,
-  INVITE_TTL_MS,
-} from '../auth.service';
+import { AuthService, ACCOUNT_LOCK_THRESHOLD, STEP_UP_MINUTES, INVITE_TTL_MS } from '../auth.service';
+import { MAX_FAILED_LOGINS } from '../../../common/login-throttle';
+import { ReauthLimitService } from '../../session/reauth-limit.service';
 import * as password from '../../../common/password';
 import { sha256 } from '../../../common/tokens';
 import type { JwtService } from '@nestjs/jwt';
@@ -85,6 +81,7 @@ function build(over: { user?: TestUser | null; verificationRequired?: boolean } 
     asMock<MailService>(mail),
     realTranslator(),
     asMock<MfaService>(mfa),
+    new ReauthLimitService(),
   );
   return { svc, users, jwt, resets, sessions, mail, mfa };
 }
@@ -250,6 +247,19 @@ describe('AuthService.stepUp', () => {
     });
     // shared with sign-in: the same address cannot log in to that account either
     await expect(svc.login('ann', 'pw', { ip: '1.2.3.4' })).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('changing addresses does not help: wrong passwords also lock the session, and only that session', async () => {
+    const { svc } = build();
+    pw.verifyPassword.mockResolvedValue(false);
+    for (let i = 0; i < MAX_FAILED_LOGINS; i++)
+      await expect(svc.stepUp(WHO, { password: 'nope' }, `10.0.0.${i}`)).rejects.toThrow(BadRequestException);
+    pw.verifyPassword.mockResolvedValue(true);
+    await expect(svc.stepUp(WHO, { password: 'pw' }, '10.0.0.99')).rejects.toMatchObject({
+      status: HttpStatus.TOO_MANY_REQUESTS,
+    });
+    // the owner's other session still can
+    await expect(svc.stepUp({ ...WHO, sessionId: 56 }, { password: 'pw' }, '1.2.3.4')).resolves.toBeDefined();
   });
 
   it('needs a session (an API token cannot step up)', async () => {

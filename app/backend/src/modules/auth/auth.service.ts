@@ -13,20 +13,18 @@ import { UserService } from '../user/user.service';
 import type { User } from '../user/user.entity';
 import { PasswordResetToken } from './password-reset-token.entity';
 import { SessionService, SessionMeta } from '../session/session.service';
+import { ReauthLimitService } from '../session/reauth-limit.service';
 import { EmailVerificationService } from '../email-verification/email-verification.service';
 import { MailService } from '../mail/mail.service';
 import { Translator } from '../../i18n/translator.service';
 import { mailGreeting } from '../../i18n/mail-greeting';
 import { hashPassword, needsRehash, verifyPassword } from '../../common/password';
 import { randomToken, sha256 } from '../../common/tokens';
-import { LoginThrottle } from '../../common/login-throttle';
+import { LOCKOUT_MINUTES, LoginThrottle, MAX_FAILED_LOGINS } from '../../common/login-throttle';
 import { MfaService } from '../mfa/mfa.service';
 
-/** Wrong passwords from ONE address for ONE account before that address is locked out. */
-export const MAX_FAILED_LOGINS = Number(process.env.MAX_FAILED_LOGINS || 5);
 /** Wrong passwords for one account from ALL addresses together before the account is locked (distributed guessing). */
 export const ACCOUNT_LOCK_THRESHOLD = Number(process.env.ACCOUNT_LOCK_THRESHOLD || 20);
-export const LOCKOUT_MINUTES = Number(process.env.LOCKOUT_MINUTES || 15);
 const RESET_TTL_MS = 60 * 60 * 1000;
 /** How long the activation link of an admin-created account stays valid. */
 export const INVITE_TTL_MS = 72 * 60 * 60 * 1000;
@@ -76,6 +74,7 @@ export class AuthService {
     private readonly mail: MailService,
     private readonly translator: Translator,
     private readonly mfa: MfaService,
+    private readonly reauth: ReauthLimitService,
   ) {}
 
   private signAccessToken(user: { id: number; username: string; role: string }, sessionId: number) {
@@ -209,8 +208,8 @@ export class AuthService {
   /**
    * Step-up login: the signed-in user re-enters their password, or, with 2FA on, gives a code from the
    * authenticator app instead, and their current session may then make admin changes for STEP_UP_MINUTES.
-   * Wrong answers count toward the same per-address lockout as sign-in, so this cannot be used to guess
-   * faster.
+   * Wrong answers count toward the same per-address lockout as sign-in, and per session whatever the address
+   * (`ReauthLimitService`), so this cannot be used to guess faster.
    */
   async stepUp(
     who: { userId: number; username: string; sessionId?: number },
@@ -223,15 +222,20 @@ export class AuthService {
     }
     const user = await this.userService.findById(who.userId);
     if (!user) throw new BadRequestException('Incorrect password');
+    const { password, code } = proof;
+    // A wrong answer also counts for this address, like one at sign-in.
+    const counted = (ok: boolean) => {
+      if (!ok) this.throttle.recordFailure(accountKey(who.userId), ip);
+      return ok;
+    };
     if (user.totpEnabledAt) {
       // The code is the stronger proof: with 2FA on, a password alone does not elevate.
-      if (!proof.code || !(await this.mfa.verify(user.id, proof.code, { allowRecovery: false }))) {
-        this.throttle.recordFailure(accountKey(who.userId), ip);
-        throw new BadRequestException('Invalid code');
-      }
-    } else if (!proof.password || !(await verifyPassword(proof.password, user.password))) {
-      this.throttle.recordFailure(accountKey(who.userId), ip);
-      throw new BadRequestException('Incorrect password');
+      const check = async () =>
+        counted(!!code && (await this.mfa.verify(user.id, code, { allowRecovery: false })) !== null);
+      await this.reauth.confirm(who, 'code', check, 'Invalid code');
+    } else {
+      const check = async () => counted(!!password && (await verifyPassword(password, user.password)));
+      await this.reauth.confirm(who, 'password', check, 'Incorrect password');
     }
     this.throttle.clear(accountKey(who.userId), ip);
     const elevatedUntil = new Date(Date.now() + STEP_UP_MINUTES * 60 * 1000);

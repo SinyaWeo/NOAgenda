@@ -460,6 +460,15 @@ describe('NodeAccessService', () => {
       await expect(svc.assertWrite(ME, 20)).resolves.toBeUndefined();
     });
 
+    it('may be copied by someone who could write to it, not by a reader', async () => {
+      const grants = { [10 * 1000 + OTHER]: ['read'], [20 * 1000 + OTHER]: ['write'] };
+      const svc = build([archived(project(10, ME)), task(11, 10, ME), project(20, ME)], grants);
+      await expect(svc.assertCanCopy(ME, 10)).resolves.toBeUndefined();
+      await expect(svc.assertCanCopy(OTHER, 20)).resolves.toBeUndefined();
+      for (const id of [10, 11]) await expect(svc.assertCanCopy(OTHER, id)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(svc.assertCanCopy(OTHER, 999)).rejects.toBeInstanceOf(NotFoundException);
+    });
+
     it('refuses creating or moving anything into it', async () => {
       const svc = tree();
       await expect(svc.assertCanUseAsParent(ME, 10)).rejects.toBeInstanceOf(ConflictException);

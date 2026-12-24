@@ -364,6 +364,14 @@ for what, m, path, body in [
 ]:
     s, _ = call(m, path, body, WT); check(f'a write token cannot open {what}', s, 403)
 s, si = call('POST', '/ideas', {'text': 'scope probe'}, A); s, sl = call('POST', '/labels', {'title': 'scope probe'}, A)
+# Nor may a token delete what has no trash.
+DT = TK['delete']['rawToken']
+s, sf = call('POST', '/filters', {'name': 'scope probe', 'filters': {}}, A); s, stp = call('POST', '/templates', {'nodeId': st['id'], 'name': 'scope probe'}, A)
+for what, path in (('label', f'/labels/{sl["id"]}'), ('filter', f'/filters/{sf["id"]}'), ('template', f'/templates/{stp["id"]}')):
+    s, _ = call('DELETE', path, None, DT); check(f'a delete token cannot delete a {what} for good', s, 403)
+for what, path in (('webhook', '/webhooks/1'), ('notification', '/notifications/1'), ('notification channel', '/user/plugins/chat-webhook')):
+    s, _ = call('DELETE', path, None, DT); check(f'...nor a {what}', s, 403)
+for path in (f'/filters/{sf["id"]}', f'/templates/{stp["id"]}'): s, _ = call('DELETE', path, None, A); check('with a session alice does', s, 200)
 PT, PP, PI = f'/tasks/{st["id"]}', f'/projects/{sp["id"]}', f'/ideas/{si["id"]}'
 call('POST', PT + '/labels', {'labelId': sl['id']}, A)
 probes = [  # least permission, method, path, body; the order matters: each undoes or builds on the one before
@@ -872,10 +880,14 @@ s, _ = call('DELETE', f'/trash/{msid}', None, A); check('the owner purges it', s
 s, lst = call('GET', '/projects', None, C)
 check('a reader sees who owns a shared project', next((p.get('owner') or {}).get('username') for p in lst if p['id'] == mpid), 'alice')
 s, lst = call('GET', '/projects', None, A); check('no owner label on your own projects', 'owner' in next(p for p in lst if p['id'] == mpid), False)
-s, cp = call('PUT', f'/projects/{mpid}/duplicate', None, C)
-check('a reader\'s copy is theirs: owned and created by them, not shared, no owner label', (s, cp['ownerId'] == cid, cp.get('createdBy') == cid), (200, True, True))
+for m, path, body in (('PUT', f'/projects/{mpid}/duplicate', None), ('PUT', f'/nodes/{mpid}/duplicate', None), ('POST', '/templates', {'nodeId': mpid, 'name': 'x'})):
+    s, _ = call(m, path, body, C); check(f'a reader cannot take a copy ({path})', s, 403)
+s, tp = call('POST', '/templates', {'nodeId': mpid, 'name': 'Managed template'}, Bt); check('the manager saves it as a template', s, 201)
+call('DELETE', f'/templates/{tp["id"]}', None, Bt)
+s, cp = call('PUT', f'/projects/{mpid}/duplicate', None, Bt)
+check('a manager\'s copy is theirs: owned and created by them, not shared, no owner label', (s, cp['ownerId'] == bid, cp.get('createdBy') == bid), (200, True, True))
 s, _ = call('GET', f'/projects/{cp["id"]}', None, A); check('the original owner does not get the copy', s, 404)
-s, _ = call('DELETE', f'/projects/{cp["id"]}', None, C); check('the reader deletes their copy', s, [200, 204])
+s, _ = call('DELETE', f'/projects/{cp["id"]}', None, Bt); check('the manager deletes their copy', s, [200, 204])
 s, _ = call('DELETE', f'/projects/{mpid}', None, A); check('the owner deletes the project', s, [200, 204])
 
 # --- 4c. public share links: only the owner publishes; the link shows the subtree read-only without a
@@ -1234,6 +1246,10 @@ s, _ = call('POST', '/auth/oidc/callback', {'query': 'code=c'}); check('the call
 s, r = call('GET', '/user/identities', None, A); check('alice has no linked accounts', (s, r), (200, []))
 s, r = call('POST', '/user/identities/nope/link', None, A); check('linking needs a recent step-up (a linked sign-in outlives a password change)', (s, r.get('code')), (403, 'STEP_UP_REQUIRED'))
 s, _ = call('POST', '/user/step-up', {'password': 'password123'}, A); check('alice steps up', s, 200)
+s, l = call('POST', '/auth/login', {'username': 'gina', 'password': 'password123'}); G2 = l['access_token']
+tries = [call('POST', *p, G2)[0] for p in (('/user/step-up', {'password': 'x'}), ('/user/settings/password', {'oldPassword': 'x', 'newPassword': 'password1234'}), ('/user/settings/email', {'email': 'gina2@example.com', 'password': 'x'}), ('/user/mfa/setup', {'password': 'x'}), ('/user/deletion/request', {'password': 'x'}))]
+check('wrong passwords are refused wherever they are asked for again', tries, [400] * 5)
+s, _ = call('POST', '/user/settings/password', {'oldPassword': 'password123', 'newPassword': 'password1234'}, G2); check('...and count together: the session is blocked, even with the right one', s, 429)
 s, _ = call('POST', '/user/identities/nope/link', None, A); check('linking an unknown provider is refused', s, 404)
 s, _ = call('POST', '/user/identities/link/callback', {'flow': forged, 'query': 'code=c'}, A); check('a forged link flow is refused', s, 401)
 s, _ = call('POST', '/user/identities/link/callback', {'flow': forged, 'query': 'code=c'}); check('linking needs a session', s, 401)

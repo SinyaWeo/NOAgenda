@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { randomInt } from 'crypto';
 import { User } from '../user/user.entity';
 import { SessionService } from '../session/session.service';
+import { ReauthLimitService, type ReauthWho } from '../session/reauth-limit.service';
 import { MailService } from '../mail/mail.service';
 import { Translator } from '../../i18n/translator.service';
 import { mailGreeting } from '../../i18n/mail-greeting';
@@ -94,6 +95,7 @@ export class MfaService {
     private readonly sessions: SessionService,
     private readonly mail: MailService,
     private readonly translator: Translator,
+    private readonly reauth: ReauthLimitService,
   ) {}
 
   private async load(userId: number): Promise<MfaUser | null> {
@@ -108,6 +110,18 @@ export class MfaService {
     const user = await this.load(userId);
     if (!user) throw new BadRequestException('Unknown user');
     return user;
+  }
+
+  /** 400 for a wrong password, 429 after too many from this session. */
+  private assertPassword(user: MfaUser, password: string, sessionId?: number): Promise<void> {
+    const check = () => verifyPassword(password, user.password);
+    return this.reauth.confirm({ userId: user.id, sessionId }, 'password', check, 'Incorrect password');
+  }
+
+  /** 400 for a wrong 2FA code, 429 after too many from this session. */
+  private assertCode(who: ReauthWho, code: string, opts: { allowRecovery?: boolean } = {}): Promise<void> {
+    const check = async () => (await this.verify(who.userId, code, opts)) !== null;
+    return this.reauth.confirm(who, 'code', check, 'Invalid code');
   }
 
   /** Whether an admin setting or a team requires 2FA from this user (on or not). */
@@ -138,9 +152,9 @@ export class MfaService {
    * Step 1 of switching 2FA on: a new secret for the authenticator app (as text and as the otpauth URI the
    * QR code shows). Nothing changes for sign-in until `enable` confirms a code from the app.
    */
-  async setup(userId: number, password: string): Promise<{ secret: string; uri: string }> {
+  async setup(userId: number, password: string, sessionId?: number): Promise<{ secret: string; uri: string }> {
     const user = await this.loadOrFail(userId);
-    if (!(await verifyPassword(password, user.password))) throw new BadRequestException('Incorrect password');
+    await this.assertPassword(user, password, sessionId);
     if (user.totpEnabledAt) throw new ConflictException('Two-factor authentication is already on');
     const secret = generateTotpSecret();
     await this.users.update(userId, { totpSecret: secret, totpLastStep: null });
@@ -173,23 +187,25 @@ export class MfaService {
   async disable(userId: number, password: string, code: string, keepSessionId?: number): Promise<void> {
     const user = await this.loadOrFail(userId);
     if (!user.totpEnabledAt) throw new BadRequestException('Two-factor authentication is not on');
-    if (!(await verifyPassword(password, user.password))) throw new BadRequestException('Incorrect password');
+    await this.assertPassword(user, password, keepSessionId);
     if (await this.isRequired(userId)) {
       throw new ForbiddenException('Two-factor authentication is required for your account');
     }
-    if (!(await this.verify(userId, code))) throw new BadRequestException('Invalid code');
+    await this.assertCode({ userId, sessionId: keepSessionId }, code);
     await this.clear(userId);
     await this.sessions.revokeAllForUser(userId, keepSessionId);
     this.notify(user, 'disabled');
   }
 
   /** New recovery codes (a current code from the app needed); the old ones stop working. */
-  async regenerateRecoveryCodes(userId: number, code: string): Promise<{ recoveryCodes: string[] }> {
+  async regenerateRecoveryCodes(
+    userId: number,
+    code: string,
+    sessionId?: number,
+  ): Promise<{ recoveryCodes: string[] }> {
     const user = await this.loadOrFail(userId);
     if (!user.totpEnabledAt || !user.totpSecret) throw new BadRequestException('Two-factor authentication is not on');
-    if ((await this.verify(userId, code, { allowRecovery: false })) === null) {
-      throw new BadRequestException('Invalid code');
-    }
+    await this.assertCode({ userId, sessionId }, code, { allowRecovery: false });
     const recoveryCodes = newRecoveryCodes();
     await this.users.update(userId, {
       totpRecoveryCodes: JSON.stringify(recoveryCodes.map(hashRecoveryCode)),

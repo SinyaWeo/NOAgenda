@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import type { Configuration, CustomFetch } from 'openid-client';
-import { assertPublicHttpUrl } from '../../common/url-guard';
+import { publicFetch } from '../../common/public-fetch';
 
 /**
  * The only file that talks to `openid-client`. The library is ESM-only, so it is loaded lazily with
@@ -52,10 +52,17 @@ export class OidcClient {
   private readonly logger = new Logger(OidcClient.name);
   private readonly cache = new Map<number, { version: number; until: number; config: Promise<Configuration> }>();
 
-  /** Every request to an IdP (discovery, keys, token, userinfo) goes to a public address only. */
+  /**
+   * Every request to an IdP (discovery, keys, token, userinfo) goes to a public address only, checked on the
+   * DNS answer it connects to.
+   */
   private readonly guardedFetch: CustomFetch = async (url, options) => {
-    if (!allowPrivateIssuers()) await assertPublicHttpUrl(url);
     const { body, ...init } = options;
+    if (!allowPrivateIssuers()) {
+      if (body instanceof ArrayBuffer || body instanceof ReadableStream) throw new Error('Unsupported request body');
+      const text = body instanceof URLSearchParams ? body.toString() : (body ?? undefined);
+      return publicFetch(url, { ...init, body: text });
+    }
     // A copy is backed by a plain ArrayBuffer, which is what fetch's BodyInit accepts.
     return fetch(url, { ...init, body: body instanceof Uint8Array ? new Uint8Array(body) : body });
   };

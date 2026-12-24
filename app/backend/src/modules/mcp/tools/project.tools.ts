@@ -141,7 +141,9 @@ const listAssignableUsers = defineTool({
 const duplicateProject = defineTool({
   name: 'duplicate_project',
   title: 'Duplicate a project',
-  description: 'Copy a project (its settings and Kanban buckets, not its tasks or sharing) next to the original.',
+  description:
+    'Copy a project (its settings and Kanban buckets, not its tasks or sharing) next to the original. ' +
+    'Needs write access to the project.',
   needs: 'add',
   input: z.strictObject({ projectId: id('The project') }),
   run: async ({ projectId }, { api, timeZone }) =>
