@@ -429,8 +429,8 @@ advice, so have them reviewed before you accept real users.
   also removes the user's linked single sign-on accounts and tells them by email,
   and stops everything that works without a session, until the owner switches it on again: API tokens (see below), calendar
   links (404), webhooks (their own, and the project webhooks they set up or saved last) and notification channels (chat, Telegram;
-  an unused Telegram connect link is cancelled). One email lists what was stopped. Public share links and project shares are
-  **not** stopped. Login errors are identical for
+  an unused Telegram connect link is cancelled). Public share links they created
+  are deleted. One email lists all of it. Projects shared with other people stay shared. Login errors are identical for
   unknown user / wrong password / locked. The per-address counter is in memory (reset when the API restarts).
 - **Step-up for admin changes**: every admin-only request that changes something (users, teams, settings, quotes, plugins,
   single sign-on providers)

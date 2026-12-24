@@ -123,7 +123,18 @@ export class ShareLinkService implements OnModuleInit {
   /** Delete every link on the node and on everything below it, each logged like a revoke; returns how many. */
   async revokeBelow(rootId: number, actorId: number | null): Promise<number> {
     const ids = await subtreeIds(sqlRunner(this.nodes.manager), [rootId], 'live');
-    const links = await this.repo.find({ where: { nodeId: In(ids) } });
+    return this.revoke(await this.repo.find({ where: { nodeId: In(ids) } }), actorId);
+  }
+
+  /**
+   * After a password reset: delete every link the user created, each logged like a revoke; returns how many. Whoever
+   * had taken over the account may have made one. They are not kept to be resumed: a new one is quickly made.
+   */
+  async revokeAllOf(userId: number): Promise<number> {
+    return this.revoke(await this.repo.find({ where: { createdBy: userId } }), userId);
+  }
+
+  private async revoke(links: ShareLink[], actorId: number | null): Promise<number> {
     if (!links.length) return 0;
     await this.repo.delete({ id: In(links.map((l) => l.id)) });
     for (const link of links) {

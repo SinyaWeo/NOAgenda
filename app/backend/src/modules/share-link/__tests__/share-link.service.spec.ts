@@ -190,6 +190,18 @@ describe('ShareLinkService', () => {
     });
   });
 
+  it('a password reset deletes every link the user created, each logged as revoked', async () => {
+    const links = [{ id: 7, nodeId: 10, createdBy: ME, tokenPrefix: 'nos_aaaa', expiresAt: null }];
+    const { svc, repo, emitted } = build({ links });
+    expect(await svc.revokeAllOf(ME)).toBe(1);
+    expect(repo.find).toHaveBeenCalledWith({ where: { createdBy: ME } });
+    expect(repo.delete).toHaveBeenCalledWith({ id: expect.objectContaining({ value: [7] }) });
+    expect(emitted[0]).toMatchObject({ name: 'project.share_link_revoked', actorId: ME });
+    const none = build();
+    expect(await none.svc.revokeAllOf(ME)).toBe(0);
+    expect(none.repo.delete).not.toHaveBeenCalled();
+  });
+
   describe('archiving', () => {
     it('revokes every link on the archived node and below it, each logged as revoked', async () => {
       const links = [

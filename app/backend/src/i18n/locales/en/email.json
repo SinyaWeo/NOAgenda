@@ -47,10 +47,11 @@
   },
   "stopped": {
     "subject": "Access to your {app} account was stopped",
-    "body": "{greeting}\n\nthe password of your {app} account was just reset. To be safe, everything that could reach your data without signing in was stopped:\n\n{list}\n\nNothing there works until you switch it on again. Check each list first and delete everything you do not recognise. If you are not sure where a webhook or a channel sends, enter its address again.\n\nIf you did not reset the password, contact your administrator right away.",
+    "body": "{greeting}\n\nthe password of your {app} account was just reset. To be safe, everything that could reach your data without signing in was stopped:\n\n{list}\n\nWhat was switched off stays off until you switch it on again. Check each list first and delete everything you do not recognise. If you are not sure where a webhook or a channel sends, enter its address again.\n\nIf you did not reset the password, contact your administrator right away.",
     "tokens": "API tokens (scripts and AI agents)",
     "calendar": "Calendar subscriptions",
     "webhooks": "Webhooks (those you set up in projects are in the settings of each project)",
-    "channels": "Notification channels (chat and Telegram)"
+    "channels": "Notification channels (chat and Telegram)",
+    "links": "Public links to projects and tasks (deleted: create new ones if you still need them)"
   }
 }

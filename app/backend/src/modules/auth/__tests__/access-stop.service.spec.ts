@@ -4,14 +4,16 @@ import type { ApiTokenService } from '../../api-token/api-token.service';
 import type { CalendarFeedService } from '../../calendar-feed/calendar-feed.service';
 import type { MailService } from '../../mail/mail.service';
 import type { PluginService } from '../../plugin/plugin.service';
+import type { ShareLinkService } from '../../share-link/share-link.service';
 import type { WebhookService } from '../../webhook/webhook.service';
 import { AccessStopService } from '../access-stop.service';
 
 const ANN = { id: 7, username: 'ann', email: 'ann@example.com', language: 'en' };
 
-function build(counts: { tokens?: number; feeds?: number; webhooks?: number; channels?: number } = {}) {
+function build(counts: { tokens?: number; feeds?: number; webhooks?: number; channels?: number; links?: number } = {}) {
   const stopper = (n = 0) => ({ suspendAll: jest.fn(async (_userId: number) => n) });
   const parts = [stopper(counts.tokens), stopper(counts.feeds), stopper(counts.webhooks), stopper(counts.channels)];
+  const shareLinks = { revokeAllOf: jest.fn(async (_userId: number) => counts.links ?? 0) };
   const mail = {
     send: jest.fn(async (_mail: { to: string; subject: string; text: string }) => true),
     appName: jest.fn(async () => 'Acme'),
@@ -22,20 +24,22 @@ function build(counts: { tokens?: number; feeds?: number; webhooks?: number; cha
     asMock<CalendarFeedService>(parts[1]),
     asMock<WebhookService>(parts[2]),
     asMock<PluginService>(parts[3]),
+    asMock<ShareLinkService>(shareLinks),
     asMock<MailService>(mail),
     realTranslator(),
   );
-  return { svc, parts, mail };
+  return { svc, parts, shareLinks, mail };
 }
 
 const settle = () => new Promise((r) => setImmediate(r));
 
 describe('AccessStopService', () => {
-  it('stops all four kinds for that user, and sends no email when there was nothing', async () => {
-    const { svc, parts, mail } = build();
+  it('stops every kind for that user, and sends no email when there was nothing', async () => {
+    const { svc, parts, shareLinks, mail } = build();
     await svc.stopAll(ANN);
     await settle();
     for (const p of parts) expect(p.suspendAll).toHaveBeenCalledWith(7);
+    expect(shareLinks.revokeAllOf).toHaveBeenCalledWith(7);
     expect(mail.send).not.toHaveBeenCalled();
   });
 
@@ -51,6 +55,16 @@ describe('AccessStopService', () => {
     expect(text).toContain('https://app/user/settings/channels');
     expect(text).not.toContain('/user/settings/api-tokens');
     expect(text).not.toContain('/user/settings/webhooks');
+    expect(text).not.toContain('/user/settings/share-links');
+  });
+
+  it('says that public links were deleted', async () => {
+    const { svc, mail } = build({ links: 3 });
+    await svc.stopAll(ANN);
+    await settle();
+    expect(mail.send.mock.calls[0][0].text).toMatch(
+      /- Public links .*deleted.*\n {2}https:\/\/app\/user\/settings\/share-links/,
+    );
   });
 
   it('writes in the language of the user', async () => {

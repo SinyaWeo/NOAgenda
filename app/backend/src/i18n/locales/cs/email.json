@@ -47,10 +47,11 @@
   },
   "stopped": {
     "subject": "Přístup k vašemu účtu {app} byl zastaven",
-    "body": "{greeting}\n\nheslo k vašemu účtu v aplikaci {app} bylo právě obnoveno. Pro jistotu jsme zastavili vše, co se mohlo dostat k vašim datům bez přihlášení:\n\n{list}\n\nNic z toho nefunguje, dokud to znovu nezapnete. Nejdřív každý seznam zkontrolujte a smažte vše, co nepoznáváte. Pokud si nejste jistí, kam webhook nebo kanál odesílá, zadejte jeho adresu znovu.\n\nPokud jste heslo neobnovili vy, ihned kontaktujte správce.",
+    "body": "{greeting}\n\nheslo k vašemu účtu v aplikaci {app} bylo právě obnoveno. Pro jistotu jsme zastavili vše, co se mohlo dostat k vašim datům bez přihlášení:\n\n{list}\n\nCo jsme vypnuli, zůstane vypnuté, dokud to znovu nezapnete. Nejdřív každý seznam zkontrolujte a smažte vše, co nepoznáváte. Pokud si nejste jistí, kam webhook nebo kanál odesílá, zadejte jeho adresu znovu.\n\nPokud jste heslo neobnovili vy, ihned kontaktujte správce.",
     "tokens": "API tokeny (skripty a AI agenti)",
     "calendar": "Odběry kalendáře",
     "webhooks": "Webhooky (ty, které jste nastavili v projektech, najdete v nastavení každého projektu)",
-    "channels": "Kanály upozornění (chat a Telegram)"
+    "channels": "Kanály upozornění (chat a Telegram)",
+    "links": "Veřejné odkazy na projekty a úkoly (smazány: pokud je stále potřebujete, vytvořte nové)"
   }
 }

@@ -10,6 +10,7 @@ import { AppSettingsModule } from '../app-settings/app-settings.module';
 import { MfaModule } from '../mfa/mfa.module';
 import { OidcModule } from '../oidc/oidc.module';
 import { CalendarFeedModule } from '../calendar-feed/calendar-feed.module';
+import { ShareLinkModule } from '../share-link/share-link.module';
 import { WebhookModule } from '../webhook/webhook.module';
 import { AccessStopService } from './access-stop.service';
 import { AuthService } from './auth.service';
@@ -29,6 +30,7 @@ import { PasswordResetToken } from './password-reset-token.entity';
     OidcModule,
     CalendarFeedModule,
     WebhookModule,
+    ShareLinkModule,
     PassportModule,
     TypeOrmModule.forFeature([PasswordResetToken]),
     JwtModule.registerAsync({

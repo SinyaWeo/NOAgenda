@@ -11,5 +11,6 @@ import { ShareLinkController, SharedViewController } from './share-link.controll
   imports: [TypeOrmModule.forFeature([ShareLink, Node]), NodeModule, AppSettingsModule],
   providers: [ShareLinkService],
   controllers: [SharedViewController, ShareLinkController],
+  exports: [ShareLinkService],
 })
 export class ShareLinkModule {}
