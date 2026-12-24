@@ -1,4 +1,5 @@
-import { ArgumentsHost, BadRequestException, HttpStatus } from '@nestjs/common';
+import type { ArgumentsHost } from '@nestjs/common';
+import { BadRequestException, HttpStatus } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
 import { AllExceptionsFilter } from '../all-exceptions.filter';
 import { asMock } from './test-utils';

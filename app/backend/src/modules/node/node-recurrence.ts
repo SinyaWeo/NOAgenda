@@ -1,4 +1,6 @@
-import { Node, NodeStatus, NodeType, RepeatMode } from './node.entity';
+import type { Node } from './node.entity';
+import { NodeStatus, NodeType, RepeatMode } from './node.entity';
+import type { Zoned } from '../../common/zoned-time';
 import {
   addDaysZoned,
   addMonthsZoned,
@@ -8,7 +10,6 @@ import {
   isoWeekday,
   safeTimeZone,
   toZoned,
-  Zoned,
 } from '../../common/zoned-time';
 import { exceedsDeadline, type Deadline } from '../../common/deadline';
 

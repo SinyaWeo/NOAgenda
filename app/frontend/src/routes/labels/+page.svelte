@@ -83,7 +83,7 @@
 	<form
 		onsubmit={(e) => {
 			e.preventDefault();
-			createLabel();
+			void createLabel();
 		}}
 		class="flex gap-2 items-center flex-wrap"
 	>

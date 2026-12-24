@@ -1,12 +1,7 @@
-import { asMock, authReq, invalid, Mocks } from '../../../common/__tests__/test-utils';
-import {
-  Type,
-  ArgumentMetadata,
-  BadRequestException,
-  ForbiddenException,
-  NotFoundException,
-  ValidationPipe,
-} from '@nestjs/common';
+import type { Mocks } from '../../../common/__tests__/test-utils';
+import { asMock, authReq, invalid } from '../../../common/__tests__/test-utils';
+import type { Type, ArgumentMetadata } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException, ValidationPipe } from '@nestjs/common';
 import { Access } from '../../node/node-access.service';
 import { Permission } from '../project-user.entity';
 import { AddProjectUserDto } from '../dto/project-sharing.dto';

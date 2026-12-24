@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
-import { Node, NodeStatus, NodeType, RepeatMode } from '../../node/node.entity';
+import type { Node } from '../../node/node.entity';
+import { NodeStatus, NodeType, RepeatMode } from '../../node/node.entity';
 import { RelationKind } from '../../task-relation/task-relation.entity';
 import { buildTree, countTasks, hasDates, mapTexts, parseDay, plan, walk, type SnapshotInput } from '../template-tree';
 import { BUILTIN_TEMPLATES } from '../template.builtins';

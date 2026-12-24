@@ -1,10 +1,11 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ReactionController } from '../reaction.controller';
 import { ReactionService } from '../reaction.service';
-import { Reaction } from '../reaction.entity';
-import { Repository } from 'typeorm';
-import { NodeAccessService } from '../../node/node-access.service';
-import { asMock, authReq, invalid, type Mocks } from '../../../common/__tests__/test-utils';
+import type { Reaction } from '../reaction.entity';
+import { ReactionDto } from '../dto/reaction.dto';
+import type { Repository } from 'typeorm';
+import type { NodeAccessService } from '../../node/node-access.service';
+import { asMock, authReq, invalid, validBody, type Mocks } from '../../../common/__tests__/test-utils';
 
 const req = authReq(2);
 
@@ -89,7 +90,7 @@ describe('ReactionController', () => {
 
   it('refuses reacting to (or un-reacting on) something archived', async () => {
     access.assertNotArchived.mockRejectedValue(new ConflictException());
-    const body = { entityType: 'task', entityId: 7, reaction: '👍' };
+    const body: ReactionDto = { entityType: 'task', entityId: 7, reaction: '👍' };
     await expect(controller.upsert(body, req)).rejects.toBeInstanceOf(ConflictException);
     await expect(controller.remove(body, req)).rejects.toBeInstanceOf(ConflictException);
     expect(service.upsert).not.toHaveBeenCalled();
@@ -97,30 +98,8 @@ describe('ReactionController', () => {
   });
 
   it('upsert uses the requesting user, not a body-supplied one', async () => {
-    await controller.upsert(
-      { entityType: 'task', entityId: 7, reaction: '👍', userId: 99 } as {
-        entityType: string;
-        entityId: number;
-        reaction: string;
-      },
-      req,
-    );
+    await controller.upsert(invalid<ReactionDto>({ entityType: 'task', entityId: 7, reaction: '👍', userId: 99 }), req);
     expect(service.upsert).toHaveBeenCalledWith(2, 'task', 7, '👍');
-  });
-
-  it('upsert validates reaction (empty, blank, too long, non-string)', async () => {
-    for (const reaction of ['', '   ', 'x'.repeat(101), invalid<string>(5)]) {
-      await expect(controller.upsert({ entityType: 'task', entityId: 7, reaction }, req)).rejects.toBeInstanceOf(
-        BadRequestException,
-      );
-    }
-    expect(service.upsert).not.toHaveBeenCalled();
-  });
-
-  it('upsert rejects a missing body', async () => {
-    await expect(
-      controller.upsert(invalid<{ entityType: string; entityId: number; reaction: string }>(undefined), req),
-    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('upsert asserts read access first', async () => {
@@ -131,11 +110,31 @@ describe('ReactionController', () => {
     expect(service.upsert).not.toHaveBeenCalled();
   });
 
-  it('remove scopes to the requesting user and validates reaction', async () => {
+  it('remove scopes to the requesting user', async () => {
     await controller.remove({ entityType: 'project', entityId: 7, reaction: 'x' }, req);
     expect(service.remove).toHaveBeenCalledWith(2, 'project', 7, 'x');
-    await expect(controller.remove({ entityType: 'project', entityId: 7, reaction: ' ' }, req)).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
+  });
+});
+
+describe('ReactionDto', () => {
+  const valid = { entityType: 'task', entityId: 7, reaction: '👍' };
+
+  it('accepts a reaction and turns a numeric string into the id', async () => {
+    expect(await validBody(ReactionDto, { ...valid, entityId: '7' })).toEqual(valid);
+    expect(await validBody(ReactionDto, { ...valid, reaction: 'x'.repeat(100) })).toBeTruthy();
+  });
+
+  it.each<[string, unknown]>([
+    ['no body', undefined],
+    ['another entity type', { ...valid, entityType: 'comment' }],
+    ['a bad id', { ...valid, entityId: 'abc' }],
+    ['id 0', { ...valid, entityId: 0 }],
+    ['an empty reaction', { ...valid, reaction: '' }],
+    ['a blank reaction', { ...valid, reaction: '   ' }],
+    ['a reaction that is too long', { ...valid, reaction: 'x'.repeat(101) }],
+    ['a reaction that is not text', { ...valid, reaction: 5 }],
+    ['an unknown field', { ...valid, userId: 99 }],
+  ])('rejects %s', async (_name, body) => {
+    await expect(validBody(ReactionDto, body)).rejects.toBeInstanceOf(BadRequestException);
   });
 });

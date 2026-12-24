@@ -1,9 +1,9 @@
 import { TaskReminderService } from '../task-reminder.service';
 import { NodeStatus } from '../../node/node.entity';
-import { Repository } from 'typeorm';
-import { TaskReminder } from '../task-reminder.entity';
-import { NotificationService } from '../../notification/notification.service';
-import { TaskAssigneeService } from '../../task-assignee/task-assignee.service';
+import type { Repository } from 'typeorm';
+import type { TaskReminder } from '../task-reminder.entity';
+import type { NotificationService } from '../../notification/notification.service';
+import type { TaskAssigneeService } from '../../task-assignee/task-assignee.service';
 import { asMock, type Mocks } from '../../../common/__tests__/test-utils';
 
 const reminder = (over: Record<string, unknown> = {}, node: Record<string, unknown> = {}) => ({

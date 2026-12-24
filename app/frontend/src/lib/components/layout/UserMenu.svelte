@@ -41,7 +41,7 @@
 		void user.id;
 		userTeams = [];
 		if (singleUserMode.current) return;
-		(async () => {
+		void (async () => {
 			try {
 				userTeams = (await apiGetAuth<Team[]>('/teams')) ?? [];
 			} catch (_) {

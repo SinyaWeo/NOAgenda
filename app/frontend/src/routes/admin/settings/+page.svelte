@@ -85,7 +85,7 @@
 	<form
 		onsubmit={(e) => {
 			e.preventDefault();
-			save();
+			void save();
 		}}
 		class="flex flex-col gap-5"
 	>

@@ -9,7 +9,7 @@ import { TaskReminder } from '../../task-reminder/task-reminder.entity';
 import { TaskAssignee } from '../../task-assignee/task-assignee.entity';
 import { TemplateService } from '../template.service';
 import { TemplateController } from '../template.controller';
-import { Template } from '../template.entity';
+import type { Template } from '../template.entity';
 import { BUILTIN_TEMPLATES } from '../template.builtins';
 import {
   MAX_LABELS_PER_NODE,

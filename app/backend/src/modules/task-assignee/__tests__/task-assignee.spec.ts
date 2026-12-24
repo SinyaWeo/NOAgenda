@@ -1,14 +1,15 @@
-import { DomainEvents } from '../../../common/domain-events';
-import { BadRequestException, ForbiddenException, NotFoundException, ValidationPipe, Type } from '@nestjs/common';
+import type { DomainEvents } from '../../../common/domain-events';
+import type { Type } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException, ValidationPipe } from '@nestjs/common';
 import { TaskAssigneeController } from '../task-assignee.controller';
 import { TaskAssigneeService } from '../task-assignee.service';
-import { TaskAssignee } from '../task-assignee.entity';
-import { Repository } from 'typeorm';
-import { TaskService } from '../../task/task.service';
-import { NodeAccessService } from '../../node/node-access.service';
-import { NotificationService } from '../../notification/notification.service';
-import { UserService } from '../../user/user.service';
-import { TeamService } from '../../team/team.service';
+import type { TaskAssignee } from '../task-assignee.entity';
+import type { Repository } from 'typeorm';
+import type { TaskService } from '../../task/task.service';
+import type { NodeAccessService } from '../../node/node-access.service';
+import type { NotificationService } from '../../notification/notification.service';
+import type { UserService } from '../../user/user.service';
+import type { TeamService } from '../../team/team.service';
 import { asMock, authReq, type Mocks } from '../../../common/__tests__/test-utils';
 
 import { AddAssigneeDto, AddTaskLabelDto, AddRelationDto } from '../dto/task-links.dto';

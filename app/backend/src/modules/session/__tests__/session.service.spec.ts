@@ -1,7 +1,7 @@
 import { UnauthorizedException } from '@nestjs/common';
 import { SessionService } from '../session.service';
-import { Repository } from 'typeorm';
-import { UserSession } from '../session.entity';
+import type { Repository } from 'typeorm';
+import type { UserSession } from '../session.entity';
 import { asMock } from '../../../common/__tests__/test-utils';
 import { sha256 } from '../../../common/tokens';
 

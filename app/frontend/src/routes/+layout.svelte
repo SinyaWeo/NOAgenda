@@ -214,7 +214,7 @@
 			<main
 				id="main-content"
 				tabindex="-1"
-				class="flex-1 min-w-0 flex flex-col bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white outline-none"
+				class="flex-1 min-w-0 flex flex-col bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white outline-hidden"
 			>
 				<!-- Top bar -->
 				<header

@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { NodeService, SUBPROJECT_AFTER_PARENT } from '../node.service';
-import { Node, NodeStatus, NodeType, RepeatMode } from '../node.entity';
+import type { Node } from '../node.entity';
+import { NodeStatus, NodeType, RepeatMode } from '../node.entity';
 import { asMock } from '../../../common/__tests__/test-utils';
 
 type Row = Pick<Node, 'id' | 'type' | 'parentId' | 'dueDate' | 'dueHasTime' | 'status'> & Partial<Node>;

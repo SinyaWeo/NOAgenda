@@ -1,4 +1,5 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
+import { Test } from '@nestjs/testing';
 import { TeamMemberService } from '../team-member.service';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { TeamMember } from '../team-member.entity';

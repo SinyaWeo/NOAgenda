@@ -1,9 +1,12 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import { asMock, authReq, Mocks } from '../../../common/__tests__/test-utils';
-import { Test, TestingModule } from '@nestjs/testing';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import type { Mocks } from '../../../common/__tests__/test-utils';
+import { asMock, authReq, validBody } from '../../../common/__tests__/test-utils';
+import type { TestingModule } from '@nestjs/testing';
+import { Test } from '@nestjs/testing';
 import { Access, NodeAccessService } from '../../node/node-access.service';
 import { CommentController } from '../comment.controller';
 import { CommentService } from '../comment.service';
+import { CommentCreateDto, CommentUpdateDto } from '../dto/comment.dto';
 import { TaskService } from '../../task/task.service';
 import { TaskAssigneeService } from '../../task-assignee/task-assignee.service';
 import { DomainEvents } from '../../../common/domain-events';
@@ -102,5 +105,33 @@ describe('CommentController', () => {
       await expect(controller.update(5, { content: 'y' }, authReq(2))).rejects.toBeInstanceOf(ForbiddenException);
       await expect(controller.remove(5, authReq(2))).rejects.toBeInstanceOf(ForbiddenException);
     });
+  });
+});
+
+describe('comment DTOs', () => {
+  it('keep the text as typed and turn a numeric string into the task id', async () => {
+    expect(await validBody(CommentCreateDto, { content: ' hi\n', taskId: '7' })).toEqual({
+      content: ' hi\n',
+      taskId: 7,
+    });
+    expect(await validBody(CommentUpdateDto, { content: 'x'.repeat(10000) })).toBeTruthy();
+  });
+
+  it.each<[string, unknown]>([
+    ['no body', undefined],
+    ['no text', { taskId: 7 }],
+    ['a blank text', { content: ' \n ', taskId: 7 }],
+    ['a text that is too long', { content: 'x'.repeat(10001), taskId: 7 }],
+    ['a text that is not a string', { content: 5, taskId: 7 }],
+    ['no task', { content: 'x' }],
+    ['a bad task id', { content: 'x', taskId: 1.5 }],
+    ['an unknown field', { content: 'x', taskId: 7, author: { id: 1 } }],
+  ])('creating rejects %s', async (_name, body) => {
+    await expect(validBody(CommentCreateDto, body)).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('editing changes the text only', async () => {
+    await expect(validBody(CommentUpdateDto, { content: 'x', taskId: 8 })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(validBody(CommentUpdateDto, { content: ' ' })).rejects.toBeInstanceOf(BadRequestException);
   });
 });

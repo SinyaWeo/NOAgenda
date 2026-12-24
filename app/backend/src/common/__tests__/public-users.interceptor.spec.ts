@@ -1,5 +1,5 @@
 import { StreamableFile, type CallHandler, type ExecutionContext } from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
+import type { Reflector } from '@nestjs/core';
 import { lastValueFrom, of } from 'rxjs';
 import { PublicUsersInterceptor, trimUsers } from '../interceptors/public-users.interceptor';
 import { ROLES_KEY } from '../decorators/roles.decorator';

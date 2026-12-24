@@ -1,11 +1,12 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { asMock } from '../../../common/__tests__/test-utils';
-import { NodeService } from '../../node/node.service';
-import { NodeRevisionService } from '../../node-revision/node-revision.service';
-import { Access, NodeAccessService } from '../../node/node-access.service';
+import type { NodeService } from '../../node/node.service';
+import type { NodeRevisionService } from '../../node-revision/node-revision.service';
+import type { NodeAccessService } from '../../node/node-access.service';
+import { Access } from '../../node/node-access.service';
 import { NodeStatus, NodeType } from '../../node/node.entity';
-import { TaskService } from '../../task/task.service';
-import { ProjectService } from '../../project/project.service';
+import type { TaskService } from '../../task/task.service';
+import type { ProjectService } from '../../project/project.service';
 import { IdeaService } from '../idea.service';
 
 const ME = 1;

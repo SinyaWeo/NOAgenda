@@ -1,13 +1,14 @@
 import { createHmac } from 'crypto';
 import { createServer } from 'http';
-import { AddressInfo } from 'net';
+import type { AddressInfo } from 'net';
 import { BLOCKED_ADDRESS } from '../../../common/url-guard';
 import { WebhookDispatcher, MAX_CONSECUTIVE_FAILURES } from '../webhook-dispatcher.service';
-import { Access, NodeAccessService } from '../../node/node-access.service';
-import { Repository } from 'typeorm';
-import { Webhook } from '../webhook.entity';
-import { Node } from '../../node/node.entity';
-import { DomainEvents } from '../../../common/domain-events';
+import type { NodeAccessService } from '../../node/node-access.service';
+import { Access } from '../../node/node-access.service';
+import type { Repository } from 'typeorm';
+import type { Webhook } from '../webhook.entity';
+import type { Node } from '../../node/node.entity';
+import type { DomainEvents } from '../../../common/domain-events';
 import { asMock, type Mocks } from '../../../common/__tests__/test-utils';
 
 const hook = (over: Record<string, unknown> = {}) => ({

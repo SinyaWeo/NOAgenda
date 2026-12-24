@@ -1,5 +1,6 @@
 import { addMonths, isRecurring, nextOccurrence, recurrenceOnCompletion } from '../node-recurrence';
-import { Node, NodeStatus, NodeType, RepeatMode } from '../node.entity';
+import type { Node } from '../node.entity';
+import { NodeStatus, NodeType, RepeatMode } from '../node.entity';
 
 const d = (s: string) => new Date(s);
 const NOW = d('2026-03-10T12:00:00Z');

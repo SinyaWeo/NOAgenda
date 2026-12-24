@@ -2,7 +2,8 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import type { z } from 'zod';
 import type { TokenArea } from '../../common/token-limit';
 import type { TokenScope } from '../../common/token-scope';
-import { McpApi, McpApiError, McpApprovalPending } from './mcp-api';
+import type { McpApi } from './mcp-api';
+import { McpApiError, McpApprovalPending } from './mcp-api';
 import { MAX_ANSWER } from './mcp.constants';
 
 /** What a tool works with: the REST API as the token's owner, and that person's settings. */

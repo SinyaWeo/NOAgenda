@@ -16,6 +16,7 @@ import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { NodeAccessService } from '../node/node-access.service';
 import { ReactionService } from './reaction.service';
 import { Reaction } from './reaction.entity';
+import { ReactionDto } from './dto/reaction.dto';
 
 @LimitedTokens('nodes')
 @Controller('reactions')
@@ -46,32 +47,20 @@ export class ReactionController {
   }
 
   @Post()
-  async upsert(
-    @Body() body: { entityType: string; entityId: number; reaction: string },
-    @Request() req: AuthRequest,
-  ): Promise<Reaction> {
-    const id = await this.check(req.user.userId, body?.entityType, body?.entityId);
+  async upsert(@Body() body: ReactionDto, @Request() req: AuthRequest): Promise<Reaction> {
+    const id = await this.check(req.user.userId, body.entityType, body.entityId);
     await this.access.assertTokenCovers(req.user.userId, id);
     await this.access.assertNotArchived(id); // an archived subtree is read-only, reactions included
-    if (typeof body.reaction !== 'string' || !body.reaction.trim() || body.reaction.length > 100) {
-      throw new BadRequestException('reaction is required (max 100 characters)');
-    }
     return this.service.upsert(req.user.userId, body.entityType, id, body.reaction);
   }
 
   @Delete()
   @TokenNeeds('write')
   @HttpCode(HttpStatus.NO_CONTENT)
-  async remove(
-    @Body() body: { entityType: string; entityId: number; reaction: string },
-    @Request() req: AuthRequest,
-  ): Promise<void> {
-    const id = await this.check(req.user.userId, body?.entityType, body?.entityId);
+  async remove(@Body() body: ReactionDto, @Request() req: AuthRequest): Promise<void> {
+    const id = await this.check(req.user.userId, body.entityType, body.entityId);
     await this.access.assertTokenCovers(req.user.userId, id);
     await this.access.assertNotArchived(id);
-    if (typeof body.reaction !== 'string' || !body.reaction.trim()) {
-      throw new BadRequestException('reaction is required');
-    }
     return this.service.remove(req.user.userId, body.entityType, id, body.reaction);
   }
 }

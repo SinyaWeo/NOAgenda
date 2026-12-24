@@ -1,4 +1,5 @@
-import { ExecutionContext, ForbiddenException } from '@nestjs/common';
+import type { ExecutionContext } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { MfaEnrollmentGuard } from '../guards/mfa-enrollment.guard';
 import { ALLOW_WITHOUT_MFA_KEY } from '../decorators/allow-without-mfa.decorator';

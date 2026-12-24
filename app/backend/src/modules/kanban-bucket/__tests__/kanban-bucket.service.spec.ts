@@ -1,7 +1,7 @@
 import { asMock, invalid } from '../../../common/__tests__/test-utils';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { KanbanBucketService } from '../kanban-bucket.service';
-import { CreateBucketDto, UpdateBucketDto } from '../dto/kanban-bucket.dto';
+import type { CreateBucketDto, UpdateBucketDto } from '../dto/kanban-bucket.dto';
 import { NodeStatus } from '../../node/node.entity';
 
 type RepoMock = Record<'find' | 'findOne' | 'create' | 'save' | 'update' | 'delete' | 'count', jest.Mock> & {

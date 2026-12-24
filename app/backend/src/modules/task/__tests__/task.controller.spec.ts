@@ -1,4 +1,5 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
+import { Test } from '@nestjs/testing';
 import { NodeAccessService } from '../../node/node-access.service';
 import { TaskController } from '../task.controller';
 import { TaskService } from '../task.service';

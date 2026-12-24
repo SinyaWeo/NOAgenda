@@ -1,9 +1,9 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { SubscriptionController } from '../subscription.controller';
 import { SubscriptionService } from '../subscription.service';
-import { Subscription, SubscriptionEntityType } from '../subscription.entity';
-import { Repository } from 'typeorm';
-import { NodeAccessService } from '../../node/node-access.service';
+import type { Subscription, SubscriptionEntityType } from '../subscription.entity';
+import type { Repository } from 'typeorm';
+import type { NodeAccessService } from '../../node/node-access.service';
 import { asMock, authReq, invalid, type Mocks } from '../../../common/__tests__/test-utils';
 
 const req = authReq(2);

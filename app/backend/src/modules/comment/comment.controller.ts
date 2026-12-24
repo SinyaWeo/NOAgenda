@@ -20,6 +20,7 @@ import { NeedsApproval } from '../../common/decorators/needs-approval.decorator'
 import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { CommentService } from './comment.service';
 import { Comment } from './comment.entity';
+import { CommentCreateDto, CommentUpdateDto } from './dto/comment.dto';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import { TaskService } from '../task/task.service';
 import { TaskAssigneeService } from '../task-assignee/task-assignee.service';
@@ -58,15 +59,11 @@ export class CommentController {
   @Post()
   @NeedsApproval('comment')
   @LimitedTokens('comments')
-  async create(@Body() body: { content: string; taskId: number }, @Request() req: AuthRequest): Promise<Comment> {
-    if (typeof body?.content !== 'string' || !body.content.trim() || body.content.length > 10000) {
-      throw new BadRequestException('content is required (max 10000 characters)');
-    }
-    const taskId = Number(body.taskId);
-    if (!Number.isInteger(taskId) || taskId < 1) throw new BadRequestException('Invalid taskId');
+  async create(@Body() body: CommentCreateDto, @Request() req: AuthRequest): Promise<Comment> {
+    const { content, taskId } = body;
     await this.access.assertWrite(req.user.userId, taskId);
     const comment = await this.commentService.create({
-      content: body.content,
+      content,
       node: { id: taskId },
       author: { id: req.user.userId },
     });
@@ -116,14 +113,10 @@ export class CommentController {
   /** The old text is not kept, so not with an API token (see `remove`). */
   @Put(':id')
   @UseGuards(NoApiTokenGuard)
-  async update(@Param('id') id: number, @Body() body: Partial<Comment>, @Request() req: AuthRequest): Promise<Comment> {
+  async update(@Param('id') id: number, @Body() body: CommentUpdateDto, @Request() req: AuthRequest): Promise<Comment> {
     const comment = await this.commentService.findById(id);
     if (!comment) throw new NotFoundException();
     await this.assertAuthor(comment, req.user.userId);
-    // Only the content field may change
-    if (typeof body?.content !== 'string' || !body.content.trim() || body.content.length > 10000) {
-      throw new BadRequestException('content is required (max 10000 characters)');
-    }
     const updated = await this.commentService.update(id, { content: body.content });
     if (!updated) throw new NotFoundException();
     await this.audit('comment.updated', comment, req.user.userId);

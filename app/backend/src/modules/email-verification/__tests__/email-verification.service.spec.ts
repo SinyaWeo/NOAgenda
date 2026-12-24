@@ -1,5 +1,6 @@
 import { ConflictException } from '@nestjs/common';
-import { asMock, Mocks } from '../../../common/__tests__/test-utils';
+import type { Mocks } from '../../../common/__tests__/test-utils';
+import { asMock } from '../../../common/__tests__/test-utils';
 import { EmailVerificationService } from '../email-verification.service';
 import { realTranslator } from '../../../i18n/__tests__/fake-i18n';
 

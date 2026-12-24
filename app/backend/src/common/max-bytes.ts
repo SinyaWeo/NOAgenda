@@ -1,4 +1,5 @@
-import { registerDecorator, ValidationOptions } from 'class-validator';
+import type { ValidationOptions } from 'class-validator';
+import { registerDecorator } from 'class-validator';
 
 /**
  * bcrypt only uses the first 72 BYTES of a password and silently ignores the rest, so a

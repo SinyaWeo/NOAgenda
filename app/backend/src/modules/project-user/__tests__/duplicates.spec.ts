@@ -1,10 +1,11 @@
 import { asMock } from '../../../common/__tests__/test-utils';
 import { ConflictException } from '@nestjs/common';
-import { QueryFailedError, Repository } from 'typeorm';
+import type { Repository } from 'typeorm';
+import { QueryFailedError } from 'typeorm';
 import { ProjectUserService } from '../project-user.service';
 import { ProjectTeamService } from '../../project-team/project-team.service';
 import { TaskAssigneeService } from '../../task-assignee/task-assignee.service';
-import { TaskAssignee } from '../../task-assignee/task-assignee.entity';
+import type { TaskAssignee } from '../../task-assignee/task-assignee.entity';
 
 const dup = () =>
   Object.assign(new QueryFailedError('INSERT', [], new Error('dup')), { driverError: { code: 'ER_DUP_ENTRY' } });

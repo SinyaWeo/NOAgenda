@@ -2,7 +2,7 @@ import type { Request } from 'express';
 import type { ApprovalKind } from './agent-approval';
 import type { TokenChangeState } from './token-change-limit';
 import type { TokenLimit, TokenNeed } from './token-limit';
-import { UserRole } from '../modules/user/user-role.enum';
+import type { UserRole } from '../modules/user/user-role.enum';
 
 /** What the 'jwt' passport strategy attaches to `req.user` (session JWT or API token). */
 export interface AuthUser {

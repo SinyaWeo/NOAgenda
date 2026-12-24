@@ -1,7 +1,7 @@
 import 'dotenv/config'; // must run first: several modules read process.env when they are imported
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
-import { NestExpressApplication } from '@nestjs/platform-express';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { NumericParamPipe } from './common/numeric-param.pipe';
@@ -53,4 +53,4 @@ async function bootstrap() {
   );
   await app.listen(Number(process.env.PORT ?? 3000));
 }
-bootstrap();
+void bootstrap();

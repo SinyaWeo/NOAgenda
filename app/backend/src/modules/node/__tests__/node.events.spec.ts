@@ -1,6 +1,7 @@
 import { asMock } from '../../../common/__tests__/test-utils';
 import { NodeService } from '../node.service';
-import { Node, NodeStatus, NodeType, RepeatMode } from '../node.entity';
+import type { Node } from '../node.entity';
+import { NodeStatus, NodeType, RepeatMode } from '../node.entity';
 
 const task = (over: Partial<Node> = {}) =>
   ({

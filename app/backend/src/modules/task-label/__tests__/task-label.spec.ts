@@ -1,12 +1,12 @@
-import { DomainEvents } from '../../../common/domain-events';
+import type { DomainEvents } from '../../../common/domain-events';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { TaskLabelController } from '../task-label.controller';
 import { TaskLabelService } from '../task-label.service';
-import { TaskLabel } from '../task-label.entity';
-import { Repository } from 'typeorm';
-import { TaskService } from '../../task/task.service';
-import { NodeAccessService } from '../../node/node-access.service';
-import { LabelService } from '../../label/label.service';
+import type { TaskLabel } from '../task-label.entity';
+import type { Repository } from 'typeorm';
+import type { TaskService } from '../../task/task.service';
+import type { NodeAccessService } from '../../node/node-access.service';
+import type { LabelService } from '../../label/label.service';
 import { asMock, authReq, type Mocks } from '../../../common/__tests__/test-utils';
 
 const req = authReq(2);

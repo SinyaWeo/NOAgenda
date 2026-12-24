@@ -36,7 +36,7 @@ export function loadOnParamChange(
 		let stale = false;
 		state.loading = true;
 		state.error = '';
-		(async () => {
+		void (async () => {
 			const me = await getCurrentUser();
 			if (stale) return;
 			if (!me) {

@@ -1,4 +1,5 @@
-import { ArgumentMetadata, Type, BadRequestException, ValidationPipe } from '@nestjs/common';
+import type { ArgumentMetadata, Type } from '@nestjs/common';
+import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { UpdateGeneralSettingsDto, UpdateEmailDto } from '../dto/user-settings.dto';
 
 const pipe = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true });

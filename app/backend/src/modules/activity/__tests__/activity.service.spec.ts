@@ -1,7 +1,7 @@
 import { asMock } from '../../../common/__tests__/test-utils';
-import { DomainEvent, DomainEvents } from '../../../common/domain-events';
-import { NodeService } from '../../node/node.service';
-import { Activity } from '../activity.entity';
+import type { DomainEvent, DomainEvents } from '../../../common/domain-events';
+import type { NodeService } from '../../node/node.service';
+import type { Activity } from '../activity.entity';
 import { ActivityService, retentionDays } from '../activity.service';
 
 function build(opts: { projectOwner?: number } = {}) {

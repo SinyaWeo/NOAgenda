@@ -1,7 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { asMock } from '../../../common/__tests__/test-utils';
 import { NodeService } from '../node.service';
-import { Node, NodeStatus, NodeType, RepeatMode } from '../node.entity';
+import type { Node } from '../node.entity';
+import { NodeStatus, NodeType, RepeatMode } from '../node.entity';
 import { ChecklistItem, MAX_CHECKLIST_ITEMS } from '../../checklist-item/checklist-item.entity';
 import { itemsToText, linesToItems } from '../node-checklist';
 

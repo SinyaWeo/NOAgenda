@@ -1,5 +1,6 @@
-import { Logger } from '@nestjs/common';
-import { asMock, Mocks } from '../../../common/__tests__/test-utils';
+import type { Logger } from '@nestjs/common';
+import type { Mocks } from '../../../common/__tests__/test-utils';
+import { asMock } from '../../../common/__tests__/test-utils';
 import { MailService } from '../mail.service';
 
 const sendMail = jest.fn();

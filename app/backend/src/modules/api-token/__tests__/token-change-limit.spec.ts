@@ -1,5 +1,5 @@
 import { ForbiddenException, type ExecutionContext } from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
+import type { Reflector } from '@nestjs/core';
 import type { Repository } from 'typeorm';
 import type { AuthUser } from '../../../common/auth-user';
 import { asMock } from '../../../common/__tests__/test-utils';

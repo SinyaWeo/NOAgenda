@@ -1,8 +1,10 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { asMock, authReq, Mocks } from '../../../common/__tests__/test-utils';
-import { Access, NodeAccessService } from '../../node/node-access.service';
+import type { Mocks } from '../../../common/__tests__/test-utils';
+import { asMock, authReq } from '../../../common/__tests__/test-utils';
+import type { NodeAccessService } from '../../node/node-access.service';
+import { Access } from '../../node/node-access.service';
 import { ActivityController } from '../activity.controller';
-import { ActivityService } from '../activity.service';
+import type { ActivityService } from '../activity.service';
 
 describe('ActivityController', () => {
   let activity: Mocks;

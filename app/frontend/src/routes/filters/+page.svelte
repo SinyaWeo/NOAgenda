@@ -145,7 +145,7 @@
 					<form
 						onsubmit={(e) => {
 							e.preventDefault();
-							saveEdit(filter.id);
+							void saveEdit(filter.id);
 						}}
 						class="flex flex-col gap-3 flex-1"
 					>

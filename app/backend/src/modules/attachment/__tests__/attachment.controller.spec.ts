@@ -1,11 +1,12 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
+import { Test } from '@nestjs/testing';
 import { NodeAccessService } from '../../node/node-access.service';
 import { NodeService } from '../../node/node.service';
 import { DomainEvents } from '../../../common/domain-events';
 import { AttachmentController } from '../attachment.controller';
 import { AttachmentService } from '../attachment.service';
-import { Attachment } from '../attachment.entity';
+import type { Attachment } from '../attachment.entity';
 import type { AuthRequest } from '../../../common/auth-user';
 
 describe('AttachmentController', () => {

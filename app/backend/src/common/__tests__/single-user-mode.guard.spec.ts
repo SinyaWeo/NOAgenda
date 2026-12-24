@@ -1,4 +1,5 @@
-import { ExecutionContext, ForbiddenException } from '@nestjs/common';
+import type { ExecutionContext } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { SingleUserModeGuard } from '../guards/single-user-mode.guard';
 import { MULTI_USER_ONLY_KEY } from '../decorators/multi-user-only.decorator';

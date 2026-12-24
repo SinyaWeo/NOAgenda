@@ -1,6 +1,6 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { LabelController } from '../label.controller';
-import { LabelService } from '../label.service';
+import type { LabelService } from '../label.service';
 import { asMock, authReq, type Mocks } from '../../../common/__tests__/test-utils';
 
 const req = authReq(2);

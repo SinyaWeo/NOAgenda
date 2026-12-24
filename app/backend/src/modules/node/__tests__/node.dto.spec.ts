@@ -1,5 +1,5 @@
-import type { Type } from '@nestjs/common';
-import { ArgumentMetadata, BadRequestException, ValidationPipe } from '@nestjs/common';
+import type { Type, ArgumentMetadata } from '@nestjs/common';
+import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import {
   ArchiveQueryDto,
   archiveScope,

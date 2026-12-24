@@ -1,4 +1,4 @@
-import { ActivityService } from '../../activity/activity.service';
+import type { ActivityService } from '../../activity/activity.service';
 import 'reflect-metadata';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { AdminController } from '../admin.controller';

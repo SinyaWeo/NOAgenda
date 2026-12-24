@@ -1,10 +1,11 @@
-import { DomainEvents } from '../../../common/domain-events';
+import type { DomainEvents } from '../../../common/domain-events';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ProjectRelationController } from '../project-relation.controller';
-import { TaskRelationService } from '../task-relation.service';
+import type { TaskRelationService } from '../task-relation.service';
 import { RelationKind } from '../task-relation.entity';
-import { Access, NodeAccessService } from '../../node/node-access.service';
-import { NodeService } from '../../node/node.service';
+import type { NodeAccessService } from '../../node/node-access.service';
+import { Access } from '../../node/node-access.service';
+import type { NodeService } from '../../node/node.service';
 import { NodeType } from '../../node/node.entity';
 import { asMock, authReq, type Mocks } from '../../../common/__tests__/test-utils';
 import { validate } from 'class-validator';

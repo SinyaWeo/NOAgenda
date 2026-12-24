@@ -1,8 +1,9 @@
-import { ArgumentMetadata, Type, BadRequestException, NotFoundException, ValidationPipe } from '@nestjs/common';
+import type { ArgumentMetadata, Type } from '@nestjs/common';
+import { BadRequestException, NotFoundException, ValidationPipe } from '@nestjs/common';
 import { SavedFilterController } from '../saved-filter.controller';
 import { SavedFilterService } from '../saved-filter.service';
-import { Repository } from 'typeorm';
-import { SavedFilter } from '../saved-filter.entity';
+import type { Repository } from 'typeorm';
+import type { SavedFilter } from '../saved-filter.entity';
 import { asMock, authReq, invalid, type Mocks } from '../../../common/__tests__/test-utils';
 import { CreateFilterDto, UpdateFilterDto } from '../dto/saved-filter.dto';
 
@@ -78,11 +79,11 @@ describe('SavedFilterController', () => {
     };
     const c = new SavedFilterController(asMock<SavedFilterService>(service));
     const req = authReq(7);
-    c.findAll(req);
-    c.findOne(1, req);
-    c.create({ name: 'a' }, req);
-    c.update(1, { name: 'b' }, req);
-    c.remove(1, req);
+    await c.findAll(req);
+    await c.findOne(1, req);
+    await c.create({ name: 'a' }, req);
+    await c.update(1, { name: 'b' }, req);
+    await c.remove(1, req);
     expect(service.findAll).toHaveBeenCalledWith(7);
     expect(service.findOne).toHaveBeenCalledWith(1, 7);
     expect(service.create).toHaveBeenCalledWith(7, { name: 'a' });

@@ -129,7 +129,7 @@
 		aria-autocomplete="list"
 		aria-haspopup="listbox"
 		autocomplete="off"
-		class="w-full pl-9 pr-3 py-1.5 text-sm border border-gray-200 dark:border-gray-600 rounded-full bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white outline-none focus:border-primary-500 dark:focus:border-primary-400"
+		class="w-full pl-9 pr-3 py-1.5 text-sm border border-gray-200 dark:border-gray-600 rounded-full bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white outline-hidden focus:border-primary-500 dark:focus:border-primary-400"
 		placeholder={t('layout.search.placeholder')}
 		aria-label={t('layout.search.label')}
 		value={query}

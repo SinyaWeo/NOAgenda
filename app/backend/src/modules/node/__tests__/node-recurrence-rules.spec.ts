@@ -1,5 +1,6 @@
 import { nextOccurrence, parseWeekdays, recurrenceOnCompletion } from '../node-recurrence';
-import { Node, NodeStatus, NodeType, RepeatMode } from '../node.entity';
+import type { Node } from '../node.entity';
+import { NodeStatus, NodeType, RepeatMode } from '../node.entity';
 
 const d = (s: string) => new Date(s);
 const PRAGUE = 'Europe/Prague';

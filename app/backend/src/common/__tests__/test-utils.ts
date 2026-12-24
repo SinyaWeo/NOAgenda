@@ -1,3 +1,4 @@
+import { ValidationPipe } from '@nestjs/common';
 import type { AuthRequest, AuthUser } from '../auth-user';
 import { UserRole } from '../../modules/user/user-role.enum';
 
@@ -18,4 +19,10 @@ export function authReq(userId = 2, over: Partial<AuthUser> = {}): AuthRequest {
 /** A value of the wrong type, for tests that feed invalid input to a typed API on purpose. */
 export function invalid<T>(value: unknown): T {
   return value as T;
+}
+
+/** Runs a request body through validation as `main.ts` sets it up; rejects with BadRequestException. */
+export async function validBody<T>(dto: new () => T, body: unknown): Promise<T> {
+  const pipe = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true });
+  return (await pipe.transform(body, { type: 'body', metatype: dto })) as T;
 }

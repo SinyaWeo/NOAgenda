@@ -5,9 +5,6 @@ import { AppSetting } from './app-setting.entity';
 
 export const DEFAULT_APP_NAME = 'NOAgenda';
 
-/** Settings only the single-user switch may write (`modules/single-user`), never the generic settings API. */
-export const SINGLE_USER_KEYS = ['singleUserMode', 'singleUserId', 'singleUserSwitchedAt'] as const;
-
 /** How long the single-user flag is cached per process (it is read on many requests). */
 const MODE_CACHE_MS = 5000;
 

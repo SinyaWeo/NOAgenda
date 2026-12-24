@@ -1,7 +1,7 @@
 import { SearchController } from '../search.controller';
 import { SearchService } from '../search.service';
 import { NodeType } from '../../node/node.entity';
-import { NodeService } from '../../node/node.service';
+import type { NodeService } from '../../node/node.service';
 import { asMock, authReq, type Mocks } from '../../../common/__tests__/test-utils';
 
 describe('SearchService', () => {

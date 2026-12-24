@@ -16,7 +16,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { EntityManager, In } from 'typeorm';
+import type { EntityManager } from 'typeorm';
+import { In } from 'typeorm';
 import dataSource from '../data-source';
 import { hashPassword } from '../common/password';
 import { DEMO_PASSWORD, DEMO_USERS } from '../common/demo-users';

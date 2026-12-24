@@ -1,4 +1,5 @@
-import { isEncrypted, SecretBox } from './secret-box';
+import type { SecretBox } from './secret-box';
+import { isEncrypted } from './secret-box';
 
 /**
  * Every column stored through `encryptedColumn(...)`, for the migration that encrypts existing values and

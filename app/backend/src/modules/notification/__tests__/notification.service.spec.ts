@@ -1,5 +1,6 @@
-import { Mocks } from '../../../common/__tests__/test-utils';
-import { Test, TestingModule } from '@nestjs/testing';
+import type { Mocks } from '../../../common/__tests__/test-utils';
+import type { TestingModule } from '@nestjs/testing';
+import { Test } from '@nestjs/testing';
 import { NotificationService } from '../notification.service';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Notification } from '../notification.entity';

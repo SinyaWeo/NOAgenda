@@ -1,8 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 import { asMock } from '../../../common/__tests__/test-utils';
 import { NodeService } from '../node.service';
-import { Node, NodeStatus, NodeType } from '../node.entity';
-import { KanbanBucket } from '../../kanban-bucket/kanban-bucket.entity';
+import type { Node } from '../node.entity';
+import { NodeStatus, NodeType } from '../node.entity';
+import type { KanbanBucket } from '../../kanban-bucket/kanban-bucket.entity';
 
 const project = { id: 10, type: NodeType.PROJECT, name: 'P', parentId: null, ownerId: 3 } as Node;
 const other = { id: 20, type: NodeType.PROJECT, name: 'Q', parentId: null, ownerId: 3 } as Node;

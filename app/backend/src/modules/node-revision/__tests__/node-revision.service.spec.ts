@@ -1,6 +1,6 @@
 import { asMock } from '../../../common/__tests__/test-utils';
-import { DomainEvent, DomainEvents } from '../../../common/domain-events';
-import { NodeRevision } from '../node-revision.entity';
+import type { DomainEvent, DomainEvents } from '../../../common/domain-events';
+import type { NodeRevision } from '../node-revision.entity';
 import { MAX_REVISIONS, NodeRevisionService } from '../node-revision.service';
 
 function build(existing = 1) {

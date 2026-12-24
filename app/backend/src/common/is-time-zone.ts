@@ -1,4 +1,5 @@
-import { registerDecorator, ValidationOptions } from 'class-validator';
+import type { ValidationOptions } from 'class-validator';
+import { registerDecorator } from 'class-validator';
 
 /** True for an IANA time-zone name the runtime knows ("Europe/Prague", "UTC", "America/New_York"). */
 export function isValidTimeZone(value: unknown): boolean {

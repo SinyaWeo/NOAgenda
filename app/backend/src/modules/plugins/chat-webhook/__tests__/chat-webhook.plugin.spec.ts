@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { chatPayload, chatWebhookPlugin, detectFormat, hostAllowed, transport } from '../chat-webhook.plugin';
-import { ChannelError, type ChannelMessage } from '../../../plugin/plugin.types';
+import type { ChannelError } from '../../../plugin/plugin.types';
+import { type ChannelMessage } from '../../../plugin/plugin.types';
 
 const msg: ChannelMessage = {
   userId: 7,

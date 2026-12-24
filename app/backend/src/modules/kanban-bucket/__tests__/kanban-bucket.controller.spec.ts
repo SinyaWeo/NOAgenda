@@ -1,6 +1,7 @@
-import { asMock, authReq, invalid, Mocks } from '../../../common/__tests__/test-utils';
-import type { Type } from '@nestjs/common';
-import { ArgumentMetadata, BadRequestException, ForbiddenException, ValidationPipe } from '@nestjs/common';
+import type { Mocks } from '../../../common/__tests__/test-utils';
+import { asMock, authReq, invalid } from '../../../common/__tests__/test-utils';
+import type { Type, ArgumentMetadata } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, ValidationPipe } from '@nestjs/common';
 import { Access } from '../../node/node-access.service';
 import { KanbanBucketController } from '../kanban-bucket.controller';
 import { CreateBucketDto, UpdateBucketDto } from '../dto/kanban-bucket.dto';

@@ -1,6 +1,7 @@
 import { asMock } from '../../../common/__tests__/test-utils';
 import { NodeService } from '../node.service';
-import { Node, NodeStatus, NodeType } from '../node.entity';
+import type { Node } from '../node.entity';
+import { NodeStatus, NodeType } from '../node.entity';
 
 const DUE = new Date('2026-12-05T09:30:00Z');
 const task = (over: Partial<Node> = {}) =>

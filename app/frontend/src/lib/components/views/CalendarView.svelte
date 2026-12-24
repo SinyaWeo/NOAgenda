@@ -115,7 +115,7 @@
 		void projectId;
 		void filtered;
 		void zone;
-		untrack(load);
+		void untrack(load);
 	});
 
 	const byDay = $derived.by(() => {

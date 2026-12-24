@@ -188,7 +188,7 @@
 		<form
 			onsubmit={(e) => {
 				e.preventDefault();
-				createIdea();
+				void createIdea();
 			}}
 			class="flex w-full flex-col gap-2"
 		>

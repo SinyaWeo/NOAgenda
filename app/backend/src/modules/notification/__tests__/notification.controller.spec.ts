@@ -1,5 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
+import { Test } from '@nestjs/testing';
 import { authReq } from '../../../common/__tests__/test-utils';
 import { NotificationController } from '../notification.controller';
 import { NotificationService } from '../notification.service';

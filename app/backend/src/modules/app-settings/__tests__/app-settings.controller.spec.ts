@@ -1,11 +1,12 @@
 import 'reflect-metadata';
 import { BadRequestException } from '@nestjs/common';
 import { AppSettingsController } from '../app-settings.controller';
+import { AppSettingsUpdateDto } from '../dto/app-settings.dto';
 import { UserRole } from '../../user/user-role.enum';
 import type { AppSettingsService } from '../app-settings.service';
 import type { MfaService } from '../../mfa/mfa.service';
 import type { AuthRequest } from '../../../common/auth-user';
-import { asMock, invalid } from '../../../common/__tests__/test-utils';
+import { asMock, invalid, validBody } from '../../../common/__tests__/test-utils';
 
 const REQ = asMock<AuthRequest>({ user: { userId: 1, username: 'root', role: UserRole.ADMIN } });
 
@@ -28,40 +29,17 @@ describe('AppSettingsController', () => {
     expect(await build().ctrl.getAll()).toEqual({ appName: 'X' });
   });
 
-  it('update stores valid settings and returns the fresh map', async () => {
+  it('update stores only the settings that were sent and returns the fresh map', async () => {
     const { ctrl, service } = build();
-    expect(await ctrl.update({ appName: 'Acme', 'a.b_c-d': 'v' }, REQ)).toEqual({ appName: 'X' });
-    expect(service.setMany).toHaveBeenCalledWith({ appName: 'Acme', 'a.b_c-d': 'v' });
+    const body = await validBody(AppSettingsUpdateDto, { appName: ' Acme ', mcpEnabled: 'false' });
+    expect(await ctrl.update(body, REQ)).toEqual({ appName: 'X' });
+    expect(service.setMany).toHaveBeenCalledWith({ appName: 'Acme', mcpEnabled: 'false' });
   });
 
-  it.each([
-    ['null body', null],
-    ['array body', ['a']],
-    ['bad key chars', { 'a b': 'v' }],
-    ['key too long', { ['k'.repeat(65)]: 'v' }],
-    ['empty key', { '': 'v' }],
-    ['non-string value', { a: invalid<string>(5) }],
-    ['value too long', { a: 'x'.repeat(2001) }],
-    ['app name too long', { appName: 'x'.repeat(61) }],
-    ['the single-user flag', { singleUserMode: 'true' }],
-    ['the sole user', { singleUserId: '1' }],
-    ['too many settings', Object.fromEntries(Array.from({ length: 101 }, (_, i) => ['k' + i, 'v']))],
-  ])('rejects %s without writing', async (_n, body) => {
+  it('never writes a key it does not know', async () => {
     const { ctrl, service } = build();
-    await expect(ctrl.update(invalid<Record<string, string>>(body), REQ)).rejects.toBeInstanceOf(BadRequestException);
-    expect(service.setMany).not.toHaveBeenCalled();
-  });
-
-  it('accepts exactly 100 settings and a 2000-char value', async () => {
-    const { ctrl, service } = build();
-    await ctrl.update(Object.fromEntries(Array.from({ length: 100 }, (_, i) => ['k' + i, 'x'.repeat(2000)])), REQ);
-    expect(service.setMany).toHaveBeenCalled();
-  });
-
-  it('app name length is measured after trimming', async () => {
-    const { ctrl, service } = build();
-    await ctrl.update({ appName: '  ' + 'x'.repeat(60) + '  ' }, REQ);
-    expect(service.setMany).toHaveBeenCalled();
+    await ctrl.update(invalid<AppSettingsUpdateDto>({ singleUserMode: 'true', appName: 'A' }), REQ);
+    expect(service.setMany).toHaveBeenCalledWith({ appName: 'A' });
   });
 
   it('only an admin with 2FA on may require it from all admins', async () => {
@@ -73,12 +51,43 @@ describe('AppSettingsController', () => {
     expect(withMfa.service.setMany).toHaveBeenCalledWith({ requireAdminMfa: 'true' });
   });
 
-  it('switching the requirement off is always allowed; other values are refused', async () => {
+  it('switching the requirement off is always allowed', async () => {
     const { ctrl, service } = build();
     await ctrl.update({ requireAdminMfa: 'false' }, REQ);
     expect(service.setMany).toHaveBeenCalled();
-    await expect(build({ mfaOn: true }).ctrl.update({ requireAdminMfa: 'yes' }, REQ)).rejects.toThrow(
-      BadRequestException,
-    );
+  });
+});
+
+describe('AppSettingsUpdateDto', () => {
+  it('accepts every setting the admin page sends', async () => {
+    const all = {
+      appName: 'x'.repeat(60),
+      allowRegistration: 'true',
+      requireAdminMfa: 'false',
+      publicShareLinks: 'true',
+      mcpEnabled: 'false',
+    };
+    expect(await validBody(AppSettingsUpdateDto, all)).toEqual(all);
+    expect(await validBody(AppSettingsUpdateDto, { appName: '' })).toMatchObject({ appName: '' });
+  });
+
+  it('measures the app name after trimming', async () => {
+    const body = await validBody(AppSettingsUpdateDto, { appName: '  ' + 'x'.repeat(60) + '  ' });
+    expect(body.appName).toHaveLength(60);
+  });
+
+  it.each<[string, unknown]>([
+    ['an array', ['a']],
+    ['an unknown setting', { other: 'v' }],
+    ['the single-user flag', { singleUserMode: 'true' }],
+    ['the sole user', { singleUserId: '1' }],
+    ['an app name that is too long', { appName: 'x'.repeat(61) }],
+    ['an app name that is not text', { appName: 5 }],
+    ['null', { appName: null }],
+    ['a switch that is null', { mcpEnabled: null }],
+    ['a switch that is neither true nor false', { requireAdminMfa: 'yes' }],
+    ['a switch that is not text', { publicShareLinks: true }],
+  ])('rejects %s', async (_name, body) => {
+    await expect(validBody(AppSettingsUpdateDto, body)).rejects.toBeInstanceOf(BadRequestException);
   });
 });

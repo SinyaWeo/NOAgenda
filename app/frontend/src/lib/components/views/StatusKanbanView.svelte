@@ -47,12 +47,12 @@
 		e.preventDefault();
 		const task = tasks.find((x) => x.id === draggingId);
 		onDragEnd();
-		if (task && (task.status ?? null) !== key) onStatusChange?.(task.id, key);
+		if (task && (task.status ?? null) !== key) void onStatusChange?.(task.id, key);
 	}
 
 	/** The card's menu: the same move without dragging (touch screens, keyboard). */
 	function moveTo(task: Task, key: KanbanColumn['key']) {
-		if ((task.status ?? null) !== key) onStatusChange?.(task.id, key);
+		if ((task.status ?? null) !== key) void onStatusChange?.(task.id, key);
 	}
 </script>
 

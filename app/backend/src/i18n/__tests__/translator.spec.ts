@@ -3,7 +3,8 @@ import { join } from 'path';
 import { Translator } from '../translator.service';
 import { asMock, invalid } from '../../common/__tests__/test-utils';
 import type { I18nService } from 'nestjs-i18n';
-import { fakeI18n, LocaleTree, readLocale, realTranslator } from './fake-i18n';
+import type { LocaleTree } from './fake-i18n';
+import { fakeI18n, readLocale, realTranslator } from './fake-i18n';
 
 const read = readLocale;
 
