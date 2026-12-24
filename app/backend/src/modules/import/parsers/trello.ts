@@ -1,7 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { NodeStatus } from '../../node/node.entity';
 import { IMPORT_UNREADABLE, type ImportNode, type ImportParser } from '../import.types';
-import { arr, isObject, num, parseJson, statusFromName, str } from './common';
+import { arr, assertItemCount, isObject, num, parseJson, statusFromName, str } from './common';
+import { saneDate } from './dates';
 
 /** Trello's label colour names (the `_light`/`_dark` variants map to the same base colour). */
 const COLORS: Record<string, string> = {
@@ -20,15 +21,15 @@ const COLORS: Record<string, string> = {
 const byPos = (a: Record<string, unknown>, b: Record<string, unknown>) => (num(a.pos) ?? 0) - (num(b.pos) ?? 0);
 const parseWhen = (v: unknown): Date | null => {
   const s = str(v);
-  if (!s) return null;
-  const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? null : d;
+  return s ? saneDate(new Date(s)) : null;
 };
 
 /**
  * A Trello board exported as JSON (board menu → Print, export and share → Export as JSON). Open lists
  * become the project's board columns (a column named like "Done" or "Doing" gets that status), open
- * cards its tasks, checklist items their subtasks, and card comments their comments.
+ * cards its tasks, checklist items their subtasks, and card comments their comments. A card id listed twice
+ * is taken once, and a card without an id gets no checklists or comments: otherwise a small file could hang the
+ * same list on thousands of cards.
  */
 export const parseTrello: ImportParser = (content, _timeZone, skip) => {
   const board = parseJson(content);
@@ -86,13 +87,27 @@ export const parseTrello: ImportParser = (content, _timeZone, skip) => {
   // Archived cards, and cards in archived lists, are left out.
   if (allCards.length > cards.length) skip('archived', allCards.length - cards.length);
 
-  const children: ImportNode[] = cards.map((c) => {
+  const seen = new Set<string>();
+  const unique = cards.filter((c) => {
+    const id = str(c.id);
+    if (!id) return true;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+  const checklistsOf = (id: string) => (id ? (checklists.get(id) ?? []) : []);
+  assertItemCount(
+    unique.reduce((n, c) => n + checklistsOf(str(c.id)).reduce((m, cl) => m + arr(cl.checkItems).length, 1), 0),
+  );
+
+  const children: ImportNode[] = unique.map((c) => {
+    const id = str(c.id);
     const bucket = columnOf.get(str(c.idList)) as number;
     const status = c.dueComplete === true ? NodeStatus.DONE : buckets[bucket].status;
     const cardLabels = arr(c.idLabels)
       .map((id) => labels.get(str(id)))
       .filter((l): l is { title: string; color: string | null } => !!l);
-    const items = (checklists.get(str(c.id)) ?? [])
+    const items = checklistsOf(id)
       .sort(byPos)
       .flatMap((cl) => arr(cl.checkItems).filter(isObject).sort(byPos));
     return {
@@ -107,7 +122,7 @@ export const parseTrello: ImportParser = (content, _timeZone, skip) => {
       startTimed: !!parseWhen(c.start),
       dueTimed: !!parseWhen(c.due),
       labels: cardLabels,
-      comments: comments.get(str(c.id)) ?? [],
+      comments: (id && comments.get(id)) || [],
       children: items.map((i) => ({
         type: 'task',
         title: str(i.name),

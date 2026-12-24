@@ -147,6 +147,16 @@ describe('AuthService.login', () => {
       await expect(svc.login('ann', 'right', OWNER)).resolves.toMatchObject({ refreshToken: 'rt' });
     });
 
+    it('other spellings of the name the database also accepts do not give new attempts', async () => {
+      const { svc, users, sessions } = build(); // findByUsername answers with ann whatever is typed
+      pw.verifyPassword.mockImplementation(async (plain: string) => plain === 'right');
+      for (const name of ['ann', 'ánn', 'ànn', 'ANN', 'ann\u200b'])
+        for (let i = 0; i < MAX_FAILED_LOGINS; i++) await svc.login(name, 'guess', ATTACKER).catch(() => undefined);
+      expect(users.recordFailedLogin).toHaveBeenCalledTimes(MAX_FAILED_LOGINS); // never near the account lock
+      await expect(svc.login('änn', 'right', ATTACKER)).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(sessions.create).not.toHaveBeenCalled();
+    });
+
     it('a locked-out attacker cannot lock other accounts or extend the lock by guessing', async () => {
       const { svc, users } = build();
       pw.verifyPassword.mockResolvedValue(false);

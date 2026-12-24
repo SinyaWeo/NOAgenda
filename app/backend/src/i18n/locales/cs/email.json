@@ -1,42 +1,44 @@
 {
+  "greeting": "Dobrý den, {username},",
+  "greeting_plain": "Dobrý den,",
   "verify": {
     "subject": "Potvrďte svou e-mailovou adresu v aplikaci {app}",
-    "body": "Dobrý den, {username},\n\npotvrďte prosím svou e-mailovou adresu otevřením tohoto odkazu (platí 24 hodin):\n\n{link}\n\nPokud jste tento účet nezaložili vy, můžete tuto zprávu ignorovat."
+    "body": "{greeting}\n\npotvrďte prosím svou e-mailovou adresu otevřením tohoto odkazu (platí 24 hodin):\n\n{link}\n\nPokud jste tento účet nezaložili vy, můžete tuto zprávu ignorovat."
   },
   "reset": {
     "subject": "Obnovení hesla v aplikaci {app}",
-    "body": "Dobrý den, {username},\n\nněkdo požádal o obnovení hesla k vašemu účtu. Otevřete tento odkaz do 1 hodiny a zvolte nové heslo:\n\n{link}\n\nPokud jste o to nežádali vy, tento e-mail ignorujte: vaše heslo zůstane beze změny."
+    "body": "{greeting}\n\nněkdo požádal o obnovení hesla k vašemu účtu. Otevřete tento odkaz do 1 hodiny a zvolte nové heslo:\n\n{link}\n\nPokud jste o to nežádali vy, tento e-mail ignorujte: vaše heslo zůstane beze změny."
   },
   "change": {
     "subject": "Potvrďte svou novou e-mailovou adresu v aplikaci {app}",
-    "body": "Dobrý den, {username},\n\npožádali jste o použití této adresy pro váš účet v aplikaci {app}. Potvrďte ji otevřením tohoto odkazu do 24 hodin:\n\n{link}\n\nDo té doby váš účet používá stávající adresu. Pokud jste o změnu nežádali vy, tuto zprávu ignorujte: nic se nezmění."
+    "body": "{greeting}\n\npožádali jste o použití této adresy pro váš účet v aplikaci {app}. Potvrďte ji otevřením tohoto odkazu do 24 hodin:\n\n{link}\n\nDo té doby váš účet používá stávající adresu. Pokud jste o změnu nežádali vy, tuto zprávu ignorujte: nic se nezmění."
   },
   "changed": {
     "subject": "Vaše e-mailová adresa v aplikaci {app} byla změněna",
-    "body": "Dobrý den, {username},\n\nváš účet v aplikaci {app} nyní používá adresu {newEmail} místo této, takže sem už nebudeme posílat zprávy.\n\nPokud jste změnu neprovedli vy, ihned kontaktujte správce."
+    "body": "{greeting}\n\nváš účet v aplikaci {app} nyní používá adresu {newEmail} místo této, takže sem už nebudeme posílat zprávy.\n\nPokud jste změnu neprovedli vy, ihned kontaktujte správce."
   },
   "invite": {
     "subject": "Pozvánka do aplikace {app}",
-    "body": "Dobrý den, {username},\n\nsprávce pro vás založil účet v aplikaci {app}. Otevřete tento odkaz do 72 hodin, zvolte si heslo a účet aktivujte:\n\n{link}\n\nPokud jste pozvánku nečekali, můžete tuto zprávu ignorovat."
+    "body": "{greeting}\n\nsprávce pro vás založil účet v aplikaci {app}. Otevřete tento odkaz do 72 hodin, zvolte si heslo a účet aktivujte:\n\n{link}\n\nPokud jste pozvánku nečekali, můžete tuto zprávu ignorovat."
   },
   "mfa": {
     "enabled": {
       "subject": "Dvoufázové ověření je pro váš účet {app} zapnuté",
-      "body": "Dobrý den, {username},\n\npro váš účet v aplikaci {app} bylo právě zapnuto dvoufázové ověření. Přihlášení teď vyžaduje i kód z ověřovací aplikace a vaše ostatní relace byly odhlášeny.\n\nPokud jste to nebyli vy, ihned si obnovte heslo a kontaktujte správce."
+      "body": "{greeting}\n\npro váš účet v aplikaci {app} bylo právě zapnuto dvoufázové ověření. Přihlášení teď vyžaduje i kód z ověřovací aplikace a vaše ostatní relace byly odhlášeny.\n\nPokud jste to nebyli vy, ihned si obnovte heslo a kontaktujte správce."
     },
     "disabled": {
       "subject": "Dvoufázové ověření je pro váš účet {app} vypnuté",
-      "body": "Dobrý den, {username},\n\npro váš účet v aplikaci {app} bylo právě vypnuto dvoufázové ověření. K přihlášení opět stačí heslo a vaše ostatní relace byly odhlášeny.\n\nPokud jste to nebyli vy, ihned si obnovte heslo a kontaktujte správce."
+      "body": "{greeting}\n\npro váš účet v aplikaci {app} bylo právě vypnuto dvoufázové ověření. K přihlášení opět stačí heslo a vaše ostatní relace byly odhlášeny.\n\nPokud jste to nebyli vy, ihned si obnovte heslo a kontaktujte správce."
     },
     "reset": {
       "subject": "Správce vypnul dvoufázové ověření pro váš účet {app}",
-      "body": "Dobrý den, {username},\n\nsprávce vypnul dvoufázové ověření pro váš účet v aplikaci {app}, například protože jste ztratili telefon. Znovu si ho můžete nastavit v nastavení účtu.\n\nPokud jste o to nežádali, ihned kontaktujte správce."
+      "body": "{greeting}\n\nsprávce vypnul dvoufázové ověření pro váš účet v aplikaci {app}, například protože jste ztratili telefon. Znovu si ho můžete nastavit v nastavení účtu.\n\nPokud jste o to nežádali, ihned kontaktujte správce."
     }
   },
   "sso": {
     "linked": {
       "subject": "K vašemu účtu {app} byl přidán nový způsob přihlášení",
-      "body": "Dobrý den, {username},\n\nk vašemu účtu v aplikaci {app} se nyní lze přihlásit přes {provider}.\n\nPokud jste to nebyli vy, odeberte propojený účet v nastavení účtu, změňte si heslo a ihned kontaktujte správce."
+      "body": "{greeting}\n\nk vašemu účtu v aplikaci {app} se nyní lze přihlásit přes {provider}.\n\nPokud jste to nebyli vy, odeberte propojený účet v nastavení účtu, změňte si heslo a ihned kontaktujte správce."
     }
   }
 }

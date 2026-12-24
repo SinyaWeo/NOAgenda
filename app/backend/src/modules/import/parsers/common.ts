@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { NodeStatus } from '../../node/node.entity';
 import { normalizeKey } from '../csv';
-import { IMPORT_UNREADABLE } from '../import.types';
+import { IMPORT_TOO_LARGE, IMPORT_UNREADABLE, MAX_IMPORT_NODES, MAX_JSON_VALUES } from '../import.types';
 
 /** The status a board column stands for, guessed from its name (English and Czech). */
 export function statusFromName(name: string): NodeStatus {
@@ -13,8 +13,23 @@ export function statusFromName(name: string): NodeStatus {
   return NodeStatus.OPEN;
 }
 
+/** Refuse a file with more items than an import may create, before anything is built from them. */
+export function assertItemCount(count: number): void {
+  if (count > MAX_IMPORT_NODES) throw new BadRequestException(IMPORT_TOO_LARGE);
+}
+
+/** Refuse JSON with more than MAX_JSON_VALUES objects and lists, before it is parsed. */
+export function assertJsonSize(content: string): void {
+  let count = 0;
+  for (let i = 0; i < content.length; i++) {
+    const ch = content.charCodeAt(i);
+    if ((ch === 0x7b || ch === 0x5b) && ++count > MAX_JSON_VALUES) throw new BadRequestException(IMPORT_TOO_LARGE);
+  }
+}
+
 /** JSON or a 400 that says the file is not a supported export. */
 export function parseJson(content: string): unknown {
+  assertJsonSize(content);
   try {
     return JSON.parse(content.replace(/^\uFEFF/, ''));
   } catch {

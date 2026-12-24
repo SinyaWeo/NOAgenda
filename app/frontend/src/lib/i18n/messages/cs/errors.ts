@@ -13,6 +13,9 @@ export const messages: Record<keyof typeof en, Message> = {
 
 	'errors.server.invalidCredentials': 'Neplatné přihlašovací údaje, nebo je účet dočasně uzamčen',
 	'errors.server.emailNotVerified': 'Nejprve potvrďte svou e‑mailovou adresu',
+	'errors.server.emailChangeNeedsMail': 'Adresu nelze změnit, dokud tento server neumí odesílat e‑maily.',
+	'errors.server.nameCharacters': 'Jméno nesmí obsahovat zalomení řádků ani neviditelné znaky.',
+	'errors.server.tooManyWebhooks': 'Tady může být nejvýše 20 webhooků. Nejprve některý smažte.',
 	'errors.server.usernameOrEmailTaken': 'Uživatelské jméno nebo e‑mail už se používá',
 	'errors.server.registrationClosed': 'Registrace je uzavřena',
 	'errors.server.inviteRequired': 'K registraci je potřeba platný pozvánkový kód',

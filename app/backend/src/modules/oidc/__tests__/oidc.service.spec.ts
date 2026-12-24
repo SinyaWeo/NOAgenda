@@ -174,6 +174,24 @@ describe('OidcService', () => {
       await expect(svc.signIn(flow(), 'code=c')).rejects.toMatchObject({ response: SSO_NOT_LINKED });
     });
 
+    it.each(['G-123', 'g-123 ', 'ǵ-123', 'g-123\u200b'])(
+      'never takes %j for g-123, even if the database says they are equal',
+      async (subject) => {
+        const { svc, identityRepo } = build({ claims: { subject, email: null } });
+        identityRepo.findOneBy.mockResolvedValue({ id: 3, userId: 7, providerId: 1, subject: 'g-123' });
+        await expect(svc.signIn(flow(), 'code=c')).rejects.toMatchObject({ response: SSO_NOT_LINKED });
+      },
+    );
+
+    it('links by email only the very same address, not a look-alike the database finds', async () => {
+      const lookAlike = build({ claims: { email: 'álice@example.com' } }); // findByEmail still answers with alice
+      await expect(lookAlike.svc.signIn(flow(), 'code=c')).rejects.toMatchObject({ response: SSO_NOT_LINKED });
+      expect(lookAlike.identities).toHaveLength(0);
+
+      const otherCase = build({ userByEmail: { ...ALICE, email: 'Alice@Example.com' } });
+      await expect(otherCase.svc.signIn(flow(), 'code=c')).resolves.toMatchObject({ id: 7 });
+    });
+
     it('refuses an email domain the provider does not allow, even for a linked identity', async () => {
       const { svc } = build({
         provider: { allowedDomains: 'corp.example' },

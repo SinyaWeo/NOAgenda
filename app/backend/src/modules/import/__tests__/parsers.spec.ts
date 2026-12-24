@@ -1,6 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { NodeStatus, RepeatMode } from '../../node/node.entity';
 import { parseTrello } from '../parsers/trello';
+import { nestByParent } from '../parsers/common';
+import { MAX_IMPORT_NODES } from '../import.types';
 import { parseTodoist } from '../parsers/todoist';
 import { parseVikunja } from '../parsers/vikunja';
 import { parseGenericCsv } from '../parsers/csv-generic';
@@ -26,7 +28,18 @@ describe('parseExportDate', () => {
     expect(parseExportDate('12/05/2026', TZ)?.toISOString()).toBe('2026-12-05T11:00:00.000Z');
   });
   it('rejects nonsense and Vikunja’s empty date', () => {
-    for (const v of ['', 'tomorrow', '2026-02-31', '0001-01-01T00:00:00Z', null, 5])
+    for (const v of [
+      '',
+      '0500-01-01',
+      '1.1.9999',
+      '+012000-01-01T00:00:00Z',
+      '9999-01-01T00:00:00Z',
+      'tomorrow',
+      '2026-02-31',
+      '0001-01-01T00:00:00Z',
+      null,
+      5,
+    ])
       expect(parseExportDate(v, TZ)).toBeNull();
   });
 });
@@ -230,16 +243,22 @@ describe('parseVikunja', () => {
   });
 
   it('nests a long chain of subtasks without recursion and breaks a task cycle', () => {
-    const tasks = Array.from({ length: 20000 }, (_, i) => ({
-      id: i + 1,
-      title: `T${i + 1}`,
-      related_tasks: { parenttask: [{ id: i === 0 ? 20000 : i }] }, // T1 under T20000 closes one big cycle
-    }));
-    const root = parseVikunja(JSON.stringify([{ id: 1, title: 'P', tasks }]), TZ, noSkip);
-    // T20000 is listed last in the cycle, so it is the one left at the top; T1..T19999 hang below it in a chain.
-    expect(root.children.map((c) => c.title)).toEqual(['T20000']);
+    interface Item {
+      id: number;
+      children: Item[];
+    }
+    const items = new Map(
+      Array.from({ length: 20000 }, (_, i): [number, Item] => [i + 1, { id: i + 1, children: [] }]),
+    );
+    const top = nestByParent(
+      items,
+      (id) => (id === 1 ? 20000 : id - 1), // 1 under 20000 closes one big cycle
+      (parent, child) => parent.children.push(child),
+    );
+    // 20000 is listed last in the cycle, so it is the one left at the top; 1..19999 hang below it in a chain.
+    expect(top.map((c) => c.id)).toEqual([20000]);
     let count = 0;
-    for (let n = root.children[0]; n; n = n.children[0]) count++;
+    for (let n: Item | undefined = top[0]; n; n = n.children[0]) count++;
     expect(count).toBe(20000);
   });
 
@@ -343,5 +362,72 @@ describe('what the parsers report as left out', () => {
       ['C', '2026-03-01T11:00:00.000Z'],
     ]);
     expect(skipped).toEqual({ untitled: 1, invalidDate: 2 });
+  });
+});
+
+describe('a small hostile file cannot cost much', () => {
+  const trello = (board: object) =>
+    parseTrello(JSON.stringify({ lists: [{ id: 'l', name: 'A' }], ...board }), TZ, noSkip);
+
+  it('Trello: a card id listed twice is taken once, so its checklist and comments are not multiplied', () => {
+    const root = trello({
+      cards: Array.from({ length: 6000 }, () => ({ id: 'c', idList: 'l', name: 'Card' })),
+      checklists: [{ idCard: 'c', checkItems: Array.from({ length: 2000 }, () => ({ name: 'i' })) }],
+      actions: [{ type: 'commentCard', data: { card: { id: 'c' }, text: 'hello' } }],
+    });
+    expect(root.children).toHaveLength(1);
+    expect(root.children[0].children).toHaveLength(2000);
+    expect(root.children[0].comments).toEqual(['hello']);
+  });
+
+  it('Trello: cards without an id are all kept, but never share a checklist or comments', () => {
+    const root = trello({
+      cards: [
+        { idList: 'l', name: 'One' },
+        { idList: 'l', name: 'Two' },
+      ],
+      checklists: [{ checkItems: [{ name: 'i' }] }],
+      actions: [{ type: 'commentCard', data: { card: {}, text: 'hello' } }],
+    });
+    expect(root.children.map((c) => [c.title, c.children.length, c.comments])).toEqual([
+      ['One', 0, []],
+      ['Two', 0, []],
+    ]);
+  });
+
+  it('Trello and Vikunja: too many items are refused before anything is built', () => {
+    const many = Array.from({ length: MAX_IMPORT_NODES + 1 }, () => ({}));
+    expect(() =>
+      trello({ cards: [{ id: 'c', idList: 'l' }], checklists: [{ idCard: 'c', checkItems: many }] }),
+    ).toThrow('too many items');
+    expect(() => parseVikunja(JSON.stringify([{ id: 1, title: 'P', tasks: many }]), TZ, noSkip)).toThrow(
+      'too many items',
+    );
+  });
+
+  it('Todoist: thousands of notes on one task are read in linear time', () => {
+    const started = Date.now();
+    const root = parseTodoist('TYPE,CONTENT,INDENT\ntask,a,1\n' + 'note,x\n'.repeat(19_000), TZ, noSkip);
+    expect(root.children[0].comments).toHaveLength(19_000);
+    // It took over half a second when every note copied the list; generous for a slow CI machine.
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+
+  it('Trello: a date in an absurd year is reported and left out, the card stays', () => {
+    const { root, skipped } = withSkips(
+      parseTrello,
+      JSON.stringify({
+        lists: [{ id: 'l', name: 'A' }],
+        cards: [
+          { idList: 'l', name: 'Old', due: '0500-01-01T00:00:00Z' },
+          { idList: 'l', name: 'Far', due: '+275760-09-13T00:00:00Z' },
+        ],
+      }),
+    );
+    expect(root.children.map((c) => [c.title, c.due, c.dueTimed])).toEqual([
+      ['Old', null, false],
+      ['Far', null, false],
+    ]);
+    expect(skipped).toEqual({ invalidDate: 2 });
   });
 });

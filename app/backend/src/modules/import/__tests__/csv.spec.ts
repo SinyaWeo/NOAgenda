@@ -1,4 +1,5 @@
 import { csvRecords, parseCsv } from '../csv';
+import { MAX_CSV_COLUMNS, MAX_CSV_ROWS } from '../import.types';
 
 describe('parseCsv', () => {
   it('reads quotes, doubled quotes, line breaks in fields, CRLF and a BOM', () => {
@@ -21,5 +22,19 @@ describe('parseCsv', () => {
     expect(csvRecords('Název úkolu,Due_Date\nx,2026-01-02')).toEqual([
       { 'nazev ukolu': 'x', 'due date': '2026-01-02' },
     ]);
+  });
+});
+
+describe('CSV limits (an export is untrusted)', () => {
+  it('ignores columns past the limit, in the header and in rows', () => {
+    const wide = 'c,'.repeat(5000);
+    const [header, row] = parseCsv(`title,${wide}\nx,${wide}`);
+    expect(header).toHaveLength(MAX_CSV_COLUMNS);
+    expect(row).toHaveLength(MAX_CSV_COLUMNS);
+  });
+
+  it('reads up to the row limit and refuses more; blank lines do not count', () => {
+    expect(csvRecords('title\n' + 'x\n\n'.repeat(MAX_CSV_ROWS))).toHaveLength(MAX_CSV_ROWS);
+    expect(() => parseCsv('title\n' + 'x\n'.repeat(MAX_CSV_ROWS + 1))).toThrow('too many items');
   });
 });

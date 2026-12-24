@@ -55,7 +55,7 @@ export const parseTodoist: ImportParser = (content, timeZone, skip) => {
       continue;
     }
     if (type === 'note') {
-      (last ?? root).comments = [...((last ?? root).comments ?? []), r.content];
+      ((last ?? root).comments ??= []).push(r.content);
       continue;
     }
     if (type !== 'task') {

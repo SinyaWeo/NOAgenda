@@ -1,42 +1,44 @@
 {
+  "greeting": "Hi {username},",
+  "greeting_plain": "Hello,",
   "verify": {
     "subject": "Confirm your {app} email address",
-    "body": "Hi {username},\n\nPlease confirm your email address by opening this link (valid for 24 hours):\n\n{link}\n\nIf you did not create this account you can ignore this message."
+    "body": "{greeting}\n\nPlease confirm your email address by opening this link (valid for 24 hours):\n\n{link}\n\nIf you did not create this account you can ignore this message."
   },
   "reset": {
     "subject": "Reset your {app} password",
-    "body": "Hi {username},\n\nSomeone asked to reset the password for your account. Open this link within 1 hour to choose a new one:\n\n{link}\n\nIf this was not you, ignore this email: your password stays unchanged."
+    "body": "{greeting}\n\nSomeone asked to reset the password for your account. Open this link within 1 hour to choose a new one:\n\n{link}\n\nIf this was not you, ignore this email: your password stays unchanged."
   },
   "change": {
     "subject": "Confirm your new {app} email address",
-    "body": "Hi {username},\n\nYou asked to use this address for your {app} account. Open this link within 24 hours to confirm it:\n\n{link}\n\nUntil then your account keeps using its current address. If you did not ask for this, ignore this message: nothing will change."
+    "body": "{greeting}\n\nYou asked to use this address for your {app} account. Open this link within 24 hours to confirm it:\n\n{link}\n\nUntil then your account keeps using its current address. If you did not ask for this, ignore this message: nothing will change."
   },
   "changed": {
     "subject": "Your {app} email address was changed",
-    "body": "Hi {username},\n\nYour {app} account now uses {newEmail} instead of this address, so messages will no longer be sent here.\n\nIf you did not make this change, contact your administrator right away."
+    "body": "{greeting}\n\nYour {app} account now uses {newEmail} instead of this address, so messages will no longer be sent here.\n\nIf you did not make this change, contact your administrator right away."
   },
   "invite": {
     "subject": "You have been invited to {app}",
-    "body": "Hi {username},\n\nan administrator created a {app} account for you. Open this link within 72 hours to choose your password and activate the account:\n\n{link}\n\nIf you were not expecting this, you can ignore this message."
+    "body": "{greeting}\n\nan administrator created a {app} account for you. Open this link within 72 hours to choose your password and activate the account:\n\n{link}\n\nIf you were not expecting this, you can ignore this message."
   },
   "mfa": {
     "enabled": {
       "subject": "Two-factor authentication is on for your {app} account",
-      "body": "Hi {username},\n\ntwo-factor authentication was just switched on for your {app} account. Signing in now also needs a code from your authenticator app, and your other sessions were signed out.\n\nIf you did not do this, reset your password right away and contact your administrator."
+      "body": "{greeting}\n\ntwo-factor authentication was just switched on for your {app} account. Signing in now also needs a code from your authenticator app, and your other sessions were signed out.\n\nIf you did not do this, reset your password right away and contact your administrator."
     },
     "disabled": {
       "subject": "Two-factor authentication is off for your {app} account",
-      "body": "Hi {username},\n\ntwo-factor authentication was just switched off for your {app} account. Signing in needs only your password again, and your other sessions were signed out.\n\nIf you did not do this, reset your password right away and contact your administrator."
+      "body": "{greeting}\n\ntwo-factor authentication was just switched off for your {app} account. Signing in needs only your password again, and your other sessions were signed out.\n\nIf you did not do this, reset your password right away and contact your administrator."
     },
     "reset": {
       "subject": "An administrator switched off two-factor authentication for your {app} account",
-      "body": "Hi {username},\n\nan administrator switched off two-factor authentication for your {app} account, for example because you lost your phone. You can set it up again in your account settings.\n\nIf you did not ask for this, contact your administrator right away."
+      "body": "{greeting}\n\nan administrator switched off two-factor authentication for your {app} account, for example because you lost your phone. You can set it up again in your account settings.\n\nIf you did not ask for this, contact your administrator right away."
     }
   },
   "sso": {
     "linked": {
       "subject": "A sign-in method was added to your {app} account",
-      "body": "Hi {username},\n\nyour {app} account can now be signed in to with {provider}.\n\nIf you did not do this, remove the linked account in your account settings, change your password and contact your administrator right away."
+      "body": "{greeting}\n\nyour {app} account can now be signed in to with {provider}.\n\nIf you did not do this, remove the linked account in your account settings, change your password and contact your administrator right away."
     }
   }
 }

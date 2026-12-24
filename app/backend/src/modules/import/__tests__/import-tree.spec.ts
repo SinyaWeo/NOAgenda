@@ -3,7 +3,7 @@ import { NodeStatus, RepeatMode } from '../../node/node.entity';
 import { parseDay, plan } from '../../template/template-tree';
 import { MAX_LABELS_PER_NODE } from '../../template/template.types';
 import { toTemplateTree } from '../import-tree';
-import { MAX_IMPORT_NODES, type ImportNode } from '../import.types';
+import { MAX_IMPORT_BUCKETS, MAX_IMPORT_NODES, type ImportNode } from '../import.types';
 
 const TZ = 'Europe/Prague';
 const titles = (s: NodeStatus) => `default ${s}`;
@@ -108,6 +108,13 @@ describe('toTemplateTree', () => {
     ]);
     expect(res.tree.root.children.map((c) => c.bucket)).toEqual([0, 1, undefined, undefined]);
     expect(res.tree.root.children.map((c) => c.status)).toEqual(['open', 'done', 'done', 'open']);
+  });
+
+  it('keeps at most MAX_IMPORT_BUCKETS columns; cards of further ones lose only their placement', () => {
+    const buckets = Array.from({ length: 5000 }, (_, i) => ({ title: `B${i}`, status: NodeStatus.OPEN, limit: null }));
+    const res = toTemplateTree(project([task({ bucket: 0 }), task({ bucket: 4999 })], { buckets }), TZ, titles);
+    expect(res.tree.root.buckets).toHaveLength(MAX_IMPORT_BUCKETS + 2); // plus the two statuses the file lacks
+    expect(res.tree.root.children.map((c) => c.bucket)).toEqual([0, undefined]);
   });
 
   it('keeps which dates have a time of day, and only for dates that are there', () => {

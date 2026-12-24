@@ -9,6 +9,10 @@ import type { Params } from './core';
 const EXACT: Record<string, MessageKey> = {
 	'Invalid credentials, or the account is temporarily locked': 'errors.server.invalidCredentials',
 	'Please verify your email address first': 'errors.server.emailNotVerified',
+	'The address cannot be changed while this server cannot send email': 'errors.server.emailChangeNeedsMail',
+	'username must not contain line breaks or invisible characters': 'errors.server.nameCharacters',
+	'name must not contain line breaks or invisible characters': 'errors.server.nameCharacters',
+	'At most 20 webhooks are allowed here: delete one first': 'errors.server.tooManyWebhooks',
 	'Username or email is already in use': 'errors.server.usernameOrEmailTaken',
 	'Email is already in use': 'errors.server.usernameOrEmailTaken',
 	'Registration is closed': 'errors.server.registrationClosed',

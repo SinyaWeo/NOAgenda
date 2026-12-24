@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { parseCsv, normalizeKey } from './csv';
+import { assertJsonSize } from './parsers/common';
 import { hasTitleColumn } from './parsers/csv-generic';
 import { IMPORT_UNREADABLE, type ImportSource } from './import.types';
 
@@ -37,6 +38,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 export function detectSource(content: string): ImportSource | null {
   const text = content.trimStart();
   if (text.startsWith('{') || text.startsWith('[')) {
+    assertJsonSize(text);
     let data: unknown;
     try {
       data = JSON.parse(text);

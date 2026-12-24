@@ -20,7 +20,12 @@ export const CHANNEL_RETRY_DELAYS_MS = [2000, 10000];
 @Injectable()
 export class PluginChannelService implements OnModuleInit {
   private readonly logger = new Logger(PluginChannelService.name);
-  readonly queue = new JobQueue(this.logger, 'Notification channel');
+  readonly queue = new JobQueue(this.logger, 'Notification channel', {
+    concurrency: 5,
+    perOwner: 2,
+    maxQueued: 1000,
+    maxQueuedPerOwner: 200,
+  });
 
   constructor(
     private readonly notifications: NotificationService,
@@ -59,7 +64,7 @@ export class PluginChannelService implements OnModuleInit {
           link: this.mail.link(notificationPath(n)),
           linkLabel: this.translator.t(n.language, 'notification.open', { app }),
         };
-        this.queue.push(() => this.attempt(def, row, message, config, 0));
+        this.queue.push(`user:${row.userId}`, () => this.attempt(def, row, message, config, 0));
       }
     }
   }
@@ -76,7 +81,7 @@ export class PluginChannelService implements OnModuleInit {
     const delay = CHANNEL_RETRY_DELAYS_MS[n];
     if (error && error.retry && delay !== undefined) {
       setTimeout(() => {
-        if (!this.queue.push(() => this.attempt(def, row, message, admin, n + 1))) {
+        if (!this.queue.push(`user:${row.userId}`, () => this.attempt(def, row, message, admin, n + 1))) {
           void this.plugins.recordDelivery(row.id, error.message);
         }
       }, delay).unref();

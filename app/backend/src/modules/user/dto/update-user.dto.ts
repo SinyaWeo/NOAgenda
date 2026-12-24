@@ -1,3 +1,4 @@
+import { SingleLine } from '../../../common/single-line';
 import { IsString, IsOptional, MaxLength } from 'class-validator';
 
 /**
@@ -9,5 +10,6 @@ export class UpdateUserDto {
   @IsString()
   @IsOptional()
   @MaxLength(255)
+  @SingleLine()
   name?: string;
 }

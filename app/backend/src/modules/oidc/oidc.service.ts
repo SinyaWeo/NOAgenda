@@ -15,6 +15,7 @@ import type { User } from '../user/user.entity';
 import { PluginService } from '../plugin/plugin.service';
 import { MailService } from '../mail/mail.service';
 import { Translator } from '../../i18n/translator.service';
+import { mailGreeting } from '../../i18n/mail-greeting';
 import { SSO_PLUGIN_KEY } from '../plugins/sso/sso.plugin';
 import { OidcProvider } from './oidc-provider.entity';
 import { UserIdentity } from './user-identity.entity';
@@ -191,7 +192,7 @@ export class OidcService {
   /** The account the IdP answer signs in to. Throws 403 `SSO_NOT_LINKED` when there is none. */
   async signIn(token: string, query: string): Promise<User> {
     const { provider, claims } = await this.complete(token, query, 'login');
-    const identity = await this.identities.findOneBy({ providerId: provider.id, subject: claims.subject });
+    const identity = await this.findIdentity(provider.id, claims.subject);
     let user: User | null;
     if (identity) {
       user = await this.users.findById(identity.userId);
@@ -218,7 +219,8 @@ export class OidcService {
   private async linkByEmail(provider: OidcProvider, claims: OidcClaims): Promise<User | null> {
     if (!provider.linkByEmail || !claims.email || !claims.emailVerified) return null;
     const user = await this.users.findByEmail(claims.email);
-    if (!user) return null;
+    // The database also finds look-alikes ("bén@" for "ben@"): only the very same address may be linked.
+    if (!user || user.email.trim().toLowerCase() !== claims.email) return null;
     if (!user.isEmailConfirmed && !user.invitedAt) return null;
     if (await this.identities.existsBy({ userId: user.id, providerId: provider.id })) return null;
     try {
@@ -243,7 +245,7 @@ export class OidcService {
    */
   async link(token: string, query: string, linker: Linker): Promise<IdentityView> {
     const { provider, claims } = await this.complete(token, query, 'link', linker);
-    const taken = await this.identities.findOneBy({ providerId: provider.id, subject: claims.subject });
+    const taken = await this.findIdentity(provider.id, claims.subject);
     if (taken && taken.userId !== linker.userId) {
       throw new ConflictException('This account is already linked to another user');
     }
@@ -263,6 +265,12 @@ export class OidcService {
       this.logger.log(`User ${linker.userId} linked an account of "${provider.slug}"`);
     }
     return this.toView(identity, provider);
+  }
+
+  /** The identity with exactly this `sub`: checked here too, never left to how the database compares text. */
+  private async findIdentity(providerId: number, subject: string): Promise<UserIdentity | null> {
+    const row = await this.identities.findOneBy({ providerId, subject });
+    return row?.subject === subject ? row : null;
   }
 
   private saveIdentity(userId: number, providerId: number, claims: OidcClaims, lastLoginAt: Date | null) {
@@ -306,10 +314,13 @@ export class OidcService {
     this.logger.log(`Admin unlinked identity ${identityId}`);
   }
 
-  private notifyLinked(user: Pick<User, 'id' | 'email' | 'username' | 'language'>, provider: OidcProvider): void {
+  private notifyLinked(
+    user: Pick<User, 'id' | 'email' | 'username' | 'language' | 'isEmailConfirmed'>,
+    provider: OidcProvider,
+  ): void {
     void (async () => {
       const app = await this.mail.appName().catch(() => 'NOAgenda');
-      const args = { app, username: user.username, provider: provider.name };
+      const args = { app, greeting: mailGreeting(this.translator, user), provider: provider.name };
       await this.mail.send({
         to: user.email,
         subject: this.translator.t(user.language, 'email.sso.linked.subject', args),

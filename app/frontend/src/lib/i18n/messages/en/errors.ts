@@ -10,6 +10,9 @@ export const messages = {
 
 	'errors.server.invalidCredentials': 'Invalid credentials, or the account is temporarily locked',
 	'errors.server.emailNotVerified': 'Please verify your email address first',
+	'errors.server.emailChangeNeedsMail': 'The address cannot be changed while this server cannot send email.',
+	'errors.server.nameCharacters': 'A name must not contain line breaks or invisible characters.',
+	'errors.server.tooManyWebhooks': 'You can have at most 20 webhooks here. Delete one first.',
 	'errors.server.usernameOrEmailTaken': 'Username or email is already in use',
 	'errors.server.registrationClosed': 'Registration is closed',
 	'errors.server.inviteRequired': 'A valid invite code is required to register',

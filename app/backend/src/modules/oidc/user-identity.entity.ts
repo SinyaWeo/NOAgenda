@@ -19,8 +19,11 @@ export class UserIdentity extends BaseEntity {
   @Column()
   providerId!: number;
 
-  /** The provider's stable user id (`sub` claim). */
-  @Column({ length: 255 })
+  /**
+   * The provider's stable user id (`sub` claim): case-sensitive, compared exactly. The default collation would take
+   * `User-A`, `user-a` and `Üser-A` for one person; `nopad` also tells a trailing space apart.
+   */
+  @Column({ length: 255, charset: 'utf8mb4', collation: 'utf8mb4_nopad_bin' })
   subject!: string;
 
   /** The email address at the provider when last seen; display only. */

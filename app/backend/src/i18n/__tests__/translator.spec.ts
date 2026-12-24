@@ -1,3 +1,4 @@
+import { mailGreeting } from '../mail-greeting';
 import { readdirSync } from 'fs';
 import { join } from 'path';
 import { Translator } from '../translator.service';
@@ -43,7 +44,7 @@ describe('locale files', () => {
 
 describe('Translator', () => {
   const tr = realTranslator();
-  const args = { app: 'Acme', username: 'ann', link: 'https://x/y' };
+  const args = { app: 'Acme', greeting: 'Dobrý den, ann,', link: 'https://x/y' };
 
   it('translates into the requested language', () => {
     expect(tr.t('en', 'email.reset.subject', args)).toBe('Reset your Acme password');
@@ -70,5 +71,15 @@ describe('Translator', () => {
     expect(new Translator(asMock<I18nService>(i18n)).t('cs', 'notification.task_reminder', { title: 'X' })).toBe(
       'Reminder: "X"',
     );
+  });
+});
+
+describe('mailGreeting', () => {
+  const user = { username: 'ann', language: 'cs' };
+
+  it('uses the name only for a confirmed address', () => {
+    expect(mailGreeting(realTranslator(), { ...user, isEmailConfirmed: true })).toBe('Dobrý den, ann,');
+    expect(mailGreeting(realTranslator(), { ...user, isEmailConfirmed: false })).toBe('Dobrý den,');
+    expect(mailGreeting(realTranslator(), { username: 'ann' })).toBe('Hello,');
   });
 });

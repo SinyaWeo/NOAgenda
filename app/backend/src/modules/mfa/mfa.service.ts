@@ -6,6 +6,7 @@ import { User } from '../user/user.entity';
 import { SessionService } from '../session/session.service';
 import { MailService } from '../mail/mail.service';
 import { Translator } from '../../i18n/translator.service';
+import { mailGreeting } from '../../i18n/mail-greeting';
 import { verifyPassword } from '../../common/password';
 import { secretBox } from '../../common/secret-box';
 import { generateTotpSecret, matchTotp, totpUri } from '../../common/totp';
@@ -30,7 +31,15 @@ export type MfaCodeKind = 'totp' | 'recovery';
 
 type MfaUser = Pick<
   User,
-  'id' | 'username' | 'email' | 'language' | 'password' | 'totpSecret' | 'totpEnabledAt' | 'totpLastStep'
+  | 'id'
+  | 'username'
+  | 'email'
+  | 'isEmailConfirmed'
+  | 'language'
+  | 'password'
+  | 'totpSecret'
+  | 'totpEnabledAt'
+  | 'totpLastStep'
 > & { totpRecoveryCodes?: string | null };
 
 /** Domain separation for the keyed hash of recovery codes. */
@@ -240,7 +249,7 @@ export class MfaService {
   private notify(user: MfaUser, what: 'enabled' | 'disabled' | 'reset'): void {
     void (async () => {
       const app = await this.mail.appName().catch(() => 'NOAgenda');
-      const args = { app, username: user.username };
+      const args = { app, greeting: mailGreeting(this.translator, user) };
       await this.mail.send({
         to: user.email,
         subject: this.translator.t(user.language, `email.mfa.${what}.subject`, args),

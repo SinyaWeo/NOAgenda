@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { NodeStatus, RepeatMode } from '../../node/node.entity';
 import { IMPORT_UNREADABLE, type ImportNode, type ImportParser } from '../import.types';
-import { arr, isObject, nestByParent, num, parseJson, str } from './common';
+import { arr, assertItemCount, isObject, nestByParent, num, parseJson, str } from './common';
 import { parseExportDate } from './dates';
 
 const DAY = 86400;
@@ -27,6 +27,8 @@ export const parseVikunja: ImportParser = (content, timeZone, skip) => {
   if (!projects.length) throw new BadRequestException(IMPORT_UNREADABLE);
   // An archived project is left out with its tasks.
   for (const p of titled) if (p.is_archived || p.archived) skip('archived', 1 + arr(p.tasks).length);
+
+  assertItemCount(projects.reduce((n, p) => n + 1 + arr(p.tasks).length, 0));
 
   const nodes = new Map<number, ImportNode>();
   const projectParent = new Map<number, number | null>();

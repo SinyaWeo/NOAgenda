@@ -37,6 +37,9 @@ import {
   type TemplateTree,
 } from './template.types';
 
+/** Imported comments per INSERT (each up to 20,000 characters). */
+const COMMENTS_PER_INSERT = 100;
+
 export interface UseOptions {
   /** Name of the new project, or title of the new task (default: the template's). */
   name?: string;
@@ -319,7 +322,9 @@ export class TemplateService {
             author: { id: userId },
           })),
         );
-        if (comments.length) await m.getRepository(Comment).insert(comments);
+        // In parts: comments can be long, and the database refuses a statement over its packet size (16 MB).
+        for (let i = 0; i < comments.length; i += COMMENTS_PER_INSERT)
+          await m.getRepository(Comment).insert(comments.slice(i, i + COMMENTS_PER_INSERT));
       }
 
       const now = new Date();

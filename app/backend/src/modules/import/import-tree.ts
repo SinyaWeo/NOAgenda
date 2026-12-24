@@ -14,6 +14,7 @@ import {
   IMPORT_EMPTY,
   IMPORT_TOO_LARGE,
   MAX_COMMENTS_PER_NODE,
+  MAX_IMPORT_BUCKETS,
   MAX_IMPORT_NODES,
   type ImportNode,
 } from './import.types';
@@ -106,6 +107,7 @@ export function toTemplateTree(
     let below = columns;
     if (isProject) {
       const given = (n.buckets ?? [])
+        .slice(0, MAX_IMPORT_BUCKETS)
         .map((b) => ({ title: text(b.title, MAX_TITLE) ?? defaultTitle(b.status), status: b.status, limit: null }))
         .filter((b) => BUCKET_STATUSES.includes(b.status as (typeof BUCKET_STATUSES)[number]));
       if (given.length) {

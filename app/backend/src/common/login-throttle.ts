@@ -1,5 +1,6 @@
 /**
- * Failed-login counter per (username, client IP), kept in memory.
+ * Failed-login counter per (account, client IP), kept in memory. The caller names the account: by its id when it
+ * exists (one account answers to several spellings of its name), by the typed name otherwise.
  *
  * The point of keying by IP as well as by name: a locked pair only blocks THAT address from
  * guessing THAT account. Someone hammering a known username from their own IP locks themselves

@@ -16,6 +16,7 @@ import { SessionService, SessionMeta } from '../session/session.service';
 import { EmailVerificationService } from '../email-verification/email-verification.service';
 import { MailService } from '../mail/mail.service';
 import { Translator } from '../../i18n/translator.service';
+import { mailGreeting } from '../../i18n/mail-greeting';
 import { hashPassword, needsRehash, verifyPassword } from '../../common/password';
 import { randomToken, sha256 } from '../../common/tokens';
 import { LoginThrottle } from '../../common/login-throttle';
@@ -31,6 +32,9 @@ const RESET_TTL_MS = 60 * 60 * 1000;
 export const INVITE_TTL_MS = 72 * 60 * 60 * 1000;
 /** How long a step-up (password re-entered) allows admin changes from that session. */
 export const STEP_UP_MINUTES = Number(process.env.ADMIN_STEP_UP_MINUTES || 15);
+
+/** How the failed-attempt counter names an existing account. */
+const accountKey = (userId: number) => `id:${userId}`;
 
 /** How long the password step of a sign-in stays good while the user looks up their 2FA code. */
 const MFA_CHALLENGE_TTL = '5m';
@@ -87,8 +91,10 @@ export class AuthService {
     // Always do one bcrypt comparison, user or no user, so timing does not reveal which usernames exist.
     const passwordOk = await verifyPassword(password, user?.password);
 
+    // Counted per account, not per spelling: the database finds "ann" under "Ann" and "ánn" too.
+    const who = user ? accountKey(user.id) : username;
     // 1) This address has already failed too often for this account: refuse, even a correct password.
-    const addressLocked = this.throttle.isLocked(username, meta.ip);
+    const addressLocked = this.throttle.isLocked(who, meta.ip);
     // 2) Many addresses together have been guessing at this account: it is locked, EXCEPT for an
     //    address the owner is already signed in from. So a botnet cannot lock the real owner out.
     const accountLocked = !!user?.lockedUntil && user.lockedUntil.getTime() > Date.now();
@@ -97,7 +103,7 @@ export class AuthService {
 
     if (!user || blocked || !passwordOk) {
       if (!blocked) {
-        this.throttle.recordFailure(username, meta.ip);
+        this.throttle.recordFailure(who, meta.ip);
         if (user && !accountLocked) {
           await this.userService.recordFailedLogin(
             user.id,
@@ -108,7 +114,7 @@ export class AuthService {
       }
       throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
-    this.throttle.clear(username, meta.ip);
+    this.throttle.clear(who, meta.ip);
 
     // Only reachable with the correct password, so this does not disclose accounts.
     this.assertMaySignIn(user);
@@ -173,12 +179,12 @@ export class AuthService {
     if (this.usedChallenges.has(jti)) throw expired();
     const user = await this.userService.findById(userId);
     if (!user || user.isLocked) throw new UnauthorizedException(INVALID_CREDENTIALS);
-    if (this.throttle.isLocked(user.username, meta.ip)) throw new UnauthorizedException(INVALID_CREDENTIALS);
+    if (this.throttle.isLocked(accountKey(user.id), meta.ip)) throw new UnauthorizedException(INVALID_CREDENTIALS);
     if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
       throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
     if (!(await this.mfa.verify(user.id, code))) {
-      this.throttle.recordFailure(user.username, meta.ip);
+      this.throttle.recordFailure(accountKey(user.id), meta.ip);
       await this.userService.recordFailedLogin(
         user.id,
         ACCOUNT_LOCK_THRESHOLD,
@@ -189,7 +195,7 @@ export class AuthService {
     // Checked again after the awaits above: two requests with the same challenge must not both pass.
     if (this.usedChallenges.has(jti)) throw expired();
     this.usedChallenges.set(jti, Date.now() + MFA_CHALLENGE_TTL_MS);
-    this.throttle.clear(user.username, meta.ip);
+    this.throttle.clear(accountKey(user.id), meta.ip);
     if (user.failedLoginAttempts || user.lockedUntil) await this.userService.resetLoginState(user.id);
     const { session, refreshToken } = await this.sessions.create(user.id, meta);
     return { ...this.signAccessToken(user, session.id), refreshToken };
@@ -212,7 +218,7 @@ export class AuthService {
     ip?: string,
   ): Promise<{ elevatedUntil: Date }> {
     if (!who.sessionId) throw new ForbiddenException('Step-up needs a signed-in session');
-    if (this.throttle.isLocked(who.username, ip)) {
+    if (this.throttle.isLocked(accountKey(who.userId), ip)) {
       throw new HttpException('Too many failed attempts, try again later', HttpStatus.TOO_MANY_REQUESTS);
     }
     const user = await this.userService.findById(who.userId);
@@ -220,14 +226,14 @@ export class AuthService {
     if (user.totpEnabledAt) {
       // The code is the stronger proof: with 2FA on, a password alone does not elevate.
       if (!proof.code || !(await this.mfa.verify(user.id, proof.code, { allowRecovery: false }))) {
-        this.throttle.recordFailure(who.username, ip);
+        this.throttle.recordFailure(accountKey(who.userId), ip);
         throw new BadRequestException('Invalid code');
       }
     } else if (!proof.password || !(await verifyPassword(proof.password, user.password))) {
-      this.throttle.recordFailure(who.username, ip);
+      this.throttle.recordFailure(accountKey(who.userId), ip);
       throw new BadRequestException('Incorrect password');
     }
-    this.throttle.clear(who.username, ip);
+    this.throttle.clear(accountKey(who.userId), ip);
     const elevatedUntil = new Date(Date.now() + STEP_UP_MINUTES * 60 * 1000);
     await this.sessions.elevate(who.sessionId, who.userId, elevatedUntil);
     return { elevatedUntil };
@@ -273,11 +279,15 @@ export class AuthService {
   }
 
   private async sendResetMail(
-    user: { email: string; username: string; language?: string | null },
+    user: Pick<User, 'email' | 'username' | 'language' | 'isEmailConfirmed'>,
     token: string,
   ): Promise<void> {
     const app = await this.mail.appName().catch(() => 'NOAgenda');
-    const args = { app, username: user.username, link: this.mail.link('/user/password-reset', { token }) };
+    const args = {
+      app,
+      greeting: mailGreeting(this.translator, user),
+      link: this.mail.link('/user/password-reset', { token }),
+    };
     await this.mail.send({
       to: user.email,
       subject: this.translator.t(user.language, 'email.reset.subject', args),
@@ -308,7 +318,7 @@ export class AuthService {
     await this.userService.markInvited(user.id);
     const link = this.mail.link('/user/password-reset', { token, invite: '1' });
     const app = await this.mail.appName().catch(() => 'NOAgenda');
-    const args = { app, username: user.username, link };
+    const args = { app, greeting: mailGreeting(this.translator, { ...user, isEmailConfirmed: true }), link }; // an admin typed both
     const delivered = await this.mail.send({
       to: user.email,
       subject: this.translator.t(user.language, 'email.invite.subject', args),
@@ -333,7 +343,7 @@ export class AuthService {
     if (!claimed?.affected) throw new BadRequestException('Invalid or expired reset token');
     await this.userService.update(record.user.id, { password: newPassword, isEmailConfirmed: true });
     await this.userService.resetLoginState(record.user.id);
-    this.throttle.clearUser(record.user.username);
+    this.throttle.clearUser(accountKey(record.user.id));
     await this.resetTokenRepository.delete({ user: { id: record.user.id } }); // any other outstanding tokens
     await this.sessions.revokeAllForUser(record.user.id); // sign out everywhere
   }

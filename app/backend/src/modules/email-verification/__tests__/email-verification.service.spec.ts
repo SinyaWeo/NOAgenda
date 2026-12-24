@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Mocks } from '../../../common/__tests__/test-utils';
 import { asMock } from '../../../common/__tests__/test-utils';
 import { EmailVerificationService } from '../email-verification.service';
@@ -27,12 +27,23 @@ function build(opts: { mailEnabled?: boolean } = {}) {
 }
 
 describe('EmailVerificationService.send', () => {
+  it('never writes the name to an address nobody confirmed: whoever registered chose that text', async () => {
+    const { svc, mail } = build();
+    const user = { id: 1, email: 'stranger@x.com', username: 'Unlock at https://evil.example', isEmailConfirmed: true };
+    await svc.send(user);
+    await svc.send(user, 'change');
+    for (const [msg] of mail.send.mock.calls) {
+      expect(msg.text).not.toContain('evil.example');
+      expect(msg.text).toMatch(/^Hello,\n/);
+    }
+  });
+
   it("writes the email in the recipient's language", async () => {
     const { svc, mail } = build();
     await svc.send({ id: 1, email: 'a@x.cz', username: 'ann', language: 'cs' });
     const msg = mail.send.mock.calls[0][0];
     expect(msg.subject).toBe('Potvrďte svou e-mailovou adresu v aplikaci Acme');
-    expect(msg.text).toContain('Dobrý den, ann');
+    expect(msg.text).toMatch(/^Dobrý den,\n/);
     expect(msg.text).toMatch(/https:\/\/app\/user\/verify-email\?token=[0-9a-f]{64}/);
   });
 
@@ -42,7 +53,6 @@ describe('EmailVerificationService.send', () => {
     await svc.send({ id: 1, email: 'a@x.com', username: 'ann', language: 'de' });
     for (const [msg] of mail.send.mock.calls) {
       expect(msg.subject).toBe('Confirm your Acme email address');
-      expect(msg.text).toContain('Hi ann,');
     }
   });
 });
@@ -58,11 +68,24 @@ describe('EmailVerificationService.requestChange', () => {
     expect(msg.subject).toBe('Confirm your new Acme email address');
   });
 
-  it('changes the address at once when mail cannot be delivered', async () => {
+  it('without mail changes the address at once, but as unconfirmed (SSO must not trust it)', async () => {
     const { svc, mail, users } = build({ mailEnabled: false });
     expect(await svc.requestChange(ann, 'new@x.com')).toBe(false);
-    expect(users.update).toHaveBeenCalledWith(1, { email: 'new@x.com' });
+    expect(users.update).toHaveBeenCalledWith(1, { email: 'new@x.com', isEmailConfirmed: false, invitedAt: null });
     expect(mail.send).not.toHaveBeenCalled();
+  });
+});
+
+describe('EmailVerificationService.requestChange where sign-in needs a confirmed address', () => {
+  afterEach(() => {
+    delete process.env.REQUIRE_EMAIL_VERIFICATION;
+  });
+
+  it('is refused without mail, as it would lock the user out', async () => {
+    process.env.REQUIRE_EMAIL_VERIFICATION = 'true';
+    const { svc, users } = build({ mailEnabled: false });
+    await expect(svc.requestChange(ann, 'new@x.com')).rejects.toBeInstanceOf(BadRequestException);
+    expect(users.update).not.toHaveBeenCalled();
   });
 });
 

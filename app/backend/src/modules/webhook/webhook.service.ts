@@ -1,8 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, Repository } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { Webhook } from './webhook.entity';
+
+/** Webhooks one user, or one project, may have. */
+export const MAX_WEBHOOKS = 20;
+export const TOO_MANY_WEBHOOKS = `At most ${MAX_WEBHOOKS} webhooks are allowed here: delete one first`;
 
 @Injectable()
 export class WebhookService {
@@ -23,6 +27,8 @@ export class WebhookService {
   }
 
   async create(data: Partial<Webhook>): Promise<Webhook> {
+    const scope = data.projectId != null ? { projectId: data.projectId } : { userId: data.userId };
+    if ((await this.webhookRepository.countBy(scope)) >= MAX_WEBHOOKS) throw new BadRequestException(TOO_MANY_WEBHOOKS);
     const webhook = this.webhookRepository.create(data);
     return this.webhookRepository.save(webhook);
   }

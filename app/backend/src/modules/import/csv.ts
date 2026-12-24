@@ -1,7 +1,11 @@
+import { BadRequestException } from '@nestjs/common';
+import { IMPORT_TOO_LARGE, MAX_CSV_COLUMNS, MAX_CSV_ROWS } from './import.types';
+
 /**
  * RFC 4180 CSV: quoted fields with doubled quotes and line breaks inside, CRLF or LF, a leading BOM
  * ignored. The delimiter is a comma or, as Czech Excel writes it, a semicolon (whichever the header
  * line has more of outside quotes). Blank lines are skipped.
+ * An export is untrusted: more than MAX_CSV_ROWS rows are refused, fields past MAX_CSV_COLUMNS ignored.
  */
 export function parseCsv(content: string): string[][] {
   const text = content.replace(/^\uFEFF/, '');
@@ -10,6 +14,18 @@ export function parseCsv(content: string): string[][] {
   let row: string[] = [];
   let field = '';
   let quoted = false;
+  const endField = () => {
+    if (row.length < MAX_CSV_COLUMNS) row.push(field);
+    field = '';
+  };
+  const endRow = () => {
+    endField();
+    if (row.some((f) => f.trim())) {
+      if (rows.length > MAX_CSV_ROWS) throw new BadRequestException(IMPORT_TOO_LARGE);
+      rows.push(row);
+    }
+    row = [];
+  };
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     if (quoted) {
@@ -20,19 +36,13 @@ export function parseCsv(content: string): string[][] {
         } else quoted = false;
       } else field += ch;
     } else if (ch === '"') quoted = true;
-    else if (ch === delimiter) {
-      row.push(field);
-      field = '';
-    } else if (ch === '\n' || ch === '\r') {
+    else if (ch === delimiter) endField();
+    else if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && text[i + 1] === '\n') i++;
-      row.push(field);
-      if (row.some((f) => f.trim())) rows.push(row);
-      row = [];
-      field = '';
+      endRow();
     } else field += ch;
   }
-  row.push(field);
-  if (row.some((f) => f.trim())) rows.push(row);
+  endRow();
   return rows;
 }
 

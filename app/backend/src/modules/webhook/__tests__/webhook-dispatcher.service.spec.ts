@@ -283,18 +283,18 @@ describe('WebhookDispatcher retries', () => {
     ];
     const deliverOnce = jest.fn(async () => results.shift()!);
     svc.deliverOnce = asMock<WebhookDispatcher['deliverOnce']>(deliverOnce);
-    const state = svc as unknown as { active: number };
+    const { queue } = svc as unknown as { queue: { size: number } };
 
     await svc.dispatch({ name: 'task.updated', data: {}, nodeId: 5, projectId: 10 });
     await flush();
     expect(deliverOnce).toHaveBeenCalledTimes(1);
-    expect(state.active).toBe(0); // the slot is free while waiting for the retry
+    expect(queue.size).toBe(0); // the slot is free while waiting for the retry
     expect(repo.update).not.toHaveBeenCalled();
 
     await jest.advanceTimersByTimeAsync(2000);
     await flush();
     expect(deliverOnce).toHaveBeenCalledTimes(2);
-    expect(state.active).toBe(0);
+    expect(queue.size).toBe(0);
 
     await jest.advanceTimersByTimeAsync(10000);
     await flush();
@@ -325,5 +325,27 @@ describe('WebhookDispatcher retries', () => {
     await flush();
     expect(deliverOnce).toHaveBeenCalledTimes(1);
     expect(repo.increment).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('WebhookDispatcher shares the queue fairly', () => {
+  it("a user's webhooks that never answer do not hold up anyone else's", async () => {
+    const slow = Array.from({ length: 60 }, (_, i) => hook({ id: i + 1, userId: 8 }));
+    const others = [
+      hook({ id: 101, userId: 7 }),
+      hook({ id: 102, projectId: 10, createdBy: 9 }),
+      hook({ id: 103, projectId: 10 }),
+    ];
+    const { svc } = build([...slow, ...others], { levels: { 7: Access.READ, 8: Access.READ, 9: Access.ADMIN } });
+    const reached: number[] = [];
+    svc.deliverOnce = asMock<WebhookDispatcher['deliverOnce']>(
+      jest.fn((h: { id: number }) => {
+        reached.push(h.id);
+        return new Promise(() => undefined);
+      }),
+    );
+    await svc.dispatch({ name: 'task.updated', data: {}, nodeId: 5, projectId: 10 });
+    expect(reached.filter((id) => id <= 60)).toHaveLength(3);
+    expect(reached).toEqual(expect.arrayContaining([101, 102, 103]));
   });
 });

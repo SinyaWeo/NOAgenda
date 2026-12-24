@@ -7,12 +7,12 @@ import { Node } from '../node/node.entity';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import { DomainEvent, DomainEvents } from '../../common/domain-events';
 import { assertPublicHttpUrl, BLOCKED_ADDRESS } from '../../common/url-guard';
+import { JobQueue } from '../../common/job-queue';
 import { safePost } from '../../common/safe-post';
 
 /** Waits before the 2nd and 3rd attempt. A webhook is tried three times at most. */
 const RETRY_DELAYS_MS = [2000, 10000];
-const MAX_CONCURRENT = 10;
-const MAX_QUEUED = 500;
+const QUEUE_LIMITS = { concurrency: 10, perOwner: 3, maxQueued: 2000, maxQueuedPerOwner: 300 };
 /** After this many failed deliveries in a row the webhook is switched off (re-enable it to try again). */
 export const MAX_CONSECUTIVE_FAILURES = 20;
 
@@ -22,6 +22,12 @@ export interface DeliveryResult {
   error: string | null;
 }
 
+/** Whose share of the queue a delivery uses: the webhook's user, or who set up the project's (older: the project). */
+const ownerOf = (h: Pick<Webhook, 'userId' | 'createdBy' | 'projectId'>): string => {
+  const user = h.userId ?? h.createdBy;
+  return user != null ? `user:${user}` : `project:${h.projectId}`;
+};
+
 /**
  * Sends domain events to the webhooks that asked for them.
  *
@@ -30,13 +36,13 @@ export interface DeliveryResult {
  *   secret, `X-NOAgenda-Signature: sha256=<HMAC-SHA256 of the body>`.
  * - 5 s timeout, up to 3 attempts for network errors / 5xx / 429, no redirects followed, and the address is
  *   re-checked against internal networks right before connecting.
- * - Deliveries run in the background with bounded concurrency and never affect the action that caused them.
+ * - Deliveries run in the background with bounded concurrency and never affect the action that caused them. Each
+ *   person's webhooks have their own share of it (`ownerOf`), so slow ones hold up only their owner's.
  */
 @Injectable()
 export class WebhookDispatcher implements OnModuleInit {
   private readonly logger = new Logger(WebhookDispatcher.name);
-  private active = 0;
-  private readonly queue: Array<() => Promise<void>> = [];
+  private readonly queue = new JobQueue(this.logger, 'Webhook', QUEUE_LIMITS);
 
   constructor(
     @InjectRepository(Webhook) private readonly hooks: Repository<Webhook>,
@@ -109,31 +115,7 @@ export class WebhookDispatcher implements OnModuleInit {
   async dispatch(e: DomainEvent): Promise<void> {
     if (e.auditOnly) return;
     for (const hook of await this.recipientsOf(e)) {
-      this.enqueue(() => this.attempt(hook, e.name, e.data, 0));
-    }
-  }
-
-  /** Queue a job; false when the queue is full and it was dropped. */
-  private enqueue(job: () => Promise<void>): boolean {
-    if (this.queue.length >= MAX_QUEUED) {
-      this.logger.warn('Webhook queue is full: dropping a delivery');
-      return false;
-    }
-    this.queue.push(job);
-    this.pump();
-    return true;
-  }
-
-  private pump() {
-    while (this.active < MAX_CONCURRENT && this.queue.length) {
-      const job = this.queue.shift()!;
-      this.active++;
-      job()
-        .catch((err) => this.logger.warn(`Webhook delivery crashed: ${(err as Error).message}`))
-        .finally(() => {
-          this.active--;
-          this.pump();
-        });
+      this.queue.push(ownerOf(hook), () => this.attempt(hook, e.name, e.data, 0));
     }
   }
 
@@ -203,7 +185,8 @@ export class WebhookDispatcher implements OnModuleInit {
     const delay = RETRY_DELAYS_MS[n];
     if (!result.ok && result.retry && delay !== undefined) {
       setTimeout(() => {
-        if (!this.enqueue(() => this.attempt(hook, event, data, n + 1))) void this.record(hook.id, result);
+        if (!this.queue.push(ownerOf(hook), () => this.attempt(hook, event, data, n + 1)))
+          void this.record(hook.id, result);
       }, delay).unref();
       return;
     }

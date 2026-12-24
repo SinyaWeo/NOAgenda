@@ -9,6 +9,16 @@ export const MAX_IMPORT_FILE = 10 * 1024 * 1024;
 /** Most projects and tasks one import may create. */
 export const MAX_IMPORT_NODES = 3000;
 export const MAX_COMMENTS_PER_NODE = 200;
+/** Most board columns one project keeps from a file; cards of further ones go to the default column. */
+export const MAX_IMPORT_BUCKETS = 200;
+/**
+ * Most objects and lists a JSON export may hold. Memory depends on their number, not on the file size: 10 MB of `{}`
+ * takes hundreds of megabytes. A real export has far fewer (tens of bytes of text for each).
+ */
+export const MAX_JSON_VALUES = 500_000;
+/** Rows and columns read from a CSV: more rows are refused, more columns ignored. Every row costs every column. */
+export const MAX_CSV_ROWS = 20_000;
+export const MAX_CSV_COLUMNS = 100;
 
 export const IMPORT_UNREADABLE = 'The file is not a supported export';
 export const IMPORT_TOO_LARGE = 'The file has too many items to import';

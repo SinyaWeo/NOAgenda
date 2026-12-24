@@ -36,6 +36,16 @@ describe('chat webhook plugin', () => {
     expect(text.endsWith('\n<https://app.example/tasks/42|Open in NOAgenda>')).toBe(true);
   });
 
+  it('Mattermost and unknown chats: no links, images or formatting from the text', () => {
+    const text = 'Eve: "[Reset](https://evil.example) ![p](https://evil.example/p.png) **now** @all <b>"';
+    const body = chatPayload('mattermost', { ...msg, text }) as { text: string };
+    expect(body.text.split('\n')[0]).not.toMatch(/(^|[^\\])[[\]()*!]/); // every one is escaped
+    expect(body.text).not.toMatch(/@all|<b>/);
+    expect(body.text).toContain('\\[Reset\\]\\(https://evil.example\\)');
+    expect(body.text).toContain('\\!\\[p\\]');
+    expect(body.text.endsWith('\n[Open in NOAgenda](https://app.example/tasks/42)')).toBe(true);
+  });
+
   it('Discord: formatting escaped and no mentions allowed at all', () => {
     const body = chatPayload('discord', msg) as { content: string; allowed_mentions: { parse: string[] } };
     expect(body.allowed_mentions).toEqual({ parse: [] });

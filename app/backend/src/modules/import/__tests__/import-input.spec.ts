@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { MAX_JSON_VALUES } from '../import.types';
 import { decodeImport, detectSource } from '../import-input';
 
 describe('decodeImport', () => {
@@ -34,6 +35,13 @@ describe('detectSource', () => {
 
   it('a spreadsheet that only shares a column with Todoist stays a spreadsheet', () => {
     expect(detectSource('type,content\nbug,Fix it')).toBe('csv');
+  });
+
+  it('refuses JSON with too many objects or lists before parsing it', () => {
+    const list = (n: number, item: string) => `[${Array(n).fill(item).join()}]`;
+    expect(detectSource(list(MAX_JSON_VALUES - 1, '{}'))).toBeNull();
+    expect(() => detectSource(list(MAX_JSON_VALUES, '{}'))).toThrow('too many items');
+    expect(() => detectSource('['.repeat(MAX_JSON_VALUES + 1))).toThrow('too many items');
   });
 
   it('knows nothing else', () => {

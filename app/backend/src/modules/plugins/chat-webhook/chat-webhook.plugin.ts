@@ -42,6 +42,8 @@ export function hostAllowed(host: string, allowedHosts: string | undefined): boo
 /** Slack mrkdwn / Mattermost: escape markup and defuse @channel-style mentions (a word joiner after @). */
 const slackText = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/@/g, '@\u2060');
+/** Mattermost (and chats that read markdown): the Slack escaping, and no links, images or formatting either. */
+const mattermostText = (s: string) => slackText(s).replace(/([\\*_~`|[\]()#!])/g, '\\$1');
 /** Discord / Teams markdown: escape formatting characters so a task title cannot style or ping. */
 const markdownText = (s: string) => s.replace(/([\\*_~`|>[\]()#])/g, '\\$1').replace(/@/g, '@\u2060');
 
@@ -51,7 +53,11 @@ export function chatPayload(format: ChatFormat, m: ChannelMessage): unknown {
     case 'slack':
       return { text: m.link ? `${slackText(m.text)}\n<${m.link}|${slackText(m.linkLabel)}>` : slackText(m.text) };
     case 'mattermost':
-      return { text: m.link ? `${slackText(m.text)}\n[${markdownText(m.linkLabel)}](${m.link})` : slackText(m.text) };
+      return {
+        text: m.link
+          ? `${mattermostText(m.text)}\n[${mattermostText(m.linkLabel)}](${m.link})`
+          : mattermostText(m.text),
+      };
     case 'discord':
       // allowed_mentions: nothing in the message may ping anyone, whatever the text says.
       return {

@@ -6,7 +6,9 @@ import { EmailVerificationToken } from '../auth/email-verification-token.entity'
 import { MailService } from '../mail/mail.service';
 import { randomToken, sha256 } from '../../common/tokens';
 import { Translator } from '../../i18n/translator.service';
+import { mailGreeting } from '../../i18n/mail-greeting';
 
+export const EMAIL_CHANGE_NEEDS_MAIL = 'The address cannot be changed while this server cannot send email';
 const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 
 @Injectable()
@@ -52,7 +54,12 @@ export class EmailVerificationService {
     );
     const app = await this.mail.appName();
     // In the recipient's own language: this goes out while they are not looking at the app.
-    const args = { app, username: user.username, link: this.mail.link('/user/verify-email', { token }) };
+    const args = {
+      app,
+      // Never the name: nobody has confirmed yet that this address is theirs.
+      greeting: mailGreeting(this.translator, { ...user, isEmailConfirmed: false }),
+      link: this.mail.link('/user/verify-email', { token }),
+    };
     return this.mail.send({
       to: user.email,
       subject: this.translator.t(user.language, `email.${kind}.subject`, args),
@@ -63,15 +70,18 @@ export class EmailVerificationService {
   /**
    * Start changing a user's address. The account keeps its current email until the link sent to the
    * new one is opened (verify() then switches it). Without working mail there is no way to confirm,
-   * so the address is changed at once. Returns whether the change is now pending.
+   * so the address is changed at once but counts as unconfirmed: single sign-on links accounts by confirmed
+   * address, and must not hand the real owner of this one someone else's account. Where sign-in needs a
+   * confirmed address that would lock the user out, so there the change is refused. Returns whether the change is now pending.
    */
   async requestChange(
     user: Pick<User, 'id' | 'email' | 'username'> & { language?: string | null },
     newEmail: string,
   ): Promise<boolean> {
     if (!this.mail.enabled) {
+      if (this.required) throw new BadRequestException(EMAIL_CHANGE_NEEDS_MAIL);
       await this.tokens.delete({ user: { id: user.id } });
-      await this.users.update(user.id, { email: newEmail });
+      await this.users.update(user.id, { email: newEmail, isEmailConfirmed: false, invitedAt: null });
       return false;
     }
     await this.send({ ...user, email: newEmail }, 'change');
@@ -116,7 +126,7 @@ export class EmailVerificationService {
 
   /** Tell the previous address that the account no longer uses it (in case it was not its owner's doing). */
   private async notifyChanged(user: User, oldEmail: string, newEmail: string): Promise<void> {
-    const args = { app: await this.mail.appName(), username: user.username, newEmail };
+    const args = { app: await this.mail.appName(), greeting: mailGreeting(this.translator, user), newEmail };
     await this.mail.send({
       to: oldEmail,
       subject: this.translator.t(user.language, 'email.changed.subject', args),
