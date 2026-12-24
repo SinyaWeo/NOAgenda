@@ -32,6 +32,13 @@ export const DEMO_USERS: DemoUser[] = [
 
 export const isDemoMode = (env: NodeJS.ProcessEnv = process.env): boolean => env.DEMO_MODE === 'true';
 
+/**
+ * Whether seed.ts may run. In production only on the demo itself: the instance must be a demo (DEMO_MODE), not just the
+ * caller say so (ALLOW_DEMO_SEED), because the seed creates an admin with a public password.
+ */
+export const seedAllowed = (env: NodeJS.ProcessEnv = process.env): boolean =>
+  env.NODE_ENV !== 'production' || (isDemoMode(env) && env.ALLOW_DEMO_SEED === 'true');
+
 /** What the login page shows; only ever returned when DEMO_MODE=true. */
 export const demoUserList = () =>
   DEMO_USERS.map((u) => ({

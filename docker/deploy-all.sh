@@ -3,8 +3,8 @@
 #
 #   docker/deploy-all.sh [--dry-run] [image_tag]
 #
-# Each instance's backend runs its own pending database migrations when it starts, so deploying an instance is
-# what migrates its database. deploy.sh backs that instance up first and checks /health afterwards.
+# Deploying an instance is what migrates its database: deploy.sh backs it up, runs its pending migrations, starts the
+# new version and checks that it is healthy.
 #
 # The list (INSTANCES_FILE, default docker/instances; copy docker/instances.example) has one instance per line:
 #
@@ -13,8 +13,8 @@
 # Blank lines and # comments are ignored. Pass a tag (the 12-character commit SHA CI prints) to put every instance on
 # exactly the same version; without one each deploy pulls `latest`, which can move between two deploys.
 #
-# Stops at the first instance that fails and says which ones are done and which were not touched. That instance has
-# been rolled back by deploy.sh, but if the release changed the schema, restore its pre-deploy backup with
+# Stops at the first instance that fails and says which ones are done and which were not touched. deploy.sh goes back to
+# that instance's earlier version by itself (read its last lines: they say whether that worked), but if the release changed the schema, restore its pre-deploy backup with
 # docker/restore.sh before trying again (a failed migration is not undone by the rollback).
 # Every env file is checked before anything is deployed, so a typo cannot leave you with half a rollout.
 set -euo pipefail
@@ -39,7 +39,7 @@ projects=()
 envs=()
 while read -r project envfile extra || [ -n "${project:-}" ]; do
   case "${project:-}" in ''|'#'*) continue ;; esac
-  [ -n "${envfile:-}" ] && [ -z "${extra:-}" -o "${extra:0:1}" = "#" ] ||
+  [ -n "${envfile:-}" ] && { [ -z "${extra:-}" ] || [ "${extra:0:1}" = "#" ]; } ||
     { echo "$LIST: expected '<compose project> <env file>', got: $project $envfile $extra" >&2; exit 1; }
   case "$envfile" in /*) ;; *) envfile="$HERE/$envfile" ;; esac
   [ -f "$envfile" ] || { echo "$LIST: env file for '$project' not found: $envfile" >&2; exit 1; }
@@ -67,7 +67,7 @@ for i in "${!projects[@]}"; do
     echo "FAILED: $project" >&2
     echo "  deployed:    ${done_list[*]:-none}" >&2
     echo "  not touched: ${projects[*]:$((i + 1))}" >&2
-    echo "  If the release changed the schema, restore $project's pre-deploy backup (docker/restore.sh) before retrying." >&2
+    echo "  Whether $project runs its earlier version again is said above. If the release changed the schema, restore $project's pre-deploy backup (docker/restore.sh) before retrying." >&2
     exit 1
   fi
 done

@@ -1,7 +1,7 @@
 # The single shared reverse proxy for every NOAgenda instance on this host.
 #
 #   cp docker/.env.edge.example docker/.env.edge        # then edit (ports); optional
-#   docker compose -p noagenda-edge -f docker/docker-compose.edge.yml --env-file docker/.env.edge up -d
+#   docker/edge.sh up                                   # and later: docker/edge.sh reload | update
 #
 # It owns the `noagenda-edge` network. Instances (docker-compose.prod.yml) join it and are reached by hostname,
 # configured in docker/sites/*.caddy (see docker/Caddyfile). Start this BEFORE the first instance.
@@ -25,6 +25,9 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     ports:
+      # IPv4 only, on purpose. Docker's network here has no IPv6, so IPv6 visitors would arrive through Docker's own
+      # proxy with one shared private address: they would share a rate limit, and could forge X-Forwarded-For
+      # (private addresses are trusted, see the Caddyfile). So no AAAA record, unless a web server in front has the IPv6.
       # Behind Apache/nginx: BIND_ADDR=127.0.0.1 HTTP_PORT=8080 HTTPS_PORT=8443 (the proxy forwards to 8080).
       - "${BIND_ADDR:-0.0.0.0}:${HTTP_PORT:-80}:80"
       - "${BIND_ADDR:-0.0.0.0}:${HTTPS_PORT:-443}:443"

@@ -354,5 +354,17 @@ jobs:
       - name: Validate production compose file
         run: |
           INSTANCE=app DOMAIN=example.com MYSQL_ROOT_PASSWORD=x MYSQL_PASSWORD=y JWT_SECRET=z SECRETS_KEY=k \
-            docker compose -f docker/docker-compose.prod.yml config -q
+            docker compose -f docker/docker-compose.prod.yml -f docker/docker-compose.build.yml config -q
           docker compose -f docker/docker-compose.edge.yml config -q
+
+  # The real deploy, backup, verify, restore and demo-reset scripts against throwaway stacks and a local registry: rollback,
+  # failed and slow migrations, wrong instance, damaged backups. See docker/tests/deploy-scripts.sh.
+  deploy-scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Shellcheck
+        run: shellcheck -x -S warning docker/*.sh docker/tests/*.sh
+      - name: Deploy, back up, break and restore
+        run: docker/tests/deploy-scripts.sh

@@ -1,0 +1,15 @@
+# Added to docker-compose.prod.yml to build the images from this checkout instead of pulling the ones CI publishes
+# (a machine with 4+ GB; also used by the tests). Back up first: pending migrations run when the backend starts.
+#
+#   docker compose -f docker/docker-compose.prod.yml -f docker/docker-compose.build.yml --env-file docker/.env.production up -d --build
+services:
+  backend:
+    build:
+      context: ../app/backend
+  frontend:
+    build:
+      context: ../app/frontend
+      args:
+        VITE_API_BASE: /api
+        VITE_OPERATOR_NAME: ${OPERATOR_NAME:-}
+        VITE_CONTACT_EMAIL: ${CONTACT_EMAIL:-}

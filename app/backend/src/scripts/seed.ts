@@ -11,8 +11,8 @@
  *   npm run seed                 # no-op if the example users already exist
  *   npm run seed -- --reset      # delete the example users and everything they own, then seed again
  *
- * Needs the migrations applied. Refuses to run with NODE_ENV=production unless ALLOW_DEMO_SEED=true
- * (the demo instance's nightly reset, docker/demo-reset.sh).
+ * Needs the migrations applied. With NODE_ENV=production it runs only on the public demo: DEMO_MODE=true in the running
+ * backend and ALLOW_DEMO_SEED=true for this call (docker/demo-reset.sh). It creates an admin whose password is public.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,7 +20,7 @@ import type { EntityManager } from 'typeorm';
 import { In } from 'typeorm';
 import dataSource from '../data-source';
 import { hashPassword } from '../common/password';
-import { DEMO_PASSWORD, DEMO_USERS } from '../common/demo-users';
+import { DEMO_PASSWORD, DEMO_USERS, seedAllowed } from '../common/demo-users';
 import { User } from '../modules/user/user.entity';
 import { UserRole } from '../modules/user/user-role.enum';
 import { Team } from '../modules/team/team.entity';
@@ -727,8 +727,10 @@ async function seed(m: EntityManager): Promise<{ counts: Record<string, number>;
 }
 
 async function main(): Promise<void> {
-  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true') {
-    console.error('Refusing to seed example data with NODE_ENV=production (set ALLOW_DEMO_SEED=true for the demo).');
+  if (!seedAllowed()) {
+    console.error(
+      'Refusing to seed example data in production: only the demo (DEMO_MODE=true) may, through demo-reset.sh.',
+    );
     process.exit(2);
   }
   const reset = process.argv.slice(2).includes('--reset');

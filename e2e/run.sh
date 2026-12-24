@@ -55,7 +55,7 @@ EDGE_ENV="$WORK/edge.env"
 printf 'HTTP_PORT=%s\nHTTPS_PORT=%s\nSITES_DIR=%s\n' "${HTTP_PORT:-8088}" "$HTTPS_PORT" "$SITES" > "$EDGE_ENV"
 EDGE=(docker compose -p noagenda-e2e-edge -f "$ROOT/docker/docker-compose.edge.yml" --env-file "$EDGE_ENV")
 
-DC=(docker compose -p "$PROJECT" -f "$ROOT/docker/docker-compose.prod.yml" -f "$HERE/docker-compose.e2e.yml" --env-file "$ENV_FILE")
+DC=(docker compose -p "$PROJECT" -f "$ROOT/docker/docker-compose.prod.yml" -f "$ROOT/docker/docker-compose.build.yml" -f "$HERE/docker-compose.e2e.yml" --env-file "$ENV_FILE")
 
 cleanup() {
   status=$?
@@ -68,7 +68,7 @@ cleanup() {
   fi
   if [ "${KEEP:-}" = "1" ]; then
     echo "Stack left running at https://localhost:${HTTPS_PORT} (project $PROJECT). Remove with:"
-    echo "  docker compose -p $PROJECT -f docker/docker-compose.prod.yml -f e2e/docker-compose.e2e.yml --env-file $ENV_FILE down -v --rmi local"
+    echo "  docker compose -p $PROJECT -f docker/docker-compose.prod.yml -f docker/docker-compose.build.yml -f e2e/docker-compose.e2e.yml --env-file $ENV_FILE down -v --rmi local"
     echo "  docker compose -p noagenda-e2e-edge -f docker/docker-compose.edge.yml --env-file $EDGE_ENV down -v"
   else
     "${DC[@]}" down -v --rmi local >/dev/null 2>&1 || true

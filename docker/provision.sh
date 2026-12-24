@@ -7,15 +7,15 @@
 # daemon, because on a server that already hosts other things those are the two steps that can lock you out or break
 # another service. Enable them explicitly once you have read what they do:
 #
-#   --firewall     ufw: deny incoming except your SSH port, 80 and 443. (Docker bypasses ufw for published ports;
+#   --firewall     ufw: deny incoming except your SSH port(s), 80 and 443. (Docker bypasses ufw for published ports;
 #                  the compose file only publishes Caddy, so that is fine.)
-#   --ssh-harden   no password logins; root only with a key. Refuses to run unless a key is already installed.
+#   --ssh-harden   no password logins; root only with a key. Refuses to run unless a key that opens a shell is installed.
 #                  KEEP YOUR CURRENT SESSION OPEN and test a second login before you close it.
 #   --dry-run      print what would be done, change nothing (works without root).
 #
-# What it does: checks KVM + RAM, installs packages (git, curl, ufw, rclone, unattended-upgrades), clears old kernels
-# (a full /boot breaks apt), turns on time sync, adds swap on small servers, installs Docker + the Compose plugin
-# with log rotation, creates the app user and directory, and enables automatic security updates.
+# What it does: checks KVM + RAM, installs packages (git, curl, ufw, rclone, unattended-upgrades), warns
+# about a full /boot (it breaks apt), turns on time sync, adds swap on small servers, installs Docker + the Compose plugin
+# with log rotation, creates the app user, its directory and the backup directory, and enables automatic security updates.
 # It does not touch Apache/nginx, your DNS, or your secrets.
 #
 # Env: APP_USER (default noagenda), APP_DIR (default /opt/noagenda), SWAP_SIZE (default 2G, used when swap < 1 GB),
@@ -94,11 +94,13 @@ run apt-get install -y --no-install-recommends ca-certificates curl gnupg git uf
 
 # ---------------------------------------------------------------------------------------------------------------
 log "3/9 Old kernels and /boot"
-# A full /boot makes kernel upgrades fail half way. autoremove never removes the running kernel.
+# A full /boot makes kernel upgrades fail half way. Nothing is removed here: on a server with other things on it,
+# autoremove can take packages somebody still wants.
 boot_use="$(df --output=pcent /boot 2>/dev/null | tail -1 | tr -dc '0-9' || true)"
 note "/boot is ${boot_use:-?}% full"
-run apt-get autoremove --purge -y
-run apt-get clean
+if [ "${boot_use:-0}" -ge 70 ]; then
+  warn "/boot is filling up. Look at what this would remove, then run it: apt-get autoremove --purge"
+fi
 
 # ---------------------------------------------------------------------------------------------------------------
 log "4/9 Time sync"
@@ -155,7 +157,11 @@ else
   "log-opts": { "max-size": "10m", "max-file": "3" }
 }
 JSON
-  run systemctl restart docker
+  if [ -n "$(docker ps -q 2>/dev/null || true)" ]; then
+    note "containers are running, so Docker is not restarted: new containers rotate their logs after its next restart"
+  else
+    run systemctl restart docker
+  fi
 fi
 run systemctl enable --now docker
 
@@ -169,11 +175,19 @@ fi
 # Note: membership of the docker group is equivalent to root on this machine.
 run usermod -aG docker "$APP_USER"
 run install -d -o "$APP_USER" -g "$APP_USER" "$APP_DIR"
+# docker/backup.sh and deploy.sh write here as the app user, who cannot create it in /var/backups.
+run install -d -m 700 -o "$APP_USER" -g "$APP_USER" /var/backups/noagenda
+
+# usable_keys <file>: the keys that open a shell. Cloud images put root's key there with a forced command that only
+# prints "log in as another user".
+usable_keys() { { grep -E '(^|[[:space:]])(ssh-|ecdsa-|sk-)' "$1" 2>/dev/null || true; } | { grep -vE '^[[:space:]]*#|command=' || true; }; }
+
 # Convenience: if you log in as root with a key today, the same key works for the app user. Adds access only.
-if [ -s /root/.ssh/authorized_keys ] && [ ! -s "/home/${APP_USER}/.ssh/authorized_keys" ]; then
+if [ -n "$(usable_keys /root/.ssh/authorized_keys)" ] && [ ! -s "/home/${APP_USER}/.ssh/authorized_keys" ]; then
   note "copying root's authorized_keys to ${APP_USER}"
   run install -d -m 700 -o "$APP_USER" -g "$APP_USER" "/home/${APP_USER}/.ssh"
-  run install -m 600 -o "$APP_USER" -g "$APP_USER" /root/.ssh/authorized_keys "/home/${APP_USER}/.ssh/authorized_keys"
+  usable_keys /root/.ssh/authorized_keys | write_file "/home/${APP_USER}/.ssh/authorized_keys" 600
+  run chown "$APP_USER:$APP_USER" "/home/${APP_USER}/.ssh/authorized_keys"
 fi
 if [ -n "$REPO_URL" ]; then
   if [ -z "$(ls -A "$APP_DIR" 2>/dev/null || true)" ]; then
@@ -196,27 +210,31 @@ fi
 
 # ---------------------------------------------------------------------------------------------------------------
 log "9/9 Firewall and SSH"
-ssh_port="$(sshd -T 2>/dev/null | awk '/^port / {print $2; exit}' || true)"
-ssh_port="${ssh_port:-22}"
+mapfile -t ssh_ports < <(sshd -T 2>/dev/null | awk '/^port / {print $2}' | sort -un)
+[ "${#ssh_ports[@]}" -gt 0 ] || ssh_ports=(22)
 
 if [ "$DO_FIREWALL" = 1 ]; then
-  note "ufw: deny incoming except SSH (${ssh_port}), 80 and 443"
+  note "ufw: deny incoming except SSH (${ssh_ports[*]}), 80 and 443"
   run ufw default deny incoming
   run ufw default allow outgoing
-  run ufw allow "${ssh_port}/tcp"
+  for port in "${ssh_ports[@]}"; do run ufw allow "${port}/tcp"; done
   run ufw allow 80/tcp
   run ufw allow 443/tcp
   run ufw --force enable
 else
-  note "firewall untouched (re-run with --firewall). SSH is on port ${ssh_port}; if other services on this server need"
+  note "firewall untouched (re-run with --firewall). SSH is on port ${ssh_ports[*]}; if other services on this server need"
   note "other ports (mail, a database...), allow them in ufw first."
 fi
 
 if [ "$DO_SSH" = 1 ]; then
+  # Whoever ran sudo counts too: on cloud images that is the account people log in with.
   have_key=0
-  for f in /root/.ssh/authorized_keys "/home/${APP_USER}/.ssh/authorized_keys"; do [ -s "$f" ] && have_key=1; done
+  for user in root "$APP_USER" "${SUDO_USER:-root}"; do
+    home="$(getent passwd "$user" | cut -d: -f6 || true)"
+    [ -z "$home" ] || [ -z "$(usable_keys "$home/.ssh/authorized_keys")" ] || have_key=1
+  done
   [ "$DRY_RUN" = 1 ] && have_key=1
-  [ "$have_key" = 1 ] || die "no SSH key is installed for root or ${APP_USER}: refusing to disable password logins (you would be locked out)"
+  [ "$have_key" = 1 ] || die "no SSH key that opens a shell is installed for root, ${APP_USER} or ${SUDO_USER:-root}: refusing to disable password logins (you would be locked out)"
   grep -qs '^Include /etc/ssh/sshd_config.d/' /etc/ssh/sshd_config || [ "$DRY_RUN" = 1 ] \
     || die "/etc/ssh/sshd_config has no 'Include /etc/ssh/sshd_config.d/*.conf' line (older distribution)"
   note "ssh: password logins off, root only with a key"
@@ -226,8 +244,14 @@ PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin prohibit-password
 CONF
-  run sshd -t
+  if [ "$DRY_RUN" != 1 ] && ! sshd -t; then
+    rm -f /etc/ssh/sshd_config.d/00-noagenda.conf
+    die "sshd rejects the configuration (see above); the change was taken back"
+  fi
   run systemctl reload ssh
+  if [ "$DRY_RUN" != 1 ] && ! grep -qix 'passwordauthentication no' <<< "$(sshd -T 2>/dev/null)"; then
+    warn "sshd still allows passwords: another setting in /etc/ssh wins (check: sshd -T | grep -i passwordauth)"
+  fi
   note "Open a SECOND terminal and log in with your key before closing this one."
 else
   note "SSH daemon untouched (re-run with --ssh-harden once key login works)"

@@ -2,11 +2,12 @@
 # (docker-compose.edge.yml) reaches it over the `noagenda-edge` network by the aliases <INSTANCE>-backend / -frontend.
 # The database stays on this instance's private network.
 #
-#   docker compose -p noagenda-edge -f docker/docker-compose.edge.yml up -d                  # once per host
+#   docker/edge.sh up                                                                        # once per host
 #   cp docker/.env.production.example docker/.env.production   # then edit
-#   docker compose -f docker/docker-compose.prod.yml --env-file docker/.env.production up -d --build
+#   docker/deploy.sh                                          # pulls the images CI publishes
 #
-# On a small server do not build there: CI publishes the images, and docker/deploy.sh pulls them.
+# This file never builds: a missing image is an error, not a reason to compile on a small server. To build from the
+# checkout instead, add docker-compose.build.yml (see there).
 name: noagenda
 
 # Container logs rotate (3 x 10 MB per service). Without this, Docker keeps them forever and
@@ -58,10 +59,7 @@ services:
     <<: *hardened
     mem_limit: ${BACKEND_MEM_LIMIT:-768m}
     logging: *default-logging
-    # `image` + `build`: a server pulls the prebuilt image (docker/deploy.sh); `up --build` still builds it locally.
     image: ${IMAGE_REPO:-ghcr.io/sinyaweo/noagenda}-backend:${IMAGE_TAG:-latest}
-    build:
-      context: ../app/backend
     restart: unless-stopped
     init: true
     environment:
@@ -93,6 +91,22 @@ services:
       ACCOUNT_DELETION_GRACE_DAYS: ${ACCOUNT_DELETION_GRACE_DAYS:-}
       # Changes per hour an API token may make before it is paused, unless its owner set its own (0 = no default limit).
       TOKEN_CHANGE_LIMIT: ${TOKEN_CHANGE_LIMIT:-}
+      # Optional limits and security settings; empty = the backend's default (see "Configuration reference" in
+      # DEPLOYMENT.md). A setting the backend reads must be listed here, or the env file has no effect: a jest test
+      # (compose-env.spec.ts) compares the two.
+      ACCESS_TOKEN_TTL: ${ACCESS_TOKEN_TTL:-}
+      REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-}
+      MAX_FAILED_LOGINS: ${MAX_FAILED_LOGINS:-}
+      LOCKOUT_MINUTES: ${LOCKOUT_MINUTES:-}
+      ACCOUNT_LOCK_THRESHOLD: ${ACCOUNT_LOCK_THRESHOLD:-}
+      ADMIN_STEP_UP_MINUTES: ${ADMIN_STEP_UP_MINUTES:-}
+      USER_STORAGE_QUOTA_MB: ${USER_STORAGE_QUOTA_MB:-}
+      TRASH_RETENTION_DAYS: ${TRASH_RETENTION_DAYS:-}
+      ACTIVITY_RETENTION_DAYS: ${ACTIVITY_RETENTION_DAYS:-}
+      ACCOUNT_PURGE_INTERVAL_SECONDS: ${ACCOUNT_PURGE_INTERVAL_SECONDS:-}
+      WEBHOOK_ALLOW_PRIVATE: ${WEBHOOK_ALLOW_PRIVATE:-}
+      OIDC_ALLOW_PRIVATE_ISSUERS: ${OIDC_ALLOW_PRIVATE_ISSUERS:-}
+      SECRETS_ROLLBACK_DECRYPT: ${SECRETS_ROLLBACK_DECRYPT:-}
       # Public demo instance only: lists the example users on the login page and blocks password/email/deletion changes.
       DEMO_MODE: ${DEMO_MODE:-}
     volumes:
@@ -110,20 +124,15 @@ services:
     mem_limit: ${FRONTEND_MEM_LIMIT:-512m}
     logging: *default-logging
     image: ${IMAGE_REPO:-ghcr.io/sinyaweo/noagenda}-frontend:${IMAGE_TAG:-latest}
-    build:
-      context: ../app/frontend
-      args:
-        VITE_API_BASE: /api
-        VITE_OPERATOR_NAME: ${OPERATOR_NAME:-}
-        VITE_CONTACT_EMAIL: ${CONTACT_EMAIL:-}
     restart: unless-stopped
     init: true
     environment:
       PORT: 3000
       # adapter-node uses ORIGIN to validate form posts (CSRF) behind the proxy.
       ORIGIN: ${PUBLIC_ORIGIN:-https://${DOMAIN}}
-      # The frontend server asks the API for the instance name (web app manifest) over the internal network.
-      API_INTERNAL_URL: http://backend:3000
+      # The frontend server asks the API for the instance name (web app manifest) by this instance's own
+      # name: plain `backend` is every instance's name on the shared network, so it could be another one's.
+      API_INTERNAL_URL: http://${INSTANCE}-backend:3000
     networks:
       internal:
       edge:

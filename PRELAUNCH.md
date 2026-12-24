@@ -18,7 +18,7 @@ docker/preflight.sh remote https://your.domain           # is the LIVE site corr
 
 - [ ] **Review the code.** The security work has had one reviewer: the agent that wrote it. Read the diff, or have
       someone else read it.
-- [ ] **CI is green** on GitHub (backend, frontend, authz, auth-lifecycle, browser, docker, migrations, hardening), and the
+- [ ] **CI is green** on GitHub (backend, frontend, authz, trash, auth-lifecycle, browser, docker, deploy-scripts, migrations, hardening), and the
       **Release** workflow has published the images to GHCR (see "Prebuilt images" in [DEPLOYMENT.md](DEPLOYMENT.md)).
 - [ ] Decide **who can sign up**. Default is anyone. For a soft launch set `REGISTRATION_INVITE_CODE`
       (share the code with the people you invite) or `REGISTRATION_ENABLED=false`.
@@ -35,7 +35,8 @@ docker/preflight.sh remote https://your.domain           # is the LIVE site corr
 - [ ] **Provisioning**: `sudo docker/provision.sh --dry-run`, then without `--dry-run` (see "Server setup checklist" in
       [DEPLOYMENT.md](DEPLOYMENT.md)). It installs Docker, adds swap, creates the `noagenda` user and enables automatic updates;
       `--firewall` and `--ssh-harden` are opt-in. Several items below are then already done: verify them.
-- [ ] **DNS**: an `A` (and `AAAA` if you have IPv6) record for your domain pointing at the server.
+- [ ] **DNS**: an `A` record for your domain pointing at the server. An `AAAA` record only if Apache/nginx in front answers on IPv6: the
+      shared Caddy is reachable over IPv4 only, and an `AAAA` record would send some visitors nowhere.
 - [ ] **Ports 80/443 already used** by Apache/nginx (e.g. other sites on the same VPS)? Do **not** replace it (PHP apps
       such as Leantime would break). Use the proxy mode: web server terminates HTTPS, the shared Caddy listens on `127.0.0.1:8080`.
       Follow "Behind an existing Apache" in [DEPLOYMENT.md](DEPLOYMENT.md) and tick the **Shared server** items below.
@@ -81,8 +82,8 @@ openssl rand -base64 32    # SECRETS_KEY (each instance gets its own)
     data is readable, see "Encrypt the off-server copy" below), so losing it means those secrets must be re-entered.
     Never just replace it: rotate it (see the table at the end).
   - `OPERATOR_NAME`/`CONTACT_EMAIL` are baked into the frontend image. With CI images, set them as GitHub repository
-    *variables* (same names), re-run the Release workflow, then `docker/deploy.sh`. When building on the server,
-    re-run `up -d --build` instead.
+    *variables* (same names), re-run the Release workflow (on `main`), then `docker/deploy.sh`. When building on the server,
+    build again instead (section 5).
 - [ ] `docker/preflight.sh config docker/.env.production` shows **0 failures**.
 
 ## 3. Email (you)
@@ -120,7 +121,7 @@ Write access under the package's *Manage Actions access*.
 docker/deploy.sh                 # latest; or a tag: docker/deploy.sh <12-char commit sha>
 ```
 
-(Without CI images, build on the server instead: `docker compose -f docker/docker-compose.prod.yml --env-file docker/.env.production up -d --build`.)
+(Without CI images, build on the server instead: `docker compose -f docker/docker-compose.prod.yml -f docker/docker-compose.build.yml --env-file docker/.env.production up -d --build`.)
 
 - [ ] **Shared server:** before touching Apache, check `curl -H 'Host: your.domain' http://127.0.0.1:8080/api/health`
       returns `{"status":"ok"}`; then add the vhost, `certbot --apache -d your.domain`, `apachectl configtest`, reload.
@@ -137,7 +138,8 @@ docker/deploy.sh                 # latest; or a tag: docker/deploy.sh <12-char c
 
 An untested backup is a hope, not a backup.
 
-- [ ] **Schedule it** (`crontab -e`): `15 3 * * * /opt/noagenda/docker/backup.sh /var/backups/noagenda`
+- [ ] **Schedule it** (`crontab -e`): `15 3 * * * /opt/noagenda/docker/backup.sh` (writes to `/var/backups/noagenda`, which `provision.sh` creates).
+      A second instance gets its own line with its `COMPOSE_PROJECT` and `ENV_FILE`; the same minute is fine
 - [ ] **Copy it off the server** (a backup on the same disk dies with the disk). Install rclone, configure a remote, and add
       `BACKUP_RCLONE_REMOTE=<remote>:<bucket>/noagenda` to the cron line: `backup.sh` then copies each backup there itself
       (a failed copy counts as a failed backup). Set retention on the remote (bucket lifecycle rule). A provider snapshot also
@@ -150,7 +152,7 @@ An untested backup is a hope, not a backup.
 - [ ] **Get alerted when backups stop**: create a check at healthchecks.io (or Uptime Kuma) and set
       `BACKUP_PING_URL=https://hc-ping.com/<uuid>` in the cron line. The script pings on success and `/fail` on failure.
 - [ ] **Prove a backup restores**, without touching production:
-      `docker/verify-backup.sh /var/backups/noagenda/db-<latest>.sql.gz` must end with `OK: the backup restores cleanly.`
+      `docker/verify-backup.sh` (the newest backup of every instance) must end with `OK: the backup restores cleanly.`
       Schedule it weekly too: `30 4 * * 0 /opt/noagenda/docker/verify-backup.sh`.
 - [ ] Once, rehearse a **full restore** on a spare machine with `docker/restore.sh` (DB + uploads) and sign in.
 
@@ -159,7 +161,7 @@ An untested backup is a hope, not a backup.
 - [ ] **Uptime monitor** on `https://your.domain/api/health` (UptimeRobot, Better Stack, Uptime Kuma...). It returns 200 only
       when the database answers.
 - [ ] **Disk space alert** (your host's tooling, or a cron'd `df`). Container logs are capped (3 x 10 MB per service);
-      uploads and backups are what grow.
+      old app images are removed by `deploy.sh`; uploads and backups are what grow.
 - [ ] **Certificate expiry**: run `docker/preflight.sh remote https://your.domain` weekly from somewhere else; it fails
       if the certificate has under 14 days left (Caddy or certbot renews automatically, this catches it when it silently cannot). On a shared server check
       all your hostnames, not only the new one.
@@ -179,8 +181,10 @@ An untested backup is a hope, not a backup.
 
 | Task | How |
 |---|---|
-| Update the app | `git pull`, then `docker/deploy.sh` (takes a backup, pulls the CI images, restarts, checks `/health`; migrations run on start; with several instances, `docker/deploy-all.sh` does each one in turn). Building on the server instead: back up, then `docker compose -f docker/docker-compose.prod.yml --env-file docker/.env.production up -d --build` |
-| Roll back a bad release | `docker/deploy.sh <previous-tag>` (it also rolls back by itself if the new version is not healthy). If the release changed the schema, restore the pre-deploy backup with `docker/restore.sh` too. Do not use `migration:revert` on live data |
+| Update the app | `git pull`, then `docker/deploy.sh` (pulls the CI images, takes a backup, runs the migrations, restarts, checks that backend and web UI are healthy; with several instances, `docker/deploy-all.sh` does each one in turn). Building on the server instead: back up, then the build command from section 5 |
+| Update Caddy and MariaDB | Monthly: `docker/edge.sh update`, and `UPDATE_DB=1 docker/deploy.sh <tag>` |
+| Change a site file or the Caddyfile | `docker/edge.sh reload` |
+| Roll back a bad release | `docker/deploy.sh <previous-tag>` (it also rolls back by itself if the new version is not healthy). If the release changed the schema, restore the pre-deploy backup with `docker/restore.sh` too; `deploy.sh` prints the command. Do not use `migration:revert` on live data |
 | See logs | `docker compose -f docker/docker-compose.prod.yml --env-file docker/.env.production logs -f backend` |
 | Someone is locked out | The lock lasts 15 minutes, or they can reset their password (that clears it) |
 | Make/unmake an admin | `... exec backend node dist/scripts/promote-admin.js <username>` (`--demote <username>`) |

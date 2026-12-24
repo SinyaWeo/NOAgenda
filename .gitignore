@@ -13,3 +13,4 @@ docker/sites/*.caddy
 findings
 # Per-host instance list for docker/deploy-all.sh; only the example is committed
 docker/instances
+__pycache__/

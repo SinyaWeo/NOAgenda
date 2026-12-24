@@ -86,7 +86,7 @@ npm run seed             # 10 example users (1 admin, 3 team managers, 6 members
 npm run seed -- --reset  # wipe and re-seed
 ```
 
-The seeder refuses to run when `NODE_ENV=production`, unless `ALLOW_DEMO_SEED=true` is set. That is how a public demo
+The seeder refuses to run when `NODE_ENV=production`, unless the backend runs with `DEMO_MODE=true` and `ALLOW_DEMO_SEED=true` is given. That is how a public demo
 instance resets itself; see "Several instances on one host" in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ### Database changes
@@ -117,7 +117,7 @@ The production stack is one shared Caddy (HTTPS, routes by hostname) in front of
 builds the images and publishes them to GitHub Container Registry; the server only pulls them:
 
 ```bash
-docker compose -f docker/docker-compose.edge.yml up -d       # the shared Caddy, once per host
+docker/edge.sh up                                           # the shared Caddy, once per host
 cp docker/.env.production.example docker/.env.production   # then edit: domain, instance name, secrets
 # add docker/sites/<instance>.caddy, see DEPLOYMENT.md
 docker/deploy.sh

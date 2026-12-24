@@ -12,6 +12,8 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
+# shellcheck source-path=SCRIPTDIR source=lib.sh
+. "$HERE/lib.sh"
 MODE="${1:-}"; shift || true
 fails=0; warns=0
 pass() { printf '  \033[32mPASS\033[0m  %s\n' "$1"; }
@@ -25,7 +27,21 @@ check_config() {
   section "Configuration: $file"
   if [ ! -f "$file" ]; then fail "file not found (copy docker/.env.production.example and fill it in)"; return; fi
 
-  val() { grep -E "^$1=" "$file" | tail -1 | cut -d= -f2- | sed -E 's/^["'"'"']|["'"'"']$//g'; }
+  val() { env_val "$file" "$1"; } # as docker compose reads it
+
+  # What compose makes of the file is not always what it looks like.
+  local line key bad_lines=0
+  while IFS= read -r line; do
+    key="${line%%=*}"; key="${key#export }"
+    case "$(val "$key")" in "#"*)
+      fail "$key is set to the comment behind it: put the value there, or remove the line"; bad_lines=1 ;;
+    esac
+    case "${line#*=}" in
+      \'*) ;; # single quotes: taken literally
+      *'$'*) fail "$key contains a \$, which docker compose replaces: put the value in single quotes"; bad_lines=1 ;;
+    esac
+  done < <(grep -E '^(export +)?[A-Za-z_][A-Za-z0-9_]*=' "$file")
+  [ "$bad_lines" = 1 ] || pass "every value reaches the containers as written"
   weak() { case "${1,,}" in ""|change_me*|changeme*|password*|secret*|example*|test*|admin*|1234*) return 0;; *) return 1;; esac; }
 
   local perm; perm="$(stat -c %a "$file" 2>/dev/null || echo 000)"
@@ -80,8 +96,8 @@ check_config() {
     case "$other" in *.example) continue ;; esac
     grep -qE '^INSTANCE=' "$other" || continue   # not an instance env file (.env.edge, ...)
     shared=""
-    [ -n "$(val JWT_SECRET)" ] && [ "$(val JWT_SECRET)" = "$(grep -E '^JWT_SECRET=' "$other" | tail -1 | cut -d= -f2-)" ] && shared="JWT_SECRET"
-    theirs="$(grep -E '^SECRETS_KEY=' "$other" | tail -1 | cut -d= -f2- | tr -d ' "'"'"'')"
+    [ -n "$(val JWT_SECRET)" ] && [ "$(val JWT_SECRET)" = "$(env_val "$other" JWT_SECRET)" ] && shared="JWT_SECRET"
+    theirs="$(env_val "$other" SECRETS_KEY | tr -d ' ')"
     for mine in $(val SECRETS_KEY | tr -d ' ' | tr ',' ' '); do
       case ",$theirs," in *",$mine,"*) shared="${shared:+$shared and }SECRETS_KEY" ; break ;; esac
     done
@@ -109,7 +125,10 @@ check_config() {
   [ "$(val REQUIRE_TERMS_ACCEPTANCE)" = "true" ] && pass "terms acceptance is enforced by the API" || warn "REQUIRE_TERMS_ACCEPTANCE is not 'true' (the UI asks, but the API would accept registrations without it)"
 
   if [ "$(val REGISTRATION_ENABLED)" = "false" ]; then pass "registration is closed"
-  elif [ -n "$(val REGISTRATION_INVITE_CODE)" ]; then pass "registration requires an invite code"
+  elif [ -n "$(val REGISTRATION_INVITE_CODE)" ]; then
+    v="$(val REGISTRATION_INVITE_CODE)"
+    if [ "${#v}" -ge 12 ] && [[ "$v" != "#"* ]]; then pass "registration requires an invite code"
+    else fail "REGISTRATION_INVITE_CODE can be guessed (use 'openssl rand -hex 12')"; fi
   else warn "registration is open to anyone who finds the site (set REGISTRATION_INVITE_CODE for an invite-only soft launch)"; fi
 
   local po; po="$(val PUBLIC_ORIGIN)"
@@ -157,24 +176,24 @@ check_remote() {
   [ -n "$(h referrer-policy)" ] && pass "Referrer-Policy present" || warn "no Referrer-Policy header"
 
   ahdrs="$(C -D - -o /dev/null "$base/api/health" | tr -d '\r')"
-  echo "$ahdrs" | grep -qi '^x-powered-by' && fail "API leaks X-Powered-By" || pass "API does not advertise its framework"
+  grep -qi '^x-powered-by' <<< "$ahdrs" && fail "API leaks X-Powered-By" || pass "API does not advertise its framework"
   [ "$(C "$base/api/health")" = '{"status":"ok"}' ] && pass "/api/health is ok (database reachable)" || fail "/api/health is not ok"
   # (/api/health is deliberately exempt from throttling, so probe a normal endpoint)
-  C -D - -o /dev/null "$base/api/auth/config" | tr -d '\r' | grep -qi '^x-ratelimit-limit' && pass "rate limiting is active" || warn "no rate-limit headers seen on the API"
+  grep -qi '^x-ratelimit-limit' <<< "$(C -D - -o /dev/null "$base/api/auth/config" | tr -d '\r')" && pass "rate limiting is active" || warn "no rate-limit headers seen on the API"
   [ "$(C -o /dev/null -w '%{http_code}' "$base/api/users/me")" = "401" ] && pass "API rejects unauthenticated requests" || fail "/api/users/me did not answer 401 without a token"
   [ "$(C -o /dev/null -w '%{http_code}' "$base/api/uploads/anything.txt")" = "404" ] && pass "uploaded files are not served publicly" || fail "/api/uploads/... is reachable"
-  C "$base/robots.txt" | grep -qi 'disallow: /' && pass "robots.txt keeps crawlers out" || warn "robots.txt does not disallow crawling"
+  grep -qi 'disallow: /' <<< "$(C "$base/robots.txt")" && pass "robots.txt keeps crawlers out" || warn "robots.txt does not disallow crawling"
 
   cfg="$(C "$base/api/auth/config")"
-  echo "$cfg" | grep -q '"emailVerificationRequired":true' && pass "email verification is required" || warn "email verification is NOT required (SMTP missing, or turned off)"
-  echo "$cfg" | grep -q '"registrationEnabled":false' && pass "registration is closed" || { echo "$cfg" | grep -q '"inviteRequired":true' && pass "registration requires an invite code" || warn "registration is open to anyone"; }
-  echo "$cfg" | grep -q '"termsAcceptanceRequired":true' && pass "terms acceptance is enforced by the API" || warn "terms acceptance is not enforced by the API"
+  grep -q '"emailVerificationRequired":true' <<< "$cfg" && pass "email verification is required" || warn "email verification is NOT required (SMTP missing, or turned off)"
+  grep -q '"registrationEnabled":false' <<< "$cfg" && pass "registration is closed" || { grep -q '"inviteRequired":true' <<< "$cfg" && pass "registration requires an invite code" || warn "registration is open to anyone"; }
+  grep -q '"termsAcceptanceRequired":true' <<< "$cfg" && pass "terms acceptance is enforced by the API" || warn "terms acceptance is not enforced by the API"
 
   terms="$(C "$base/terms")"
-  echo "$terms" | grep -q 'Template, not yet configured' && fail "the Terms page still shows the 'template, not yet configured' banner" || pass "legal pages are configured (no template banner)"
-  echo "$terms" | grep -q '\[Operator name and address\]' && fail "the Terms page still contains the operator placeholder" || true
+  grep -q 'Template, not yet configured' <<< "$terms" && fail "the Terms page still shows the 'template, not yet configured' banner" || pass "legal pages are configured (no template banner)"
+  grep -q '\[Operator name and address\]' <<< "$terms" && fail "the Terms page still contains the operator placeholder" || true
   priv="$(C "$base/privacy")"
-  echo "$priv" | grep -qE '\[(14|30|16|hosting provider[^]]*|email provider[^]]*|Operator[^]]*)\]' && warn "the Privacy page still contains [bracketed] placeholders to complete"
+  grep -qE '\[(14|30|16|hosting provider[^]]*|email provider[^]]*|Operator[^]]*)\]' <<< "$priv" && warn "the Privacy page still contains [bracketed] placeholders to complete"
 
   # Internal services must not be reachable from outside
   for p in 3306 3000 8080; do

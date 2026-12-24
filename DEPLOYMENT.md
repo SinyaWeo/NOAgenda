@@ -35,25 +35,28 @@ git clone <repo> /opt/noagenda && cd /opt/noagenda
 
 # 1. The shared proxy, once per host (skip the edit when Caddy may own ports 80/443)
 cp docker/.env.edge.example docker/.env.edge && chmod 600 docker/.env.edge     # behind Apache: see the comments in it
-docker compose -f docker/docker-compose.edge.yml --env-file docker/.env.edge up -d
+docker/edge.sh up
 
 # 2. The instance
-cp docker/.env.production.example docker/.env.production
+cp docker/.env.production.example docker/.env.production && chmod 600 docker/.env.production
 $EDITOR docker/.env.production      # DOMAIN, INSTANCE + the four secrets (see comments in the file)
-chmod 600 docker/.env.production
+docker/preflight.sh config docker/.env.production
 
 # 3. Tell Caddy which hostname belongs to it (file name = INSTANCE; see docker/sites/example.caddy.example)
 printf '%s {\n\timport noagenda %s\n}\n' "$DOMAIN" "$INSTANCE" > docker/sites/$INSTANCE.caddy
-docker compose -f docker/docker-compose.edge.yml exec caddy caddy reload --config /etc/caddy/Caddyfile
+docker/edge.sh reload
+
+# 4. Where backups go (provision.sh has already made it)
+sudo install -d -m 700 -o "$USER" /var/backups/noagenda
 
 docker/deploy.sh                    # pulls the prebuilt images from GHCR (see "Updating" below)
 ```
 (Set `DOMAIN` / `INSTANCE` in your shell first, or write the site file by hand. Behind Apache the site address is
 `http://<domain>`, not the bare domain.)
 No CI images yet, or a big enough server? Build locally instead:
-`docker compose -f docker/docker-compose.prod.yml --env-file docker/.env.production up -d --build`.
+`docker compose -f docker/docker-compose.prod.yml -f docker/docker-compose.build.yml --env-file docker/.env.production up -d --build`.
 
-The database schema is created automatically on first start (TypeORM migrations run at boot in production).
+The database schema is created automatically (`deploy.sh` runs the TypeORM migrations; so does the backend when it starts).
 Check: `https://<DOMAIN>/api/health` returns `{"status":"ok"}`.
 
 ### Configure email (recommended, needed for password reset)
@@ -219,13 +222,14 @@ http://app.example.net {      # no http:// when Caddy does HTTPS itself
 	import noagenda app       # = INSTANCE
 }
 ```
-then reload Caddy (`docker compose -f docker/docker-compose.edge.yml exec caddy caddy reload --config /etc/caddy/Caddyfile`).
+then load it with `docker/edge.sh reload`.
 Behind Apache, give every hostname its own vhost and certificate (see the Apache example above); all of them proxy to the same
 `127.0.0.1:8080`. Deploy each instance with
-`COMPOSE_PROJECT=noagenda-app ENV_FILE=/opt/noagenda/docker/app.env docker/deploy.sh`. The same `COMPOSE_PROJECT` and `ENV_FILE` variables work
-for `docker/backup.sh`. To deploy all instances in one go, list them in `docker/instances` (copy `docker/instances.example`: one
+`COMPOSE_PROJECT=noagenda-app ENV_FILE=/opt/noagenda/docker/app.env docker/deploy.sh`. The same `COMPOSE_PROJECT` and `ENV_FILE` variables
+choose the instance for `backup.sh`, `restore.sh` and `demo-reset.sh`. The scripts refuse when the two do not belong together (say, a forgotten
+`COMPOSE_PROJECT`), and take turns when several run at once. To deploy all instances in one go, list them in `docker/instances` (copy `docker/instances.example`: one
 `<compose project> <env file>` per line) and run `docker/deploy-all.sh [<12-char commit sha>]` (`--dry-run` shows what it would
-do). Each instance runs its own pending migrations when its backend starts, so this migrates every database. The script checks
+do). Deploying an instance runs its pending migrations, so this migrates every database. The script checks
 the list first, deploys one instance after another, and stops at the first failure, telling you which instances are done and
 which were not touched; if the release changed the schema, restore the failed instance's pre-deploy backup before retrying.
 Pass the same sha to every instance so they all end up on one version. Any other site on the host (for example static pages on the bare domain) is just another vhost.
@@ -247,15 +251,15 @@ For a demo that visitors can try without signing up, add to its env file:
 - `REGISTRATION_ENABLED=false` and an empty `SMTP_HOST`.
 
 `docker/demo-reset.sh` re-creates the example data (`seed --reset`) and clears uploads. It refuses to run unless
-`DEMO_MODE=true` is set in the env file. Run it once after the first deploy to create the users, then schedule it, e.g. nightly:
-`0 0 * * * ENV_FILE=/opt/noagenda/docker/demo.env COMPOSE_PROJECT=noagenda-demo /opt/noagenda/docker/demo-reset.sh >> /var/log/noagenda-demo-reset.log 2>&1`
+`DEMO_MODE=true` is set in the env file and in the running backend, and both are the same instance. Run it once after the first deploy to create the users, then schedule it, e.g. nightly:
+`0 0 * * * ENV_FILE=/opt/noagenda/docker/demo.env COMPOSE_PROJECT=noagenda-demo /opt/noagenda/docker/demo-reset.sh >> $HOME/noagenda-demo-reset.log 2>&1`
 (`COMPOSE_PROJECT` defaults to `noagenda-demo`; set it to match the project name your demo stack was started with.)
 Never set `DEMO_MODE=true` on an instance with real data.
 
 ## Server setup checklist (small VPS)
 `docker/provision.sh` does most of this on a Debian or Ubuntu server (run `sudo docker/provision.sh --dry-run` first to see
-what it would do): KVM and RAM check, packages, old kernels, time sync, swap, Docker with log rotation, the `noagenda` user and
-`/opt/noagenda`, automatic updates. The two risky steps are opt-in: `--firewall` (ufw) and `--ssh-harden` (key-only logins; keep your
+what it would do): KVM and RAM check, packages, a warning when `/boot` is nearly full, time sync, swap, Docker with log rotation, the `noagenda` user and
+`/opt/noagenda`, the backup directory, automatic updates. The two risky steps are opt-in: `--firewall` (ufw) and `--ssh-harden` (key-only logins; keep your
 session open and test a second login). It never touches Apache/nginx. The list below is what it covers, plus what you still do by hand.
 Done once, before the first deployment:
 - **Virtualisation must be KVM**: `systemd-detect-virt` prints `kvm` (Docker misbehaves on OpenVZ/LXC).
@@ -277,22 +281,40 @@ GHCR tagged with the commit SHA and `latest`. The server only pulls them:
 git pull
 docker/deploy.sh                  # latest; or a tag: docker/deploy.sh 1a2b3c4d5e6f
 ```
-`deploy.sh` takes a backup (if the stack is running), pulls the images, restarts, waits for `/health`, and if the new version is
-not healthy it starts the previous tag again. The tag is kept as `IMAGE_TAG` in `docker/.env.production`. Rolling back = run it with an
-older tag; migrations only go forward, so after a schema change restore the pre-deploy backup as well.
+`deploy.sh` works in steps, so that a bad release costs as little as possible:
+1. It pulls the images. A tag that does not exist ends here, with nothing changed.
+2. It backs up (if the database has any data), then checks that the new image starts and which migrations are pending. An image that cannot start ends here,
+   while the old version keeps serving.
+3. If there are migrations, it stops the backend and runs them, however long they take. A release without migrations skips this.
+4. It starts the new version and waits until the health checks of the backend **and** the web UI pass (`HEALTH_TIMEOUT`, 180 s).
+
+If step 3 or 4 fails, it starts the images that ran before, checks that they are healthy, and says so. This also works for
+`latest`: those images are kept under the local tag `previous-<INSTANCE>`. The tag in use is stored as `IMAGE_TAG` in the env file.
+Migrations only go forward: when the release had any, the script prints the `restore.sh` command with the pre-deploy backup. Run
+it if the old version misbehaves with the changed schema, and before retrying a release whose migration failed half way.
+To go back later, run `deploy.sh` with an older tag (and restore if the schema changed in between). Images of older commits that nothing uses are deleted.
+
+**The other two images** (do this every month or so; they get security fixes too):
+```bash
+docker/edge.sh update                     # Caddy
+UPDATE_DB=1 docker/deploy.sh <tag>        # MariaDB, together with a deploy (the backup is taken first)
+```
+When an update changes `docker/Caddyfile`, `deploy.sh` reminds you to run `docker/edge.sh reload`. (`caddy reload` alone would keep the old
+file: git replaces it, and the running container still sees the one it was started with.)
 
 One-time setup: make the GHCR packages public, or `docker login ghcr.io` on the server with a token that has `read:packages`.
 If the Release workflow fails with `denied` on push, the package already exists without this repository linked: open it in GitHub
 (Packages > Package settings > *Manage Actions access*) and add the repository with the **Write** role, or delete the stale package.
-The workflow labels new images with the repository (`org.opencontainers.image.source`), which links a fresh package automatically.
+The workflow publishes only commits of `main` that passed CI (also when you start it by hand, on `main`), and never moves `latest` or the
+automatic deploy back to an older commit. It labels new images with the repository (`org.opencontainers.image.source`), which links a fresh package automatically.
 `OPERATOR_NAME`/`CONTACT_EMAIL` are baked into the frontend image, so for CI set them as repository *variables* (same names).
 To deploy automatically from CI, set the variable `DEPLOY_ENABLED=true` and the secrets `DEPLOY_HOST`, `DEPLOY_USER`,
 `DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS` (`ssh-keyscan <host>`); the `deploy` job then runs `git pull` and `docker/deploy.sh <sha>` over SSH.
 
 ### Building on the server
 ```bash
-git pull
-docker compose -f docker/docker-compose.prod.yml --env-file docker/.env.production up -d --build
+docker/backup.sh && git pull
+docker compose -f docker/docker-compose.prod.yml -f docker/docker-compose.build.yml --env-file docker/.env.production up -d --build
 ```
 Fine on a machine with 4+ GB and spare CPU. Pending migrations run on startup either way. **Take a backup first** (below).
 
@@ -306,16 +328,23 @@ Review and commit the generated file. Local development still auto-syncs (`NODE_
 
 ## Backups and restore
 ```bash
-docker/backup.sh /var/backups/noagenda          # DB dump + uploads, keeps 14 days (KEEP_DAYS)
+docker/backup.sh          # DB dump + uploads into /var/backups/noagenda, keeps 14 days (KEEP_DAYS)
 ```
-Schedule it, e.g. `15 3 * * * /opt/noagenda/docker/backup.sh /var/backups/noagenda`, and copy the
+The files are `db-<INSTANCE>-<time>.sql.gz` and `uploads-<INSTANCE>-<time>.tar.gz`, so several instances can share the directory (`BACKUP_DIR`
+or the first argument changes it). It must exist and belong to the user that runs the scripts:
+`sudo install -d -m 700 -o <user> /var/backups/noagenda`.
+Schedule it, e.g. `15 3 * * * /opt/noagenda/docker/backup.sh` (for each instance, with its `COMPOSE_PROJECT` and `ENV_FILE`), and copy the
 directory off the server. To do that automatically, install [rclone](https://rclone.org), configure a remote (S3, Backblaze B2,
 a Hetzner Storage Box...) and run the script with `BACKUP_RCLONE_REMOTE=<remote>:<bucket>/noagenda`: each backup is then
 copied there (a failure counts as a failed backup and pings `BACKUP_PING_URL/fail`). Set the retention on the remote side
 (e.g. a bucket lifecycle rule); `KEEP_DAYS` only prunes local files. Restore (**replaces current data**):
 ```bash
-docker/restore.sh /var/backups/noagenda/db-<ts>.sql.gz /var/backups/noagenda/uploads-<ts>.tar.gz
+docker/restore.sh /var/backups/noagenda/db-app-<ts>.sql.gz /var/backups/noagenda/uploads-app-<ts>.tar.gz
 ```
+It checks both files first, asks you to type the instance's name, backs up the current state, and puts that back if the restore fails half way
+(`SKIP_BACKUP=1` when the current database is too broken for that). The database is emptied before loading, so nothing a
+newer release added stays behind. A backup named after another instance needs `OTHER_INSTANCE=1`.
+`docker/verify-backup.sh` proves that the newest backup of every instance can be restored, in a throwaway container; run it weekly from cron.
 Test a restore on a scratch machine before you need it.
 
 ### Encrypting the off-server copy
@@ -339,8 +368,8 @@ Then use it in the cron line: `BACKUP_RCLONE_REMOTE=noagenda-crypt:`. Check it: 
 backup names, `rclone ls b2:my-bucket/noagenda` only scrambled ones. Restore by copying the files back through the
 crypt remote first, then run `restore.sh` as usual:
 ```bash
-rclone copy noagenda-crypt:db-<ts>.sql.gz /tmp/restore/
-rclone copy noagenda-crypt:uploads-<ts>.tar.gz /tmp/restore/
+rclone copy noagenda-crypt:db-app-<ts>.sql.gz /tmp/restore/
+rclone copy noagenda-crypt:uploads-app-<ts>.tar.gz /tmp/restore/
 ```
 **Keep the two crypt passwords** (or the whole `rclone.conf`; it stores them only obscured, not encrypted) in the
 password manager together with the env file, never in the bucket. Without them the off-server backups cannot be read
@@ -395,8 +424,8 @@ and again right before each delivery, redirects are not followed, and `WEBHOOK_A
 The app ships `/terms` and `/privacy` pages and a required "I agree" box on registration (the acceptance time
 is stored on the user). The texts are **templates written for what this app actually does**: they are not legal
 advice, so have them reviewed before you accept real users.
-- Set `OPERATOR_NAME` and `CONTACT_EMAIL` in `docker/.env.production` (baked in at build time: re-run
-  `up -d --build`). Until both are set the pages show a yellow "template, not yet configured" banner.
+- Set `OPERATOR_NAME` and `CONTACT_EMAIL` in `docker/.env.production` when you build on the server, or as GitHub repository variables for CI's
+  images (they are baked in at build time). Until both are set the pages show a yellow "template, not yet configured" banner.
 - Complete the `[bracketed]` placeholders in `app/frontend/src/routes/{terms,privacy}/+page.svelte` (hosting and email
   providers, retention periods, minimum age, governing law).
 - `REQUIRE_TERMS_ACCEPTANCE=true` makes the API refuse registrations that do not send `acceptTerms: true`
@@ -556,31 +585,37 @@ advice, so have them reviewed before you accept real users.
 | `JWT_SECRET` | `.env.production` | Required, **>= 32 chars** (backend refuses to start otherwise) |
 | `SECRETS_KEY` | `.env.production` | Required in production: `openssl rand -base64 32`. Encrypts secrets stored in the database; comma-separated list during a rotation, newest first. Not in backups: keep a copy apart (see "Secrets at rest") |
 | `PUBLIC_ORIGIN` | optional | Only for a non-default origin, e.g. a non-standard port |
-| `API_INTERNAL_URL` | frontend (compose sets it) | How the frontend server reaches the API for the installable app's name (`/manifest.webmanifest`). Compose sets `http://backend:3000`; default `http://localhost:3000` |
+| `API_INTERNAL_URL` | frontend (compose sets it) | How the frontend server reaches the API for the installable app's name (`/manifest.webmanifest`). Compose sets `http://<INSTANCE>-backend:3000`; default `http://localhost:3000` |
 | `DB_SYNCHRONIZE` / `DB_MIGRATIONS_RUN` | backend | Defaults: sync off + migrations on in production |
 | `TRUST_PROXY` | `.env.production` | Reverse-proxy hops in front of the backend so rate limits see real client IPs. Default 1 (Caddy); use 2 for Apache -> Caddy |
-| `BIND_ADDR`, `HTTP_PORT`, `HTTPS_PORT` | `.env.edge` | Where the shared Caddy publishes. Defaults `0.0.0.0` / 80 / 443; proxy mode: `127.0.0.1` / 8080 / 8443 |
+| `BIND_ADDR`, `HTTP_PORT`, `HTTPS_PORT` | `.env.edge` | Where the shared Caddy publishes. Defaults `0.0.0.0` / 80 / 443, IPv4 only (so no `AAAA` record, unless a web server in front has the IPv6); proxy mode: `127.0.0.1` / 8080 / 8443 |
 | `SITES_DIR` | `.env.edge` | Directory with the `*.caddy` site files (default `docker/sites`) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | `.env.production` | Outgoing mail (see above) |
 | `REQUIRE_EMAIL_VERIFICATION` | `.env.production` | Default: on if `SMTP_HOST` is set |
-| `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL_DAYS` | backend | Defaults `15m` / `30` |
-| `MAX_FAILED_LOGINS`, `LOCKOUT_MINUTES` | backend | Failures per address+account before that address is locked, and the lock length. Defaults `5` / `15` |
-| `ACCOUNT_LOCK_THRESHOLD` | backend | Failures across all addresses before the account itself is locked (default `20`) |
-| `ADMIN_STEP_UP_MINUTES` | backend | How long a password re-entry allows admin changes from that session (default `15`) |
-| `ACCOUNT_DELETION_GRACE_DAYS` | backend | Days between a deletion request and the account being purged (default `7`) |
-| `COMPOSE_PROJECT` | environment of `deploy.sh`, `backup.sh` | Compose project name when several instances share a host (see above) |
+| `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL_DAYS` | `.env.production` | Defaults `15m` / `30` |
+| `MAX_FAILED_LOGINS`, `LOCKOUT_MINUTES` | `.env.production` | Failures per address+account before that address is locked, and the lock length. Defaults `5` / `15` |
+| `ACCOUNT_LOCK_THRESHOLD` | `.env.production` | Failures across all addresses before the account itself is locked (default `20`) |
+| `ADMIN_STEP_UP_MINUTES` | `.env.production` | How long a password re-entry allows admin changes from that session (default `15`) |
+| `ACCOUNT_DELETION_GRACE_DAYS` | `.env.production` | Days between a deletion request and the account being purged (default `7`) |
+| `ACCOUNT_PURGE_INTERVAL_SECONDS` | `.env.production` | How often due accounts are purged (default `3600`) |
+| `TRASH_RETENTION_DAYS` | `.env.production` | Days until trashed projects, tasks and ideas are deleted for good (default `30`) |
+| `ACTIVITY_RETENTION_DAYS` | `.env.production` | Days the activity log is kept (default `365`) |
+| `SECRETS_ROLLBACK_DECRYPT` | `.env.production` | Only for reverting the encryption migrations: `true` writes the secrets back in plain text (see "Secrets at rest") |
+| `COMPOSE_PROJECT`, `ENV_FILE` | environment of the `docker/*.sh` scripts | Compose project and env file when several instances share a host (see above) |
 | `DEMO_MODE` | demo instance only | `true` lists the example users on the login page and disables password, email and account-deletion changes. Never on an instance with real data |
-| `ALLOW_DEMO_SEED` | environment of `demo-reset.sh` | `true` lets `seed.js` run with `NODE_ENV=production` (set by `docker/demo-reset.sh`) |
-| `USER_STORAGE_QUOTA_MB` | backend | Attachment storage per user (default `200`) |
+| `ALLOW_DEMO_SEED` | set by `demo-reset.sh` | `true` lets `seed.js` run with `NODE_ENV=production`, on an instance with `DEMO_MODE=true` only |
+| `USER_STORAGE_QUOTA_MB` | `.env.production` | Attachment storage per user (default `200`) |
 | `TOKEN_CHANGE_LIMIT` | `.env.production` | Changes per hour an API token may make before it is paused, unless its owner set its own (default `100`; `0` = no default limit) |
-| `WEBHOOK_ALLOW_PRIVATE` | backend | `true` allows webhook and chat-webhook URLs that point at internal addresses (default off) |
-| `OIDC_ALLOW_PRIVATE_ISSUERS` | backend | `true` allows single sign-on providers on internal addresses, e.g. a Keycloak on the LAN (default off; https is required either way) |
+| `WEBHOOK_ALLOW_PRIVATE` | `.env.production` | `true` allows webhook and chat-webhook URLs that point at internal addresses (default off) |
+| `OIDC_ALLOW_PRIVATE_ISSUERS` | `.env.production` | `true` allows single sign-on providers on internal addresses, e.g. a Keycloak on the LAN (default off; https is required either way) |
 | `BACKEND_MEM_LIMIT`, `FRONTEND_MEM_LIMIT` | `.env.production` | Container memory caps (defaults `768m` / `512m`) |
 | `CADDY_MEM_LIMIT` | `.env.edge` | Memory cap of the shared Caddy (default `256m`) |
 | `IMAGE_REPO`, `IMAGE_TAG` | `.env.production` | Image name prefix (default `ghcr.io/sinyaweo/noagenda`) and tag (default `latest`; `docker/deploy.sh` manages the tag) |
 | `MARIADB_BUFFER_POOL` | `.env.production` | InnoDB buffer pool size (default `256M`; `128M` on a 1 GB server) |
+| `BACKUP_DIR` | environment of the `docker/*.sh` scripts | Where backups are written and looked for (default `/var/backups/noagenda`) |
+| `HEALTH_TIMEOUT`, `UPDATE_DB` | environment of `deploy.sh` | Seconds to wait for the new version (default `180`); `1` also updates the MariaDB image |
 | `BACKUP_RCLONE_REMOTE` | environment of `backup.sh` | rclone destination for an off-server copy of each backup |
-| `REGISTRATION_INVITE_CODE` / `REGISTRATION_ENABLED=false` | `.env.production` | Soft launch: require an invite code to sign up, or close sign-ups entirely (existing users unaffected) |
+| `REGISTRATION_INVITE_CODE`, `REGISTRATION_ENABLED` | `.env.production` | Soft launch: require an invite code to sign up, or (`false`) close sign-ups entirely (existing users unaffected) |
 | `OPERATOR_NAME`, `CONTACT_EMAIL`, `REQUIRE_TERMS_ACCEPTANCE` | `.env.production` | Legal pages and consent (see above) |
 | `BACKUP_PING_URL` | environment of `backup.sh` | Dead-man's-switch URL pinged after each backup (`/fail` on failure) |
 
@@ -610,6 +645,9 @@ Copy `app/backend/.env.example` and `app/frontend/.env.example` first.
 - `app/backend/scripts/validation-account-smoke.py` — input validation, error handling, data export, and the full
   account purge (including that other users' data is untouched). Needs `LOGIN_RATE_LIMIT=100`,
   `DELETION_REQUEST_LIMIT=100` (default 5 per hour per IP), `ACCOUNT_PURGE_INTERVAL_SECONDS=3` and a way to run SQL (see the file header).
+- `docker/tests/deploy-scripts.sh` — the `docker/*.sh` scripts against throwaway instances: deploy and rollback, slow and failing
+  migrations, backup, verify, restore (also when it breaks half way), wrong-instance refusals, the demo reset, the proxy. Refuses to run on a
+  host with real instances.
 - `e2e/run.sh` — real-browser test (Chromium) of the production Docker stack, including single sign-on against a mock
   OpenID Connect provider (`e2e/mock-idp/`, test only); see `e2e/README.md`. It builds and tears down its own
   isolated stack, so it never touches a real deployment. CI runs it on every push.
@@ -619,8 +657,7 @@ Copy `app/backend/.env.example` and `app/frontend/.env.example` first.
 - The UI is available in **English and Czech** (see `app/frontend/src/lib/i18n/README.md`). Terms and Privacy texts are templates
   in English that the operator must replace with their own reviewed text. Server validation messages are translated when they
   are one of the common ones; anything else is shown in English.
-- A project's owner deleting their account deletes the project for everyone in it, and teams they own are deleted too (ownership transfer is not built). Deletion is scheduled with a grace period (`ACCOUNT_DELETION_GRACE_DAYS`, default 7), so there is time to cancel.
-- Webhook secrets are stored in plaintext (they must be readable to sign deliveries); consider encrypting them at rest.
+- A project's owner deleting their account deletes the project for everyone in it (ownership transfer is not built). Deletion is scheduled with a grace period (`ACCOUNT_DELETION_GRACE_DAYS`, default 7), so there is time to cancel.
 - The per-address login counter and the general request rate limit (300 requests/minute per client) live in the API process's memory: a restart clears them and several API replicas of one instance would not share them. This is fine for the single-container stack here; it matters only if you scale the backend out.
 - Without `SMTP_HOST` no mail is sent and email verification is off, so addresses are unverified and password reset by email does not work. Configure SMTP (PRELAUNCH.md section 3) before opening registration.
 - Dependencies: `npm audit --omit=dev` reports nothing for the backend and the frontend, and CI fails on a high/critical advisory in production dependencies. Moderate advisories remain in development/test tooling only (`glob`/`minimatch` pulled in by Jest); they are not part of the production images.
