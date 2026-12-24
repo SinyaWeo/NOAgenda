@@ -168,6 +168,7 @@ s, body, _ = call('POST', f'/tasks/{t1["id"]}/assignees', {'userId': 99999999}, 
 check('assigning a non-existent user is a 4xx with a message, not a 500', (s in (400, 404), isinstance(body, dict) and 'message' in body), (True, True))
 s, body, _ = call('GET', '/definitely/not/a/route', token=A); check('unknown route is a clean 404', s, 404)
 s, _, _ = call('POST', '/filters', {'name': 'f', 'filters': 'not-an-object'}, A); check('filters must be an object', s, 400)
+call('POST', '/user/step-up', {'password': PW}, A)  # making a token needs the password again
 s, _, _ = call('POST', '/tokens', {'name': 'tok', 'expiresAt': 'tomorrow'}, A); check('api token expiry must be a date', s, 400)
 s, _, _ = call('POST', '/tokens', {'name': 'tok', 'expiresAt': '2031-01-01'}, A); check('api token date-only expiry accepted', s, 201)
 s, body, _ = call('POST', '/tasks', raw=b'{"title":"x","x":"' + b'a' * 2_000_000 + b'"}', token=A); check('oversized body rejected (413)', s, 413)
@@ -223,6 +224,7 @@ else:
     s, vteam, _ = call('POST', '/teams', {'name': 'Vic team'}, V)
     call('POST', '/team-members', {'teamId': vteam['id'], 'userId': oid}, V)
     call('POST', '/filters', {'name': 'vic filter'}, V)
+    call('POST', '/user/step-up', {'password': PW}, V)
     call('POST', '/tokens', {'name': 'vic token'}, V)
     # vic's footprint inside OWN's project
     s, op, _ = call('POST', '/projects', {'name': 'Own shared project'}, O)

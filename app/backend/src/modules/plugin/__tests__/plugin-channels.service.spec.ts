@@ -115,6 +115,24 @@ describe('PluginChannelService', () => {
     }
   });
 
+  it('does not retry once a password reset switched the channel off', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      const b = await build();
+      await b.plugins.userUpdate(7, 'demo-channel', { settings: { address: 'seven' } });
+      b.send.mockRejectedValue(new ChannelError('HTTP 503', true));
+      b.emit([note()]);
+      for (let i = 0; i < 6; i++) await flush();
+      expect(b.send).toHaveBeenCalledTimes(1);
+      await b.plugins.suspendAll(7);
+      await jest.advanceTimersByTimeAsync(2000);
+      for (let i = 0; i < 6; i++) await flush();
+      expect(b.send).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('does not retry a permanent failure', async () => {
     const b = await build();
     await b.plugins.userUpdate(7, 'demo-channel', { settings: { address: 'seven' } });

@@ -20,6 +20,10 @@ export class Webhook extends BaseEntity {
   @Column({ default: true })
   active!: boolean;
 
+  /** When a password reset switched it off (`active` = false); cleared when it is switched on again. */
+  @Column({ type: 'datetime', nullable: true })
+  suspendedAt?: Date | null;
+
   @Column({ type: 'json', nullable: true })
   config?: Record<string, unknown>;
 

@@ -164,6 +164,7 @@ s, _, _ = login(alice, PW); check('old password no longer works', s, 401)
 s, _, _ = login(alice, NEW); check('new password works', s, 200)
 
 # ================= API tokens =================
+call('POST', '/user/step-up', {'password': NEW}, token=A)  # making a token needs the password again
 s, t, _ = call('POST', '/tokens', {'name': 'ci'}, token=A); check('API token created', s, 201)
 raw = t['rawToken']; check('raw token has the noa_ prefix', raw.startswith('noa_'), True)
 s, lst, _ = call('GET', '/tokens', token=A); check('token list does not leak the stored hash', 'token' in lst[0], False)
@@ -227,10 +228,40 @@ s, _, _ = call('POST', '/auth/password/reset', {'token': rt, 'password': 'someth
 s, _, _ = login(dave, DAVE_NEW); check('reset also clears the lockout', s, 200)
 s, _, _ = login(dave, PW); check('old password is gone', s, 401)
 s, old_login, _ = login(bob); BOB2 = old_login['access_token']
+call('POST', '/user/step-up', {'password': PW}, token=BOB2)
+s, bt, _ = call('POST', '/tokens', {'name': 'bot'}, token=BOB2); BRAW = bt['rawToken']
+s, _, _ = call('GET', '/users/me', token=BRAW); check('the API token works before the reset', s, 200)
+s, feed, _ = call('POST', '/calendar-feeds', {'name': 'Phone'}, token=BOB2); check('bob makes a calendar link', s, 201)
+ICS = f"/calendar/{feed['rawToken']}.ics"
+s, _, _ = call('GET', ICS); check('the calendar link works before the reset', s, 200)
+s, bp, _ = call('POST', '/projects', {'name': 'Bob hooks'}, token=BOB2)
+s, bh, _ = call('POST', '/webhooks', {'url': 'https://8.8.8.8/hook', 'event': 'none'}, token=BOB2); check('bob makes a webhook', (s, bh['active']) == (201, True), True)
+s, bph, _ = call('POST', '/webhooks', {'url': 'https://8.8.8.8/hook', 'event': 'none', 'projectId': bp['id']}, token=BOB2); check('...and one in his project', s, 201)
+s, boff, _ = call('POST', '/webhooks', {'url': 'https://8.8.8.8/hook', 'event': 'none', 'active': False}, token=BOB2)
 call('DELETE', '/api/v1/messages', base=M)
 call('POST', '/auth/password/token', {'email': bob_mail}); rt = latest_token(bob_mail, 'Reset')
 call('POST', '/auth/password/reset', {'token': rt, 'password': 'bob new password 8'})
 s, _, _ = call('GET', '/users/me', token=BOB); check('a password reset signs out every session', s, 401)
 s, _, _ = call('GET', '/users/me', token=BOB2); check('...including the most recent one', s, 401)
+s, r, _ = call('GET', '/users/me', token=BRAW); check('...and stops the API tokens, reading included', s == 403 and 'password reset' in r['message'], True)
+mail = mails_for(bob_mail, 'was stopped') or ''; check('the owner is told by email what was stopped', [x in mail for x in ('/api-tokens', '/calendar', '/webhooks', '/channels')] == [True, True, True, False], True)
+s, b5, _ = login(bob, 'bob new password 8'); BOB3 = b5['access_token']
+s, lst, _ = call('GET', '/tokens', token=BOB3); check('the list shows the token stopped', bool(lst[0]['suspendedAt']), True)
+s, r, _ = call('POST', f'/tokens/{bt["id"]}/resume', {}, token=BOB3); check('resuming it needs the password again', f"{s} {r.get('code')}", '403 STEP_UP_REQUIRED')
+call('POST', '/user/step-up', {'password': 'bob new password 8'}, token=BOB3)
+s, _, _ = call('POST', f'/tokens/{bt["id"]}/resume', {}, token=BOB3); check('...and then works', s, 200)
+s, _, _ = call('GET', '/users/me', token=BRAW); check('the resumed token works again', s, 200)
+s, _, _ = call('GET', ICS); check('the reset stopped the calendar link', s, 404)
+s, lst, _ = call('GET', '/calendar-feeds', token=BOB3); check('...which the list shows', bool(lst[0]['suspendedAt']), True)
+s, _, _ = call('POST', f"/calendar-feeds/{feed['id']}/resume", {}, token=BRAW); check('an API token cannot resume it', s, 403)
+s, _, _ = call('POST', f"/calendar-feeds/{feed['id']}/resume", {}, token=A); check('nor can somebody else', s, 404)
+s, _, _ = call('POST', f"/calendar-feeds/{feed['id']}/resume", {}, token=BOB3); check('its owner resumes it', s, 204)
+s, _, _ = call('GET', ICS); check('...and the same address works again', s, 200)
+s, lst, _ = call('GET', '/webhooks', token=BOB3); by = {w['id']: w for w in lst}
+check('the reset switched the webhook off', (by[bh['id']]['active'], bool(by[bh['id']]['suspendedAt'])) == (False, True), True)
+check('one that was off already is not marked', by[boff['id']]['suspendedAt'], None)
+s, lst, _ = call('GET', f"/webhooks?projectId={bp['id']}", token=BOB3); check('the project webhook is off too', (lst[0]['active'], bool(lst[0]['suspendedAt'])) == (False, True), True)
+s, w, _ = call('PUT', f"/webhooks/{bh['id']}", {'event': 'other'}, token=BOB3); check('changing it does not switch it on', (w['active'], bool(w['suspendedAt'])) == (False, True), True)
+s, w, _ = call('PUT', f"/webhooks/{bh['id']}", {'active': True}, token=BOB3); check('turning it on again does', (w['active'], w['suspendedAt']) == (True, None), True)
 
 print(f'\n{sum(results)}/{len(results)} passed'); sys.exit(0 if all(results) else 1)

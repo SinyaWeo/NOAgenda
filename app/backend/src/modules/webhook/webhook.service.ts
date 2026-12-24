@@ -38,6 +38,17 @@ export class WebhookService {
     return this.findById(id);
   }
 
+  /**
+   * After a password reset: switch off the user's own webhooks and the project webhooks they answer for, until someone
+   * who may manage them switches them on again. Returns how many were switched off.
+   */
+  async suspendAll(userId: number): Promise<number> {
+    const off = { active: false, suspendedAt: new Date() };
+    const own = await this.webhookRepository.update({ userId, active: true }, off);
+    const inProjects = await this.webhookRepository.update({ createdBy: userId, active: true }, off);
+    return (own.affected ?? 0) + (inProjects.affected ?? 0);
+  }
+
   async remove(id: number): Promise<void> {
     await this.webhookRepository.delete(id);
   }

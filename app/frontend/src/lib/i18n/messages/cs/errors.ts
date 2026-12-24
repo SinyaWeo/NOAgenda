@@ -42,6 +42,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.server.proposalChanged':
 		'To, čeho se týká, se mezitím změnilo. Zamítněte ji; agent se může zeptat znovu.',
 	'errors.server.tokenBusy': 'API token ještě provádí předchozí změny. Zkuste to za chvíli znovu.',
+	'errors.server.tokenSuspended':
+		'API token byl zastaven při obnovení hesla. Obnovte ho v Nastavení > API tokeny a zkuste to znovu.',
 	'errors.server.tokenPaused':
 		'API token je pozastaven na limitu změn. Obnovte ho v Nastavení > API tokeny a zkuste to znovu.',
 	'errors.server.chatHostNotAllowed': 'Tento server chatu není na tomto serveru povolen.',

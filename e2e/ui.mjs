@@ -495,6 +495,16 @@ await p2.waitForFunction(() => document.body.innerText.includes('That item could
 ok('a project that is not shared looks like a missing one, not its content', !(await p2.locator('body').innerText()).includes('UI Private'));
 await ctx2.close();
 
+/** Admin changes, linking a sign-in method and making an API token ask for the password again (step-up) unless it was given recently. */
+async function stepUpIfAsked(p) {
+  const field = p.locator('#step-up-password');
+  if (await field.waitFor({ state: 'visible', timeout: 4000 }).then(() => true, () => false)) {
+    await field.fill(PW);
+    await p.click('[data-testid=step-up-confirm]');
+    await field.waitFor({ state: 'detached' }); // the page behind takes no typing until the dialog is gone
+  }
+}
+
 // ---------- sessions, export, deletion
 await page.goto(BASE + '/user/settings/sessions');
 await page.waitForFunction(() => document.body.innerText.includes('This device'));
@@ -506,6 +516,9 @@ const mcpUrl = await page.getByLabel('MCP server address').inputValue();
 ok('the API token page shows the MCP address', mcpUrl === `${BASE}/api/mcp`, mcpUrl);
 await page.getByLabel('Token Name').fill('e2e agent');
 await page.getByRole('button', { name: 'Create', exact: true }).click();
+await page.locator('#step-up-password').waitFor();
+ok('making an API token asks for the password again', true);
+await stepUpIfAsked(page);
 const agentToken = await page.locator('code.token-value').innerText();
 const mcpRes = await fetch(mcpUrl, {
   method: 'POST',
@@ -787,14 +800,6 @@ ok('an admin can open the admin area', new URL(page.url()).pathname === '/admin/
 // ---------- single sign-on (OpenID Connect) against the mock IdP (mock-idp/server.mjs)
 const ISSUER = process.env.MOCK_IDP_ISSUER || 'https://mock-idp:9443';
 const IDP_NAME = `Mock IdP ${run}`;
-/** Admin changes (and linking a sign-in method) ask for the password again (step-up) unless it was given recently. */
-async function stepUpIfAsked(p) {
-  const field = p.locator('#step-up-password');
-  if (await field.waitFor({ state: 'visible', timeout: 4000 }).then(() => true, () => false)) {
-    await field.fill(PW);
-    await p.click('[data-testid=step-up-confirm]');
-  }
-}
 /** At the mock IdP's form: who signs in there (or cancel). */
 async function atIdp(p, { sub, email = '', verified = true, cancel = false }) {
   await p.waitForURL(/:\d+\/authorize\?/);
@@ -1060,6 +1065,58 @@ for (const p of [`/tasks/${touchTask.id}`, `/projects/${projectId}?view=calendar
   ok(`touch: no horizontal page scroll on ${p}`, over <= 1, `overflow ${over}px`);
 }
 await touch.close();
+
+// ---------- a password reset stops what works without signing in, until its owner switches it on again
+const PW3 = 'browser test pass 3';
+await api(page, '/user/step-up', 'POST', { password: PW });
+const chatOn = await api(page, '/admin/plugins/chat-webhook', 'PATCH', { enabled: true });
+const resetCtx = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'en-US', timezoneId: 'Europe/Prague', viewport: { width: 1280, height: 900 } });
+const rp = await resetCtx.newPage(); watch(rp); rp.setDefaultTimeout(15000);
+const signIn = async (password) => {
+  await rp.goto(BASE + '/user/login');
+  await rp.fill('#login-username', USER2);
+  await rp.fill('#login-password', password);
+  await rp.click('button[type=submit]');
+  await rp.waitForURL(/\/dashboard/);
+};
+await signIn(PW);
+const made = [
+  await api(rp, '/calendar-feeds', 'POST', { name: 'Phone calendar' }),
+  await api(rp, '/webhooks', 'POST', { url: 'https://8.8.8.8/hook', event: 'none' }),
+  await api(rp, '/user/plugins/chat-webhook', 'PUT', { settings: { url: 'https://8.8.8.8/chat' } }),
+];
+ok('a user sets up a calendar link, a webhook and a chat channel', chatOn.status === 200 && made.every((r) => r.status < 300), JSON.stringify([chatOn.status, ...made.map((r) => r.status)]));
+await fetch(`${BASE}/api/auth/password/token`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: EMAIL2 }) });
+const resetLink = (await mailText(EMAIL2, 'Reset'))?.match(new RegExp(`${escaped}/user/password-reset\\?token=[0-9a-f]+`))?.[0];
+await rp.goto(resetLink);
+await rp.fill('#new-password', PW3);
+await rp.fill('#confirm-password', PW3);
+await rp.click('button[type=submit]:has-text("Set"), form button[type=submit]');
+const stoppedMail = await mailText(EMAIL2, 'was stopped');
+ok('one email lists what the reset stopped', ['/user/settings/calendar', '/user/settings/webhooks', '/user/settings/channels'].every((x) => stoppedMail?.includes(BASE + x)), String(stoppedMail).slice(0, 300));
+await resetCtx.clearCookies();
+await rp.evaluate(() => localStorage.clear());
+await signIn(PW3);
+await rp.goto(BASE + '/user/settings/calendar');
+await rp.getByTestId('feed-suspended').waitFor();
+await rp.screenshot({ path: path.join(ARTIFACTS, 'stopped-calendar.png') });
+await rp.getByRole('button', { name: 'Resume', exact: true }).click();
+await rp.getByTestId('feed-suspended').waitFor({ state: 'detached' });
+ok('a stopped calendar link says so and is resumed', (await fetch(`${BASE}/api/calendar/${made[0].body.rawToken}.ics`)).status === 200);
+await rp.goto(BASE + '/user/settings/webhooks');
+await rp.getByTestId('webhook-suspended').waitFor();
+await rp.screenshot({ path: path.join(ARTIFACTS, 'stopped-webhooks.png') });
+await rp.getByRole('button', { name: 'Turn on again' }).click();
+await rp.getByTestId('webhook-suspended').waitFor({ state: 'detached' });
+ok('a stopped webhook says so and is turned on again', (await api(rp, '/webhooks')).body[0].active === true);
+await rp.goto(BASE + '/user/settings/channels');
+await rp.getByTestId('channel-chat-webhook-suspended').waitFor();
+await rp.screenshot({ path: path.join(ARTIFACTS, 'stopped-channels.png') });
+await rp.getByLabel('Send my notifications here').check();
+await rp.getByRole('button', { name: 'Save', exact: true }).click();
+await rp.getByTestId('channel-chat-webhook-suspended').waitFor({ state: 'detached' });
+ok('a stopped channel says so and is switched on again', (await api(rp, '/user/plugins')).body.find((x) => x.key === 'chat-webhook').enabled === true);
+await resetCtx.close();
 
 // ---------- logout
 await page.goto(BASE + '/dashboard');

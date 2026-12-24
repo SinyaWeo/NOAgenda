@@ -44,5 +44,13 @@
       "subject": "Linked sign-in accounts were removed from your {app} account",
       "body": "{greeting}\n\nthe password of your {app} account was just reset. To be safe, the accounts linked to it for signing in were removed: {providers}. All sessions were signed out too.\n\nSign in with your new password. If you want to use a linked account again, link it in your account settings.\n\nIf you did not reset the password, contact your administrator right away."
     }
+  },
+  "stopped": {
+    "subject": "Access to your {app} account was stopped",
+    "body": "{greeting}\n\nthe password of your {app} account was just reset. To be safe, everything that could reach your data without signing in was stopped:\n\n{list}\n\nNothing there works until you switch it on again. Check each list first and delete everything you do not recognise. If you are not sure where a webhook or a channel sends, enter its address again.\n\nIf you did not reset the password, contact your administrator right away.",
+    "tokens": "API tokens (scripts and AI agents)",
+    "calendar": "Calendar subscriptions",
+    "webhooks": "Webhooks (those you set up in projects are in the settings of each project)",
+    "channels": "Notification channels (chat and Telegram)"
   }
 }

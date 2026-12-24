@@ -159,6 +159,8 @@ export interface UserPlugin {
 	isChannel: boolean;
 	configured: boolean;
 	enabled: boolean;
+	/** When a password reset switched it off; null once it is on again. */
+	suspendedAt: string | null;
 	types: NotificationType[];
 	fields: PluginFieldView[];
 	/** Plugins that link the destination themselves (e.g. Telegram): whether it is linked, and to what. */

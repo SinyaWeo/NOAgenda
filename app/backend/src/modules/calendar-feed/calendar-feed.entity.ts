@@ -29,4 +29,8 @@ export class CalendarFeed extends BaseEntity {
 
   @Column({ nullable: true, type: 'datetime' })
   lastUsedAt?: Date | null;
+
+  /** Stopped by a password reset: the address answers 404 until its owner resumes it. */
+  @Column({ nullable: true, type: 'datetime' })
+  suspendedAt?: Date | null;
 }

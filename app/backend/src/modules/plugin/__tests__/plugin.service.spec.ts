@@ -54,6 +54,7 @@ function build(def = definition()) {
     enabled: boolean;
     types: string;
     settings?: string | null;
+    suspendedAt?: Date | null;
   }>();
   const svc = new PluginService(asMock(plugins), asMock(settings), registry);
   return { svc, plugins, settings, def };
@@ -206,6 +207,25 @@ describe('PluginService (per user)', () => {
   });
 });
 
+describe('PluginService.suspendAll (password reset)', () => {
+  it("switches off the user's channels that are on, until they switch them on again", async () => {
+    const b = await enabled();
+    await b.svc.userUpdate(7, 'demo-channel', { settings: { address: 'seven' } });
+    await b.svc.userUpdate(8, 'demo-channel', { settings: { address: 'eight' } });
+    const [row7] = b.settings.rows;
+    expect(await b.svc.suspendAll(7)).toBe(1);
+    expect(await b.svc.suspendAll(7)).toBe(0);
+    expect((await b.svc.activeUserSettings([7, 8], ['demo-channel'])).map((r) => r.userId)).toEqual([8]);
+    expect(await b.svc.isOn(row7.id)).toBe(false);
+    // Saving other changes does not switch it on, and says still why it is off.
+    const off = await b.svc.userUpdate(7, 'demo-channel', { types: ['task_reminder'] });
+    expect(off).toMatchObject({ enabled: false, suspendedAt: expect.any(Date) });
+    const on = await b.svc.userUpdate(7, 'demo-channel', { enabled: true });
+    expect(on).toMatchObject({ enabled: true, suspendedAt: null });
+    expect(await b.svc.isOn(row7.id)).toBe(true);
+  });
+});
+
 describe('PluginService (plugins that link the destination themselves)', () => {
   function linked() {
     const connected = new Set<number>();
@@ -215,6 +235,7 @@ describe('PluginService (plugins that link the destination themselves)', () => {
         label: connected.has(userId) ? '@ann' : null,
       })),
       disconnect: jest.fn(async (userId: number) => void connected.delete(userId)),
+      cancelPending: jest.fn(async () => undefined),
     };
     const b = build(definition({ adminFields: [], userFields: [], account }));
     return { ...b, account, connected };
@@ -247,6 +268,12 @@ describe('PluginService (plugins that link the destination themselves)', () => {
       types: ['task_reminder'],
       account: { connected: true, label: '@ann' },
     });
+    // A password reset switches it off and cancels a link code that is still out; linking again switches it on.
+    expect(await b.svc.suspendAll(7)).toBe(1);
+    expect(b.account.cancelPending).toHaveBeenCalledWith(7);
+    expect((await b.svc.userList(7))[0]).toMatchObject({ enabled: false, account: { connected: true } });
+    await b.svc.accountLinked(7, 'demo-channel');
+    expect((await b.svc.userList(7))[0]).toMatchObject({ enabled: true, suspendedAt: null });
     // First link of another user: every type.
     b.connected.add(8);
     await b.svc.accountLinked(8, 'demo-channel');

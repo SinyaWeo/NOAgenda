@@ -63,6 +63,15 @@
 		}
 	}
 
+	async function resume(id: number) {
+		try {
+			await apiPostAuth(`/calendar-feeds/${id}/resume`, {});
+			await loadFeeds();
+		} catch (e: unknown) {
+			showToast(errMessage(e), 'error');
+		}
+	}
+
 	async function remove(id: number) {
 		try {
 			await apiDeleteAuth(`/calendar-feeds/${id}`);
@@ -137,7 +146,17 @@
 								<span class="ml-2 align-middle text-xs font-medium tone-gray">
 									{projectName(feed.projectId)}
 								</span>
+								{#if feed.suspendedAt}
+									<span class="ml-2 align-middle text-xs font-medium tone-red" data-testid="feed-suspended">
+										{t('settings.calendar.suspended')}
+									</span>
+								{/if}
 							</p>
+							{#if feed.suspendedAt}
+								<p class="text-xs text-gray-500 dark:text-gray-400 m-0">
+									{t('settings.calendar.suspendedHint', { date: fmt.dateTime(feed.suspendedAt) })}
+								</p>
+							{/if}
 							<p class="text-xs text-gray-500 dark:text-gray-400 m-0">
 								{feed.lastUsedAt
 									? t('settings.calendar.metaUsed', {
@@ -151,6 +170,11 @@
 										})}
 							</p>
 						</div>
+						{#if feed.suspendedAt}
+							<Button size="sm" color="light" onclick={() => resume(feed.id)}>
+								{t('settings.calendar.resume')}
+							</Button>
+						{/if}
 						<Button size="sm" color="red" outline onclick={() => remove(feed.id)}>
 							{t('settings.calendar.revoke')}
 						</Button>

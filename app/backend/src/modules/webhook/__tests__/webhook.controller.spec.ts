@@ -53,7 +53,15 @@ describe('WebhookController', () => {
       expect.objectContaining({ author: { id: 4, username: 'ben' }, stopped: true }),
     ]);
     await controller.update(7, { active: true }, authReq(1));
-    expect(service.update).toHaveBeenCalledWith(7, { active: true, failureCount: 0, createdBy: 1 });
+    expect(service.update).toHaveBeenCalledWith(7, {
+      active: true,
+      failureCount: 0,
+      suspendedAt: null,
+      createdBy: 1,
+    });
+    // Any other change leaves one stopped by a password reset as it is.
+    await controller.update(7, { event: 'task.created' }, authReq(1));
+    expect(service.update).toHaveBeenLastCalledWith(7, { event: 'task.created', createdBy: 1 });
   });
 
   describe('the signing secret is write-only', () => {

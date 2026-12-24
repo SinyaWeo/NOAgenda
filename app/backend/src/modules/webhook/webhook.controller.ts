@@ -120,7 +120,7 @@ export class WebhookController {
     // Whoever saves a project webhook answers for it from now on (`Webhook.createdBy`).
     const updated = await this.webhookService.update(id, {
       ...body,
-      ...(body.active ? { failureCount: 0 } : {}),
+      ...(body.active ? { failureCount: 0, suspendedAt: null } : {}),
       ...(webhook.projectId != null ? { createdBy: req.user.userId } : {}),
     });
     return updated ? maskSecret(updated) : null;

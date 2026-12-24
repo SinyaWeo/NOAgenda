@@ -13,14 +13,23 @@ import {
   Request,
   UseGuards,
 } from '@nestjs/common';
+import { assertSteppedUp } from '../../common/step-up';
+import { SessionService } from '../session/session.service';
 import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { CreateApiTokenDto, TokenAccessDto } from './dto/api-token.dto';
 import { ApiTokenService, type ApiTokenView, type TokenProjectOption } from './api-token.service';
 
+/**
+ * The user's own API tokens. A token outlives the session and a password change, so making one, giving one more
+ * access and resuming one stopped by a password reset need a recent step-up (the password again).
+ */
 @Controller('tokens')
 @UseGuards(NoApiTokenGuard)
 export class ApiTokenController {
-  constructor(private readonly service: ApiTokenService) {}
+  constructor(
+    private readonly service: ApiTokenService,
+    private readonly sessions: SessionService,
+  ) {}
 
   @Get()
   findAll(@Request() req: AuthRequest): Promise<ApiTokenView[]> {
@@ -35,25 +44,31 @@ export class ApiTokenController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  create(@Body() body: CreateApiTokenDto, @Request() req: AuthRequest): Promise<ApiTokenView & { rawToken: string }> {
+  async create(
+    @Body() body: CreateApiTokenDto,
+    @Request() req: AuthRequest,
+  ): Promise<ApiTokenView & { rawToken: string }> {
+    await assertSteppedUp(this.sessions, req.user);
     const { name, expiresAt, ...access } = body;
     return this.service.create(req.user.userId, name, access, expiresAt ? new Date(expiresAt) : undefined);
   }
 
   /** Replace what the token may do; the token itself stays the same. */
   @Put(':id/access')
-  setAccess(
+  async setAccess(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: TokenAccessDto,
     @Request() req: AuthRequest,
   ): Promise<ApiTokenView> {
+    if (await this.service.widens(id, req.user.userId, body)) await assertSteppedUp(this.sessions, req.user);
     return this.service.setAccess(id, req.user.userId, body);
   }
 
-  /** Let a token paused at its change limit change things again. */
+  /** Let a token paused at its change limit, or stopped by a password reset, work again. */
   @Post(':id/resume')
   @HttpCode(HttpStatus.OK)
-  resume(@Param('id', ParseIntPipe) id: number, @Request() req: AuthRequest): Promise<ApiTokenView> {
+  async resume(@Param('id', ParseIntPipe) id: number, @Request() req: AuthRequest): Promise<ApiTokenView> {
+    if (await this.service.isSuspended(id, req.user.userId)) await assertSteppedUp(this.sessions, req.user);
     return this.service.resume(id, req.user.userId);
   }
 

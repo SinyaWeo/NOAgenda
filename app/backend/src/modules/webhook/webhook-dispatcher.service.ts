@@ -181,6 +181,8 @@ export class WebhookDispatcher implements OnModuleInit {
    * instead of waiting here, so a slow or broken endpoint does not keep a worker slot while it waits.
    */
   private async attempt(hook: Webhook, event: string, data: unknown, n: number): Promise<void> {
+    // It may have been switched off or deleted while this waited in the queue or for a retry.
+    if (!(await this.hooks.existsBy({ id: hook.id, active: true }))) return;
     const result = await this.deliverOnce(hook, event, data);
     const delay = RETRY_DELAYS_MS[n];
     if (!result.ok && result.retry && delay !== undefined) {

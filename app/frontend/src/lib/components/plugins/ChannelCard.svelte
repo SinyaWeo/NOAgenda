@@ -154,6 +154,7 @@
 				...plugin,
 				configured: false,
 				enabled: false,
+				suspendedAt: null,
 				types: [...NOTIFICATION_TYPES],
 				lastDeliveryAt: null,
 				lastError: null,
@@ -175,6 +176,14 @@
 <Card class="max-w-none" data-testid="channel-{plugin.key}">
 	<h2 class="text-lg font-semibold text-gray-900 dark:text-white m-0">{name}</h2>
 	<p class="text-sm text-gray-600 dark:text-gray-300 mt-1 mb-0">{pluginDescription(plugin)}</p>
+
+	{#if plugin.suspendedAt}
+		<p class="text-sm mt-4 mb-0 tone-red" data-testid="channel-{plugin.key}-suspended">
+			{t(plugin.account ? 'plugins.channels.suspendedAccount' : 'plugins.channels.suspended', {
+				date: fmt.dateTime(plugin.suspendedAt)
+			})}
+		</p>
+	{/if}
 
 	{#if plugin.account}
 		<div class="flex flex-col gap-2 mt-4" data-testid="channel-{plugin.key}-account">

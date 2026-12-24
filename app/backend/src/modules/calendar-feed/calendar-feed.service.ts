@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { CalendarFeed } from './calendar-feed.entity';
 import { Node, NodeStatus, NodeType } from '../node/node.entity';
 import { Access, NodeAccessService } from '../node/node-access.service';
@@ -80,9 +80,22 @@ export class CalendarFeedService {
     await this.repo.delete(id);
   }
 
+  /** After a password reset: stop every feed of the user until they resume it. Returns how many were stopped. */
+  async suspendAll(userId: number): Promise<number> {
+    const result = await this.repo.update({ userId, suspendedAt: IsNull() }, { suspendedAt: new Date() });
+    return result.affected ?? 0;
+  }
+
+  /** Let a feed stopped by a password reset work again, at the same address. */
+  async resume(id: number, userId: number): Promise<void> {
+    const feed = await this.repo.findOneBy({ id, userId });
+    if (!feed) throw new NotFoundException();
+    await this.repo.update(id, { suspendedAt: null });
+  }
+
   /**
    * The feed as an iCalendar document, or null for an unknown token or an account that may not use it
-   * (locked, or required to set up two-factor authentication first). Access is checked on every fetch:
+   * (stopped by a password reset, locked, or required to set up two-factor authentication first). Access is checked on every fetch:
    * a task the owner can no longer see drops out of the feed.
    */
   async render(rawToken: string, now = new Date()): Promise<string | null> {
@@ -102,7 +115,7 @@ export class CalendarFeedService {
       `SELECT f.id AS feedId, f.name AS feedName, f.projectId AS projectId, f.lastUsedAt AS lastUsedAt,
               u.id AS userId, u.timezone AS timezone
          FROM calendar_feeds f JOIN users u ON u.id = f.userId
-        WHERE f.tokenHash = ? AND u.isLocked = 0 AND NOT ${mfaMissingSql('u')}`,
+        WHERE f.tokenHash = ? AND f.suspendedAt IS NULL AND u.isLocked = 0 AND NOT ${mfaMissingSql('u')}`,
       [sha256(rawToken)],
     );
     return rows[0] ?? null;

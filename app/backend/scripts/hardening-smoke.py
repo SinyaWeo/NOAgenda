@@ -65,6 +65,7 @@ for m, p in [('GET', '/health'), ('GET', '/auth/config'), ('GET', '/quotes/rando
     s, _ = call(m, p); check(f'{m} {p} stays public', s, 200)
 
 # ================= API-token scopes
+call('POST', '/user/step-up', {'password': PW}, A)  # making a token needs the password again
 s, rt = call('POST', '/tokens', {'name': 'ro'}, A); check('token without scope defaults to read', (s, rt.get('scope')), (201, 'read'))
 s, wt = call('POST', '/tokens', {'name': 'rw', 'scope': 'write'}, A); check('write token created', (s, wt.get('scope')), (201, 'write'))
 s, _ = call('POST', '/tokens', {'name': 'bad', 'scope': 'admin'}, A); check('unknown scope rejected', s, 400)

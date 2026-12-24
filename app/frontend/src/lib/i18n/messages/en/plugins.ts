@@ -47,6 +47,10 @@ export const messages = {
 	'plugins.channels.empty':
 		'No notification channels are available on this server. An administrator can switch them on.',
 	'plugins.channels.on': 'Send my notifications here',
+	'plugins.channels.suspended':
+		'Switched off by the password reset on {date}. Enter the address again if you are not sure where it sends, then switch it on and save.',
+	'plugins.channels.suspendedAccount':
+		'Switched off by the password reset on {date}. If the connected account is yours, switch it on and save, otherwise disconnect it.',
 	'plugins.channels.types': 'Which notifications',
 	'plugins.channels.test': 'Send a test message',
 	'plugins.channels.testing': 'Sending…',

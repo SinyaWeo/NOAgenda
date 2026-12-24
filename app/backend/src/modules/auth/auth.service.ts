@@ -22,6 +22,7 @@ import { hashPassword, needsRehash, verifyPassword } from '../../common/password
 import { randomToken, sha256 } from '../../common/tokens';
 import { LOCKOUT_MINUTES, LoginThrottle, MAX_FAILED_LOGINS } from '../../common/login-throttle';
 import { OidcService } from '../oidc/oidc.service';
+import { AccessStopService } from './access-stop.service';
 import { MfaService } from '../mfa/mfa.service';
 
 /** Wrong passwords for one account from ALL addresses together before the account is locked (distributed guessing). */
@@ -77,6 +78,7 @@ export class AuthService {
     private readonly mfa: MfaService,
     private readonly reauth: ReauthLimitService,
     private readonly oidc: OidcService,
+    private readonly accessStop: AccessStopService,
   ) {}
 
   private signAccessToken(user: { id: number; username: string; role: string }, sessionId: number) {
@@ -354,5 +356,7 @@ export class AuthService {
     // Before the sessions end, so that a linked account cannot open a new one in between.
     await this.oidc.unlinkAll({ ...record.user, isEmailConfirmed: true });
     await this.sessions.revokeAllForUser(record.user.id); // sign out everywhere
+    // After the sessions, so that none of them can set up or switch on anything any more.
+    await this.accessStop.stopAll(record.user);
   }
 }

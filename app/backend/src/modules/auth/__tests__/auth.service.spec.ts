@@ -12,6 +12,7 @@ import type { PasswordResetToken } from '../password-reset-token.entity';
 import type { SessionService } from '../../session/session.service';
 import type { EmailVerificationService } from '../../email-verification/email-verification.service';
 import type { MailService } from '../../mail/mail.service';
+import type { AccessStopService } from '../access-stop.service';
 import type { OidcService } from '../../oidc/oidc.service';
 import type { MfaService } from '../../mfa/mfa.service';
 import { asMock } from '../../../common/__tests__/test-utils';
@@ -73,6 +74,7 @@ function build(over: { user?: TestUser | null; verificationRequired?: boolean } 
     appName: jest.fn(async () => 'Acme'),
     link: jest.fn((p: string, q: Record<string, string>) => `https://app${p}?${new URLSearchParams(q)}`),
   };
+  const accessStop = { stopAll: jest.fn(async () => undefined) };
   const oidc = { unlinkAll: jest.fn(async () => undefined) };
   const svc = new AuthService(
     asMock<UserService>(users),
@@ -85,8 +87,9 @@ function build(over: { user?: TestUser | null; verificationRequired?: boolean } 
     asMock<MfaService>(mfa),
     new ReauthLimitService(),
     asMock<OidcService>(oidc),
+    asMock<AccessStopService>(accessStop),
   );
-  return { svc, users, jwt, resets, sessions, mail, mfa, oidc };
+  return { svc, users, jwt, resets, sessions, mail, mfa, oidc, accessStop };
 }
 
 beforeEach(() => {
@@ -419,6 +422,17 @@ describe('AuthService password reset', () => {
     expect(oidc.unlinkAll).toHaveBeenCalledWith(expect.objectContaining({ id: 7, username: 'ann' }));
     expect(oidc.unlinkAll.mock.invocationCallOrder[0]).toBeLessThan(
       sessions.revokeAllForUser.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('stops everything that works without a session, once no session is left', async () => {
+    const { svc, resets, sessions, accessStop } = build();
+    const user = { id: 7, username: 'ann', email: 'ann@example.com', language: 'cs' };
+    resets.findOne.mockResolvedValue({ id: 1, user, expiresAt: new Date(Date.now() + 60_000) });
+    await svc.resetPassword('raw', 'new-password-1');
+    expect(accessStop.stopAll).toHaveBeenCalledWith(user);
+    expect(sessions.revokeAllForUser.mock.invocationCallOrder[0]).toBeLessThan(
+      accessStop.stopAll.mock.invocationCallOrder[0],
     );
   });
 

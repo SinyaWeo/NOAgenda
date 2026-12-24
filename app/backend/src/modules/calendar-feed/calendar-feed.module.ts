@@ -11,5 +11,6 @@ import { CalendarFeedController, CalendarSubscriptionController } from './calend
   imports: [TypeOrmModule.forFeature([CalendarFeed, Node]), NodeModule, TaskModule],
   providers: [CalendarFeedService],
   controllers: [CalendarSubscriptionController, CalendarFeedController],
+  exports: [CalendarFeedService],
 })
 export class CalendarFeedModule {}

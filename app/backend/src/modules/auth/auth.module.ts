@@ -9,6 +9,9 @@ import { EmailVerificationModule } from '../email-verification/email-verificatio
 import { AppSettingsModule } from '../app-settings/app-settings.module';
 import { MfaModule } from '../mfa/mfa.module';
 import { OidcModule } from '../oidc/oidc.module';
+import { CalendarFeedModule } from '../calendar-feed/calendar-feed.module';
+import { WebhookModule } from '../webhook/webhook.module';
+import { AccessStopService } from './access-stop.service';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { StepUpController } from './step-up.controller';
@@ -24,6 +27,8 @@ import { PasswordResetToken } from './password-reset-token.entity';
     AppSettingsModule,
     MfaModule,
     OidcModule,
+    CalendarFeedModule,
+    WebhookModule,
     PassportModule,
     TypeOrmModule.forFeature([PasswordResetToken]),
     JwtModule.registerAsync({
@@ -37,7 +42,7 @@ import { PasswordResetToken } from './password-reset-token.entity';
       }),
     }),
   ],
-  providers: [AuthService, JwtStrategy],
+  providers: [AuthService, AccessStopService, JwtStrategy],
   controllers: [AuthController, StepUpController],
   exports: [AuthService],
 })

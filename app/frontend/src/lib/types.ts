@@ -378,6 +378,8 @@ export interface ApiTokenInfo {
 	effectiveChangeLimit: number;
 	/** Set while it is paused at its limit: it can only read until resumed. */
 	pausedAt: string | null;
+	/** Set by a password reset: it does nothing at all until resumed. */
+	suspendedAt: string | null;
 	/** What waits for the user's approval before it is done. */
 	approvalKinds: ApprovalKind[];
 	expiresAt?: string | null;
@@ -405,6 +407,8 @@ export interface CalendarFeedInfo {
 	/** Only this project (and the projects below it); null = every task the user can see. */
 	projectId: number | null;
 	lastUsedAt?: string | null;
+	/** Stopped by a password reset until resumed. */
+	suspendedAt?: string | null;
 	createdAt: string;
 }
 
@@ -413,6 +417,8 @@ export interface WebhookInfo {
 	url: string;
 	event: string;
 	active: boolean;
+	/** When a password reset switched it off; null once it is on again. */
+	suspendedAt?: string | null;
 	hasSecret?: boolean;
 	projectId?: number | null;
 	/** Latest delivery: HTTP status (null if none came), error text, time; and the failure streak. */

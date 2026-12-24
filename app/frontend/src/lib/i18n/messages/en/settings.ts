@@ -66,6 +66,10 @@ export const messages = {
 	'settings.calendar.meta': '{prefix}… · Created {created}',
 	'settings.calendar.metaUsed': '{prefix}… · Created {created} · Last read {used}',
 	'settings.calendar.revoke': 'Revoke',
+	'settings.calendar.suspended': 'Stopped',
+	'settings.calendar.suspendedHint':
+		'Stopped by the password reset on {date}: the address does not work. Resume it only if you recognise it, otherwise revoke it.',
+	'settings.calendar.resume': 'Resume',
 	'settings.calendar.empty': 'No calendar subscriptions yet. Create one above.',
 
 	'settings.section.shareLinks': 'Public links',
@@ -197,6 +201,9 @@ export const messages = {
 	'settings.tokens.paused': 'Paused',
 	'settings.tokens.pausedHint':
 		'Reached its limit of changes on {date}. It can still read. Resume it to let it change things again, or undo what it did first.',
+	'settings.tokens.suspended': 'Stopped',
+	'settings.tokens.suspendedHint':
+		'Stopped by a password reset on {date}. It cannot read or change anything. Resume it only if you recognise it; otherwise delete it.',
 	'settings.tokens.resume': 'Resume',
 	'settings.tokens.resumed': 'Token resumed',
 	'settings.tokens.undo': 'Undo changes…',
@@ -273,6 +280,8 @@ export const messages = {
 	'settings.webhooks.testOk': 'Test delivered (HTTP {status}).',
 	'settings.webhooks.testFailed': 'Test failed: {error}',
 	'settings.webhooks.statusOff': 'Switched off',
+	'settings.webhooks.suspendedHint':
+		'Stopped by a password reset on {date}. Check the address before turning it on again.',
 	'settings.webhooks.statusFailed': 'Last delivery failed',
 	'settings.webhooks.statusNever': 'Nothing delivered yet',
 	'settings.webhooks.addTitle': 'Add Webhook',

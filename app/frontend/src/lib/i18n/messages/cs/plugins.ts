@@ -48,6 +48,10 @@ export const messages: Record<keyof typeof en, Message> = {
 	'plugins.channels.empty':
 		'Na tomto serveru nejsou dostupné žádné kanály upozornění. Správce je může zapnout.',
 	'plugins.channels.on': 'Posílat sem moje upozornění',
+	'plugins.channels.suspended':
+		'Vypnuto obnovením hesla {date}. Pokud si nejste jistí, kam odesílá, zadejte adresu znovu, pak ho zapněte a uložte.',
+	'plugins.channels.suspendedAccount':
+		'Vypnuto obnovením hesla {date}. Pokud je připojený účet váš, zapněte ho a uložte, jinak ho odpojte.',
 	'plugins.channels.types': 'Která upozornění',
 	'plugins.channels.test': 'Poslat zkušební zprávu',
 	'plugins.channels.testing': 'Odesílání…',

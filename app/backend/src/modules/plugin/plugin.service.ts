@@ -43,6 +43,8 @@ export interface UserPluginView {
   /** The user has saved settings for it (a row exists). */
   configured: boolean;
   enabled: boolean;
+  /** When a password reset switched it off; null once it is on again. */
+  suspendedAt: Date | null;
   types: NotificationType[];
   fields: FieldView[];
   /** Plugins that link the destination themselves: whether it is linked, and to what. */
@@ -259,6 +261,7 @@ export class PluginService implements OnApplicationBootstrap {
       isChannel: !!def.channel,
       configured: !!row,
       enabled: row?.enabled ?? false,
+      suspendedAt: row?.suspendedAt ?? null,
       types: row ? parseTypes(row.types) : [...NOTIFICATION_TYPES],
       fields: this.view(def.userFields, values),
       account: def.account ? await def.account.status(userId) : null,
@@ -317,6 +320,7 @@ export class PluginService implements OnApplicationBootstrap {
     const types = changes.types ? normaliseTypes(changes.types) : row ? parseTypes(row.types) : [...NOTIFICATION_TYPES];
     const data = {
       enabled,
+      ...(enabled ? { suspendedAt: null } : {}),
       types: types.join(','),
       settings: JSON.stringify(this.encrypt(def.userFields, values, ctx)),
       // New settings: forget the result of deliveries made with the old ones.
@@ -341,7 +345,7 @@ export class PluginService implements OnApplicationBootstrap {
   async accountLinked(userId: number, key: string): Promise<void> {
     this.def(key);
     const row = await this.userSettings.findOneBy({ userId, pluginKey: key });
-    const data = { enabled: true, lastError: null, lastDeliveryAt: null };
+    const data = { enabled: true, suspendedAt: null, lastError: null, lastDeliveryAt: null };
     if (row) await this.userSettings.update(row.id, data);
     else
       await this.userSettings.save(
@@ -361,6 +365,24 @@ export class PluginService implements OnApplicationBootstrap {
       lastDeliveryAt: new Date(),
       lastError: truncate(reason),
     });
+  }
+
+  /**
+   * After a password reset: switch off every channel of the user until they switch it on again, and cancel connect
+   * links that were not used yet. Returns how many channels were switched off.
+   */
+  async suspendAll(userId: number): Promise<number> {
+    await Promise.all(this.registry.all().map((def) => def.account?.cancelPending(userId)));
+    const result = await this.userSettings.update(
+      { userId, enabled: true },
+      { enabled: false, suspendedAt: new Date() },
+    );
+    return result.affected ?? 0;
+  }
+
+  /** Whether this user's channel is still switched on (checked again right before each delivery). */
+  isOn(id: number): Promise<boolean> {
+    return this.userSettings.existsBy({ id, enabled: true });
   }
 
   /** The user's settings row and decrypted values for an enabled channel, for a test message. */

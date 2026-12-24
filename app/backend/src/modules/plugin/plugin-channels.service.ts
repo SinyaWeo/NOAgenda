@@ -77,6 +77,8 @@ export class PluginChannelService implements OnModuleInit {
     admin: FieldValues,
     n: number,
   ): Promise<void> {
+    // It may have been switched off or disconnected while this waited in the queue or for a retry.
+    if (!(await this.plugins.isOn(row.id))) return;
     const error = await this.sendOnce(def, row, message, admin);
     const delay = CHANNEL_RETRY_DELAYS_MS[n];
     if (error && error.retry && delay !== undefined) {

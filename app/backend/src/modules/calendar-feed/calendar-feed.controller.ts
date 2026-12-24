@@ -58,6 +58,13 @@ export class CalendarFeedController {
     return this.service.create(req.user.userId, body.name, body.projectId);
   }
 
+  /** Let a feed stopped by a password reset work again. */
+  @Post(':id/resume')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  resume(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
+    return this.service.resume(id, req.user.userId);
+  }
+
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {

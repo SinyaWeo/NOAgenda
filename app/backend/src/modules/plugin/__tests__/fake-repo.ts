@@ -29,6 +29,7 @@ export function fakeRepo<T extends Row>(initial: Partial<T>[] = []) {
       const r = rows.find(where(w));
       return r ? { ...r } : null;
     }),
+    existsBy: jest.fn(async (w: unknown) => rows.some(where(w))),
     create: jest.fn((data: Partial<T>) => ({ ...data }) as T),
     save: jest.fn(async (data: Partial<T>) => {
       const row = { createdAt: new Date(), ...data, id: next++ } as unknown as T;
@@ -36,9 +37,9 @@ export function fakeRepo<T extends Row>(initial: Partial<T>[] = []) {
       return { ...row };
     }),
     update: jest.fn(async (criteria: number | Record<string, unknown>, data: Partial<T>) => {
-      for (const r of rows.filter(typeof criteria === 'number' ? (x) => x.id === criteria : where(criteria)))
-        Object.assign(r, data);
-      return { affected: 1 };
+      const hit = rows.filter(typeof criteria === 'number' ? (x) => x.id === criteria : where(criteria));
+      for (const r of hit) Object.assign(r, data);
+      return { affected: hit.length };
     }),
     delete: jest.fn(async (criteria: Record<string, unknown>) => {
       const hit = rows.filter(where(criteria));

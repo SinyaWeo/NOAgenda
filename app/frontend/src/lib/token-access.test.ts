@@ -58,6 +58,7 @@ describe('tokenAccessPayload', () => {
 			changeLimit: 0,
 			effectiveChangeLimit: 0,
 			pausedAt: null,
+			suspendedAt: null,
 			approvalKinds: ['comment']
 		};
 		expect(tokenAccessPayload(tokenAccessOf(token))).toEqual({

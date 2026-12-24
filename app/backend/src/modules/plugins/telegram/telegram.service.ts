@@ -90,6 +90,11 @@ export class TelegramService {
   /** The user disconnected in the app: forget their chat and any pending code. */
   async disconnect(userId: number): Promise<void> {
     await this.links.delete({ userId });
+    await this.cancelPending(userId);
+  }
+
+  /** A connect link that was not used yet stops working. */
+  async cancelPending(userId: number): Promise<void> {
     await this.codes.delete({ userId });
   }
 

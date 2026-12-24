@@ -30,6 +30,7 @@ function build(hooks: object[], opts: { levels?: Record<number, Access>; nodes?:
     find: jest.fn(async () => hooks),
     update: jest.fn(async () => ({})),
     increment: jest.fn(async () => ({})),
+    existsBy: jest.fn(async () => true),
     findOne: jest.fn(async () => ({ id: 1, failureCount: 1, active: true })),
   };
   const nodes: Mocks = {
@@ -303,6 +304,22 @@ describe('WebhookDispatcher retries', () => {
     expect(repo.update).toHaveBeenCalledWith(1, expect.objectContaining({ lastStatus: 200, failureCount: 0 }));
   });
 
+  it('sends nothing more once the webhook was switched off while a delivery waited', async () => {
+    const { svc, repo } = build([hook({ projectId: 10 })]);
+    const deliverOnce = jest.fn(async () => ({ ok: false, status: 500, error: 'HTTP 500', retry: true }));
+    svc.deliverOnce = asMock<WebhookDispatcher['deliverOnce']>(deliverOnce);
+
+    await svc.dispatch({ name: 'task.updated', data: {}, nodeId: 5, projectId: 10 });
+    await flush();
+    expect(deliverOnce).toHaveBeenCalledTimes(1);
+    repo.existsBy.mockResolvedValue(false);
+    await jest.advanceTimersByTimeAsync(20000);
+    await flush();
+    expect(repo.existsBy).toHaveBeenLastCalledWith({ id: 1, active: true });
+    expect(deliverOnce).toHaveBeenCalledTimes(1);
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
   it('gives up after three attempts and records the failure', async () => {
     const { svc, repo } = build([hook({ projectId: 10 })]);
     const deliverOnce = jest.fn(async () => ({ ok: false, status: 500, error: 'HTTP 500', retry: true }));
@@ -345,6 +362,7 @@ describe('WebhookDispatcher shares the queue fairly', () => {
       }),
     );
     await svc.dispatch({ name: 'task.updated', data: {}, nodeId: 5, projectId: 10 });
+    await new Promise((r) => setImmediate(r));
     expect(reached.filter((id) => id <= 60)).toHaveLength(3);
     expect(reached).toEqual(expect.arrayContaining([101, 102, 103]));
   });

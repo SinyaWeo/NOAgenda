@@ -70,6 +70,9 @@ def user(n):
     assert s == 200, (s, l)
     return u['id'], l['access_token']
 
+def step_up(token):  # the password again: needed to make an API token
+    s, r = call('POST', '/user/step-up', {'password': 'password123'}, token); assert s == 200, (s, r)
+
 aid, A = user('alice'); bid, Bt = user('bob'); cid, C = user('carol')
 
 # --- 1. role escalation
@@ -325,6 +328,8 @@ s, tasks = call('GET', f'/tasks?projectId={capimp["id"]}', None, A)
 check('...and at most 20 on a task', (s, max(len(t.get('labels') or []) for t in tasks) <= 20), (200, True))
 
 # --- 3h. an API token never deletes for good: the trash only with a session; comments and attachments have no trash
+s, r = call('POST', '/tokens', {'name': 'alice script'}, A); check('making an API token needs a recent step-up', (s, r.get('code')), (403, 'STEP_UP_REQUIRED'))
+step_up(A); step_up(Bt)
 s, wt = call('POST', '/tokens', {'name': 'alice script', 'scope': 'delete', 'approvalKinds': []}, A); check('alice makes a delete token', s, 201)
 W = wt['rawToken']
 s, pt = call('POST', '/tasks', {'title': 'purge probe'}, W); check('the token creates a task', s, 201)
@@ -1114,6 +1119,7 @@ s, _ = call('PUT', f'/webhooks/{wh["id"]}', {'active': False}, LE); s, r = call(
 check('...until the owner takes it over', [(w['author']['username'], w['stopped']) for w in r], [('lena', False)])
 time.sleep(1); s, r = call('GET', '/notifications', None, MI); check('and nothing tells him about comments there', [n['type'] for n in r if n.get('nodeId') == doomed], [])
 # a team opens projects: an API token cannot let anyone in, nor delete a team
+step_up(MI)
 s, lk = call('POST', '/tokens', {'name': 'milo agent', 'scope': 'delete', 'approvalKinds': []}, MI); lk = lk['rawToken']
 s, _ = call('POST', '/team-members', {'teamId': mt, 'userId': nid}, lk); check('an API token cannot add a team member', s, 403)
 s, _ = call('DELETE', f'/teams/{mt}', None, lk); check('...nor delete a team', s, 403)
@@ -1201,6 +1207,8 @@ s, _ = acts(E, f'projectId={pid}'); check('the deletion is still hidden from a s
 
 # --- 7. two-factor authentication (TOTP): setup, two-step sign-in, replay, recovery codes, API tokens
 gid, G = user('gina')
+step_up(G)
+s, tok = call('POST', '/tokens', {'name': 'gina script', 'scope': 'write', 'approvalKinds': []}, G)
 s, st = call('GET', '/user/mfa', None, G); check('2FA starts off', (s, st.get('enabled'), st.get('required')), (200, False, False))
 s, _ = call('POST', '/user/mfa/setup', {'password': 'wrong-password'}, G); check('2FA setup needs the right password', s, 400)
 s, st = call('POST', '/user/mfa/setup', {'password': 'password123'}, G); gsecret = st['secret']
@@ -1230,7 +1238,6 @@ s, l = call('POST', '/auth/login', {'username': 'gina', 'password': 'password123
 s, _ = call('POST', '/auth/login/code', {'mfaToken': l['mfaToken'], 'code': grec[0]}); check('a recovery code works only once', s, 401)
 s, st = call('GET', '/user/mfa', None, G2); check('one recovery code is used up', st.get('recoveryCodesLeft'), 9)
 s, me = call('GET', '/users/me', None, G2); check('/users/me shows 2FA on', (s, bool(me.get('totpEnabledAt'))), (200, True))
-s, tok = call('POST', '/tokens', {'name': 'gina script', 'scope': 'write', 'approvalKinds': []}, G2)
 s, _ = call('GET', '/user/mfa', None, tok['rawToken']); check('an API token cannot reach the 2FA settings', s, 403)
 s, _ = call('POST', '/user/mfa/disable', {'password': 'password123', 'code': '000000'}, G2); check('switching off needs a right code', s, 400)
 s, _ = call('POST', '/user/mfa/disable', {'password': 'password123', 'code': grec[1]}, G2); check('gina switches 2FA off (recovery code)', s, 204)
@@ -1244,8 +1251,14 @@ s, _ = call('POST', '/auth/oidc/callback', {'flow': forged, 'query': 'code=c&sta
 s, _ = call('POST', '/auth/oidc/callback', {'flow': 'enc:v1:00000000:AAAA:AAAA', 'query': 'code=c'}); check('a forged sealed flow is refused', s, 401)
 s, _ = call('POST', '/auth/oidc/callback', {'query': 'code=c'}); check('the callback validates its input', s, 400)
 s, r = call('GET', '/user/identities', None, A); check('alice has no linked accounts', (s, r), (200, []))
-s, r = call('POST', '/user/identities/nope/link', None, A); check('linking needs a recent step-up (a linked sign-in outlives a password change)', (s, r.get('code')), (403, 'STEP_UP_REQUIRED'))
-s, _ = call('POST', '/user/step-up', {'password': 'password123'}, A); check('alice steps up', s, 200)
+s, l = call('POST', '/auth/login', {'username': 'alice', 'password': 'password123'}); A2 = l['access_token']  # a new session, without a step-up
+s, r = call('POST', '/user/identities/nope/link', None, A2); check('linking needs a recent step-up (a linked sign-in outlives a password change)', (s, r.get('code')), (403, 'STEP_UP_REQUIRED'))
+s, st2 = call('POST', '/tokens', {'name': 'step-up probe', 'scope': 'write'}, A)
+s, _ = call('PUT', f'/tokens/{st2["id"]}/access', {'scope': 'add'}, A2); check('a session without a step-up may take access from a token', s, 200)
+s, r = call('PUT', f'/tokens/{st2["id"]}/access', {'scope': 'write'}, A2); check('...but not give it more', (s, r.get('code')), (403, 'STEP_UP_REQUIRED'))
+s, r = call('PUT', f'/tokens/{st2["id"]}/access', {'scope': 'add', 'approvalKinds': []}, A2); check('...nor stop it asking for approval', (s, r.get('code')), (403, 'STEP_UP_REQUIRED'))
+s, _ = call('DELETE', f'/tokens/{st2["id"]}', None, A2); check('...and may delete it', s, 204)
+s, _ = call('POST', '/user/step-up', {'password': 'password123'}, A2); check('alice steps up', s, 200)
 s, l = call('POST', '/auth/login', {'username': 'gina', 'password': 'password123'}); G2 = l['access_token']
 tries = [call('POST', *p, G2)[0] for p in (('/user/step-up', {'password': 'x'}), ('/user/settings/password', {'oldPassword': 'x', 'newPassword': 'password1234'}), ('/user/settings/email', {'email': 'gina2@example.com', 'password': 'x'}), ('/user/mfa/setup', {'password': 'x'}), ('/user/deletion/request', {'password': 'x'}))]
 check('wrong passwords are refused wherever they are asked for again', tries, [400] * 5)
@@ -1274,12 +1287,12 @@ if SQL:
     s, r = call('POST', '/team-members', {'teamId': tm, 'userId': did}, D); check('the admin cannot join a team without a step-up', (s, r.get('code')), (403, 'STEP_UP_REQUIRED'))
     s, r = call('PUT', f'/teams/{tm}', {'requireMfa': False}, D); check("...nor change a team's settings", (s, r.get('code')), (403, 'STEP_UP_REQUIRED'))
     s, _ = call('GET', f'/team-members?teamId={tm}', None, D); check('reading a team needs no step-up', s, 200)
+    s, _ = call('POST', '/user/step-up', {'password': 'password123'}, D); check('an admin steps up', s, 200)
     s, dtk = call('POST', '/tokens', {'name': 'admin script', 'scope': 'write', 'approvalKinds': []}, D); DT = dtk['rawToken']
     s, _ = call('POST', '/team-members', {'teamId': tm, 'userId': did}, DT); check("an admin's API token cannot add the admin to a team", s, 403)
     s, _ = call('GET', f'/team-members?teamId={tm}', None, DT); check("...nor list another team's members", s, 404)
     s, _ = call('GET', f'/teams/{tm}/projects', None, DT); check("...nor list another team's projects", s, 404)
     s, _ = call('DELETE', f"/tokens/{dtk['id']}", None, D)
-    s, _ = call('POST', '/user/step-up', {'password': 'password123'}, D); check('an admin steps up', s, 200)
     # Plugins: the admin switches the chat webhook on; each user sets up their own, write-only address.
     s, pl = call('GET', '/admin/plugins', None, D); check('admin lists the built-in plugins', (s, [p['key'] for p in pl]), (200, ['chat-webhook', 'sso', 'telegram']))
     tg = next(p for p in pl if p['key'] == 'telegram')

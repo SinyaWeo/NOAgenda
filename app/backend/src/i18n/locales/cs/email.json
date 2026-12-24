@@ -44,5 +44,13 @@
       "subject": "Z vašeho účtu {app} byly odebrány propojené účty pro přihlášení",
       "body": "{greeting}\n\nheslo k vašemu účtu v aplikaci {app} bylo právě obnoveno. Pro jistotu jsme odebrali účty, které s ním byly propojené pro přihlášení: {providers}. Odhlášeny byly i všechny relace.\n\nPřihlaste se novým heslem. Pokud chcete propojený účet znovu používat, propojte ho v nastavení účtu.\n\nPokud jste heslo neobnovili vy, ihned kontaktujte správce."
     }
+  },
+  "stopped": {
+    "subject": "Přístup k vašemu účtu {app} byl zastaven",
+    "body": "{greeting}\n\nheslo k vašemu účtu v aplikaci {app} bylo právě obnoveno. Pro jistotu jsme zastavili vše, co se mohlo dostat k vašim datům bez přihlášení:\n\n{list}\n\nNic z toho nefunguje, dokud to znovu nezapnete. Nejdřív každý seznam zkontrolujte a smažte vše, co nepoznáváte. Pokud si nejste jistí, kam webhook nebo kanál odesílá, zadejte jeho adresu znovu.\n\nPokud jste heslo neobnovili vy, ihned kontaktujte správce.",
+    "tokens": "API tokeny (skripty a AI agenti)",
+    "calendar": "Odběry kalendáře",
+    "webhooks": "Webhooky (ty, které jste nastavili v projektech, najdete v nastavení každého projektu)",
+    "channels": "Kanály upozornění (chat a Telegram)"
   }
 }

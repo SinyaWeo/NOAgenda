@@ -1,6 +1,6 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, In, Repository } from 'typeorm';
+import { EntityManager, In, IsNull, Repository } from 'typeorm';
 import { ApiToken } from './api-token.entity';
 import { ApiTokenProject } from './api-token-project.entity';
 import { AgentProposal } from '../agent-approval/agent-proposal.entity';
@@ -10,6 +10,7 @@ import type { TokenGrant, TokenLimit } from '../../common/token-limit';
 import { effectiveApprovalKinds, storedApprovalKinds, type ApprovalKind } from '../../common/agent-approval';
 import { effectiveChangeLimit, type TokenChangeState } from '../../common/token-change-limit';
 import { toTokenScope, type TokenScope } from '../../common/token-scope';
+import { widensAccess, type TokenPowers } from './token-widening';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import { Node, NodeType } from '../node/node.entity';
 import { NodeService } from '../node/node.service';
@@ -18,6 +19,8 @@ import { mfaMissingSql } from '../mfa/mfa-policy';
 /** Prefix that distinguishes API tokens from JWTs in the Authorization header. */
 export const API_TOKEN_PREFIX = 'noa_';
 
+export const TOKEN_SUSPENDED =
+  'This API token was stopped by a password reset: its owner must resume it in the app (Settings > API tokens)';
 export const TOKEN_NOT_LIMITED = 'Projects, personal tasks and ideas can only be chosen for a limited token';
 export const TOKEN_EMPTY = 'Choose at least one project, personal tasks or ideas';
 
@@ -58,6 +61,8 @@ export interface ApiTokenView {
   effectiveChangeLimit: number;
   /** It reached its limit: it can only read until resumed. */
   pausedAt: Date | null;
+  /** Stopped by a password reset: it does nothing until resumed. */
+  suspendedAt: Date | null;
   /** What waits for the owner's approval. */
   approvalKinds: ApprovalKind[];
 }
@@ -74,6 +79,7 @@ type AuthRow = Omit<ApiTokenUser, 'mfaMissing' | 'limit' | 'changes' | 'approval
   approvalKinds: unknown;
   changeLimit: number | null;
   pausedAt: Date | null;
+  suspendedAt: Date | null;
   lastUsedAt: Date | null;
   mfaMissing: unknown;
   limited: unknown;
@@ -81,6 +87,23 @@ type AuthRow = Omit<ApiTokenUser, 'mfaMissing' | 'limit' | 'changes' | 'approval
   personalComment: unknown;
   ideasScope: string | null;
 };
+
+type PowerColumns = Pick<
+  ApiToken,
+  'limited' | 'scope' | 'personalScope' | 'personalComment' | 'ideasScope' | 'changeLimit' | 'approvalKinds'
+>;
+
+function powers(t: PowerColumns, projects: (TokenGrant & { projectId: number })[]): TokenPowers {
+  return {
+    limited: t.limited,
+    scope: toTokenScope(t.scope),
+    projects: new Map(projects.map((p) => [p.projectId, { scope: p.scope, comment: p.comment }])),
+    personal: t.personalScope ? { scope: t.personalScope, comment: t.personalComment } : null,
+    ideas: t.ideasScope,
+    changeLimit: effectiveChangeLimit(t.changeLimit),
+    approvalKinds: effectiveApprovalKinds(t.approvalKinds),
+  };
+}
 
 const isOn = (v: unknown) => Number(v) === 1;
 
@@ -149,14 +172,36 @@ export class ApiTokenService {
     return view;
   }
 
-  /** Let a paused token change things again; the hour counts afresh from now. */
+  /** Whether `setAccess` with this would give the token more than it has now (or might: see `widensAccess`). */
+  async widens(id: number, userId: number, access: TokenAccessDto): Promise<boolean> {
+    const token = await this.own(id, userId);
+    const listed = await this.projects.find({ where: { apiTokenId: token.id } });
+    const next = { ...token, ...this.columns(access) };
+    const chosen = (access.projects ?? []).map((p) => ({ ...p, comment: p.comment === true }));
+    return widensAccess(powers(token, listed), powers(next, chosen));
+  }
+
+  async isSuspended(id: number, userId: number): Promise<boolean> {
+    return (await this.own(id, userId)).suspendedAt != null;
+  }
+
+  /**
+   * After a password reset: stop every token of the user until they resume it. Whoever had taken over the account may
+   * have made one, and it would go on reading and changing things. Returns how many were stopped.
+   */
+  async suspendAll(userId: number): Promise<number> {
+    const result = await this.repo.update({ userId, suspendedAt: IsNull() }, { suspendedAt: new Date() });
+    return result.affected ?? 0;
+  }
+
+  /** Let a paused or suspended token work again; the hour counts afresh from now. */
   async resume(id: number, userId: number): Promise<ApiTokenView> {
     const token = await this.own(id, userId);
     // By the database clock, which also dates the changes counted against the limit.
     await this.repo
       .createQueryBuilder()
       .update()
-      .set({ pausedAt: null, resumedAt: () => 'NOW()' })
+      .set({ pausedAt: null, suspendedAt: null, resumedAt: () => 'NOW()' })
       .where({ id: token.id })
       .execute();
     const [view] = await this.views(userId, [await this.own(id, userId)]);
@@ -174,7 +219,7 @@ export class ApiTokenService {
     });
   }
 
-  /** Resolve a raw `noa_...` token to its user, or null if unknown/expired. */
+  /** Resolve a raw `noa_...` token to its user, or null if unknown/expired; 403 while it is suspended. */
   async authenticate(raw: string): Promise<ApiTokenUser | null> {
     if (!raw.startsWith(API_TOKEN_PREFIX)) return null;
     return this.resolve('t.token = ?', sha256(raw));
@@ -193,13 +238,14 @@ export class ApiTokenService {
       `SELECT u.id AS id, u.username AS username, u.role AS role, t.id AS tokenId, t.name AS tokenName, t.scope AS scope,
               t.limited AS limited, t.personalScope AS personalScope, t.personalComment AS personalComment,
               t.ideasScope AS ideasScope, t.lastUsedAt AS lastUsedAt, t.changeLimit AS changeLimit,
-              t.pausedAt AS pausedAt, t.approvalKinds AS approvalKinds, ${mfaMissingSql('u')} AS mfaMissing
+              t.pausedAt AS pausedAt, t.suspendedAt AS suspendedAt, t.approvalKinds AS approvalKinds, ${mfaMissingSql('u')} AS mfaMissing
          FROM api_tokens t JOIN users u ON u.id = t.userId
         WHERE ${match} AND u.isLocked = 0 AND (t.expiresAt IS NULL OR t.expiresAt > ?)`,
       [value, new Date()],
     );
     const row = rows[0];
     if (!row) return null;
+    if (row.suspendedAt) throw new ForbiddenException(TOKEN_SUSPENDED);
     // Record usage at most once a minute to keep reads cheap.
     if (!row.lastUsedAt || Date.now() - new Date(row.lastUsedAt).getTime() > 60_000) {
       await this.repo.update(row.tokenId, { lastUsedAt: new Date() });
@@ -302,6 +348,7 @@ export class ApiTokenService {
       changeLimit: t.changeLimit ?? null,
       effectiveChangeLimit: effectiveChangeLimit(t.changeLimit),
       pausedAt: t.pausedAt ?? null,
+      suspendedAt: t.suspendedAt ?? null,
       approvalKinds: effectiveApprovalKinds(t.approvalKinds),
     }));
   }

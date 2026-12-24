@@ -10,6 +10,7 @@ describe('WebhookService', () => {
     find: jest.fn(),
     findOne: jest.fn(),
     countBy: jest.fn(),
+    update: jest.fn(),
     create: jest.fn((x) => x),
     save: jest.fn((x) => x),
   };
@@ -29,6 +30,16 @@ describe('WebhookService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  it('a password reset switches off the working webhooks of the user and those they answer for in projects', async () => {
+    repo.update.mockResolvedValueOnce({ affected: 1 }).mockResolvedValueOnce({ affected: 2 });
+    expect(await service.suspendAll(7)).toBe(3);
+    const off = { active: false, suspendedAt: expect.any(Date) };
+    expect(repo.update.mock.calls).toEqual([
+      [{ userId: 7, active: true }, off],
+      [{ createdBy: 7, active: true }, off],
+    ]);
   });
 
   it('allows MAX_WEBHOOKS per user and per project, counted apart', async () => {

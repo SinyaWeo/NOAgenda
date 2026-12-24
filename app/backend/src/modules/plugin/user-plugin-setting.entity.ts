@@ -22,6 +22,10 @@ export class UserPluginSetting extends BaseEntity {
   @Column({ default: true })
   enabled!: boolean;
 
+  /** When a password reset switched it off (`enabled` = false); cleared when it is switched on again. */
+  @Column({ type: 'datetime', nullable: true })
+  suspendedAt?: Date | null;
+
   /** Comma-separated notification types this channel carries for the user. */
   @Column({ length: 255, default: '' })
   types!: string;

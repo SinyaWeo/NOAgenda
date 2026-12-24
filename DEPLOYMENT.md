@@ -426,7 +426,11 @@ advice, so have them reviewed before you accept real users.
   address** lock that address out of that account for 15 minutes (`MAX_FAILED_LOGINS`, `LOCKOUT_MINUTES`); an attacker only
   locks themselves. 20 wrong passwords from **all addresses together** (`ACCOUNT_LOCK_THRESHOLD`) lock the account for
   everyone except addresses the owner is currently signed in from. A password reset clears both; it
-  also removes the user's linked single sign-on accounts and tells them by email. Login errors are identical for
+  also removes the user's linked single sign-on accounts and tells them by email,
+  and stops everything that works without a session, until the owner switches it on again: API tokens (see below), calendar
+  links (404), webhooks (their own, and the project webhooks they set up or saved last) and notification channels (chat, Telegram;
+  an unused Telegram connect link is cancelled). One email lists what was stopped. Public share links and project shares are
+  **not** stopped. Login errors are identical for
   unknown user / wrong password / locked. The per-address counter is in memory (reset when the API restarts).
 - **Step-up for admin changes**: every admin-only request that changes something (users, teams, settings, quotes, plugins,
   single sign-on providers)
@@ -452,6 +456,11 @@ advice, so have them reviewed before you accept real users.
   ideas), deleting attachments and editing or deleting comments answer 403, so scripts that did this with a token no longer
   work. Read & write tokens made before there were more permissions became Delete, which includes Archive, so they keep working; a new
   `write` token cannot archive or delete.
+
+  Making a token, giving one more access (a higher permission, another project, a higher change limit, fewer approvals) and resuming
+  a stopped one need the password (or 2FA code) entered again in that session within the last 15 minutes: `POST /user/step-up`, or
+  403 `STEP_UP_REQUIRED`. A **password reset stops all tokens** of the account: they answer 403 to everything, reading included, until
+  the owner resumes each one in Settings > API tokens. An ordinary password change does not stop them.
 
   A token can also be **limited to chosen projects** (the safer choice for an AI agent), each with its own permission and a separate tick for
   commenting. A project covers its subprojects, unless a subproject is chosen with a permission of its own. Personal tasks (with the Inbox)

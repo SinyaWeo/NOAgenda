@@ -226,13 +226,21 @@
 										? t(`settings.tokens.scope.${token.scope}`)
 										: t('settings.tokens.badge.limited')}
 								</span>
-								{#if token.pausedAt}
+								{#if token.suspendedAt}
+									<span class="ml-2 align-middle text-xs font-medium tone-red" data-testid="token-suspended">
+										{t('settings.tokens.suspended')}
+									</span>
+								{:else if token.pausedAt}
 									<span class="ml-2 align-middle text-xs font-medium tone-red" data-testid="token-paused">
 										{t('settings.tokens.paused')}
 									</span>
 								{/if}
 							</p>
-							{#if token.pausedAt}
+							{#if token.suspendedAt}
+								<p class="text-xs text-gray-700 dark:text-gray-300 my-1">
+									{t('settings.tokens.suspendedHint', { date: fmt.dateTime(token.suspendedAt) })}
+								</p>
+							{:else if token.pausedAt}
 								<p class="text-xs text-gray-700 dark:text-gray-300 my-1">
 									{t('settings.tokens.pausedHint', { date: fmt.dateTime(token.pausedAt) })}
 								</p>
@@ -272,7 +280,7 @@
 									: t('settings.tokens.asksNothing')}
 							</p>
 						</div>
-						{#if token.pausedAt}
+						{#if token.suspendedAt || token.pausedAt}
 							<Button size="sm" onclick={() => resumeToken(token.id)}>{t('settings.tokens.resume')}</Button>
 						{/if}
 						<Button

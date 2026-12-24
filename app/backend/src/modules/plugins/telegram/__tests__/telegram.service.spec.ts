@@ -158,6 +158,16 @@ describe('TelegramService linking', () => {
     expect(lastReply(b.api)).toBe('en:telegram.help');
   });
 
+  it('a cancelled connect link no longer links a chat; the linked one stays', async () => {
+    const b = build();
+    b.links.rows.push({ id: 1, userId: 7, chatId: '500' });
+    const { url } = await b.svc.createLinkCode(7);
+    await b.svc.cancelPending(7);
+    await b.svc.handleUpdate(TOKEN, msg(`/start ${codeOf(url)}`, { chatId: 666 }));
+    expect(b.links.rows).toEqual([expect.objectContaining({ userId: 7, chatId: '500' })]);
+    expect(b.plugins.accountLinked).not.toHaveBeenCalled();
+  });
+
   it('disconnect forgets the chat and pending codes', async () => {
     const b = build();
     await b.svc.createLinkCode(7);

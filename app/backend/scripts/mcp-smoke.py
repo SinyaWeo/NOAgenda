@@ -46,6 +46,7 @@ def user(n, **profile):
     s, u = http('POST', '/users', {'username': n, 'email': n + '@example.com', 'password': 'password123', **profile}); assert s == 201, (s, u)
     s, l = http('POST', '/auth/login', {'username': n, 'password': 'password123'}); assert s == 200, (s, l)
     jwt = l['access_token']
+    s, r = http('POST', '/user/step-up', {'password': 'password123'}, jwt); assert s == 200, (s, r)
     tokens = {}
     for scope in ('read', 'add', 'write', 'archive', 'delete'):
         s, t = http('POST', '/tokens', {'name': scope, 'scope': scope, 'approvalKinds': []}, jwt); assert s == 201, (s, t)

@@ -52,6 +52,10 @@ export class ApiToken extends BaseEntity {
   @Column({ type: 'datetime', nullable: true })
   resumedAt!: Date | null;
 
+  /** Set by a password reset: it does nothing at all, not even read, until its owner resumes it in the app. */
+  @Column({ type: 'datetime', nullable: true })
+  suspendedAt!: Date | null;
+
   /** What its owner must approve before it is done (`common/agent-approval.ts`); null: all of it. */
   @Column({ type: 'json', nullable: true })
   approvalKinds!: ApprovalKind[] | null;

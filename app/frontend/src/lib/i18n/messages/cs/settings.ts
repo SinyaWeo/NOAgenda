@@ -68,6 +68,10 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.calendar.meta': '{prefix}… · Vytvořeno {created}',
 	'settings.calendar.metaUsed': '{prefix}… · Vytvořeno {created} · Naposledy načteno {used}',
 	'settings.calendar.revoke': 'Zrušit',
+	'settings.calendar.suspended': 'Zastaveno',
+	'settings.calendar.suspendedHint':
+		'Zastaveno obnovením hesla {date}: adresa nefunguje. Obnovte ji, jen pokud ji poznáváte, jinak ji zrušte.',
+	'settings.calendar.resume': 'Obnovit',
 	'settings.calendar.empty': 'Zatím žádné odběry kalendáře. Vytvořte je výše.',
 
 	'settings.section.shareLinks': 'Veřejné odkazy',
@@ -199,6 +203,9 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.tokens.paused': 'Pozastaveno',
 	'settings.tokens.pausedHint':
 		'{date} dosáhl limitu změn. Číst může dál. Obnovte ho, aby mohl zase něco měnit, nebo nejdřív vraťte, co udělal.',
+	'settings.tokens.suspended': 'Zastaveno',
+	'settings.tokens.suspendedHint':
+		'Zastaven při obnovení hesla {date}. Nemůže nic číst ani měnit. Obnovte ho, jen pokud ho poznáváte, jinak ho smažte.',
 	'settings.tokens.resume': 'Obnovit',
 	'settings.tokens.resumed': 'Token je obnoven',
 	'settings.tokens.undo': 'Vrátit změny…',
@@ -281,6 +288,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.webhooks.testOk': 'Test byl doručen (HTTP {status}).',
 	'settings.webhooks.testFailed': 'Test se nezdařil: {error}',
 	'settings.webhooks.statusOff': 'Vypnuto',
+	'settings.webhooks.suspendedHint':
+		'Zastaveno obnovením hesla {date}. Než ho znovu zapnete, zkontrolujte adresu.',
 	'settings.webhooks.statusFailed': 'Poslední doručení selhalo',
 	'settings.webhooks.statusNever': 'Zatím nic nedoručeno',
 	'settings.webhooks.addTitle': 'Přidat webhook',

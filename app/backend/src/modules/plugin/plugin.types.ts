@@ -76,6 +76,8 @@ export interface PluginDefinition {
     status(userId: number): Promise<AccountStatus>;
     /** Forget the link (the user pressed Disconnect). */
     disconnect(userId: number): Promise<void>;
+    /** Make any connect link the user has not used yet stop working (after a password reset). */
+    cancelPending(userId: number): Promise<void>;
   };
 }
 

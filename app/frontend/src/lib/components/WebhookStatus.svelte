@@ -48,6 +48,11 @@
 <div class="flex items-center gap-2 flex-wrap text-xs text-gray-500 dark:text-gray-400">
 	{#if !webhook.active}
 		<span class="text-xs font-medium tone-red">{t('settings.webhooks.statusOff')}</span>
+		{#if webhook.suspendedAt}
+			<span data-testid="webhook-suspended">
+				{t('settings.webhooks.suspendedHint', { date: fmt.dateTime(webhook.suspendedAt) })}
+			</span>
+		{/if}
 	{/if}
 	{#if webhook.stopped}
 		<span class="text-xs font-medium tone-red">

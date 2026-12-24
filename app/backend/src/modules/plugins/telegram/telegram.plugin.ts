@@ -31,6 +31,7 @@ export function telegramPlugin(service: TelegramService, api: TelegramApi): Plug
     account: {
       status: (userId) => service.status(userId),
       disconnect: (userId) => service.disconnect(userId),
+      cancelPending: (userId) => service.cancelPending(userId),
     },
   };
 }

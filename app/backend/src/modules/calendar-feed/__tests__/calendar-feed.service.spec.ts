@@ -1,5 +1,5 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import type { Repository } from 'typeorm';
+import { IsNull, type Repository } from 'typeorm';
 import { CalendarFeedService, CALENDAR_TOKEN_PREFIX } from '../calendar-feed.service';
 import type { CalendarFeed } from '../calendar-feed.entity';
 import type { Node } from '../../node/node.entity';
@@ -85,6 +85,20 @@ describe('CalendarFeedService', () => {
     expect(await svc.render(TOKEN, NOW)).toBeNull();
     expect(repo.manager.query.mock.calls[0][1]).toEqual([sha256(TOKEN)]);
     expect(repo.manager.query.mock.calls[0][0]).toContain('isLocked = 0');
+    expect(repo.manager.query.mock.calls[0][0]).toContain('f.suspendedAt IS NULL');
+  });
+
+  it('a password reset stops the feeds that still work; only the owner resumes one', async () => {
+    const { svc, repo } = build();
+    repo.update.mockResolvedValueOnce({ affected: 2 });
+    expect(await svc.suspendAll(3)).toBe(2);
+    expect(repo.update).toHaveBeenCalledWith({ userId: 3, suspendedAt: IsNull() }, { suspendedAt: expect.any(Date) });
+    repo.findOneBy.mockResolvedValue(null);
+    await expect(svc.resume(1, 4)).rejects.toBeInstanceOf(NotFoundException);
+    expect(repo.findOneBy).toHaveBeenCalledWith({ id: 1, userId: 4 });
+    repo.findOneBy.mockResolvedValue({ id: 1, userId: 3 });
+    await svc.resume(1, 3);
+    expect(repo.update).toHaveBeenLastCalledWith(1, { suspendedAt: null });
   });
 
   it('render lists visible open tasks as all-day events in the owner zone', async () => {
