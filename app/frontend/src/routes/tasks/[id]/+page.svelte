@@ -4,12 +4,13 @@
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { page } from '$app/state';
 	import {
-		apiGetAuth,
-		apiPostAuth,
-		apiPutAuth,
-		apiPatchAuth,
 		apiDeleteAuth,
 		apiFetchAuth,
+		apiGetAll,
+		apiGetAuth,
+		apiPatchAuth,
+		apiPostAuth,
+		apiPutAuth,
 		downloadAuthFile
 	} from '#lib/api.js';
 	import { authSession, userTimeZone } from '#lib/auth.svelte.js';
@@ -96,7 +97,7 @@
 			apiGetAuth<Attachment[]>(`/attachments?taskId=${id}`),
 			apiGetAuth<Reminder[]>(`/tasks/${id}/reminders`).catch(() => []),
 			apiGetAuth<TaskRelation[]>(`/tasks/${id}/relations`).catch(() => []),
-			apiGetAuth<Task[]>(`/tasks?parentTaskId=${id}`).catch(() => []),
+			apiGetAll<Task>(`/tasks?parentTaskId=${id}`).catch(() => []),
 			apiGetAuth<Label[]>('/labels').catch((): Label[] => []),
 			mayShareLink(id)
 		]);
@@ -276,7 +277,7 @@
 		try {
 			// The parent task is all the server needs; the project is found through the task tree.
 			await apiPostAuth('/tasks', { title, parentTaskId: Number(id) });
-			subtasks = await apiGetAuth<Task[]>(`/tasks?parentTaskId=${id}`);
+			subtasks = await apiGetAll<Task>(`/tasks?parentTaskId=${id}`);
 			showToast(t('tasks.toast.subtaskAdded'), 'success');
 			return true;
 		} catch (e: unknown) {

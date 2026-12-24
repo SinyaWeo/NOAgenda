@@ -1,9 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
-import { asMock } from '../../../common/__tests__/test-utils';
+import { asMock, locksGranted } from '../../../common/__tests__/test-utils';
 import { NodeService } from '../node.service';
 import type { Node } from '../node.entity';
 import { NodeStatus, NodeType } from '../node.entity';
-import type { KanbanBucket } from '../../kanban-bucket/kanban-bucket.entity';
+import { KanbanBucket } from '../../kanban-bucket/kanban-bucket.entity';
 
 const project = { id: 10, type: NodeType.PROJECT, name: 'P', parentId: null, ownerId: 3 } as Node;
 const other = { id: 20, type: NodeType.PROJECT, name: 'Q', parentId: null, ownerId: 3 } as Node;
@@ -25,6 +25,9 @@ function build(nodes: Node[], buckets: KanbanBucket[] = []) {
     insert: jest.fn(async () => undefined),
     delete: jest.fn(async () => undefined),
   };
+  const query = jest.fn(async (sql?: string, _params?: unknown[]): Promise<unknown[]> =>
+    String(sql).includes('language') ? [{ language: 'cs' }] : [],
+  );
   const nodeRepo = {
     create: jest.fn((x) => x),
     save: jest.fn(async (x) => ({ id: 99, ...x })),
@@ -32,11 +35,15 @@ function build(nodes: Node[], buckets: KanbanBucket[] = []) {
     findOne: jest.fn(async ({ where }: { where: { id: number } }) => byId.get(where.id) ?? null),
     find: jest.fn(async () => nodes),
     manager: {
-      query: jest.fn(async (_sql?: string, _params?: unknown[]): Promise<unknown[]> => [{ language: 'cs' }]),
+      query,
       getRepository: jest.fn(() => bucketRepo),
       createQueryBuilder: jest.fn(() => qb),
-      transaction: jest.fn(async (fn: (m: object) => unknown) =>
-        fn({ query: jest.fn(async () => []), getRepository: () => nodeRepo, createQueryBuilder: () => qb }),
+      transaction: jest.fn(async (_level: string, fn: (m: object) => unknown): Promise<unknown> =>
+        fn({
+          query: locksGranted((sql, params) => query(sql, params)),
+          getRepository: (entity: unknown): object => (entity === KanbanBucket ? bucketRepo : nodeRepo),
+          createQueryBuilder: () => qb,
+        }),
       ),
     },
   };

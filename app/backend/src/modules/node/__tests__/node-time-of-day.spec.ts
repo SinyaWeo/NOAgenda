@@ -1,4 +1,4 @@
-import { asMock } from '../../../common/__tests__/test-utils';
+import { asMock, locksGranted } from '../../../common/__tests__/test-utils';
 import { NodeService } from '../node.service';
 import type { Node } from '../node.entity';
 import { NodeStatus, NodeType } from '../node.entity';
@@ -33,8 +33,8 @@ function build(existing: Node | null = null, timezone = 'Europe/Prague') {
       query: jest.fn(async () => [{ timezone }]),
       getRepository: jest.fn(),
       createQueryBuilder: jest.fn(() => qb),
-      transaction: jest.fn(async (fn: (m: object) => unknown) =>
-        fn({ query: jest.fn(async () => []), getRepository: () => nodeRepo, createQueryBuilder: () => qb }),
+      transaction: jest.fn(async (_level: string, fn: (m: object) => unknown) =>
+        fn({ query: locksGranted(), getRepository: () => nodeRepo, createQueryBuilder: () => qb }),
       ),
     },
   };

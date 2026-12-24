@@ -1,7 +1,7 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { onMount } from 'svelte';
-	import { apiGetAuth, apiPatchAuth, MAX_PAGE_SIZE } from '#lib/api.js';
+	import { apiGetAll, apiGetAuth, apiPatchAuth } from '#lib/api.js';
 	import { errMessage } from '#lib/errors.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { t, fmt } from '#lib/i18n/index.js';
@@ -18,7 +18,7 @@
 		try {
 			const [projects, tasks] = await Promise.all([
 				apiGetAuth<Project[]>('/projects?archived=only'),
-				apiGetAuth<Task[]>(`/tasks?archived=only&sort=updatedAt&order=DESC&limit=${MAX_PAGE_SIZE}`)
+				apiGetAll<Task>('/tasks?archived=only&sort=updatedAt&order=DESC')
 			]);
 			items = [...projects, ...tasks].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 			error = '';

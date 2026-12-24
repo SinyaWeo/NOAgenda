@@ -29,6 +29,8 @@ const EXACT: Record<string, MessageKey> = {
 	'That user already owns the project': 'errors.server.alreadyOwner',
 	'The new project owner must be an active user': 'errors.server.ownerInactive',
 	'Step-up needs a signed-in session': 'errors.server.stepUpRequired',
+	'This is the only administrator left. Make someone else an administrator first.':
+		'errors.server.onlyAdminLeft',
 	'You are the only administrator. Make someone else an administrator first.': 'errors.server.lastAdmin',
 	'Invalid or expired reset token': 'errors.server.resetTokenInvalid',
 	'Invalid or expired verification link': 'errors.server.verifyTokenInvalid',
@@ -123,6 +125,7 @@ const EXACT: Record<string, MessageKey> = {
 	'A required field is missing': 'errors.server.fieldMissing',
 	'A value has an invalid format': 'errors.server.valueFormat',
 	'A value is out of range': 'errors.server.valueRange',
+	'Someone else was changing this at the same moment. Try again.': 'errors.server.busy',
 	'A value is too long': 'errors.server.valueTooLong',
 	'This item is still in use and cannot be removed': 'errors.server.inUse',
 	'Internal server error': 'errors.server.generic',

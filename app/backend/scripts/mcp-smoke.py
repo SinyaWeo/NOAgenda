@@ -381,6 +381,11 @@ if SQL:
     check('...and REST still takes the token', http('GET', '/tasks', None, M['read'])[0], 200)
     setting('true')
     check('back on, it works again', rpc(M['read'], 'initialize', hello)[0], 200)
+    # The API gives the trash 200 entries at a time; the tool pages through all of it.
+    had = tool(M['read'], 'list_trash', limit=1)[1]['total']
+    subprocess.run(SQL, shell=True, input="INSERT INTO nodes (type, title, status, createdBy, deletedBy, deletedAt) SELECT 'task', CONCAT('old ', s.seq), 'open', u.id, u.id, '2099-01-01' - INTERVAL s.seq MINUTE FROM users u JOIN seq_1_to_230 s WHERE u.username = 'mcpbert';", text=True, check=True, capture_output=True)
+    pages = [tool(M['read'], 'list_trash', limit=100, page=n)[1] for n in (1, 2, 3)]
+    check('the trash beyond 200 entries', ([x['title'] for pg in pages for x in pg['trash']][:230], pages[2]['total']), ([f'old {n}' for n in range(1, 231)], 230 + had))
 else:
     print('SKIP the admin switch (set SQL_CMD to run it)')
 

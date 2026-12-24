@@ -2,7 +2,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { untrack } from 'svelte';
 	import { onMount } from 'svelte';
-	import { apiGetAuth, apiPostAuth, MAX_PAGE_SIZE } from '#lib/api.js';
+	import { apiGetAll, apiGetAuth, apiPostAuth } from '#lib/api.js';
 	import { apiWriteQueued, isQueued } from '#lib/outbox.svelte.js';
 	import { getCurrentUser, userTimeZone } from '#lib/auth.svelte.js';
 	import { errMessage } from '#lib/errors.js';
@@ -135,9 +135,8 @@
 			let rows: Task[];
 			let more: boolean;
 			if (needsClientDueFilter(criteria)) {
-				// No server parameter for "no due date": fetch a large page and filter + page here.
-				q.set('limit', String(MAX_PAGE_SIZE));
-				const all = (await apiGetAuth<Task[]>(`/tasks?${q}`)).filter((t) => !t.dueDate);
+				// No server parameter for "no due date": read them all and filter + page here.
+				const all = (await apiGetAll<Task>(`/tasks?${q}`)).filter((t) => !t.dueDate);
 				const start = (currentPage - 1) * limit;
 				rows = all.slice(start, start + limit);
 				more = all.length > start + limit;

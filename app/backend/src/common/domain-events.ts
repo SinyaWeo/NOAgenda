@@ -1,6 +1,11 @@
 import { Global, Injectable, Module } from '@nestjs/common';
 import { currentUser, inBackground } from './request-context';
 
+export interface NodeTexts {
+  title?: string | null;
+  description?: string | null;
+}
+
 /** Something that happened to a task, project or comment. Subscribers (e.g. webhook delivery) react to it. */
 export interface DomainEvent {
   /** 'task.created' | 'task.updated' | 'task.deleted' | 'project.created' | ... | 'comment.created' */
@@ -26,6 +31,11 @@ export interface DomainEvent {
    * log keeps it, for TokenUndoService; never sent anywhere.
    */
   undo?: Record<string, unknown>;
+  /**
+   * An update's title and description in full, before and as this write left them (`data` is read back afterwards, so
+   * it may already be someone else's). Only for the version history; never sent anywhere.
+   */
+  texts?: { before: NodeTexts; after: NodeTexts };
   /** What changed: `{ field: { from, to } }` for an update, or a few facts (e.g. `descendants`) for a delete. */
   changes?: Record<string, unknown>;
   /** The node's title or name, for events whose `data` is not the node itself. */

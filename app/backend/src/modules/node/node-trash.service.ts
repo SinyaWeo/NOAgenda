@@ -4,12 +4,13 @@ import { Repository } from 'typeorm';
 import { Access, NodeAccessService } from './node-access.service';
 import { Node, NodeType } from './node.entity';
 import { NodeService } from './node.service';
-import { trashRoots } from './node-sql';
+import { trashRoots, type TrashCursor } from './node-sql';
 import { sqlRunner } from '../../common/sql';
 
 const DEFAULT_RETENTION_DAYS = 30;
 const PURGE_INTERVAL_MS = 60 * 60 * 1000;
-const MAX_ROWS = 200;
+/** Entries per page of the trash (nodes and ideas): a shorter answer is the last page. */
+export const TRASH_PAGE = 200;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function trashRetentionDays(env: string | undefined = process.env.TRASH_RETENTION_DAYS): number {
@@ -61,27 +62,35 @@ export class NodeTrashService implements OnModuleInit, OnModuleDestroy {
   /**
    * Newest first. A user sees what they deleted or created or own, plus what others deleted directly
    * under a project they belong to, and only while they still hold the right to delete it
-   * (write access for a task, manager for a project).
+   * (write access for a task, manager for a project). At most TRASH_PAGE entries, those after `after`.
    */
-  async list(userId: number): Promise<TrashEntry[]> {
-    const rows = await trashRoots(sqlRunner(this.repo.manager), userId, MAX_ROWS);
+  async list(userId: number, after?: TrashCursor): Promise<TrashEntry[]> {
+    const q = sqlRunner(this.repo.manager);
     const retention = trashRetentionDays() * DAY_MS;
     const out: TrashEntry[] = [];
-    for (const r of rows) {
-      const needed = r.type === NodeType.PROJECT ? Access.ADMIN : Access.WRITE;
-      if ((await this.access.level(userId, r.id, true)) < needed) continue;
-      const deletedAt = new Date(r.deletedAt);
-      out.push({
-        id: r.id,
-        type: r.type,
-        title: r.name ?? r.title,
-        parentId: r.parentId,
-        deletedAt,
-        deletedBy: { id: r.deletedBy, username: r.deletedByName },
-        purgeAt: new Date(deletedAt.getTime() + retention),
-        canPurge: await this.access.ownsNode(userId, r.id, true),
-      });
+    let cursor = after;
+    // Rows the user may not see are left out, so read on until the page is full or nothing is left.
+    for (;;) {
+      const rows = await trashRoots(q, userId, TRASH_PAGE, cursor);
+      for (const r of rows) {
+        const needed = r.type === NodeType.PROJECT ? Access.ADMIN : Access.WRITE;
+        if ((await this.access.level(userId, r.id, true)) < needed) continue;
+        const deletedAt = new Date(r.deletedAt);
+        out.push({
+          id: r.id,
+          type: r.type,
+          title: r.name ?? r.title,
+          parentId: r.parentId,
+          deletedAt,
+          deletedBy: { id: r.deletedBy, username: r.deletedByName },
+          purgeAt: new Date(deletedAt.getTime() + retention),
+          canPurge: await this.access.ownsNode(userId, r.id, true),
+        });
+        if (out.length === TRASH_PAGE) return out;
+      }
+      if (rows.length < TRASH_PAGE) return out;
+      const last = rows[rows.length - 1];
+      cursor = { deletedAt: new Date(last.deletedAt), id: last.id };
     }
-    return out;
   }
 }

@@ -2,7 +2,8 @@
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { onMount } from 'svelte';
-	import { apiGetAuth, apiPostAuth, apiDeleteAuth } from '#lib/api.js';
+	import { apiPostAuth, apiDeleteAuth } from '#lib/api.js';
+	import { mergeTrash, readTrash } from '#lib/trash.js';
 	import { errMessage } from '#lib/errors.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { t, fmt } from '#lib/i18n/index.js';
@@ -15,26 +16,37 @@
 	let loaded = $state(false);
 	let error = $state('');
 	let busy = $state<number | null>(null);
+	/** There are older entries than those shown. */
+	let more = $state(false);
+	let loadingMore = $state(false);
 
-	async function load() {
+	const ideaEntry = (i: IdeaTrashEntry): TrashEntry => ({
+		id: i.id,
+		type: 'idea',
+		title: i.text.length > 80 ? i.text.slice(0, 80) + '…' : i.text,
+		parentId: null,
+		deletedAt: i.deletedAt,
+		deletedBy: { id: null, username: null },
+		purgeAt: i.purgeAt,
+		canPurge: true
+	});
+
+	/** How many pages are shown; a reload after a change keeps them. */
+	let pages = 1;
+
+	async function load(count = pages) {
 		try {
 			const [nodes, ideas] = await Promise.all([
-				apiGetAuth<TrashEntry[]>('/trash'),
-				apiGetAuth<IdeaTrashEntry[]>('/ideas/trash')
+				readTrash<TrashEntry>('/trash', count),
+				readTrash<IdeaTrashEntry>('/ideas/trash', count)
 			]);
-			items = [
-				...nodes,
-				...ideas.map((i): TrashEntry => ({
-					id: i.id,
-					type: 'idea',
-					title: i.text.length > 80 ? i.text.slice(0, 80) + '…' : i.text,
-					parentId: null,
-					deletedAt: i.deletedAt,
-					deletedBy: { id: null, username: null },
-					purgeAt: i.purgeAt,
-					canPurge: true
-				}))
-			].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
+			const found = mergeTrash(
+				{ items: nodes.items, more: nodes.more },
+				{ items: ideas.items.map(ideaEntry), more: ideas.more }
+			);
+			items = found.items;
+			more = found.more;
+			pages = count;
 			error = '';
 		} catch (e) {
 			error = errMessage(e, t('trash.loadFailed'));
@@ -42,7 +54,13 @@
 			loaded = true;
 		}
 	}
-	onMount(load);
+	onMount(() => load());
+
+	async function loadMore() {
+		loadingMore = true;
+		await load(pages + 1);
+		loadingMore = false;
+	}
 
 	async function act(entry: TrashEntry, run: () => Promise<unknown>, ok: MessageKey, failed: MessageKey) {
 		busy = entry.id;
@@ -129,6 +147,11 @@
 					</li>
 				{/each}
 			</ul>
+			{#if more}
+				<Button class="mt-3" size="sm" color="light" disabled={loadingMore} onclick={loadMore}>
+					{t('trash.loadMore')}
+				</Button>
+			{/if}
 		{/if}
 	</Card>
 </div>

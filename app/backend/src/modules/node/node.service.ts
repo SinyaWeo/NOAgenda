@@ -4,7 +4,8 @@ import { EntityManager, In, Not, Repository } from 'typeorm';
 import { diffFields, fullOldTexts, type FieldChanges } from '../../common/diff-fields';
 import { omit } from '../../common/omit';
 import { tokenLimitOf } from '../../common/request-context';
-import { sqlRunner } from '../../common/sql';
+import { sqlRunner, type SqlRunner } from '../../common/sql';
+import { inTransaction } from '../../common/transaction';
 import { existsSync, unlink } from 'fs';
 import { resolve } from 'path';
 import { Node, NodeType, NodeStatus } from './node.entity';
@@ -12,8 +13,15 @@ import { DomainEvents } from '../../common/domain-events';
 import {
   datedNodesBelow,
   deleteNodes,
+  holdAncestors,
+  holdLive,
+  lockLive,
+  lockTrashed,
+  lockTrashedBefore,
+  ownedSubtree,
   doneTaskIdsBelow,
   markTrashed,
+  moveToTop,
   projectDeadlineChain,
   projectIdsOf,
   relativeReminders,
@@ -111,8 +119,9 @@ export interface NodeFilter {
 const UPLOADS_DIR = resolve(process.cwd(), 'uploads');
 const CHUNK = 500;
 const MAX_TREE_DEPTH = 64;
-/** Safety ceiling for list endpoints that did not ask for a page size. */
+/** Safety ceiling for lists that did not ask for a page size; the app asks for tasks page by page (`apiGetAll`). */
 const MAX_LIST = 1000;
+const MAX_PROJECTS = 10_000;
 const marks = (n: number) => Array(n).fill('?').join(',');
 
 /** The date fields of a change, as far as it has them. */
@@ -221,10 +230,10 @@ export class NodeService {
                     ? 'node.updatedAt'
                     : 'node.position';
     const sortOrder = filter.order === 'DESC' ? 'DESC' : 'ASC';
-    qb.orderBy(sortField, sortOrder).addOrderBy('node.createdAt', 'DESC');
+    qb.orderBy(sortField, sortOrder).addOrderBy('node.createdAt', 'DESC').addOrderBy('node.id', 'DESC');
 
     // Always bounded: an explicit limit is honoured, otherwise a generous safety ceiling.
-    const limit = Math.min(filter.limit ?? MAX_LIST, MAX_LIST);
+    const limit = filter.limit ?? (filter.type === NodeType.PROJECT ? MAX_PROJECTS : MAX_LIST);
     const page = filter.limit ? (filter.page ?? 1) : 1;
     qb.skip((page - 1) * limit).take(limit);
 
@@ -281,6 +290,8 @@ export class NodeService {
       actorId?: number | null;
       changes?: FieldChanges | Record<string, unknown>;
       before?: object;
+      /** What was written, when `before` is given: the version history keeps it. */
+      saved?: Partial<Node>;
       undo?: Record<string, unknown>;
       /** The project it was in before, when it may have moved. */
       fromProjectId?: number;
@@ -293,6 +304,16 @@ export class NodeService {
     const texts = audit.before && audit.changes ? fullOldTexts(audit.before, audit.changes as FieldChanges) : undefined;
     // The full old texts an update shortened in `changes`, so undo can put them back exactly.
     const undo = texts ? { ...audit.undo, before: texts } : audit.undo;
+    const before = audit.before as Partial<Node> | undefined;
+    const saved = audit.saved;
+    const written = before &&
+      saved && {
+        before: { title: before.title, description: before.description },
+        after: {
+          title: saved.title !== undefined ? saved.title : before.title,
+          description: saved.description !== undefined ? saved.description : before.description,
+        },
+      };
     this.events.emit({
       name: `${node.type}.${action}`,
       data,
@@ -305,6 +326,7 @@ export class NodeService {
       ...(audit.changes ? { changes: audit.changes } : {}),
       ...(!isProject && audit.fromProjectId !== undefined ? { fromProjectId: audit.fromProjectId } : {}),
       ...(undo && Object.keys(undo).length ? { undo } : {}),
+      ...(written ? { texts: written } : {}),
     });
   }
 
@@ -445,16 +467,21 @@ export class NodeService {
         false,
       );
     }
-    const node = this.nodeRepository.create(this.applyTimeFlags(null, await this.applyBucketRules(null, data)));
-    const saved = await this.nodeRepository.save(node);
-    if (saved.type === NodeType.PROJECT) await this.seedBuckets(saved.id, actorId ?? saved.ownerId);
+    const row = this.applyTimeFlags(null, await this.applyBucketRules(null, data));
+    const saved = await inTransaction(this.nodeRepository.manager, async (m) => {
+      // The parent may have been deleted since the caller checked it: nothing may appear below a trashed node.
+      if (row.parentId != null && !(await holdLive(sqlRunner(m), row.parentId))) throw new NotFoundException();
+      const repo = m.getRepository(Node);
+      const node = await repo.save(repo.create(row));
+      if (node.type === NodeType.PROJECT) await this.seedBuckets(m, node.id, actorId ?? node.ownerId);
+      return node;
+    });
     this.announce('created', saved, undefined, { actorId: actorId ?? null });
     return saved;
   }
 
   /** A new project starts with one Kanban bucket per status, titled in the creator's saved language. */
-  private async seedBuckets(projectId: number, userId?: number | null): Promise<void> {
-    const m = this.nodeRepository.manager;
+  private async seedBuckets(m: EntityManager, projectId: number, userId?: number | null): Promise<void> {
     const rows: { language?: string | null }[] = userId
       ? await m.query('SELECT language FROM users WHERE id = ?', [userId])
       : [];
@@ -617,6 +644,7 @@ export class NodeService {
       );
     }
 
+    const moves = !!existing && data.parentId !== undefined && (data.parentId ?? null) !== (existing.parentId ?? null);
     let before = existing;
     let change: Partial<Node>;
     let cycle: CompletedCycle | null = null;
@@ -624,7 +652,8 @@ export class NodeService {
       // One completion at a time: the next cycle is worked out from the row as it is once it is locked.
       let seenDue = cycleDue !== undefined ? cycleDue : (existing.dueDate ?? null);
       if (seenDue && !existing.dueHasTime) seenDue = toWholeDay(seenDue, await this.timeZoneOf(manager, actorId));
-      const result = await manager.transaction(async (m) => {
+      const result = await inTransaction(manager, async (m) => {
+        if (moves) await this.holdPlace(m, [id], data.parentId ?? null);
         const locked = await m.getRepository(Node).findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
         if (!locked) return null;
         if (await this.alreadyCompleted(m, locked, seenDue)) {
@@ -657,8 +686,11 @@ export class NodeService {
       ({ before, change, cycle } = result);
       // A repeated tick changed nothing: nothing to announce.
       if (!Object.keys(change).length) return this.findById(id);
-    } else if (checklist) {
-      change = await manager.transaction((m) => this.writeUpdate(m, existing, data, checklist));
+    } else if (checklist || moves) {
+      change = await inTransaction(manager, async (m) => {
+        if (moves) await this.holdPlace(m, [id], data.parentId ?? null);
+        return this.writeUpdate(m, existing, data, checklist);
+      });
     } else {
       change = await this.writeUpdate(manager, existing, data, null);
     }
@@ -669,11 +701,28 @@ export class NodeService {
         actorId: actorId ?? null,
         changes: before ? diffFields(before, change) : {},
         before: before ?? undefined,
+        saved: change,
         fromProjectId: left?.get(id),
         ...(cycle ? { undo: { cycle } } : {}),
       });
     }
     return node;
+  }
+
+  /**
+   * Keep the place `ids` are being moved to as it is until the transaction ends: the new parent and everything above it
+   * must be live, and none of the moved nodes. Checked here under locks as well as by `NodeAccessService.assertNoCycle`,
+   * because of two moves at the same moment, each fine on its own, one would make the other a loop.
+   */
+  private async holdPlace(m: EntityManager, ids: number[], parentId: number | null): Promise<void> {
+    const q = sqlRunner(m);
+    await lockLive(q, ids);
+    if (parentId === null) return;
+    const above = await holdAncestors(q, Number(parentId));
+    if (!above) throw new NotFoundException();
+    if (above.some((a) => ids.includes(a)))
+      throw new BadRequestException('A node cannot be moved under its own descendant');
+    if (above.length > MAX_TREE_DEPTH) throw new BadRequestException('Invalid or too deeply nested parent');
   }
 
   /** Save a change and what follows from it (Inbox, buckets, checklist, relative reminders). Returns what was saved. */
@@ -943,7 +992,11 @@ export class NodeService {
     /** What was really saved to each node (a repeating task is not left done). */
     const saved = new Map<number, Partial<Node>>();
     const completed = new Map<number, CompletedCycle>();
-    await this.nodeRepository.manager.transaction(async (m) => {
+    await inTransaction(this.nodeRepository.manager, async (m) => {
+      saved.clear();
+      completed.clear();
+      if (data.parentId !== undefined) await this.holdPlace(m, ids, data.parentId ?? null);
+      else await lockLive(sqlRunner(m), ids);
       const repo = m.getRepository(Node);
       // Repeating tasks that this completes each start their next cycle (or end their series); the rest get the plain change.
       const seen = data.status === NodeStatus.DONE ? existing.filter((n) => this.completesRepeatingTask(n, data)) : [];
@@ -1032,6 +1085,7 @@ export class NodeService {
         actorId: actorId ?? null,
         changes: old ? diffFields(old, change) : {},
         before: old,
+        saved: change,
         fromProjectId: left?.get(n.id),
         ...(cycle ? { undo: { cycle } } : {}),
       });
@@ -1061,7 +1115,8 @@ export class NodeService {
       this.assertDateOrder(node, data, timeZone);
       return { id: c.id, data: { ...data, ...seriesFields(node, data, timeZone) } };
     });
-    await this.nodeRepository.manager.transaction(async (m) => {
+    await inTransaction(this.nodeRepository.manager, async (m) => {
+      await lockLive(sqlRunner(m), ids);
       const repo = m.getRepository(Node);
       for (const w of writes) await repo.update(w.id, w.data);
       const dueMoved = writes.filter((w) => time(before.get(w.id)?.dueDate) !== time(w.data.dueDate)).map((w) => w.id);
@@ -1094,8 +1149,12 @@ export class NodeService {
     }
     const left = await this.projectIdsOf([id]);
     // null = top level; a bucket belongs to the old project. A node moved under another one is sorted out of the Inbox.
-    await this.nodeRepository.update(id, { parentId, bucketId: null, ...(parentId !== null ? { inbox: false } : {}) });
-    await this.releaseForeignSubtreeBuckets(this.nodeRepository.manager, [id]);
+    await inTransaction(this.nodeRepository.manager, async (m) => {
+      await this.holdPlace(m, [id], parentId);
+      const change = { parentId, bucketId: null, ...(parentId !== null ? { inbox: false } : {}) };
+      await m.getRepository(Node).update(id, change);
+      await this.releaseForeignSubtreeBuckets(m, [id]);
+    });
     const node = await this.findById(id);
     if (node) {
       const changes = { parentId: { from: before?.parentId ?? null, to: parentId } };
@@ -1109,6 +1168,9 @@ export class NodeService {
    * is deleted yet: every row of the subtree gets the same `deletedAt`, so `restore` brings back
    * exactly that set, and `purgeExpired` removes it for good after the retention period.
    * Attachments, comments, webhooks etc. stay in place while the node is in the trash.
+   * A project of somebody else inside a deleted one does not go with it: it moves to its owner's top level, with
+   * everything in it, and stays there when the deleted one is restored. That also holds for one already in the
+   * trash, which its owner could not restore otherwise.
    */
   async remove(id: number, actorId?: number): Promise<void> {
     // Remember what is being deleted (and where it lived) for subscribers.
@@ -1116,13 +1178,31 @@ export class NodeService {
     if (!doomed) return;
     const doomedProjectId = await this.projectIdOf(doomed);
     const at = new Date();
-    let descendants = 0;
-    await this.nodeRepository.manager.transaction(async (m) => {
+    const gone = await inTransaction(this.nodeRepository.manager, async (m) => {
       const q = sqlRunner(m);
-      const ids = await subtreeIds(q, [id], 'live');
-      descendants = ids.length - 1;
-      await markTrashed(q, ids, at, actorId ?? null);
+      if (!(await lockLive(q, [id])).length) return null;
+      // Read under the lock: an administrator may have just given the project to somebody else.
+      const root = await m.getRepository(Node).findOne({ where: { id }, select: { id: true, ownerId: true } });
+      const tree = await ownedSubtree(q, [id], root?.ownerId ?? null);
+      const from = tree.others.length
+        ? await m.getRepository(Node).find({
+            where: { id: In(tree.others) },
+            select: { id: true, parentId: true },
+          })
+        : [];
+      await moveToTop(q, tree.others);
+      await markTrashed(q, tree.ids, at, actorId ?? null);
+      return { descendants: tree.liveBelow, from };
     });
+    if (!gone) return; // someone else deleted it a moment ago
+    const { descendants, from } = gone;
+    // Their own history says so, before the deletion that caused it.
+    for (const { id: movedId, parentId } of from) {
+      const moved = await this.findById(movedId);
+      if (!moved) continue;
+      const changes = { parentId: { from: parentId ?? null, to: null } };
+      this.announce('updated', moved, undefined, { actorId: actorId ?? null, changes, undo: { movedOut: true } });
+    }
     const changes = {
       descendants: { from: descendants, to: 0 },
       parentId: { from: doomed.parentId ?? null, to: null },
@@ -1152,14 +1232,14 @@ export class NodeService {
    * again (restore the parent first), or null when it was top level.
    */
   async restore(id: number, actorId?: number): Promise<Node> {
-    const node = await this.findTrashed(id);
-    if (!node) throw new NotFoundException();
-    if (node.parentId != null && !(await this.nodeRepository.exists({ where: { id: node.parentId } }))) {
-      throw new ConflictException('Restore the parent first');
-    }
-    await this.nodeRepository.manager.transaction(async (m) => {
+    await inTransaction(this.nodeRepository.manager, async (m) => {
       const q = sqlRunner(m);
-      await unmarkTrashed(q, await subtreeIds(q, [id], node.deletedAt!));
+      const node = await lockTrashed(q, id);
+      if (!node) throw new NotFoundException();
+      if (node.parentId != null && !(await holdLive(q, node.parentId))) {
+        throw new ConflictException('Restore the parent first');
+      }
+      await unmarkTrashed(q, await subtreeIds(q, [id], node.deletedAt, true));
     });
     const restored = await this.findById(id);
     if (!restored) throw new NotFoundException();
@@ -1167,12 +1247,17 @@ export class NodeService {
     return restored;
   }
 
-  /** Delete a trashed node and what was trashed with it for good. */
+  /**
+   * Delete a trashed node for good, with everything below it that is in the trash, also what was deleted before it:
+   * otherwise that would lose its project and turn into a personal task of whoever once created it. A project of
+   * somebody else below it is not deleted but goes to its owner's trash.
+   */
   async purge(id: number): Promise<void> {
-    const node = await this.findTrashed(id);
-    if (!node) throw new NotFoundException();
-    const ids = await subtreeIds(sqlRunner(this.nodeRepository.manager), [id], node.deletedAt!);
-    await this.hardDelete(ids);
+    await this.hardDelete(async (q) => {
+      const node = await lockTrashed(q, id);
+      if (!node) throw new NotFoundException();
+      return (await ownedSubtree(q, [id], node.ownerId, { trashedOnly: true })).ids;
+    });
   }
 
   /** Delete everything that has been in the trash for longer than `days`; returns how many nodes. */
@@ -1183,20 +1268,22 @@ export class NodeService {
     for (;;) {
       const ids = await trashedBefore(q, cutoff, 1000);
       if (!ids.length) return total;
-      await this.hardDelete(ids);
-      total += ids.length;
+      // Locked and looked at again: one restored a moment ago stays.
+      total += await this.hardDelete((locked) => lockTrashedBefore(locked, ids, cutoff));
     }
   }
 
   /**
-   * Irreversibly delete the given nodes and everything hanging off them, in one transaction.
+   * Irreversibly delete the nodes `pick` finds (and locks) and everything hanging off them, in one transaction.
    * Rows without a foreign key to nodes are removed explicitly; attachment files are unlinked only
-   * after the commit.
+   * after the commit. Returns how many nodes went.
    */
-  private async hardDelete(ids: number[]): Promise<void> {
+  private async hardDelete(pick: (q: SqlRunner) => Promise<number[]>): Promise<number> {
     const files: string[] = [];
-    await this.nodeRepository.manager.transaction(async (m) => {
+    const count = await inTransaction(this.nodeRepository.manager, async (m) => {
       const q = sqlRunner(m);
+      files.length = 0;
+      const ids = await pick(q);
       for (let i = 0; i < ids.length; i += CHUNK) {
         const part = ids.slice(i, i + CHUNK);
         const inList = marks(part.length);
@@ -1211,11 +1298,13 @@ export class NodeService {
         await q(`DELETE FROM node_revisions WHERE nodeId IN (${inList})`, part);
         await deleteNodes(q, part);
       }
+      return ids.length;
     });
     for (const f of files) {
       const abs = resolve(f);
       if (abs.startsWith(UPLOADS_DIR + '/') && existsSync(abs)) unlink(abs, () => undefined);
     }
+    return count;
   }
 
   async archive(id: number, actorId?: number): Promise<Node | null> {

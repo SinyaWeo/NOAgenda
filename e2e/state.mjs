@@ -274,6 +274,24 @@ const tests = {
       proxy.close(); proxy.closeAllConnections();
     }
   },
+  async longTrash() {
+    const { ctx, page } = await start();
+    // 201 deleted tasks, answered in pages the way the API does: the interface asks for the older ones by the last entry shown.
+    const entry = (n) => ({ id: 900000 - n, type: 'task', title: `Deleted ${n}`, parentId: null, deletedAt: new Date(Date.UTC(2026, 0, 2) - n * 1000).toISOString(), deletedBy: { id: 1, username: 'me' }, purgeAt: '2026-02-01T00:00:00.000Z', canPurge: true });
+    const all = Array.from({ length: 201 }, (_, n) => entry(n));
+    await page.route(/\/api\/trash(\?|$)/, (r) => {
+      const q = new URL(r.request().url()).searchParams, last = all.findIndex((e) => String(e.id) === q.get('beforeId') && e.deletedAt === q.get('before'));
+      return r.fulfill({ json: all.slice(last + 1, last + 201) });
+    });
+    await page.route(/\/api\/ideas\/trash(\?|$)/, (r) => r.fulfill({ json: [] }));
+    await page.goto(`${BASE}/trash`);
+    const rows = page.locator('[data-trash-type]'), older = page.getByRole('button', { name: 'Show older' });
+    await older.waitFor();
+    ok('a long trash says that there is more', (await rows.count()) === 200, String(await rows.count()));
+    await older.click(); await page.getByText('Deleted 200', { exact: false }).waitFor();
+    ok('"Show older" adds the rest and goes away', (await rows.count()) === 201 && (await older.count()) === 0, String(await rows.count()));
+    await ctx.close();
+  },
 };
 
 const only = process.argv.slice(2);

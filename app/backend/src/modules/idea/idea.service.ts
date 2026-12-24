@@ -6,7 +6,8 @@ import { User } from '../user/user.entity';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import { NodeService } from '../node/node.service';
 import { NodeRevisionService, RevisionPage } from '../node-revision/node-revision.service';
-import { trashRetentionDays } from '../node/node-trash.service';
+import type { TrashCursor } from '../node/node-sql';
+import { TRASH_PAGE, trashRetentionDays } from '../node/node-trash.service';
 import { MAX_PAGE_SIZE } from '../node/dto/node.dto';
 import { TaskService } from '../task/task.service';
 import { ProjectService } from '../project/project.service';
@@ -75,7 +76,11 @@ export class IdeaService {
    * Own ideas plus ideas shared with one of the viewer's teams: open ones newest first, then done ones.
    * `inbox`: only the viewer's own open ideas in their Inbox.
    */
-  async list(userId: number, opts: { id?: number; projectId?: number; inbox?: boolean } = {}): Promise<IdeaView[]> {
+  async list(
+    userId: number,
+    opts: { id?: number; projectId?: number; inbox?: boolean; page?: number; limit?: number } = {},
+  ): Promise<IdeaView[]> {
+    const limit = opts.limit ?? MAX_PAGE_SIZE;
     const qb = this.nodes
       .createQueryBuilder('n')
       .leftJoin(User, 'u', 'u.id = n.createdBy')
@@ -102,7 +107,8 @@ export class IdeaService {
     const rows: IdeaRow[] = await qb
       .orderBy('n.createdAt', 'DESC')
       .addOrderBy('n.id', 'DESC')
-      .limit(MAX_PAGE_SIZE)
+      .limit(limit)
+      .offset(((opts.page ?? 1) - 1) * limit)
       .getRawMany();
     if (!rows.length) return [];
     // Done ideas after the open ones (the sort is stable, so each group stays newest first).
@@ -210,9 +216,9 @@ export class IdeaService {
     await this.nodeService.remove(id, userId);
   }
 
-  /** The creator's deleted ideas, newest first. */
-  async listTrashed(userId: number): Promise<IdeaTrashEntry[]> {
-    const rows = await this.nodes
+  /** The creator's deleted ideas, newest first: one page, after `after`. */
+  async listTrashed(userId: number, after?: TrashCursor): Promise<IdeaTrashEntry[]> {
+    const qb = this.nodes
       .createQueryBuilder('n')
       .withDeleted()
       .where('n.type = :type', { type: NodeType.IDEA })
@@ -220,8 +226,13 @@ export class IdeaService {
       .andWhere('n.deletedAt IS NOT NULL')
       .orderBy('n.deletedAt', 'DESC')
       .addOrderBy('n.id', 'DESC')
-      .limit(MAX_PAGE_SIZE)
-      .getMany();
+      .limit(TRASH_PAGE);
+    if (after)
+      qb.andWhere('(n.deletedAt < :at OR (n.deletedAt = :at AND n.id < :last))', {
+        at: after.deletedAt,
+        last: after.id,
+      });
+    const rows = await qb.getMany();
     const retention = trashRetentionDays() * 24 * 60 * 60 * 1000;
     return rows.map((n) => ({
       id: n.id,

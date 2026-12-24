@@ -26,3 +26,18 @@ export async function validBody<T>(dto: new () => T, body: unknown): Promise<T> 
   const pipe = new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true });
   return (await pipe.transform(body, { type: 'body', metatype: dto })) as T;
 }
+
+/**
+ * A mocked `query` for code that locks rows first (`node-sql.ts`, `inTransaction`): every node asked for is there and at
+ * the top level, everything else goes to `query`. What the locks are for is tested against a real database
+ * (`scripts/integrity-smoke.py`).
+ */
+export function locksGranted(query: (sql: string, params?: unknown[]) => Promise<unknown> = async () => []) {
+  return async (sql: string, params: unknown[] = []): Promise<unknown> => {
+    if (/^SELECT parentId FROM nodes .* LOCK IN SHARE MODE$/.test(sql)) return [{ parentId: null }];
+    if (/^SELECT id FROM nodes WHERE deletedAt IS NULL AND id IN .* FOR UPDATE$/.test(sql)) {
+      return params.map((id) => ({ id }));
+    }
+    return query(sql, params);
+  };
+}

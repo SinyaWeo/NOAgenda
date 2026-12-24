@@ -42,7 +42,7 @@ function build(handler: Handler = () => undefined) {
   const manager = { query: jest.fn(run) };
   const ds = {
     query: jest.fn(run),
-    transaction: jest.fn(async (fn: (m: Manager) => Promise<unknown>) => fn(manager)),
+    transaction: jest.fn(async (_level: string, fn: (m: Manager) => Promise<unknown>) => fn(manager)),
   };
   const mail = {
     send: jest.fn(async (_mail: { to: string; subject: string; text: string }) => true),
@@ -208,7 +208,7 @@ describe('AccountService', () => {
 
     it('does not delete files when the transaction fails', async () => {
       const { svc, ds } = build(handler);
-      ds.transaction.mockImplementation(async (fn: (m: Manager) => Promise<unknown>) => {
+      ds.transaction.mockImplementation(async (_level: string, fn: (m: Manager) => Promise<unknown>) => {
         await fn({ query: async (sql: string) => handler(sql, []) ?? [] });
         throw new Error('commit failed');
       });

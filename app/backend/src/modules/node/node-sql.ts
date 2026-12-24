@@ -106,7 +106,13 @@ export async function archivedRootsOf(q: SqlRunner, ids: number[]): Promise<Map<
 export type SubtreeScope = 'live' | 'all' | Date;
 
 /** The given nodes and everything below them (ideas are not part of a subtree). Cycle-safe, any depth. */
-export async function subtreeIds(q: SqlRunner, roots: number[], scope: SubtreeScope): Promise<number[]> {
+export async function subtreeIds(
+  q: SqlRunner,
+  roots: number[],
+  scope: SubtreeScope,
+  /** Lock the rows found, so nothing can be added below them until the transaction ends (lock the roots first). */
+  lock = false,
+): Promise<number[]> {
   const all = new Set<number>(roots);
   const cond = scope === 'live' ? 'deletedAt IS NULL' : scope === 'all' ? '1 = 1' : 'deletedAt = ?';
   let frontier = [...roots];
@@ -115,7 +121,7 @@ export async function subtreeIds(q: SqlRunner, roots: number[], scope: SubtreeSc
     for (const part of chunks(frontier)) {
       const params = scope instanceof Date ? [scope, ...part] : part;
       const rows = await q<{ id: number }>(
-        `SELECT id FROM nodes WHERE type <> 'idea' AND ${cond} AND parentId IN (${marks(part.length)})`,
+        `SELECT id FROM nodes WHERE type <> 'idea' AND ${cond} AND parentId IN (${marks(part.length)})${lock ? ' FOR UPDATE' : ''}`,
         params,
       );
       for (const r of rows) {
@@ -128,6 +134,124 @@ export async function subtreeIds(q: SqlRunner, roots: number[], scope: SubtreeSc
     frontier = next;
   }
   return [...all];
+}
+
+// ---- locks: use these inside `inTransaction` (common/transaction.ts), before the check that the write relies on
+
+/** Lock the given live nodes, always in the same order. Returns those that are still live. */
+export async function lockLive(q: SqlRunner, ids: number[]): Promise<number[]> {
+  const out: number[] = [];
+  for (const part of chunks([...ids].sort((a, b) => a - b))) {
+    const rows = await q<{ id: number }>(
+      `SELECT id FROM nodes WHERE deletedAt IS NULL AND id IN (${marks(part.length)}) ORDER BY id FOR UPDATE`,
+      part,
+    );
+    out.push(...rows.map((r) => r.id));
+  }
+  return out;
+}
+
+/** Lock a node that is in the trash (null: it is not there any more). */
+export async function lockTrashed(
+  q: SqlRunner,
+  id: number,
+): Promise<{ parentId: number | null; type: string; ownerId: number | null; deletedAt: Date } | null> {
+  const [row] = await q<{ parentId: number | null; type: string; ownerId: number | null; deletedAt: Date }>(
+    'SELECT parentId, type, ownerId, deletedAt FROM nodes WHERE id = ? AND deletedAt IS NOT NULL FOR UPDATE',
+    [id],
+  );
+  return row ? { ...row, deletedAt: new Date(row.deletedAt) } : null;
+}
+
+/** Those of `ids` that are (still) in the trash since before `cutoff`, locked. */
+export async function lockTrashedBefore(q: SqlRunner, ids: number[], cutoff: Date): Promise<number[]> {
+  const out: number[] = [];
+  for (const part of chunks(ids)) {
+    const rows = await q<{ id: number }>(
+      `SELECT id FROM nodes WHERE deletedAt < ? AND id IN (${marks(part.length)}) ORDER BY id FOR UPDATE`,
+      [cutoff, ...part],
+    );
+    out.push(...rows.map((r) => r.id));
+  }
+  return out;
+}
+
+/** Keep a node from being trashed or moved until the transaction ends. Null: it is not live (any more). */
+export async function holdLive(q: SqlRunner, id: number): Promise<{ parentId: number | null } | null> {
+  const [row] = await q<{ parentId: number | null }>(
+    'SELECT parentId FROM nodes WHERE id = ? AND deletedAt IS NULL LOCK IN SHARE MODE',
+    [id],
+  );
+  return row ?? null;
+}
+
+/** `holdLive` for a node and everything above it, from it upwards. Null: one of them is not live. */
+export async function holdAncestors(q: SqlRunner, id: number): Promise<number[] | null> {
+  const out: number[] = [];
+  for (let cur: number | null = id; cur !== null && out.length <= MAX_TREE_DEPTH;) {
+    const row: { parentId: number | null } | null = await holdLive(q, cur);
+    if (!row) return null;
+    out.push(cur);
+    cur = row.parentId;
+  }
+  return out;
+}
+
+export interface OwnedSubtree {
+  /** The roots and everything below them that goes with them, whether live or in the trash. */
+  ids: number[];
+  /** How many of those below the roots are live. */
+  liveBelow: number;
+  /** The topmost projects of somebody else, which do not go (nor does what is in them). */
+  others: number[];
+}
+
+/**
+ * What goes when `roots`, which belong to `ownerId`, are deleted: them and everything below, whenever it was
+ * put in the trash, but no project of somebody else (nor what is in it): such a project keeps its owner and
+ * comes out at the top level. `trashedOnly`: live rows are left alone. `lock`: all of it, for the caller's transaction.
+ */
+export async function ownedSubtree(
+  q: SqlRunner,
+  roots: number[],
+  ownerId: number | null,
+  { trashedOnly = false, lock = true } = {},
+): Promise<OwnedSubtree> {
+  for (const part of lock ? chunks([...roots].sort((a, b) => a - b)) : []) {
+    await q(`SELECT id FROM nodes WHERE id IN (${marks(part.length)}) ORDER BY id FOR UPDATE`, part);
+  }
+  const all = new Set<number>(roots);
+  const others: number[] = [];
+  let liveBelow = 0;
+  for (let frontier = [...roots]; frontier.length;) {
+    const next: number[] = [];
+    for (const part of chunks(frontier)) {
+      const rows = await q<{ id: number; type: string; ownerId: number | null; deletedAt: Date | null }>(
+        `SELECT id, type, ownerId, deletedAt FROM nodes WHERE type <> 'idea'${trashedOnly ? ' AND deletedAt IS NOT NULL' : ''} AND parentId IN (${marks(part.length)})
+            ${lock ? 'FOR UPDATE' : ''}`,
+        part,
+      );
+      for (const r of rows) {
+        if (all.has(r.id)) continue;
+        if (r.type === 'project' && r.ownerId !== null && r.ownerId !== ownerId) {
+          others.push(r.id);
+          continue;
+        }
+        all.add(r.id);
+        if (!r.deletedAt) liveBelow++;
+        next.push(r.id);
+      }
+    }
+    frontier = next;
+  }
+  return { ids: [...all], liveBelow, others };
+}
+
+/** Take projects out of what they are in, to their owner's top level. */
+export async function moveToTop(q: SqlRunner, ids: number[]): Promise<void> {
+  for (const part of chunks(ids)) {
+    await q(`UPDATE nodes SET parentId = NULL WHERE id IN (${marks(part.length)})`, part);
+  }
 }
 
 /** Done tasks at any depth below the given nodes (live rows only: it is a cycle of a repeating task). */
@@ -343,12 +467,24 @@ export interface TrashRow {
   deletedByName: string | null;
 }
 
+/** The last entry of a page of the trash (newest first). */
+export interface TrashCursor {
+  deletedAt: Date;
+  id: number;
+}
+
 /**
  * Candidates for a user's trash: the top of each deleted set (its parent is live, or was trashed at
  * another moment) that the user deleted, created or owns, or that sits directly in a live project
  * they belong to. The caller still checks access per row.
  */
-export async function trashRoots(q: SqlRunner, userId: number, limit: number): Promise<TrashRow[]> {
+export async function trashRoots(
+  q: SqlRunner,
+  userId: number,
+  limit: number,
+  /** Only entries after this one (the last of the previous page). */
+  after?: TrashCursor,
+): Promise<TrashRow[]> {
   return q<TrashRow>(
     `SELECT n.id, n.type, n.name, n.title, n.parentId, n.deletedAt, n.deletedBy, u.username AS deletedByName
        FROM nodes n
@@ -362,9 +498,10 @@ export async function trashRoots(q: SqlRunner, userId: number, limit: number): P
                    OR EXISTS (SELECT 1 FROM project_users pu WHERE pu.projectId = p.id AND pu.userId = ?)
                    OR EXISTS (SELECT 1 FROM project_teams pt JOIN team_members tm ON tm.teamId = pt.teamId
                                WHERE pt.projectId = p.id AND tm.userId = ?))))
+        ${after ? 'AND (n.deletedAt < ? OR (n.deletedAt = ? AND n.id < ?))' : ''}
       ORDER BY n.deletedAt DESC, n.id DESC
       LIMIT ?`,
-    [userId, userId, userId, userId, userId, userId, limit],
+    [...Array<number>(6).fill(userId), ...(after ? [after.deletedAt, after.deletedAt, after.id] : []), limit],
   );
 }
 

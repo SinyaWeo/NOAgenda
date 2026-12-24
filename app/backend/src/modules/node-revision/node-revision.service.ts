@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { LessThan, Repository } from 'typeorm';
-import { DomainEvent, DomainEvents } from '../../common/domain-events';
+import { DomainEvent, DomainEvents, type NodeTexts } from '../../common/domain-events';
 import { NodeRevision } from './node-revision.entity';
 
 /** Most revisions kept per node; the oldest go first. */
@@ -56,24 +56,27 @@ export class NodeRevisionService implements OnModuleInit {
       action === 'created' ||
       (action === 'updated' && !!e.changes && ('title' in e.changes || 'description' in e.changes));
     if (!touched) return;
-    await this.record(e);
+    const data = (e.data ?? {}) as NodeTexts & { createdBy?: number | null; createdAt?: Date };
+    // A task that came with a template or an import has no version yet: keep the text it came with first.
+    if (e.texts && !(await this.repo.existsBy({ nodeId: e.nodeId }))) {
+      await this.record(e.nodeId, e.texts.before, data.createdBy ?? null, data.createdAt);
+    }
+    await this.record(e.nodeId, e.texts?.after ?? data, e.actorId ?? null);
+    await this.trim(e.nodeId);
   }
 
-  private async record(e: DomainEvent): Promise<NodeRevision> {
-    const data = e.data ?? {};
-    const title = typeof data.title === 'string' ? data.title.slice(0, MAX_TITLE) : null;
-    const description = typeof data.description === 'string' ? data.description : null;
-    const row = await this.repo.save(
+  private async record(nodeId: number, texts: NodeTexts, actorId: number | null, createdAt?: Date): Promise<void> {
+    const { title, description } = texts;
+    await this.repo.save(
       this.repo.create({
-        nodeId: e.nodeId,
-        actorId: e.actorId ?? null,
-        actorName: await this.usernameOf(e.actorId),
-        title,
-        description,
+        nodeId,
+        actorId,
+        actorName: await this.usernameOf(actorId),
+        title: typeof title === 'string' ? title.slice(0, MAX_TITLE) : null,
+        description: typeof description === 'string' ? description : null,
+        ...(createdAt ? { createdAt } : {}),
       }),
     );
-    await this.trim(e.nodeId);
-    return row;
   }
 
   /**

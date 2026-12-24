@@ -163,6 +163,12 @@ describe('planUndo', () => {
     expect(planUndo([link], [], new Map([[10, live()]]), new Map())[0].reason).toBe('not_undoable');
   });
 
+  it('leaves a project of somebody else that came out of a deleted one where it is', () => {
+    const out = row({ changes: { parentId: { from: 3, to: null } }, undoData: { movedOut: true } });
+    const now = new Map([[10, { state: 'live' as const, fields: { parentId: null } }]]);
+    expect(planUndo([out], [], now, new Map())[0]).toMatchObject({ status: 'skip', reason: 'not_undoable', ops: [] });
+  });
+
   it('takes back labels, assignees, checklist items, relations, files, comments and sharing', () => {
     const cases: [Partial<Activity>, unknown][] = [
       [

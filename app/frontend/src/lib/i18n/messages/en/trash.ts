@@ -4,6 +4,7 @@ export const messages = {
 	'trash.hint':
 		'Deleted tasks, projects and ideas stay here until they are removed automatically. Restoring brings back everything that was deleted with them.',
 	'trash.empty': 'The trash is empty.',
+	'trash.loadMore': 'Show older',
 	'trash.loadFailed': 'Could not load the trash.',
 	'trash.type.task': 'Task',
 	'trash.type.project': 'Project',

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { IdeaTrashEntry, IdeaView } from '../../idea/idea.service';
-import type { TrashEntry } from '../../node/node-trash.service';
+import { TRASH_PAGE, type TrashEntry } from '../../node/node-trash.service';
+import type { McpApi } from '../mcp-api';
 import type { Node } from '../../node/node.entity';
 import { defineTool, type McpTool } from '../mcp-tool';
 import { ideaTrashView, ideaView, projectView, taskView, trashView, type Json, type ProjectJson } from '../mcp-views';
@@ -49,7 +50,8 @@ const deleteProject = defineTool({
   title: 'Delete a project',
   description:
     'Move a project with all its tasks and subprojects to the trash, from where it can be restored for a limited ' +
-    'time (restore_from_trash). Only its owner may. To keep it but put it away use archive_project.',
+    'time (restore_from_trash). Projects of other people inside it are not deleted: they move to their ' +
+    "owners' top level and stay there after a restore. Only its owner may. To keep it but put it away use archive_project.",
   needs: 'delete',
   destructive: true,
   input: z.strictObject({ projectId: id('The project') }),
@@ -92,6 +94,23 @@ const unarchiveTask = defineTool({
   },
 });
 
+/** The first `count` entries of a trash and what comes on the same page of the API, which gives TRASH_PAGE at a time. */
+async function trashUpTo<T extends { id: number; deletedAt: string | null }>(
+  api: McpApi,
+  path: string,
+  count: number,
+): Promise<T[]> {
+  const all: T[] = [];
+  for (let next = path; ;) {
+    const part = await api.get<T[]>(next);
+    all.push(...part);
+    const last = part[part.length - 1];
+    // One more than asked for, so `total` says that there is another page.
+    if (part.length < TRASH_PAGE || all.length > count) return all;
+    next = `${path}?before=${encodeURIComponent(last.deletedAt ?? '')}&beforeId=${last.id}`;
+  }
+}
+
 const listTrash = defineTool({
   name: 'list_trash',
   title: 'List the trash',
@@ -100,7 +119,7 @@ const listTrash = defineTool({
     '(subtasks, tasks of a project) is not listed separately. For ideas use list_deleted_ideas.',
   input: z.strictObject({ page, limit: z.int().min(1).max(200).default(50) }),
   run: async ({ page: number, limit }, { api, timeZone }) => {
-    const { items, ...rest } = pageOf(await api.get<Json<TrashEntry>[]>('/trash'), number, limit);
+    const { items, ...rest } = pageOf(await trashUpTo<Json<TrashEntry>>(api, '/trash', number * limit), number, limit);
     return { trash: items.map((e) => trashView(e, timeZone)), ...rest };
   },
 });
@@ -143,7 +162,11 @@ const listDeletedIdeas = defineTool({
   description: "The user's ideas in the trash. Long texts are shortened (marked `shortened`).",
   input: z.strictObject({ page, limit: z.int().min(1).max(200).default(50) }),
   run: async ({ page: number, limit }, { api, timeZone }) => {
-    const { items, ...rest } = pageOf(await api.get<Json<IdeaTrashEntry>[]>('/ideas/trash'), number, limit);
+    const { items, ...rest } = pageOf(
+      await trashUpTo<Json<IdeaTrashEntry>>(api, '/ideas/trash', number * limit),
+      number,
+      limit,
+    );
     return { ideas: items.map((e) => ideaTrashView(e, timeZone, MAX_LISTED_TEXT)), ...rest };
   },
 });

@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { type EntityManager, In, Repository } from 'typeorm';
+import { sqlRunner } from '../../common/sql';
+import { inTransaction } from '../../common/transaction';
 import { TeamMember, TeamRole } from './team-member.entity';
 
 @Injectable()
@@ -38,24 +40,32 @@ export class TeamMemberService {
   }
 
   /** A team must always keep at least one manager (never demote or remove the last one). */
-  async assertNotLastManager(member: TeamMember): Promise<void> {
-    if (member.role !== TeamRole.MANAGER) return;
-    const managers = await this.teamMemberRepository.count({
-      where: { team: { id: member.team.id }, role: TeamRole.MANAGER },
-    });
-    if (managers <= 1) throw new BadRequestException('A team must keep at least one manager');
+  private async assertNotLastManager(m: EntityManager, member: TeamMember): Promise<void> {
+    // All members locked, as they are now: two changes at once must not each count on the other manager.
+    const all = await sqlRunner(m)<{ id: number; role: TeamRole }>(
+      'SELECT id, role FROM team_members WHERE teamId = ? ORDER BY id FOR UPDATE',
+      [member.team.id],
+    );
+    if (all.some((x) => x.id === member.id && x.role !== TeamRole.MANAGER)) return;
+    if (!all.some((x) => x.id !== member.id && x.role === TeamRole.MANAGER))
+      throw new BadRequestException('A team must keep at least one manager');
   }
 
   async setRole(teamId: number, memberId: number, role: TeamRole): Promise<TeamMember> {
     const member = await this.findById(memberId);
     if (!member || member.team.id !== teamId) throw new NotFoundException();
-    if (role === TeamRole.MEMBER) await this.assertNotLastManager(member);
+    await inTransaction(this.teamMemberRepository.manager, async (m) => {
+      if (role === TeamRole.MEMBER) await this.assertNotLastManager(m, member);
+      await m.getRepository(TeamMember).update(memberId, { role });
+    });
     member.role = role;
-    await this.teamMemberRepository.update(memberId, { role });
     return member;
   }
 
-  async remove(id: number): Promise<void> {
-    await this.teamMemberRepository.delete(id);
+  async remove(member: TeamMember): Promise<void> {
+    await inTransaction(this.teamMemberRepository.manager, async (m) => {
+      await this.assertNotLastManager(m, member);
+      await m.getRepository(TeamMember).delete(member.id);
+    });
   }
 }

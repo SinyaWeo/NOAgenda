@@ -55,7 +55,7 @@ function build(
     query,
     createQueryBuilder: jest.fn(() => qb),
     getRepository: (entity: unknown) => (entity === ChecklistItem ? items : repo),
-    transaction: jest.fn(async (fn: (m: object) => unknown): Promise<unknown> => fn(manager)),
+    transaction: jest.fn(async (_level: string, fn: (m: object) => unknown): Promise<unknown> => fn(manager)),
   };
   repo.manager = manager;
   const svc = new NodeService(asMock(repo), asMock({ emit: jest.fn() }), asMock({ t: (_l: string, k: string) => k }));

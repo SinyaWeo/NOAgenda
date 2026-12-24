@@ -4,8 +4,8 @@ import { KanbanBucketService } from '../kanban-bucket.service';
 import type { CreateBucketDto, UpdateBucketDto } from '../dto/kanban-bucket.dto';
 import { NodeStatus } from '../../node/node.entity';
 
-type RepoMock = Record<'find' | 'findOne' | 'create' | 'save' | 'update' | 'delete' | 'count', jest.Mock> & {
-  manager: { createQueryBuilder: jest.Mock };
+type RepoMock = Record<'find' | 'findOne' | 'create' | 'save' | 'update' | 'delete', jest.Mock> & {
+  manager: { createQueryBuilder: jest.Mock; query: jest.Mock; transaction: jest.Mock };
 };
 
 describe('KanbanBucketService', () => {
@@ -25,8 +25,14 @@ describe('KanbanBucketService', () => {
       save: jest.fn(async (x) => ({ id: 1, ...x })),
       update: jest.fn(),
       delete: jest.fn(),
-      count: jest.fn(async () => 2),
-      manager: { createQueryBuilder: jest.fn(() => qb) },
+      manager: {
+        createQueryBuilder: jest.fn(() => qb),
+        // The columns of the project, as locked: another one of each status unless a test says otherwise.
+        query: jest.fn(async () => Object.values(NodeStatus).map((status, i) => ({ id: 50 + i, status }))),
+        transaction: jest.fn(async (_level: string, fn: (m: object) => unknown) =>
+          fn({ ...repo.manager, getRepository: () => repo }),
+        ),
+      },
     };
     service = new KanbanBucketService(asMock(repo));
   });
@@ -85,9 +91,9 @@ describe('KanbanBucketService', () => {
 
   it('refuses to change the status of the last bucket of a status', async () => {
     repo.findOne.mockResolvedValue({ id: 1, projectId: 3, status: NodeStatus.OPEN });
-    repo.count.mockResolvedValue(1);
+    repo.manager.query.mockResolvedValue([{ id: 1, status: NodeStatus.OPEN }]);
     await expect(service.update(1, 3, { status: NodeStatus.DONE })).rejects.toBeInstanceOf(BadRequestException);
-    expect(repo.count).toHaveBeenCalledWith({ where: { projectId: 3, status: NodeStatus.OPEN } });
+    expect(repo.manager.query).toHaveBeenCalledWith(expect.stringContaining('FOR UPDATE'), [3]);
     expect(repo.update).not.toHaveBeenCalled();
   });
 
@@ -102,7 +108,7 @@ describe('KanbanBucketService', () => {
 
   it('refuses to remove the last bucket of a status', async () => {
     repo.findOne.mockResolvedValue({ id: 1, projectId: 3, status: NodeStatus.DONE });
-    repo.count.mockResolvedValue(1);
+    repo.manager.query.mockResolvedValue([{ id: 1, status: NodeStatus.DONE }]);
     await expect(service.remove(1, 3)).rejects.toBeInstanceOf(BadRequestException);
     expect(repo.delete).not.toHaveBeenCalled();
   });

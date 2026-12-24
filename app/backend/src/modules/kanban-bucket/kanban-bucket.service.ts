@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { type EntityManager, Repository } from 'typeorm';
+import { sqlRunner } from '../../common/sql';
+import { inTransaction } from '../../common/transaction';
 import { KanbanBucket } from './kanban-bucket.entity';
 import { Node } from '../node/node.entity';
 
@@ -42,29 +44,38 @@ export class KanbanBucketService {
     const bucket = await this.findOne(id, projectId);
     const fields = clean(data);
     const statusChanged = fields.status !== undefined && fields.status !== bucket.status;
-    if (statusChanged) await this.assertNotLastOfStatus(bucket);
-    await this.repo.update(id, fields);
-    if (statusChanged) {
-      // Its tasks keep their status: they drop back to the first bucket of that status.
-      await this.repo.manager
-        .createQueryBuilder()
-        .update(Node)
-        .set({ bucketId: null })
-        .where('bucketId = :id AND (status IS NULL OR status <> :status)', { id, status: fields.status })
-        .execute();
-    }
+    await inTransaction(this.repo.manager, async (m) => {
+      if (statusChanged) await this.assertNotLastOfStatus(m, bucket);
+      await m.getRepository(KanbanBucket).update(id, fields);
+      if (statusChanged) {
+        // Its tasks keep their status: they drop back to the first bucket of that status.
+        await m
+          .createQueryBuilder()
+          .update(Node)
+          .set({ bucketId: null })
+          .where('bucketId = :id AND (status IS NULL OR status <> :status)', { id, status: fields.status })
+          .execute();
+      }
+    });
     return this.findOne(id, projectId);
   }
 
   async remove(id: number, projectId: number): Promise<void> {
     const bucket = await this.findOne(id, projectId);
-    await this.assertNotLastOfStatus(bucket);
-    await this.repo.delete(id); // its tasks lose bucketId (ON DELETE SET NULL)
+    await inTransaction(this.repo.manager, async (m) => {
+      await this.assertNotLastOfStatus(m, bucket);
+      await m.getRepository(KanbanBucket).delete(id);
+    }); // its tasks lose bucketId (ON DELETE SET NULL)
   }
 
   /** Every status must keep a column, or tasks with it would have nowhere to show on the board. */
-  private async assertNotLastOfStatus(bucket: KanbanBucket): Promise<void> {
-    const same = await this.repo.count({ where: { projectId: bucket.projectId, status: bucket.status } });
-    if (same <= 1) throw new BadRequestException(LAST_OF_STATUS);
+  private async assertNotLastOfStatus(m: EntityManager, bucket: KanbanBucket): Promise<void> {
+    // All columns of the project locked, as they are now: two changes at once must not each count on the other one.
+    const all = await sqlRunner(m)<{ id: number; status: string }>(
+      'SELECT id, status FROM kanban_buckets WHERE projectId = ? ORDER BY id FOR UPDATE',
+      [bucket.projectId],
+    );
+    if (!all.some((b) => b.id !== bucket.id && b.status === bucket.status))
+      throw new BadRequestException(LAST_OF_STATUS);
   }
 }

@@ -11,7 +11,7 @@ import { safeTimeZone } from '../../common/zoned-time';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import { Node, NodeType } from '../node/node.entity';
 import { normalizeParentRefs } from '../node/node-payload';
-import { projectAncestors, projectIdsOf, subtreeIds } from '../node/node-sql';
+import { ownedSubtree, projectAncestors, projectIdsOf, subtreeIds } from '../node/node-sql';
 import { TeamService } from '../team/team.service';
 import { UserService } from '../user/user.service';
 import type { ProposalBasis, ProposalSummary } from './agent-proposal.entity';
@@ -168,9 +168,11 @@ export class ApprovalRiskService {
     await this.access.assertCanModify(userId, node);
     await this.access.assertCanRemove(userId, node);
     const tree = await this.tree([id]);
+    // Projects of somebody else inside do not go with it (`NodeService.remove`).
+    const goes = await ownedSubtree(sqlRunner(this.nodes.manager), [id], node.ownerId ?? null, { lock: false });
     return {
       kind: 'delete',
-      summary: { item: this.item(node), below: tree.below },
+      summary: { item: this.item(node), below: goes.liveBelow },
       versions: { nodes: this.versions([node]), tree: tree.version },
     };
   }

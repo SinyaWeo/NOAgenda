@@ -1,6 +1,8 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
 
+export const BUSY = 'Someone else was changing this at the same moment. Try again.';
+
 /** MariaDB/MySQL error codes we can explain to the client instead of answering 500. */
 const DB_ERRORS: Record<string, { status: number; message: string }> = {
   ER_DUP_ENTRY: { status: HttpStatus.CONFLICT, message: 'An item with the same unique value already exists' },
@@ -11,6 +13,10 @@ const DB_ERRORS: Record<string, { status: number; message: string }> = {
   ER_BAD_NULL_ERROR: { status: HttpStatus.BAD_REQUEST, message: 'A required field is missing' },
   ER_TRUNCATED_WRONG_VALUE: { status: HttpStatus.BAD_REQUEST, message: 'A value has an invalid format' },
   ER_TRUNCATED_WRONG_VALUE_FOR_FIELD: { status: HttpStatus.BAD_REQUEST, message: 'A value has an invalid format' },
+  // After `inTransaction` has given up, or outside it: nothing was saved.
+  ER_LOCK_DEADLOCK: { status: HttpStatus.CONFLICT, message: BUSY },
+  ER_CHECKREAD: { status: HttpStatus.CONFLICT, message: BUSY },
+  ER_LOCK_WAIT_TIMEOUT: { status: HttpStatus.CONFLICT, message: BUSY },
   ER_WARN_DATA_OUT_OF_RANGE: { status: HttpStatus.BAD_REQUEST, message: 'A value is out of range' },
 };
 

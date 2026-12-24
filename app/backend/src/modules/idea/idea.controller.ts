@@ -19,6 +19,7 @@ import { NeedsApproval } from '../../common/decorators/needs-approval.decorator'
 import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { IDEMPOTENCY_HEADER, IdempotencyService } from '../idempotency/idempotency.service';
+import { TrashQueryDto, trashCursor } from '../node/dto/trash.dto';
 import { RevisionPage } from '../node-revision/node-revision.service';
 import { IdeaService, IdeaTrashEntry, IdeaView } from './idea.service';
 import {
@@ -41,13 +42,18 @@ export class IdeaController {
   @Get()
   @LimitedTokens('ideas')
   list(@Request() req: AuthRequest, @Query() q: IdeaListQueryDto): Promise<IdeaView[]> {
-    return this.ideas.list(req.user.userId, { projectId: q.projectId, inbox: q.inbox === 'true' });
+    return this.ideas.list(req.user.userId, {
+      projectId: q.projectId,
+      inbox: q.inbox === 'true',
+      page: q.page,
+      limit: q.limit,
+    });
   }
 
   @Get('trash')
   @LimitedTokens('ideas')
-  trash(@Request() req: AuthRequest): Promise<IdeaTrashEntry[]> {
-    return this.ideas.listTrashed(req.user.userId);
+  trash(@Request() req: AuthRequest, @Query() q: TrashQueryDto): Promise<IdeaTrashEntry[]> {
+    return this.ideas.listTrashed(req.user.userId, trashCursor(q));
   }
 
   /** With an `Idempotency-Key` (a change queued offline), sending it again returns the idea created the first time. */

@@ -30,6 +30,7 @@ export enum RepeatMode {
 
 @Entity('nodes')
 @Index('IDX_nodes_inbox_createdBy', ['inbox', 'createdBy'])
+@Index('IDX_nodes_isArchived', ['isArchived'])
 export class Node extends BaseEntity {
   /** Set while the node is in the trash (it is then hidden from every normal query); see NodeService.remove. */
   @Index('IDX_nodes_deletedAt')

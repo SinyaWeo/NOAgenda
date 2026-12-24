@@ -1,4 +1,5 @@
 import { SqlRunner, sqlRunner } from '../../common/sql';
+import { inTransaction } from '../../common/transaction';
 import { secretBox } from '../../common/secret-box';
 import {
   anonymizeCreator,
@@ -8,6 +9,7 @@ import {
   OwnedProject,
   ownedProjects,
   ownedRootIds,
+  ownedSubtree,
   rowsByIds,
   subtreeIds,
   transferOwnedProjects,
@@ -74,7 +76,7 @@ function parseJson(value: unknown): unknown {
  * comments, attachments, views, webhooks inside), their personal tasks, labels, their
  * team memberships, filters, tokens, sessions, notifications and their comments and
  * uploads elsewhere. Tasks they created inside other people's projects are kept
- * (shared work) but anonymized. Projects shared WITH them are not affected. Teams survive their
+ * (shared work) but anonymized. A project someone else owns inside one of theirs moves to the top level. Projects shared WITH them are not affected. Teams survive their
  * creator (one-person teams are fine), so the account of the last manager of any team cannot be
  * deleted: the team has to be deleted, or another manager appointed by an admin, first.
  */
@@ -229,8 +231,10 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
     const files: string[] = [];
     let transferred: TransferredProject[] = [];
 
-    await this.ds.transaction(async (m) => {
+    await inTransaction(this.ds, async (m) => {
       const q = sqlRunner(m);
+      files.length = 0;
+      transferred = [];
 
       const [user] = await q<{ id: number; avatarUrl: string | null }>(
         `SELECT id, avatarUrl FROM users WHERE id = ?${
@@ -243,6 +247,13 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
         return;
       }
 
+      // Held, so the other manager or administrator these checks count on cannot go at the same moment.
+      await q(
+        `SELECT o.id FROM team_members me JOIN team_members o ON o.teamId = me.teamId
+          WHERE me.userId = ? ORDER BY o.id FOR UPDATE`,
+        [userId],
+      );
+      await q("SELECT id FROM users WHERE role = 'admin' ORDER BY id FOR UPDATE");
       this.assertNoOrphanedTeams(await this.teamsNeedingManager(q, userId));
       await this.assertAdminRemains(q, userId, false);
 
@@ -261,8 +272,8 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
         }
       }
 
-      // Owned projects and personal (top-level) tasks, with everything below them.
-      const ids = await subtreeIds(q, await ownedRootIds(q, userId), 'all');
+      // Owned projects and personal (top-level) tasks, with everything below them except projects of others.
+      const { ids } = await ownedSubtree(q, await ownedRootIds(q, userId), userId);
 
       for (const part of chunks(ids)) {
         const inList = marks(part.length);

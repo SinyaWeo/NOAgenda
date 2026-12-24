@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { apiGetAuth, MAX_PAGE_SIZE } from '#lib/api.js';
+	import { apiGetAll } from '#lib/api.js';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { groupByProject } from '#lib/project-groups.js';
 	import { loadProjectNames } from '#lib/project-names.js';
@@ -32,7 +32,7 @@
 	let projectNames = $state<Record<number, string>>({});
 	onMount(async () => {
 		const [list, names] = await Promise.all([
-			apiGetAuth<Task[]>(`/tasks?sort=title&order=asc&limit=${MAX_PAGE_SIZE}`).catch((): Task[] => []),
+			apiGetAll<Task>('/tasks?sort=title&order=asc').catch((): Task[] => []),
 			loadProjectNames()
 		]);
 		allTasks = list;

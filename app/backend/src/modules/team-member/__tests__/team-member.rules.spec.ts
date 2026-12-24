@@ -16,7 +16,6 @@ function build(target: { role: TeamRole }, managerCount = 2) {
     findById: jest.fn(async () => member),
     remove: jest.fn(async () => undefined),
     add: jest.fn(async () => member),
-    assertNotLastManager: jest.fn(async () => undefined),
   };
   const access = {
     assertManage: jest.fn(async () => undefined),
@@ -28,7 +27,21 @@ function build(target: { role: TeamRole }, managerCount = 2) {
     asMock<TeamService>({ findAll: jest.fn(async () => []) }),
     asMock<TeamAccessService>(access),
   );
-  const repo = { count: jest.fn(async () => managerCount), update: jest.fn(), findOne: jest.fn(async () => member) };
+  // The team as locked in the transaction: the target and as many other managers as asked for.
+  const others = target.role === TeamRole.MANAGER ? managerCount - 1 : managerCount;
+  const rows = [
+    { id: 9, role: target.role },
+    ...Array.from({ length: others }, (_, i) => ({ id: 20 + i, role: TeamRole.MANAGER })),
+  ];
+  const repo = {
+    update: jest.fn(),
+    delete: jest.fn(),
+    findOne: jest.fn(async () => member),
+    manager: {
+      transaction: async (_level: string, fn: (m: object) => unknown) =>
+        fn({ query: async () => rows, getRepository: () => repo }),
+    },
+  };
   const real = new TeamMemberService(asMock<Repository<TeamMember>>(repo));
   return { ctrl, service, access, real, repo, member };
 }
@@ -38,7 +51,7 @@ describe('team member rules', () => {
     const { ctrl, service, access } = build({ role: TeamRole.MEMBER });
     await ctrl.remove(9, authReq(2));
     expect(access.assertManage).toHaveBeenCalledWith(expect.objectContaining({ userId: 2 }), 3);
-    expect(service.remove).toHaveBeenCalledWith(9);
+    expect(service.remove).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }));
   });
 
   it('a manager cannot remove another manager', async () => {
@@ -51,8 +64,7 @@ describe('team member rules', () => {
     const { ctrl, service, access } = build({ role: TeamRole.MANAGER });
     await ctrl.remove(9, authReq(1, { role: UserRole.ADMIN }));
     expect(access.assertAdminAction).toHaveBeenCalledWith(expect.objectContaining({ userId: 1 }));
-    expect(service.assertNotLastManager).toHaveBeenCalled();
-    expect(service.remove).toHaveBeenCalledWith(9);
+    expect(service.remove).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }));
   });
 
   it('removing a manager stops when the admin check fails', async () => {
@@ -75,6 +87,8 @@ describe('team member rules', () => {
     const last = build({ role: TeamRole.MANAGER }, 1);
     await expect(last.real.setRole(3, 9, TeamRole.MEMBER)).rejects.toBeInstanceOf(BadRequestException);
     expect(last.repo.update).not.toHaveBeenCalled();
+    await expect(last.real.remove(asMock<TeamMember>(last.member))).rejects.toBeInstanceOf(BadRequestException);
+    expect(last.repo.delete).not.toHaveBeenCalled();
     const spare = build({ role: TeamRole.MANAGER }, 2);
     await spare.real.setRole(3, 9, TeamRole.MEMBER);
     expect(spare.repo.update).toHaveBeenCalledWith(9, { role: TeamRole.MEMBER });

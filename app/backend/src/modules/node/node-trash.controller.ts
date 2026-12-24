@@ -7,6 +7,7 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  Query,
   Request,
   UseGuards,
 } from '@nestjs/common';
@@ -14,6 +15,7 @@ import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator'
 import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { NodeAccessService } from './node-access.service';
+import { TrashQueryDto, trashCursor } from './dto/trash.dto';
 import { Node } from './node.entity';
 import { NodeService } from './node.service';
 import { NodeTrashService, TrashEntry } from './node-trash.service';
@@ -28,8 +30,8 @@ export class NodeTrashController {
   ) {}
 
   @Get()
-  list(@Request() req: AuthRequest): Promise<TrashEntry[]> {
-    return this.trash.list(req.user.userId);
+  list(@Request() req: AuthRequest, @Query() q: TrashQueryDto): Promise<TrashEntry[]> {
+    return this.trash.list(req.user.userId, trashCursor(q));
   }
 
   /** Bring a deleted task or project back, with what was deleted along with it. */

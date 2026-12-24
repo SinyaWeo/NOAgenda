@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { apiGetAuth, apiPutAuth, MAX_PAGE_SIZE } from '#lib/api.js';
+	import { apiGetAll, apiGetAuth, apiPutAuth } from '#lib/api.js';
 	import { userTimeZone } from '#lib/auth.svelte.js';
 	import {
 		addDaysKey,
@@ -87,13 +87,12 @@
 		q.set('dueAfter', from);
 		q.set('dueBefore', to);
 		q.set('sort', 'dueDate');
-		q.set('limit', String(MAX_PAGE_SIZE));
 		if (projectId !== undefined) q.set('projectId', String(projectId));
 		const o = new URLSearchParams({ from, to });
 		if (projectId !== undefined) o.set('projectId', String(projectId));
 		try {
 			const [list, future] = await Promise.all([
-				apiGetAuth<Task[]>(`/tasks?${q}`),
+				apiGetAll<Task>(`/tasks?${q}`),
 				filtered
 					? Promise.resolve([] as TaskOccurrence[])
 					: apiGetAuth<TaskOccurrence[]>(`/tasks/occurrences?${o}`)

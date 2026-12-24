@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { apiDeleteAuth, apiGetAuth, apiPatchAuth, apiPostAuth, apiPutAuth } from '#lib/api.js';
+	import { apiDeleteAuth, apiGetAll, apiGetAuth, apiPatchAuth, apiPostAuth, apiPutAuth } from '#lib/api.js';
 	import { apiWriteQueued, isQueued } from '#lib/outbox.svelte.js';
 	import { loadOnParamChange } from '#lib/param-loader.svelte.js';
 	import { Alert, Button, ButtonGroup, Card, Checkbox, Input, Select } from 'flowbite-svelte';
@@ -125,7 +125,7 @@
 		newTaskTitle = '';
 		const [p, t, b, all, rels, ids] = await Promise.all([
 			apiGetAuth<Project>(`/projects/${id}`),
-			apiGetAuth<Task[]>(`/tasks?projectId=${id}`),
+			apiGetAll<Task>(`/tasks?projectId=${id}`),
 			apiGetAuth<KanbanBucket[]>(`/projects/${id}/buckets`).catch((): KanbanBucket[] => []),
 			// Archived ones too, so an archived project still shows what is inside it (and its breadcrumb).
 			apiGetAuth<Project[]>('/projects?includeArchived=true').catch((): Project[] => []),
@@ -206,7 +206,7 @@
 		} catch (e: unknown) {
 			showToast(errMessage(e, t('ideas.convertFailed')), 'error');
 		}
-		if (to === 'task') tasks = await apiGetAuth<Task[]>(`/tasks?projectId=${id}`).catch(() => tasks);
+		if (to === 'task') tasks = await apiGetAll<Task>(`/tasks?projectId=${id}`).catch(() => tasks);
 	}
 
 	const relationsUrl = () => `/projects/${page.params.id}/relations`;
@@ -265,7 +265,7 @@
 		const id = page.params.id;
 		await Promise.all([
 			apiGetAuth<KanbanBucket[]>(bucketsUrl()).then((b) => (buckets = b)),
-			apiGetAuth<Task[]>(`/tasks?projectId=${id}`).then((t) => (tasks = t))
+			apiGetAll<Task>(`/tasks?projectId=${id}`).then((t) => (tasks = t))
 		]).catch(() => undefined);
 	}
 
@@ -300,7 +300,7 @@
 		try {
 			await apiPatchAuth(`/projects/${project.id}/unarchive`, {});
 			project = await apiGetAuth<Project>(`/projects/${project.id}`);
-			tasks = await apiGetAuth<Task[]>(`/tasks?projectId=${project.id}`);
+			tasks = await apiGetAll<Task>(`/tasks?projectId=${project.id}`);
 			showToast(t('archive.restored'), 'success');
 		} catch (e: unknown) {
 			showToast(errMessage(e, t('archive.restoreFailed')), 'error');
@@ -320,7 +320,7 @@
 				project: { id: Number(id) }
 			});
 			newTaskTitle = '';
-			tasks = await apiGetAuth<Task[]>(`/tasks?projectId=${id}`);
+			tasks = await apiGetAll<Task>(`/tasks?projectId=${id}`);
 		} catch (e: unknown) {
 			showToast(errMessage(e, t('views.toast.addTaskFailed')), 'error');
 		} finally {

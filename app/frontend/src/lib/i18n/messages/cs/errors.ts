@@ -77,6 +77,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.server.managerRemoval': 'Manažera může odebrat jen admin',
 	'errors.server.alreadyInTeam': 'Tento uživatel už v týmu je',
 	'errors.server.teamNameTaken': 'Tým s tímto názvem už máte',
+	'errors.server.onlyAdminLeft': 'Je to poslední správce. Nejdřív jmenujte správcem někoho dalšího.',
 	'errors.server.lastAdmin': 'Jste jediný správce. Nejdřív jmenujte správcem někoho dalšího.',
 	'errors.server.onlyManagerOf':
 		'Jste jediný manažer týmů: {teams}. Nejdřív tým smažte, nebo požádejte admina o jmenování dalšího manažera.',
@@ -110,6 +111,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.server.fieldMissing': 'Chybí povinné pole',
 	'errors.server.valueFormat': 'Hodnota má neplatný formát',
 	'errors.server.valueRange': 'Hodnota je mimo povolený rozsah',
+	'errors.server.busy': 'Ve stejné chvíli to měnil i někdo jiný. Zkuste to znovu.',
 	'errors.server.valueTooLong': 'Hodnota je příliš dlouhá',
 	'errors.server.inUse': 'Položka se stále používá a nelze ji odebrat',
 	'errors.server.generic': 'Interní chyba serveru',

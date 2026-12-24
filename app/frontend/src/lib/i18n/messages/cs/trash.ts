@@ -7,6 +7,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'trash.hint':
 		'Smazané úkoly, projekty a nápady zůstávají tady, dokud se automaticky neodstraní. Obnovením se vrátí i vše, co se s nimi smazalo.',
 	'trash.empty': 'Koš je prázdný.',
+	'trash.loadMore': 'Zobrazit starší',
 	'trash.loadFailed': 'Koš se nepodařilo načíst.',
 	'trash.type.task': 'Úkol',
 	'trash.type.project': 'Projekt',

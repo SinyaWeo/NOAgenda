@@ -6,7 +6,7 @@
 	import { onMount, tick } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { apiGetAuth, apiPostAuth, apiPutAuth, apiDeleteAuth } from '#lib/api.js';
+	import { apiDeleteAuth, apiGetAll, apiGetAuth, apiPostAuth, apiPutAuth } from '#lib/api.js';
 	import { apiWriteQueued, isQueued } from '#lib/outbox.svelte.js';
 	import { getCurrentUser } from '#lib/auth.svelte.js';
 	import type { Idea, IdeaTarget, Team } from '#lib/types-misc.js';
@@ -155,7 +155,7 @@
 		}
 		try {
 			[ideas, projects, teams] = await Promise.all([
-				apiGetAuth<Idea[]>('/ideas'),
+				apiGetAll<Idea>('/ideas'),
 				apiGetAuth<Project[]>('/projects'),
 				// No teams to share with in single-user mode (the call is refused there).
 				singleUserMode.current ? Promise.resolve([]) : apiGetAuth<Team[]>('/teams').catch((): Team[] => [])

@@ -3,7 +3,12 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository, QueryFailedError } from 'typeorm';
 import { User } from './user.entity';
 import { UserRole } from './user-role.enum';
+import { sqlRunner } from '../../common/sql';
+import { inTransaction } from '../../common/transaction';
 import { hashPassword } from '../../common/password';
+
+/** Said to somebody else, unlike `LAST_ADMIN` (account.service.ts), which is about the reader's own account. */
+export const ONLY_ADMIN_LEFT = 'This is the only administrator left. Make someone else an administrator first.';
 
 @Injectable()
 export class UserService {
@@ -62,13 +67,28 @@ export class UserService {
     return users.map(({ password: _p, ...safe }) => safe as Omit<User, 'password'>);
   }
 
+  /** `leaves`: afterwards they are no working administrator, so another one must remain (two demoting each other). */
+  private async changeAdmin(id: number, change: Partial<User>, leaves: boolean): Promise<void> {
+    await inTransaction(this.userRepository.manager, async (m) => {
+      if (leaves) {
+        const admins = await sqlRunner(m)<{ id: number; isLocked: number }>(
+          "SELECT id, isLocked FROM users WHERE role = 'admin' ORDER BY id FOR UPDATE",
+        );
+        const isAdmin = admins.some((a) => a.id === id);
+        if (isAdmin && !admins.some((a) => a.id !== id && !Number(a.isLocked)))
+          throw new ConflictException(ONLY_ADMIN_LEFT);
+      }
+      await m.getRepository(User).update(id, change);
+    });
+  }
+
   async setRole(id: number, role: UserRole): Promise<User | null> {
-    await this.userRepository.update(id, { role });
+    await this.changeAdmin(id, { role }, role !== UserRole.ADMIN);
     return this.findById(id);
   }
 
   async setLocked(id: number, isLocked: boolean): Promise<User | null> {
-    await this.userRepository.update(id, { isLocked });
+    await this.changeAdmin(id, { isLocked }, isLocked);
     return this.findById(id);
   }
 

@@ -74,6 +74,8 @@ export const messages = {
 	'errors.server.managerRemoval': 'Only an admin can remove a manager',
 	'errors.server.alreadyInTeam': 'That user is already in the team',
 	'errors.server.teamNameTaken': 'You already have a team with that name',
+	'errors.server.onlyAdminLeft':
+		'This is the only administrator left. Make someone else an administrator first.',
 	'errors.server.lastAdmin': 'You are the only administrator. Make someone else an administrator first.',
 	'errors.server.onlyManagerOf':
 		'You are the only manager of: {teams}. Delete the team or ask an admin to appoint another manager first.',
@@ -107,6 +109,7 @@ export const messages = {
 	'errors.server.fieldMissing': 'A required field is missing',
 	'errors.server.valueFormat': 'A value has an invalid format',
 	'errors.server.valueRange': 'A value is out of range',
+	'errors.server.busy': 'Someone else was changing this at the same moment. Try again.',
 	'errors.server.valueTooLong': 'A value is too long',
 	'errors.server.inUse': 'This item is still in use and cannot be removed',
 	'errors.server.generic': 'Internal server error',

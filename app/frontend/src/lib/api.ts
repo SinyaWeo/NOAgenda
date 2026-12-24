@@ -403,6 +403,22 @@ export async function downloadAuthFile(path: string, filename: string): Promise<
 	setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/**
+ * A whole list, read page by page: `/tasks` and `/ideas` never return more than a page, so one read of them can leave
+ * something out. `path` must not carry `page` or `limit`.
+ */
+export async function apiGetAll<T extends { id: number }>(path: string): Promise<T[]> {
+	const all = new Map<number, T>();
+	for (let page = 1; ; page++) {
+		const rows = await apiGetAuth<T[]>(
+			`${path}${path.includes('?') ? '&' : '?'}limit=${MAX_PAGE_SIZE}&page=${page}`
+		);
+		// By id: a task created meanwhile moves the pages, so one may come twice.
+		for (const row of rows) all.set(row.id, row);
+		if (rows.length < MAX_PAGE_SIZE) return [...all.values()];
+	}
+}
+
 export const apiGetAuth = <T>(path: string) => call<T>(true, 'GET', path);
 export const apiPostAuth = <T>(path: string, body: unknown) => call<T>(true, 'POST', path, body);
 export const apiPutAuth = <T>(path: string, body: unknown) => call<T>(true, 'PUT', path, body);

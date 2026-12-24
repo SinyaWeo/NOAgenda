@@ -1,5 +1,5 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { asMock, authReq } from '../../../common/__tests__/test-utils';
+import { asMock, authReq, locksGranted } from '../../../common/__tests__/test-utils';
 import { runInRequest } from '../../../common/request-context';
 import { Node, NodeStatus, NodeType, RepeatMode } from '../../node/node.entity';
 import { KanbanBucket } from '../../kanban-bucket/kanban-bucket.entity';
@@ -53,6 +53,7 @@ function fakeDb(existingLabels: Row[] = []) {
   });
   const repos = new Map<unknown, ReturnType<typeof repo>>();
   const manager = {
+    query: locksGranted(),
     getRepository: (entity: unknown) => {
       if (!repos.has(entity)) repos.set(entity, repo(entity));
       return repos.get(entity);
@@ -60,7 +61,7 @@ function fakeDb(existingLabels: Row[] = []) {
   };
   const ds = {
     query: jest.fn(async () => [{ language: 'cs', timezone: 'Europe/Prague' }]),
-    transaction: jest.fn(async (fn: (m: object) => unknown) => fn(manager)),
+    transaction: jest.fn(async (_level: string, fn: (m: object) => unknown) => fn(manager)),
     manager,
   };
   return { ds, rows: (entity: unknown) => table(entity) };

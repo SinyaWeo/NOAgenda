@@ -12,6 +12,7 @@ function build(existing = 1) {
       return x;
     }),
     delete: jest.fn(async () => ({ affected: 1 })),
+    existsBy: jest.fn(async () => existing > 0),
     find: jest.fn(async () => Array.from({ length: existing }, (_, i) => ({ id: 100 - i }))),
     manager: { query: jest.fn(async () => [{ username: 'alice' }]) },
   };
@@ -34,6 +35,24 @@ describe('NodeRevisionService.handle', () => {
     await svc.handle(ev());
     expect(saved[0]).toMatchObject({ nodeId: 5, actorId: 2, actorName: 'alice', title: 'T' });
     expect(saved[0].description).toHaveLength(500);
+  });
+
+  it('keeps what this write left, not what someone else saved just after it', async () => {
+    const { svc, saved } = build();
+    const texts = { before: { title: 'T', description: 'a' }, after: { title: 'T', description: 'mine' } };
+    await svc.handle(ev({ texts, data: { id: 5, title: 'T', description: 'theirs' } }));
+    expect(saved.map((r) => r.description)).toEqual(['mine']);
+  });
+
+  it('keeps the original of a task from a template or an import before its first change', async () => {
+    const { svc, saved } = build(0);
+    const createdAt = new Date('2026-12-01T10:00:00Z');
+    const texts = { before: { title: 'T', description: 'original' }, after: { title: 'T', description: 'new' } };
+    await svc.handle(ev({ texts, data: { id: 5, title: 'T', description: 'new', createdBy: 7, createdAt } }));
+    expect(saved).toEqual([
+      expect.objectContaining({ description: 'original', actorId: 7, createdAt }),
+      expect.objectContaining({ description: 'new', actorId: 2 }),
+    ]);
   });
 
   it('records creation', async () => {

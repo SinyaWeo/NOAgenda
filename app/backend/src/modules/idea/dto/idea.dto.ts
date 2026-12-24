@@ -12,6 +12,7 @@ import {
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { MAX_PAGE_SIZE } from '../../node/dto/node.dto';
 
 export class IdeaCreateDto {
   @IsString()
@@ -84,6 +85,20 @@ export class IdeaListQueryDto {
   @IsOptional()
   @IsIn(['true', 'false'])
   inbox?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100000)
+  page?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_PAGE_SIZE)
+  limit?: number;
 }
 
 export class IdeaHistoryQueryDto {

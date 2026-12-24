@@ -13,7 +13,7 @@
 	} from '@xyflow/svelte';
 	import '@xyflow/svelte/dist/style.css';
 	import { authSession } from '#lib/auth.svelte.js';
-	import { apiGetAuth, apiPatchAuth } from '#lib/api.js';
+	import { apiGetAll, apiGetAuth, apiPatchAuth } from '#lib/api.js';
 	import {
 		canDropOn,
 		canMove,
@@ -97,7 +97,7 @@
 		try {
 			const [projects, tasks, ideas] = await Promise.all([
 				apiGetAuth<AppNode[]>('/nodes?type=project'),
-				apiGetAuth<AppNode[]>('/tasks').catch((): AppNode[] => []),
+				apiGetAll<AppNode>('/tasks').catch((): AppNode[] => []),
 				apiGetAuth<Idea[]>('/ideas').catch((): Idea[] => [])
 			]);
 			const openIdeas = sortIdeasByProject(ideas.filter((i) => !i.done));

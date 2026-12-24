@@ -1,4 +1,4 @@
-import { asMock } from '../../../common/__tests__/test-utils';
+import { asMock, locksGranted } from '../../../common/__tests__/test-utils';
 import { NodeService } from '../node.service';
 import type { Node } from '../node.entity';
 import { NodeStatus, NodeType, RepeatMode } from '../node.entity';
@@ -17,7 +17,7 @@ const task = (over: Partial<Node> = {}) =>
 const project = (over: Partial<Node> = {}) =>
   ({ id: 10, type: NodeType.PROJECT, name: 'Docs', parentId: null, ownerId: 3, ...over }) as Node;
 
-type RepoMock = Record<'create' | 'save' | 'update' | 'findOne' | 'find', jest.Mock> & {
+type RepoMock = Record<'create' | 'save' | 'insert' | 'update' | 'findOne' | 'find', jest.Mock> & {
   manager: { transaction: jest.Mock; query: jest.Mock; createQueryBuilder: jest.Mock };
 };
 
@@ -34,16 +34,17 @@ function build(stored: Node[]) {
   const repo: RepoMock = {
     create: jest.fn((x) => x),
     save: jest.fn(async (x) => ({ id: 99, ...x })),
+    insert: jest.fn(async () => undefined), // a new project's columns
     update: jest.fn(async () => ({})),
     findOne: jest.fn(async ({ where }: { where: { id: number } }) => byId.get(where.id) ?? null),
     find: jest.fn(async () => stored),
     manager: {
       query: jest.fn(async () => []),
       createQueryBuilder: jest.fn(chain),
-      transaction: jest.fn(async (fn: (m: object) => unknown) =>
+      transaction: jest.fn(async (_level: string, fn: (m: object) => unknown) =>
         // The same `query` as outside, also when a test replaces it.
         fn({
-          query: (...a: unknown[]) => repo.manager.query(...a),
+          query: locksGranted((...a) => repo.manager.query(...a)),
           getRepository: () => repo,
           createQueryBuilder: chain,
         }),
@@ -142,7 +143,7 @@ describe('NodeService announces changes', () => {
         getRepository: () => repo,
         createQueryBuilder: chain,
       };
-      repo.manager.transaction.mockImplementation(async (fn: (m: object) => unknown) => fn(inner));
+      repo.manager.transaction.mockImplementation(async (_level: string, fn: (m: object) => unknown) => fn(inner));
       await svc.reschedule(
         [
           { id: 5, startDate: d('2026-12-02T12:00:00Z'), dueDate: d('2026-12-04T12:00:00Z') },
@@ -392,7 +393,7 @@ describe('NodeService announces changes', () => {
       const b = repeating({ id: 6, repeatAfter: undefined });
       const { svc, repo } = build([a, b]);
       const query = jest.fn(async () => []);
-      repo.manager.transaction = jest.fn(async (fn: (m: object) => unknown) =>
+      repo.manager.transaction = jest.fn(async (_level: string, fn: (m: object) => unknown) =>
         fn({ query, getRepository: () => repo, createQueryBuilder: chain }),
       );
       await svc.updateMany([5, 6], { status: NodeStatus.DONE });
@@ -410,7 +411,7 @@ describe('NodeService announces changes', () => {
       const b = repeating({ id: 6, repeatResetSubtasks: false });
       const { svc, repo } = build([a, b]);
       const query = jest.fn(async (_sql: string, _params?: unknown[]) => []);
-      repo.manager.transaction = jest.fn(async (fn: (m: object) => unknown) =>
+      repo.manager.transaction = jest.fn(async (_level: string, fn: (m: object) => unknown) =>
         fn({ query, getRepository: () => repo, createQueryBuilder: chain }),
       );
       await svc.updateMany([5, 6], { status: NodeStatus.DONE });
@@ -458,6 +459,33 @@ describe('NodeService announces changes', () => {
       actorId: 8,
       changes: { isArchived: { from: true, to: false } },
     });
+  });
+
+  it("remove: somebody else's project inside moves out and is announced first, only the rest is counted", async () => {
+    const theirs = project({ id: 20, name: 'Theirs', ownerId: 8, parentId: 10 });
+    const { svc, events, repo } = build([project(), theirs]);
+    repo.find.mockResolvedValue([theirs]);
+    const below = [
+      { id: 20, type: 'project', ownerId: 8, deletedAt: null },
+      { id: 21, type: 'project', ownerId: 3, deletedAt: null },
+      { id: 22, type: 'task', ownerId: null, deletedAt: new Date() }, // deleted before: goes along, not counted
+    ];
+    const query = jest.fn(async (sql: string, params: unknown[] = []) =>
+      sql.includes('parentId IN') && params.includes(10) ? below : [],
+    );
+    Object.assign(repo.manager, { query });
+    await svc.remove(10, 3);
+
+    const ran = (start: string) =>
+      query.mock.calls.filter(([sql]) => sql.startsWith(start)).map(([, params]) => params);
+    expect(ran('UPDATE nodes SET parentId = NULL')).toEqual([[20]]);
+    expect(ran('UPDATE nodes SET deletedAt')).toEqual([[expect.any(Date), 3, 10, 21, 22]]);
+    expect(events.emit.mock.calls.map(([e]) => [e.name, e.nodeId])).toEqual([
+      ['project.updated', 20],
+      ['project.deleted', 10],
+    ]);
+    expect(events.emit.mock.calls[0][0]).toMatchObject({ actorId: 3, changes: { parentId: { from: 10, to: null } } });
+    expect(events.emit.mock.calls[1][0].changes.descendants).toEqual({ from: 1, to: 0 });
   });
 
   it('remove: records the actor and how many descendants went with it', async () => {

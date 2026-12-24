@@ -40,6 +40,7 @@ function build(ideas: Idea[], memberTeams: Record<number, number[]> = {}, level:
       orderBy: () => qb,
       addOrderBy: () => qb,
       limit: () => qb,
+      offset: () => qb,
       getRawMany: async () =>
         ideas
           .filter(

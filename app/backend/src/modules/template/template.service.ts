@@ -13,6 +13,9 @@ import { Comment } from '../comment/comment.entity';
 import { ChecklistItem, MAX_CHECKLIST_ITEMS, MAX_CHECKLIST_TITLE } from '../checklist-item/checklist-item.entity';
 import { SUPPORTED_LANGUAGES, Translator } from '../../i18n/translator.service';
 import { assertTokenChangeRoom } from '../../common/token-change-limit';
+import { sqlRunner } from '../../common/sql';
+import { inTransaction } from '../../common/transaction';
+import { holdLive } from '../node/node-sql';
 import { safeTimeZone, toZoned } from '../../common/zoned-time';
 import { daysBeforeAt } from '../../common/whole-day';
 import { Template } from './template.entity';
@@ -236,7 +239,8 @@ export class TemplateService {
     // Under a project the new projects belong to that project's owner, like any subproject.
     const ownerId = opts.parentId != null ? await this.nodes.subprojectOwner(opts.parentId, userId) : userId;
 
-    const root = await this.ds.transaction(async (m) => {
+    const root = await inTransaction(this.ds, async (m) => {
+      if (opts.parentId != null && !(await holdLive(sqlRunner(m), opts.parentId))) throw new NotFoundException();
       const nodeRepo = m.getRepository(Node);
       const created: Node[] = [];
       const columns = new Map<number, KanbanBucket[]>();

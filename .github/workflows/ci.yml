@@ -247,6 +247,7 @@ jobs:
       LOGIN_RATE_LIMIT: 100
       TRUST_PROXY: 1
       USER_STORAGE_QUOTA_MB: 1
+      ACCOUNT_PURGE_INTERVAL_SECONDS: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -265,6 +266,12 @@ jobs:
       - name: Hardening smoke test
         working-directory: app/backend
         run: BASE_URL=http://127.0.0.1:3000 python3 scripts/hardening-smoke.py
+      # Changes made at the same moment, what goes with a deleted account or project, long lists.
+      - name: Data integrity smoke test
+        working-directory: app/backend
+        run: |
+          SQL_CMD="mysql --protocol=TCP -h127.0.0.1 -uroot -pci-root-password noagenda_ci -N" \
+          BASE_URL=http://127.0.0.1:3000 python3 scripts/integrity-smoke.py
       - if: failure()
         run: cat app/backend/api.log
 

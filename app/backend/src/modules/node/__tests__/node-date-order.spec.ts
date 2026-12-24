@@ -20,7 +20,10 @@ function build(stored: Partial<Node>[]) {
     find: jest.fn(async () => nodes),
     manager: {} as object,
   };
-  repo.manager = { query, transaction: async (fn: (m: object) => unknown) => fn({ query, getRepository: () => repo }) };
+  repo.manager = {
+    query,
+    transaction: async (_level: string, fn: (m: object) => unknown) => fn({ query, getRepository: () => repo }),
+  };
   return { svc: new NodeService(asMock(repo), asMock({ emit: jest.fn() }), asMock({ t: (k: string) => k })), repo };
 }
 

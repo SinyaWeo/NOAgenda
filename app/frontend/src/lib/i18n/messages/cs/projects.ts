@@ -41,7 +41,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'projects.edit.saveChanges': 'Uložit změny',
 	'projects.edit.saved': 'Projekt byl uložen',
 	'projects.edit.confirmDelete':
-		'Přesunout tento projekt, jeho podprojekty a všechny jejich úkoly do koše? Lze je obnovit z Koše, dokud se nevyprázdní.',
+		'Přesunout tento projekt, jeho podprojekty a všechny jejich úkoly do koše? Lze je obnovit z Koše, dokud se nevyprázdní. Podprojekty, které patří někomu jinému, se nesmažou: přesunou se ven ke svému vlastníkovi a s obnovením se nevrátí.',
 	'projects.edit.dangerZone': 'Nebezpečná zóna',
 	'projects.edit.archiveRestore': 'Archivovat / obnovit',
 	'projects.edit.archiveRestoreDesc': 'Přepnout stav archivace tohoto projektu',
@@ -50,7 +50,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'projects.edit.duplicateDesc': 'Vytvořit kopii tohoto projektu',
 	'projects.edit.duplicate': 'Duplikovat',
 	'projects.edit.deleteTitle': 'Smazat projekt',
-	'projects.edit.deleteDesc': 'Přesune projekt, jeho podprojekty a všechny jejich úkoly do koše',
+	'projects.edit.deleteDesc':
+		'Přesune projekt, jeho podprojekty a všechny jejich úkoly do koše. Podprojekty, které patří někomu jinému, se přesunou ven ke svému vlastníkovi.',
 
 	'projects.archive.title': 'Archivace projektu',
 	'projects.archive.intro': 'Určete, zda se tento projekt zobrazuje v seznamu aktivních projektů.',

@@ -214,6 +214,8 @@ function planUpdate(
   undo: Record<string, unknown>,
   others: Activity[],
 ): PlannedUndo {
+  // Somebody else's project that came out of a deleted one: only its owner may put it into another again.
+  if (undo.movedOut) return { entry: e, status: 'skip', reason: 'not_undoable', ops: [] };
   const full = (undo.before ?? {}) as Record<string, unknown>;
   const fields = Object.entries(changes).filter((c): c is [string, Change] => isChange(c[1]));
   if (!fields.length) return { entry: e, status: 'skip', reason: 'not_undoable', ops: [] };

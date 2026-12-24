@@ -4,7 +4,7 @@
 	import { onMount } from 'svelte';
 	import { Dropdown, DropdownItem } from 'flowbite-svelte';
 	import { DotsHorizontalOutline, InboxOutline } from 'flowbite-svelte-icons';
-	import { apiGetAuth, apiPostAuth, apiPutAuth } from '#lib/api.js';
+	import { apiGetAll, apiGetAuth, apiPostAuth, apiPutAuth } from '#lib/api.js';
 	import { errMessage } from '#lib/errors.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { t } from '#lib/i18n/index.js';
@@ -50,7 +50,7 @@
 	export async function reload() {
 		try {
 			const [tasks, ideas] = await Promise.all([
-				apiGetAuth<Task[]>('/tasks?inbox=true&excludeDone=true'),
+				apiGetAll<Task>('/tasks?inbox=true&excludeDone=true'),
 				apiGetAuth<Idea[]>('/ideas?inbox=true')
 			]);
 			items = [
