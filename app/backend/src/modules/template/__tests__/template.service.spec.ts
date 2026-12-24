@@ -68,7 +68,12 @@ function fakeDb(existingLabels: Row[] = []) {
 
 function build(existingLabels: Row[] = []) {
   const db = fakeDb(existingLabels);
-  const nodes = { announceCreated: jest.fn(), findTree: jest.fn(), findById: jest.fn() };
+  const nodes = {
+    announceCreated: jest.fn(),
+    findTree: jest.fn(),
+    findById: jest.fn(),
+    subprojectOwner: jest.fn(async () => 77),
+  };
   const translator = { t: jest.fn((lang: string, key: string) => `${lang}:${key}`) };
   const templateRepo = {
     countBy: jest.fn(async () => 0),
@@ -216,6 +221,17 @@ describe('TemplateService.instantiate', () => {
     const tree: TemplateTree = { ...projectTree, kind: 'task', root: projectTree.root.children[0], relations: [] };
     await svc.instantiate(tree, 5, { parentId: 42 });
     expect(db.rows(Node)[0]).toMatchObject({ type: NodeType.TASK, parentId: 42, title: 'Design' });
+  });
+
+  it("projects made under someone else's project belong to its owner", async () => {
+    const { svc, db } = build();
+    await svc.instantiate(projectTree, 5, { parentId: 42 });
+    await svc.instantiate(projectTree, 5, {});
+    const owners = db
+      .rows(Node)
+      .filter((n) => n.type === NodeType.PROJECT)
+      .map((n) => n.ownerId);
+    expect([owners[0], owners.at(-1)]).toEqual([77, 5]);
   });
 
   it('a timed date stays timed, a whole day stays a whole day', async () => {

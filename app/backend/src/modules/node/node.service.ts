@@ -247,6 +247,8 @@ export class NodeService {
       changes?: FieldChanges | Record<string, unknown>;
       before?: object;
       undo?: Record<string, unknown>;
+      /** The project it was in before, when it may have moved. */
+      fromProjectId?: number;
     } = {},
   ) {
     const isProject = node.type === NodeType.PROJECT;
@@ -264,6 +266,7 @@ export class NodeService {
       ...(audit.actorId !== undefined ? { actorId: audit.actorId } : {}),
       ...(audit.changes ? { changes: audit.changes } : {}),
       ...(audit.undo ? { undo: audit.undo } : {}),
+      ...(!isProject && audit.fromProjectId !== undefined ? { fromProjectId: audit.fromProjectId } : {}),
       ...(audit.before && audit.changes ? this.undoOf(audit.before, audit.changes as FieldChanges) : {}),
     });
   }
@@ -384,7 +387,17 @@ export class NodeService {
     );
   }
 
-  async create(data: Partial<Node>, actorId?: number): Promise<Node> {
+  /** A subproject belongs to whoever owns the project it is created in, also when a collaborator creates it. */
+  async subprojectOwner(parentId: number, creatorId?: number | null): Promise<number | undefined> {
+    const parent = await this.nodeRepository.findOne({ where: { id: parentId }, select: { id: true, ownerId: true } });
+    return parent?.ownerId ?? creatorId ?? undefined;
+  }
+
+  async create(input: Partial<Node>, actorId?: number): Promise<Node> {
+    const data = { ...input };
+    if (data.type === NodeType.PROJECT && data.parentId != null) {
+      data.ownerId = await this.subprojectOwner(data.parentId, data.ownerId);
+    }
     if (data.type === NodeType.PROJECT && data.dueDate && data.parentId != null) {
       const m = this.nodeRepository.manager;
       await this.assertProjectDeadline(
@@ -504,6 +517,7 @@ export class NodeService {
   async update(id: number, input: Partial<Node>, actorId?: number): Promise<Node | null> {
     const m = this.nodeRepository.manager;
     const existing = await this.nodeRepository.findOne({ where: { id } });
+    const left = input.parentId !== undefined ? await this.projectIdsOf([id]) : null;
     // Dropping a task into a bucket sets its status first, so a "done" bucket completes a repeating task too.
     const data = this.applyTimeFlags(existing, await this.applyBucketRules(existing, input));
     // Switching between text and checklist turns description lines into items or items into lines.
@@ -570,7 +584,12 @@ export class NodeService {
     const node = await this.findById(id);
     if (node) {
       const changes = existing ? diffFields(existing, change) : {};
-      this.announce('updated', node, undefined, { actorId: actorId ?? null, changes, before: existing ?? undefined });
+      this.announce('updated', node, undefined, {
+        actorId: actorId ?? null,
+        changes,
+        before: existing ?? undefined,
+        fromProjectId: left?.get(id),
+      });
     }
     return node;
   }
@@ -732,6 +751,7 @@ export class NodeService {
     else if (data.startDate === undefined) delete data.startHasTime;
     if (data.parentId !== undefined) data.bucketId = null;
     const existing = await this.nodeRepository.find({ where: { id: In(ids) } });
+    const left = data.parentId !== undefined ? await this.projectIdsOf(ids) : null;
     await this.nodeRepository.manager.transaction(async (m) => {
       const repo = m.getRepository(Node);
       // Repeating tasks that this completes each start their next cycle (or end their series); the rest get the plain change.
@@ -788,6 +808,7 @@ export class NodeService {
         actorId: actorId ?? null,
         changes: old ? diffFields(old, data) : {},
         before: old,
+        fromProjectId: left?.get(n.id),
       });
     });
     return nodes;
@@ -843,13 +864,14 @@ export class NodeService {
       const m = this.nodeRepository.manager;
       await this.assertProjectDeadline(m, { ...before, parentId }, await this.timeZoneOf(m, actorId), true);
     }
+    const left = await this.projectIdsOf([id]);
     // null = top level; a bucket belongs to the old project. A node moved under another one is sorted out of the Inbox.
     await this.nodeRepository.update(id, { parentId, bucketId: null, ...(parentId !== null ? { inbox: false } : {}) });
     await this.releaseForeignSubtreeBuckets(this.nodeRepository.manager, [id]);
     const node = await this.findById(id);
     if (node) {
       const changes = { parentId: { from: before?.parentId ?? null, to: parentId } };
-      this.announce('updated', node, undefined, { actorId: actorId ?? null, changes });
+      this.announce('updated', node, undefined, { actorId: actorId ?? null, changes, fromProjectId: left.get(id) });
     }
     return node;
   }

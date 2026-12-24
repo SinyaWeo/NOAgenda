@@ -115,6 +115,7 @@ export class ActivityService implements OnModuleInit, OnModuleDestroy {
     const row = this.repo.create({
       nodeId: e.nodeId,
       projectId,
+      fromProjectId: e.fromProjectId !== undefined && e.fromProjectId !== projectId ? e.fromProjectId : null,
       actorId: e.actorId ?? null,
       actorName: await this.usernameOf(e.actorId),
       apiTokenName: displayTokenName(e.apiTokenName),
@@ -167,14 +168,32 @@ export class ActivityService implements OnModuleInit, OnModuleDestroy {
     return { items, next: rows.length > limit ? items[items.length - 1].id : null };
   }
 
-  /** History of one existing node. The caller must already have checked read access. */
-  forNode(nodeId: number, before?: number, limit?: number): Promise<ActivityPage> {
-    return this.page(this.repo.createQueryBuilder('a').where('a.nodeId = :nodeId', { nodeId }), before, limit);
+  /** History of one existing node. The caller must already have checked read access (`withShares`: Manager access). */
+  forNode(nodeId: number, withShares: boolean, before?: number, limit?: number): Promise<ActivityPage> {
+    const qb = this.repo.createQueryBuilder('a').where('a.nodeId = :nodeId', { nodeId });
+    return this.page(this.sharesOnlyFor(withShares, qb), before, limit);
   }
 
-  /** Everything that happened in a project (including to tasks that were since deleted). Caller checks project read access. */
-  forProject(projectId: number, before?: number, limit?: number): Promise<ActivityPage> {
-    return this.page(this.repo.createQueryBuilder('a').where('a.projectId = :projectId', { projectId }), before, limit);
+  /** Who else has access is for Managers only, like the share list. */
+  private sharesOnlyFor(allowed: boolean, qb: SelectQueryBuilder<Activity>): SelectQueryBuilder<Activity> {
+    return allowed ? qb : qb.andWhere('a.action <> :shareAction', { shareAction: 'project.share_changed' });
+  }
+
+  /**
+   * Everything that happened in a project (including to tasks that were since deleted or moved out). The caller checks
+   * project read access (`withShares`: Manager access). A move out says only that: not where to, nor what else changed.
+   */
+  async forProject(projectId: number, withShares: boolean, before?: number, limit?: number): Promise<ActivityPage> {
+    const qb = this.repo
+      .createQueryBuilder('a')
+      .where('(a.projectId = :projectId OR a.fromProjectId = :projectId)', { projectId });
+    const page = await this.page(this.sharesOnlyFor(withShares, qb), before, limit);
+    const items = page.items.map((e) => {
+      if (e.projectId === projectId) return e;
+      const moved = e.changes?.parentId as { from?: unknown } | undefined;
+      return { ...e, projectId: null, changes: { parentId: { from: moved?.from ?? null, to: null } } };
+    });
+    return { ...page, items };
   }
 
   /** What the user did, plus what happened to their personal tasks and to their projects that no longer exist. */

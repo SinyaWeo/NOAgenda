@@ -27,6 +27,8 @@ export interface TrashEntry {
   deletedBy: { id: number | null; username: string | null };
   /** When it will be deleted for good. */
   purgeAt: Date;
+  /** Whether the caller may delete it for good (only its owner may). */
+  canPurge: boolean;
 }
 
 /** The trash: what a user may see and restore, and the hourly removal of what has been there too long. */
@@ -77,6 +79,7 @@ export class NodeTrashService implements OnModuleInit, OnModuleDestroy {
         deletedAt,
         deletedBy: { id: r.deletedBy, username: r.deletedByName },
         purgeAt: new Date(deletedAt.getTime() + retention),
+        canPurge: await this.access.ownsNode(userId, r.id, true),
       });
     }
     return out;

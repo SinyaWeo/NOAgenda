@@ -1034,6 +1034,79 @@ s, _ = call('PATCH', f'/admin/teams/{tm}/members/{team_role(A, tm, "bob")["id"]}
 check('a manager cannot appoint managers', s, 403)
 s, _ = call('GET', '/admin/teams', None, A); check('a manager cannot use the admin team list', s, 403)
 
+# --- 5a2. what is left after access ends, and what a collaborator may not take: lena owns, milo collaborates, nora is outside
+lid, LE = user('lena'); mid, MI = user('milo'); nid, NO = user('nora')
+s, lp = call('POST', '/projects', {'name': 'Lena project'}, LE); lp = lp['id']
+s, lq = call('POST', '/projects', {'name': 'Lena secret project'}, LE); lq = lq['id']
+s, l2 = call('POST', '/projects', {'name': 'Lena second'}, LE); l2 = l2['id']
+s, mp = call('POST', '/projects', {'name': 'Milo project'}, MI); mp = mp['id']
+for p in (lp, l2): call('POST', f'/projects/{p}/users', {'userId': mid, 'permission': 'write'}, LE)
+mk = lambda tok, title, **k: call('POST', '/tasks', {'title': title, **k}, tok)[1]['id']
+lt = mk(LE, 'lena task', projectId=lp)
+# a task does not leave for other owners
+for what, m, path, body in (('move', 'PATCH', f'/nodes/{lt}/move', {'parentId': mp}), ('task edit', 'PUT', f'/tasks/{lt}', {'parentId': mp}),
+                            ('node edit', 'PUT', f'/nodes/{lt}', {'parentId': mp}), ('bulk', 'POST', '/tasks/bulk', {'ids': [lt], 'data': {'parentId': mp}}),
+                            ('move to the top', 'PATCH', f'/nodes/{lt}/move', {'parentId': None})):
+    s, _ = call(m, path, body, MI); check(f"a collaborator cannot take the owner's task away ({what})", s, 403)
+s, _ = call('PATCH', f'/nodes/{lt}/move', {'parentId': l2}, MI); check('...but may move it between projects of the same owner', s, 200)
+s, _ = call('PATCH', f'/nodes/{lt}/move', {'parentId': lp}, MI); check('...and back', s, 200)
+s, ms = call('POST', '/projects', {'name': 'Milo sub', 'parentId': lp}, MI); check("a collaborator creates a subproject; it belongs to the owner of the project above", (s, ms.get('ownerId')), (201, lid))
+s, md = call('PUT', f'/projects/{ms["id"]}/duplicate', None, MI); check('...and so does a copy of it', (s, md.get('ownerId')), (200, lid))
+s, _ = call('POST', f'/projects/{ms["id"]}/users', {'userId': nid, 'permission': 'read'}, MI); check('...so they cannot share it', s, 403)
+s, _ = call('POST', '/share-links', {'nodeId': ms['id'], 'acknowledged': True}, MI); check('...nor publish it', s, 403)
+s, mt = call('POST', '/teams', {'name': 'Milo team'}, MI); mt = mt['id']
+s, _ = call('POST', '/projects', {'name': 'x', 'parentId': lp, 'teamId': mt}, MI); check('...nor open one to their own team while creating it', s, 403)
+s, _ = call('PATCH', f'/nodes/{lt}/move', {'parentId': ms['id']}, MI); check('a task moves into the subproject', s, 200)
+s, gone = call('PATCH', f'/nodes/{lt}/move', {'parentId': lq}, LE); check('the owner moves it on to another project', s, 200)
+time.sleep(1)
+s, r = call('GET', f'/activity?projectId={ms["id"]}', None, MI)
+out = [e for e in r.get('items', []) if e['nodeId'] == lt and e['projectId'] is None]
+check('the project it left says so, but not where to', [e['changes'] for e in out], [{'parentId': {'from': ms['id'], 'to': None}}])
+call('PATCH', f'/nodes/{lt}/move', {'parentId': lp}, LE)
+# the activity names nothing the relation and share lists hide
+other_end = mk(LE, 'hidden other end', projectId=lq)
+call('POST', f'/tasks/{lt}/relations', {'relatedTaskId': other_end, 'kind': 'related'}, LE); time.sleep(1)
+s, r = call('GET', f'/activity?projectId={lp}', None, MI); acts = [e['action'] for e in r.get('items', [])]
+check('a collaborator sees that a link was made, not to what', ('task.relation_changed' in acts, 'hidden other end' in json.dumps(r)), (True, False))
+check('...and nothing about who has access', 'project.share_changed' in acts, False)
+s, r = call('GET', f'/activity?projectId={lp}', None, LE)
+check('the owner sees both', ('hidden other end' in json.dumps(r), 'project.share_changed' in [e['action'] for e in r['items']]), (True, True))
+# deleting for good is for the owner
+doomed = mk(MI, 'milo made this', projectId=lp)
+s, _ = call('DELETE', f'/tasks/{doomed}', None, MI); check('a collaborator deletes their own task in the project', s, 200)
+s, r = call('GET', '/trash', None, MI); check('...the trash says it is not theirs to purge', [e['canPurge'] for e in r if e['id'] == doomed], [False])
+s, _ = call('DELETE', f'/trash/{doomed}', None, MI); check('...and refuses it', s, 403)
+s, r = call('GET', '/trash', None, LE); check('the owner may', [e['canPurge'] for e in r if e['id'] == doomed], [True])
+s, _ = call('POST', f'/trash/{doomed}/restore', None, LE); check('...or brings it back', s, [200, 201])
+# webhooks, comments, attachments and notifications after leaving
+call('PUT', f'/projects/{lp}/users/{mid}', {'permission': 'admin'}, LE)
+s, wh = call('POST', '/webhooks', {'url': 'https://example.com/hook', 'projectId': lp, 'active': False}, MI); check('a Manager adds a project webhook', s, 201)
+s, r = call('GET', f'/webhooks?projectId={lp}', None, LE); check('the owner sees whose it is', [(w['author']['username'], w['stopped']) for w in r], [('milo', False)])
+s, mc = call('POST', '/comments', {'taskId': lt, 'content': 'by milo'}, MI); check('milo comments', s, 201)
+def upload(tok, task):
+    data = b'--XX\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\nContent-Type: text/plain\r\n\r\nx\r\n--XX--\r\n'
+    req = urllib.request.Request(B + f'/attachments/upload?taskId={task}', data=data, method='POST')
+    req.add_header('Content-Type', 'multipart/form-data; boundary=XX'); req.add_header('Authorization', 'Bearer ' + tok)
+    with urllib.request.urlopen(req, context=CTX) as r: return json.loads(r.read())['id']
+ma = upload(MI, lt)
+s, _ = call('GET', f'/comments/{mc["id"]}', None, MI); check('...and opens the comment', s, 200)
+s, _ = call('DELETE', f'/projects/{lp}/users/{mid}', None, LE); check('lena removes milo', s, 200)
+call('PUT', f'/tasks/{lt}', {'title': 'after milo left', 'description': 'after milo left'}, LE)
+call('POST', '/comments', {'taskId': doomed, 'content': 'on what milo created'}, LE)
+for m, path, body in (('GET', f'/comments/{mc["id"]}', None), ('PUT', f'/comments/{mc["id"]}', {'content': 'x'}), ('DELETE', f'/comments/{mc["id"]}', None)):
+    s, _ = call(m, path, body, MI); check(f'milo can no longer {m} his comment', s, 404)
+s, one = call('GET', f'/attachments/{ma}', None, MI); check('his own file stays his, without the task', (s, one.get('node')), (200, {'id': lt}))
+s, r = call('GET', '/attachments', None, MI); check('...also in his list', (s, 'after milo left' in json.dumps(r)), (200, False))
+s, r = call('GET', f'/webhooks?projectId={lp}', None, LE); check('his project webhook has stopped', [w['stopped'] for w in r], [True])
+s, _ = call('PUT', f'/webhooks/{wh["id"]}', {'active': False}, LE); s, r = call('GET', f'/webhooks?projectId={lp}', None, LE)
+check('...until the owner takes it over', [(w['author']['username'], w['stopped']) for w in r], [('lena', False)])
+time.sleep(1); s, r = call('GET', '/notifications', None, MI); check('and nothing tells him about comments there', [n['type'] for n in r if n.get('nodeId') == doomed], [])
+# a team opens projects: an API token cannot let anyone in, nor delete a team
+s, lk = call('POST', '/tokens', {'name': 'milo agent', 'scope': 'delete', 'approvalKinds': []}, MI); lk = lk['rawToken']
+s, _ = call('POST', '/team-members', {'teamId': mt, 'userId': nid}, lk); check('an API token cannot add a team member', s, 403)
+s, _ = call('DELETE', f'/teams/{mt}', None, lk); check('...nor delete a team', s, 403)
+s, _ = call('POST', '/team-members', {'teamId': mt, 'userId': nid}, MI); check('with a session it works', s, 201)
+
 # --- 5b. ideas: private to the creator; a team share is read-only; a project parent grants nothing
 s, idea = call('POST', '/ideas', {'text': 'private idea', 'projectId': pid}, A); check('alice creates an idea under her project', s, 201)
 iid = idea['id']
@@ -1186,7 +1259,7 @@ if SQL:
     s, r = call('PUT', f'/teams/{tm}', {'requireMfa': False}, D); check("...nor change a team's settings", (s, r.get('code')), (403, 'STEP_UP_REQUIRED'))
     s, _ = call('GET', f'/team-members?teamId={tm}', None, D); check('reading a team needs no step-up', s, 200)
     s, dtk = call('POST', '/tokens', {'name': 'admin script', 'scope': 'write', 'approvalKinds': []}, D); DT = dtk['rawToken']
-    s, _ = call('POST', '/team-members', {'teamId': tm, 'userId': did}, DT); check("an admin's API token cannot add the admin to a team", s, 404)
+    s, _ = call('POST', '/team-members', {'teamId': tm, 'userId': did}, DT); check("an admin's API token cannot add the admin to a team", s, 403)
     s, _ = call('GET', f'/team-members?teamId={tm}', None, DT); check("...nor list another team's members", s, 404)
     s, _ = call('GET', f'/teams/{tm}/projects', None, DT); check("...nor list another team's projects", s, 404)
     s, _ = call('DELETE', f"/tokens/{dtk['id']}", None, D)

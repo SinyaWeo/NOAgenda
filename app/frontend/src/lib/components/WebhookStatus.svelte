@@ -49,6 +49,15 @@
 	{#if !webhook.active}
 		<span class="text-xs font-medium tone-red">{t('settings.webhooks.statusOff')}</span>
 	{/if}
+	{#if webhook.stopped}
+		<span class="text-xs font-medium tone-red">
+			{t('projects.webhooks.stopped', { name: webhook.author?.username ?? t('common.unknown') })}
+		</span>
+	{:else if webhook.author}
+		<span>{t('projects.webhooks.author', { name: webhook.author.username })}</span>
+	{:else if webhook.projectId != null}
+		<span>{t('projects.webhooks.noAuthor')}</span>
+	{/if}
 	{#if webhook.lastDeliveryAt}
 		{#if webhook.lastError}
 			<span class="text-xs font-medium tone-yellow">{t('settings.webhooks.statusFailed')}</span>
@@ -61,7 +70,7 @@
 		<span>{t('settings.webhooks.statusNever')}</span>
 	{/if}
 	<Button size="xs" color="light" disabled={busy} onclick={sendTest}>{t('settings.webhooks.test')}</Button>
-	{#if !webhook.active}
+	{#if !webhook.active || webhook.stopped}
 		<Button size="xs" color="light" disabled={busy} onclick={enable}>{t('settings.webhooks.enable')}</Button>
 	{/if}
 </div>

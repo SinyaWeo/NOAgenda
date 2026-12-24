@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DeepPartial, Repository } from 'typeorm';
 import { Notification, NotificationType } from './notification.entity';
 import { UserService } from '../user/user.service';
+import { Access, NodeAccessService } from '../node/node-access.service';
 import { Translator } from '../../i18n/translator.service';
 
 export interface NotifyEvent {
@@ -58,6 +59,7 @@ export class NotificationService {
     private readonly notificationRepository: Repository<Notification>,
     private readonly users: UserService,
     private readonly translator: Translator,
+    private readonly access: NodeAccessService,
   ) {}
 
   async findAll(userId: number): Promise<Notification[]> {
@@ -91,9 +93,10 @@ export class NotificationService {
    */
   async notify(event: NotifyEvent): Promise<void> {
     try {
-      const ids = [...new Set(event.recipients.filter((id): id is number => typeof id === 'number'))].filter(
+      const wanted = [...new Set(event.recipients.filter((id): id is number => typeof id === 'number'))].filter(
         (id) => id !== event.actorId,
       );
+      const ids = await this.whoCanRead(event, wanted);
       if (!ids.length) return;
       const params = JSON.stringify({ actor: event.actorName ?? '', title: event.title, kind: event.kind });
       // The stored text is written in each recipient's own language: it is what an email, a push
@@ -131,6 +134,18 @@ export class NotificationService {
     } catch (err) {
       this.logger.warn(`Could not create a ${event.type} notification: ${(err as Error).message}`);
     }
+  }
+
+  /**
+   * Only people who can (still) read the task or project hear about it: a creator, an assignee or the author of a
+   * reminder may have lost access since. Whoever a project was transferred away from is told in any case.
+   */
+  private async whoCanRead(event: NotifyEvent, ids: number[]): Promise<number[]> {
+    if (event.nodeId == null || event.type === 'project_transferred_away') return ids;
+    const out: number[] = [];
+    // Trashed ones count too: a project can be transferred while it is in the trash.
+    for (const id of ids) if ((await this.access.level(id, event.nodeId, true)) >= Access.READ) out.push(id);
+    return out;
   }
 
   async markAsRead(id: number): Promise<Notification | null> {

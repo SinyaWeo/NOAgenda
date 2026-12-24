@@ -11,7 +11,9 @@ import {
   Request,
   NotFoundException,
   ForbiddenException,
+  UseGuards,
 } from '@nestjs/common';
+import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { TeamMemberService } from './team-member.service';
 import { TeamService } from '../team/team.service';
 import { TeamAccessService } from '../team/team-access.service';
@@ -40,8 +42,12 @@ export class TeamMemberController {
     return this.teamMemberService.findByTeamIds(accessibleTeams.map((t) => t.id));
   }
 
-  /** A manager adds regular members to their own team. */
+  /**
+   * A manager adds regular members to their own team. That opens the team's projects to them for good (it outlives an
+   * API token), so interactive sessions only.
+   */
   @Post()
+  @UseGuards(NoApiTokenGuard)
   async add(@Body() body: AddTeamMemberDto, @Request() req: AuthRequest): Promise<TeamMember> {
     await this.teamAccess.assertManage(req.user, body.teamId);
     return orConflict(this.teamMemberService.add(body.userId, body.teamId), 'That user is already in the team');

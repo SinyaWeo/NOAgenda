@@ -178,6 +178,12 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
         // Owning a project already makes the new owner its Manager: their old share on it is redundant.
         for (const part of chunks(transferred.map((p) => p.id))) {
           await q(`DELETE FROM project_users WHERE userId = ? AND projectId IN (${marks(part.length)})`, [to, ...part]);
+          // Their project webhooks would go with the account: the new owner answers for them now.
+          await q(`UPDATE webhook SET createdBy = ? WHERE createdBy = ? AND projectId IN (${marks(part.length)})`, [
+            to,
+            userId,
+            ...part,
+          ]);
         }
       }
 

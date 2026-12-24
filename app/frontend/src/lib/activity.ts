@@ -103,10 +103,13 @@ export function describeActivity(e: ActivityEntry, t: Translate): string {
 			const c = change(e, 'relation');
 			const added = !!c?.to;
 			const rel = (added ? c?.to : c?.from) as
-				{ kind?: string; taskId?: number; projectId?: number; title?: string | null } | undefined;
+				| { kind?: string; taskId?: number; projectId?: number; title?: string | null; hidden?: boolean }
+				| undefined;
 			return say(added ? 'relation.added' : 'relation.removed', {
 				kind: rel?.kind ? t(k(`tasks.relationKind.${rel.kind}`)) : '',
-				other: rel?.title ?? `#${rel?.taskId ?? rel?.projectId ?? ''}`
+				other: rel?.hidden
+					? t('activity.hiddenItem')
+					: (rel?.title ?? `#${rel?.taskId ?? rel?.projectId ?? ''}`)
 			});
 		}
 		case 'task.attachment_changed': {

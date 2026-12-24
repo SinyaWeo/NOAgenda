@@ -31,7 +31,8 @@
 					parentId: null,
 					deletedAt: i.deletedAt,
 					deletedBy: { id: null, username: null },
-					purgeAt: i.purgeAt
+					purgeAt: i.purgeAt,
+					canPurge: true
 				}))
 			].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
 			error = '';
@@ -119,9 +120,11 @@
 							<Button size="xs" disabled={busy !== null} onclick={() => restore(e)}>
 								{t('trash.restore')}
 							</Button>
-							<Button size="xs" color="light" disabled={busy !== null} onclick={() => purge(e)}>
-								{t('trash.purge')}
-							</Button>
+							{#if e.canPurge}
+								<Button size="xs" color="light" disabled={busy !== null} onclick={() => purge(e)}>
+									{t('trash.purge')}
+								</Button>
+							{/if}
 						</div>
 					</li>
 				{/each}

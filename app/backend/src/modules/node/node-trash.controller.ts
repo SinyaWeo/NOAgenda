@@ -41,12 +41,12 @@ export class NodeTrashController {
     return this.nodes.restore(id, req.user.userId);
   }
 
-  /** Delete a trashed task or project for good. Never with an API token: what a script or agent deletes stays restorable. */
+  /** Delete a trashed task or project for good: only its owner (`assertCanPurge`). Never with an API token: what a script or agent deletes stays restorable. */
   @Delete(':id')
   @UseGuards(NoApiTokenGuard)
   async purge(@Param('id', ParseIntPipe) id: number, @Request() req: AuthRequest): Promise<void> {
     const node = await this.assertMayManage(id, req.user.userId);
-    await this.access.assertCanRemove(req.user.userId, node);
+    await this.access.assertCanPurge(req.user.userId, node);
     await this.nodes.purge(id);
   }
 

@@ -27,6 +27,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'projects.parent.label': 'Nadřazený projekt',
 	'projects.parent.none': 'Žádný (nejvyšší úroveň)',
 	'projects.parent.hint': 'Kdo má přístup k nadřazenému projektu, má přístup i k tomuto.',
+	'projects.parent.foreignHint': 'Bude patřit vlastníkovi nadřazeného projektu.',
 	'projects.sub.title': 'Podprojekty',
 	'projects.sub.new': 'Nový podprojekt',
 	'projects.sub.empty': 'Zatím žádné podprojekty.',
@@ -105,6 +106,9 @@ export const messages: Record<keyof typeof en, Message> = {
 
 	'projects.webhooks.title': 'Webhooky',
 	'projects.webhooks.add': 'Přidat webhook',
+	'projects.webhooks.author': 'Nastavil(a) {name}',
+	'projects.webhooks.noAuthor': 'Není zaznamenáno, kdo ho nastavil',
+	'projects.webhooks.stopped': 'Zastaveno: {name} už tento projekt nespravuje',
 	'projects.webhooks.empty': 'Zatím nejsou nastaveny žádné webhooky.',
 
 	'projects.userPicker.label': 'Najít uživatele',

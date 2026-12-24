@@ -43,6 +43,15 @@ export class Webhook extends BaseEntity {
   @Column({ nullable: true, type: 'int' })
   projectId?: number;
 
+  /**
+   * Project webhooks: the Manager who added it (or last saved it). It sends only while they manage the project; null:
+   * added before this was recorded, so it keeps sending. Goes with their account.
+   */
+  @ForeignKey(() => User, { name: 'FK_webhook_createdBy', onDelete: 'CASCADE' })
+  @Index('IDX_webhook_createdBy')
+  @Column({ nullable: true, type: 'int' })
+  createdBy?: number | null;
+
   /** Scoping: set for user-level (global) webhooks */
   @ForeignKey(() => User, { name: 'FK_webhook_userId', onDelete: 'CASCADE' })
   @Index('IDX_webhook_userId')

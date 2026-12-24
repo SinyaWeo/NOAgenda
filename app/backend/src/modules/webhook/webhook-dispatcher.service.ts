@@ -76,20 +76,34 @@ export class WebhookDispatcher implements OnModuleInit {
     const projectId = e.projectId !== undefined ? e.projectId : await this.projectOf(e.nodeId);
     const levels = new Map<number, boolean>();
     const mayRead = async (userId: number): Promise<boolean> => {
-      if (e.owner != null && userId === e.owner && (projectId == null || projectId === e.nodeId)) return true;
-      if (projectId == null) return false;
-      if (!levels.has(userId)) levels.set(userId, (await this.access.level(userId, projectId)) >= Access.READ);
+      const isOwner = e.owner != null && userId === e.owner;
+      if (isOwner && projectId === e.nodeId) return true;
+      // A personal task: its creator, while they can read it (a subtask in someone else's tree may be closed to them).
+      if (projectId == null && !isOwner) return false;
+      if (!levels.has(userId)) {
+        const level =
+          projectId == null
+            ? await this.access.level(userId, e.nodeId, true)
+            : await this.access.level(userId, projectId);
+        levels.set(userId, level >= Access.READ);
+      }
       return levels.get(userId)!;
     };
     const out: Webhook[] = [];
     for (const hook of candidates) {
       if (hook.projectId != null) {
-        if (hook.projectId === projectId) out.push(hook);
+        if (hook.projectId === projectId && (await this.stillManaged(hook))) out.push(hook);
       } else if (hook.userId != null && (await mayRead(hook.userId))) {
         out.push(hook);
       }
     }
     return out;
+  }
+
+  /** A project webhook works only while the Manager who set it up still is one (unknown for older webhooks: null). */
+  async stillManaged(hook: Pick<Webhook, 'projectId' | 'createdBy'>): Promise<boolean> {
+    if (hook.projectId == null || hook.createdBy == null) return true;
+    return (await this.access.level(hook.createdBy, hook.projectId, true)) >= Access.ADMIN;
   }
 
   async dispatch(e: DomainEvent): Promise<void> {

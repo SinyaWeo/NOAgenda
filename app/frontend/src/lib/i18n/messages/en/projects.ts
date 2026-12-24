@@ -19,6 +19,7 @@ export const messages = {
 	'projects.parent.label': 'Parent project',
 	'projects.parent.none': 'None (top level)',
 	'projects.parent.hint': 'Everyone with access to the parent project also gets access to this one.',
+	'projects.parent.foreignHint': 'It will belong to the owner of the parent project.',
 	'projects.sub.title': 'Subprojects',
 	'projects.sub.new': 'New subproject',
 	'projects.sub.empty': 'No subprojects yet.',
@@ -100,6 +101,9 @@ export const messages = {
 
 	'projects.webhooks.title': 'Webhooks',
 	'projects.webhooks.add': 'Add Webhook',
+	'projects.webhooks.author': 'Set up by {name}',
+	'projects.webhooks.noAuthor': 'Not recorded who set it up',
+	'projects.webhooks.stopped': 'Stopped: {name} no longer manages this project',
 	'projects.webhooks.empty': 'No webhooks configured yet.',
 
 	'projects.userPicker.label': 'Find a user',

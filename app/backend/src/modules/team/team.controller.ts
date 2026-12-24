@@ -13,10 +13,12 @@ import {
   NotFoundException,
   Query,
   Request,
+  UseGuards,
 } from '@nestjs/common';
 import { usesLimitedToken } from '../../common/request-context';
 import { TOKEN_LIMITED } from '../../common/token-limit';
 import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
+import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { MfaService } from '../mfa/mfa.service';
 import { TeamService, UserSummary } from './team.service';
 import { TeamAccessService } from './team-access.service';
@@ -82,7 +84,9 @@ export class TeamController {
     return updated;
   }
 
+  /** There is no trash for teams, so not with an API token (see NodeTrashController.purge). */
   @Delete(':id')
+  @UseGuards(NoApiTokenGuard)
   async remove(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
     await this.teamAccess.assertManage(req.user, Number(id));
     return this.teamService.remove(Number(id));

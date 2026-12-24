@@ -269,9 +269,25 @@ describe('NodeAccessService', () => {
       await expect(svc.assertCanReparent(OTHER, [15], null)).resolves.toBeUndefined();
     });
 
-    it('allows moving a project task between projects with write on the target', async () => {
-      const svc = build(nodes, grants, assigned);
-      await expect(svc.assertCanReparent(ME, [21], 10)).resolves.toBeUndefined();
+    it("refuses a collaborator taking someone else's project task to other owners or out of projects", async () => {
+      // 22: my subproject inside OTHER's project; 23: my own task in OTHER's project
+      const svc = build([...nodes, project(22, ME, 20), task(23, 20, ME)], grants, assigned);
+      for (const target of [10, 11, 22, null])
+        await expect(svc.assertCanReparent(ME, [21], target)).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(svc.assertCanReparent(ME, [23], 10)).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it('lets a collaborator move a project task where the same people own it', async () => {
+      // 24: OTHER's subproject of 20; 25: another project of OTHER's where I may write
+      const more = [...nodes, project(24, OTHER, 20), project(25, OTHER)];
+      const svc = build(more, { ...grants, [25 * 1000 + ME]: ['write'] }, assigned);
+      for (const target of [24, 25]) await expect(svc.assertCanReparent(ME, [21], target)).resolves.toBeUndefined();
+    });
+
+    it('lets the owner move a project task anywhere they may write', async () => {
+      const svc = build([...nodes, task(26, 10, OTHER)], grants, assigned);
+      for (const target of [20, 11, null])
+        await expect(svc.assertCanReparent(ME, [26], target)).resolves.toBeUndefined();
     });
 
     it('refuses a target project without write access and a move under a descendant', async () => {
@@ -310,6 +326,20 @@ describe('NodeAccessService', () => {
       await expect(svc.assertCanRemove(ME, { id: 31, type: NodeType.PROJECT })).resolves.toBeUndefined();
       await expect(svc.assertCanReparent(ME, [31], null)).resolves.toBeUndefined();
       expect(await svc.ownsProjectTree(OTHER, 30)).toBe(false);
+    });
+
+    it('only the owner deletes something from the trash for good', async () => {
+      const more = [...nodes, task(12, 10, ME), task(40, null, OTHER), task(41, 40, ME)];
+      const svc = build(more, grants, [[40, ME]]);
+      for (const [id, type] of [
+        [10, NodeType.PROJECT],
+        [12, NodeType.TASK],
+        [40, NodeType.TASK],
+        [41, NodeType.TASK],
+      ] as const) {
+        await expect(svc.assertCanPurge(ME, { id, type })).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(svc.assertCanPurge(OTHER, { id, type })).resolves.toBeUndefined();
+      }
     });
 
     it('a task is removed with plain write access', async () => {

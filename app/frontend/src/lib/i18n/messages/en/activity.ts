@@ -7,6 +7,7 @@ export const messages = {
 	'activity.viaToken': '{token} (API token of {user})',
 	'activity.undoToken': 'Undo what this agent did…',
 	'activity.untitled': 'untitled',
+	'activity.hiddenItem': 'an item you cannot open',
 	'activity.noValue': '—',
 	'activity.valueChanged': '{field} changed',
 	'activity.change': '{field}: {from} → {to}',

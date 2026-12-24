@@ -72,6 +72,14 @@ describe('NodeService announces changes', () => {
     );
   });
 
+  it('a subproject belongs to the owner of the project above it, whoever creates it', async () => {
+    const { svc, repo } = build([project({ ownerId: 3 })]);
+    Object.assign(repo.manager, { getRepository: () => ({ insert: jest.fn() }) }); // default buckets
+    await svc.create({ type: NodeType.PROJECT, name: 'Sub', ownerId: 8, parentId: 10 }, 8);
+    await svc.create({ type: NodeType.PROJECT, name: 'Top', ownerId: 8, parentId: null }, 8);
+    expect(repo.save.mock.calls.map(([n]) => n.ownerId)).toEqual([3, 8]);
+  });
+
   it('update of a missing node announces nothing', async () => {
     const { svc, events } = build([]);
     expect(await svc.update(404, { title: 'x' })).toBeNull();

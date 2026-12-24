@@ -70,6 +70,7 @@ check('carol cannot purge it', call('DELETE', f'/trash/{t1}', None, C)[0], 403)
 check('a live node cannot be restored', call('POST', f'/trash/{t3}/restore', None, A)[0], 404)
 
 # --- restore (by bob)
+check('nor can bob (write): only the owner', call('DELETE', f'/trash/{t1}', None, Bt)[0], 403)
 s, node = call('POST', f'/trash/{t1}/restore', None, Bt); check('bob restores', s, [200, 201])
 check('task is back', call('GET', f'/nodes/{t1}', None, A)[0], 200)
 check('subtask is back', call('GET', f'/nodes/{t2}', None, A)[0], 200)

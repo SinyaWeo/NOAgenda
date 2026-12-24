@@ -60,6 +60,9 @@ const PROTECTED_NODE_FIELDS = [
 
 /** Message of the 409 a change to an archived node (or anything below one) gets. */
 export const ARCHIVED_MESSAGE = 'This item is archived. Restore it before making changes.';
+/** Message of the 403 when a move would hand someone else's task to other owners. */
+export const MOVE_NEEDS_OWNER =
+  'Only the project owner can move a task to a project with another owner or out of the project';
 /** Message of the 409 when unarchiving something whose archived parent keeps it read-only. */
 export const ARCHIVED_PARENT_MESSAGE = 'This item is inside an archived project. Restore that project instead.';
 
@@ -392,15 +395,18 @@ export class NodeAccessService {
   /**
    * Who owns a live project or task: the closest project it belongs to (whose owner, or the owner of a
    * project above it, owns it), or for a personal task the creator of its top-level task. Null for an
-   * unknown, trashed or idea node, or a broken chain.
+   * unknown, trashed (unless `withDeleted`) or idea node, or a broken chain.
    */
-  async ownerContext(nodeId: number): Promise<{
+  async ownerContext(
+    nodeId: number,
+    withDeleted = false,
+  ): Promise<{
     node: Node;
     projectId: number | null;
     personalOwner: number | null;
     personalRoot: number | null;
   } | null> {
-    const node = await this.nodeRepository.findOneBy({ id: nodeId });
+    const node = await this.nodeRepository.findOne({ where: { id: nodeId }, withDeleted });
     if (!node || node.type === NodeType.IDEA) return null;
     let cur: Node | null = node;
     for (let depth = 0; cur && depth < MAX_DEPTH; depth++) {
@@ -410,7 +416,7 @@ export class NodeAccessService {
           ? { node, projectId: null, personalOwner: cur.createdBy ?? null, personalRoot: cur.id }
           : null;
       }
-      cur = await this.nodeRepository.findOneBy({ id: cur.parentId });
+      cur = await this.nodeRepository.findOne({ where: { id: cur.parentId }, withDeleted });
     }
     return null;
   }
@@ -420,8 +426,8 @@ export class NodeAccessService {
    * project; a personal task needs having created its top-level task (an assignee who added a subtask
    * does not own it). Publishing a node outside the app (share links) needs this.
    */
-  async ownsNode(userId: number, nodeId: number): Promise<boolean> {
-    const ctx = await this.ownerContext(nodeId);
+  async ownsNode(userId: number, nodeId: number, withDeleted = false): Promise<boolean> {
+    const ctx = await this.ownerContext(nodeId, withDeleted);
     if (!ctx) return false;
     if (ctx.projectId !== null) return this.ownsProjectTree(userId, ctx.projectId);
     return ctx.personalOwner !== null && ctx.personalOwner === userId;
@@ -460,13 +466,22 @@ export class NodeAccessService {
   }
 
   /**
-   * Needed access to delete a node (or purge it from the trash): for a project, owning it or a
-   * project above it; for a task, the same as `assertCanModify` (call that, or `assertTrashed`, first).
+   * Needed access to delete a node: for a project, owning it or a
+   * project above it; for a task, the same as `assertCanModify` (call that first).
    */
   async assertCanRemove(userId: number, node: Pick<Node, 'id' | 'type'>): Promise<void> {
     if (node.type !== NodeType.PROJECT) return;
     if (!(await this.ownsProjectTree(userId, node.id))) throw new ForbiddenException();
     await this.assertTokenCoversBelow(userId, node.id);
+  }
+
+  /**
+   * Deleting a trashed node for good (call `assertTrashed` first): only whoever owns it (`ownsNode`). Others who may
+   * delete it only move it to the trash, so the owner can always bring it back.
+   */
+  async assertCanPurge(userId: number, node: Pick<Node, 'id' | 'type'>): Promise<void> {
+    if (!(await this.ownsNode(userId, node.id, true))) throw new ForbiddenException();
+    if (node.type === NodeType.PROJECT) await this.assertTokenCoversBelow(userId, node.id);
   }
 
   /**
@@ -497,9 +512,10 @@ export class NodeAccessService {
    * `assertCanUseAsParent` (write on the target, no cycle): a node in personal space may leave its
    * personal tree (into a project, under another personal task, or to the top level, where it would
    * become its creator's own task) only with ADMIN on it, i.e. only the top-level task's creator may,
-   * since the move changes who owns it. An assignee may still re-nest it within the same tree. Moves
-   * within or between projects keep needing only WRITE (checked by the caller via
-   * `assertCanModify`/`assertWrite`).
+   * since the move changes who owns it. An assignee may still re-nest it within the same tree. A task in
+   * a project moves with WRITE (checked by the caller via `assertCanModify`/`assertWrite`) only to where the
+   * same people own it; anywhere else (a project with other owners, personal space) needs owning the project
+   * it leaves, or a collaborator could take the owner's tasks away.
    * Moving a project needs ownership of it or of a project above it (`ownsProjectTree`): its new
    * parent's owner gains ADMIN over it, so a Manager grant must not be able to carry it off.
    */
@@ -520,11 +536,29 @@ export class NodeAccessService {
     );
     const target = parentId === null ? undefined : projectOf.get(Number(parentId));
     const targetRoot = parentId === null || target !== undefined ? null : await this.personalRootOf(Number(parentId));
+    const isProject = new Set(projects.map((p) => p.id));
+    const owners = await this.projectOwners([...new Set(projectOf.values())]);
     for (const id of nodeIds) {
-      if (projectOf.get(id) !== undefined) continue; // in a project: WRITE, checked by the caller
+      if (isProject.has(id)) continue; // checked above
+      const source = projectOf.get(id);
+      if (source !== undefined) {
+        const sameOwners = target !== undefined && owners.get(target) === owners.get(source);
+        if (!sameOwners && !(await this.ownsProjectTree(userId, source)))
+          throw new ForbiddenException(MOVE_NEEDS_OWNER);
+        continue;
+      }
       const root = await this.personalRootOf(id);
       if (targetRoot === null || root === null || root !== targetRoot) await this.assert(userId, id, Access.ADMIN);
     }
+  }
+
+  /** Who owns each project, itself or through a project above it, as a comparable key. */
+  private async projectOwners(projectIds: number[]): Promise<Map<number, string>> {
+    const owners = new Map<number, Set<number | null>>();
+    for (const r of await projectAncestors(sqlRunner(this.nodeRepository.manager), projectIds)) {
+      owners.set(r.start, (owners.get(r.start) ?? new Set()).add(r.ownerId));
+    }
+    return new Map([...owners].map(([id, set]) => [id, [...set].map(String).sort().join()]));
   }
 
   /** The top-level task of a personal node's tree; null when a project is above it (or the chain is broken). */

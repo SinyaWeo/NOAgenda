@@ -18,14 +18,14 @@ describe('ActivityController', () => {
       forProject: jest.fn(async () => page),
       mine: jest.fn(async () => page),
     };
-    access = { assertRead: jest.fn(), assertProject: jest.fn() };
+    access = { assertRead: jest.fn(), assertProject: jest.fn(), level: jest.fn(async () => Access.READ) };
     ctrl = new ActivityController(asMock<ActivityService>(activity), asMock<NodeAccessService>(access));
   });
 
   it('a node feed needs read access to the node', async () => {
     await ctrl.list({ nodeId: 5 }, authReq(2));
     expect(access.assertRead).toHaveBeenCalledWith(2, 5);
-    expect(activity.forNode).toHaveBeenCalledWith(5, undefined, undefined);
+    expect(activity.forNode).toHaveBeenCalledWith(5, false, undefined, undefined);
   });
 
   it('a denied node feed returns nothing', async () => {
@@ -37,7 +37,28 @@ describe('ActivityController', () => {
   it('a project feed needs read access to the project', async () => {
     await ctrl.list({ projectId: 10, before: 50, limit: 10 }, authReq(2));
     expect(access.assertProject).toHaveBeenCalledWith(2, 10, Access.READ);
-    expect(activity.forProject).toHaveBeenCalledWith(10, 50, 10);
+    expect(activity.forProject).toHaveBeenCalledWith(10, false, 50, 10);
+  });
+
+  it('only a Manager gets the entries about who has access', async () => {
+    access.level.mockResolvedValue(Access.ADMIN);
+    await ctrl.list({ projectId: 10 }, authReq(2));
+    await ctrl.list({ nodeId: 5 }, authReq(2));
+    expect(activity.forProject).toHaveBeenCalledWith(10, true, undefined, undefined);
+    expect(activity.forNode).toHaveBeenCalledWith(5, true, undefined, undefined);
+  });
+
+  it('names the other end of a link only to someone who can read it', async () => {
+    const link = (to: object) => ({ action: 'task.relation_changed', changes: { relation: { from: null, to } } });
+    const open = { kind: 'blocks', taskId: 7, title: 'Open' };
+    const secret = { kind: 'related', taskId: 8, title: 'Secret' };
+    activity.forProject.mockResolvedValue({ items: [link(open), link(secret)], next: null });
+    access.level.mockImplementation(async (_user: number, id: number) => (id === 8 ? Access.NONE : Access.READ));
+    const { items } = await ctrl.list({ projectId: 10 }, authReq(2));
+    expect(items.map((e) => e.changes?.relation)).toEqual([
+      { from: null, to: open },
+      { from: null, to: { kind: 'related', title: null, hidden: true } },
+    ]);
   });
 
   it("scope=mine is the caller's own feed and checks nothing else", async () => {

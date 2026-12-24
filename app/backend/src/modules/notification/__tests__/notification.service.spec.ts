@@ -5,6 +5,7 @@ import { NotificationService } from '../notification.service';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Notification } from '../notification.entity';
 import { UserService } from '../../user/user.service';
+import { Access, NodeAccessService } from '../../node/node-access.service';
 import { Translator } from '../../../i18n/translator.service';
 import { realTranslator } from '../../../i18n/__tests__/fake-i18n';
 
@@ -23,6 +24,7 @@ describe('NotificationService', () => {
           },
         },
         { provide: Translator, useValue: realTranslator() },
+        { provide: NodeAccessService, useValue: { level: jest.fn(async () => Access.READ) } },
         {
           provide: getRepositoryToken(Notification),
           useValue: {
@@ -62,6 +64,15 @@ describe('NotificationService', () => {
         message: 'ann assigned you to "Write docs"',
       });
       expect(JSON.parse(saved[0].params)).toEqual({ actor: 'ann', title: 'Write docs', kind: 'task' });
+    });
+
+    it('leaves out people who can no longer read it, except whoever a project was transferred away from', async () => {
+      const access = module.get(NodeAccessService) as unknown as Mocks;
+      access.level.mockImplementation(async (id: number) => (id === 2 ? Access.NONE : Access.READ));
+      await service.notify({ ...event, recipients: [2, 3] });
+      expect(repo().save.mock.calls[0][0].map((n: { user: { id: number } }) => n.user.id)).toEqual([3]);
+      await service.notify({ ...event, type: 'project_transferred_away', kind: 'project', recipients: [2] });
+      expect(repo().save.mock.calls[1][0]).toHaveLength(1);
     });
 
     it("writes each notification's message in that recipient's own language", async () => {

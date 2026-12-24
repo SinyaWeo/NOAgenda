@@ -100,6 +100,15 @@ describe('CommentController', () => {
       await expect(controller.remove(5, authReq(2))).rejects.toBeInstanceOf(NotFoundException);
     });
 
+    it('the author too, once they lost access to the task', async () => {
+      access.assertRead.mockRejectedValue(new NotFoundException());
+      access.assertWrite.mockRejectedValue(new NotFoundException());
+      await expect(controller.findById(5, authReq(3))).rejects.toBeInstanceOf(NotFoundException);
+      await expect(controller.update(5, { content: 'y' }, authReq(3))).rejects.toBeInstanceOf(NotFoundException);
+      await expect(controller.remove(5, authReq(3))).rejects.toBeInstanceOf(NotFoundException);
+      expect(access.assertWrite).toHaveBeenCalledWith(3, 7);
+    });
+
     it('a reader of the task who is not the author gets 403', async () => {
       access.level.mockResolvedValue(Access.WRITE);
       await expect(controller.update(5, { content: 'y' }, authReq(2))).rejects.toBeInstanceOf(ForbiddenException);

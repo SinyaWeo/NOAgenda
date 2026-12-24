@@ -229,6 +229,8 @@ export interface TrashEntry {
 	deletedBy: { id: number | null; username: string | null };
 	/** When it will be deleted for good. */
 	purgeAt: string;
+	/** Only its owner may delete it for good. */
+	canPurge: boolean;
 }
 
 export interface ActivityPage {
@@ -418,6 +420,9 @@ export interface WebhookInfo {
 	lastError?: string | null;
 	lastDeliveryAt?: string | null;
 	failureCount?: number;
+	/** Project webhooks: who set it up (null: not known), and whether it stopped as they no longer manage the project. */
+	author?: { id: number; username: string; name?: string | null } | null;
+	stopped?: boolean;
 }
 
 /** What a saved filter stores (validated by the backend; see FilterCriteriaDto). */

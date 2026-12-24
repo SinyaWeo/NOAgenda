@@ -22,7 +22,12 @@ import { WebhookDispatcher, DeliveryResult } from './webhook-dispatcher.service'
 import { Webhook } from './webhook.entity';
 import { NodeAccessService } from '../node/node-access.service';
 import { CreateWebhookDto, UpdateWebhookDto } from './dto/webhook.dto';
+import { UserService } from '../user/user.service';
+import type { UserSummary } from '../../common/public-user';
 import { assertPublicHttpUrl } from '../../common/url-guard';
+
+/** A project webhook as Managers see it: who set it up, and whether it stopped because they no longer manage the project. */
+export type ProjectWebhookView = MaskedWebhook & { author: UserSummary | null; stopped: boolean };
 
 /** The signing secret is write-only: responses say whether one is set, never what it is. */
 export type MaskedWebhook = Omit<Webhook, 'secret'> & { hasSecret: boolean };
@@ -37,6 +42,7 @@ export class WebhookController {
     private readonly webhookService: WebhookService,
     private readonly access: NodeAccessService,
     private readonly dispatcher: WebhookDispatcher,
+    private readonly users: UserService,
   ) {}
 
   /**
@@ -49,13 +55,24 @@ export class WebhookController {
   }
 
   @Get()
-  async findAll(@Request() req: AuthRequest, @Query('projectId') projectId?: string): Promise<Webhook[]> {
+  async findAll(@Request() req: AuthRequest, @Query('projectId') projectId?: string): Promise<MaskedWebhook[]> {
     if (projectId) {
       await this.access.assertAdmin(req.user.userId, Number(projectId));
-      return (await this.webhookService.findAll({ projectId: Number(projectId) })).map(maskSecret);
+      return this.ofProject(await this.webhookService.findAll({ projectId: Number(projectId) }));
     }
     // user-level webhooks: no projectId
     return (await this.webhookService.findAll({ userId: req.user.userId })).map(maskSecret);
+  }
+
+  private async ofProject(hooks: Webhook[]): Promise<ProjectWebhookView[]> {
+    const authors = await this.users.summaries(hooks.flatMap((h) => (h.createdBy != null ? [h.createdBy] : [])));
+    return Promise.all(
+      hooks.map(async (h) => ({
+        ...maskSecret(h),
+        author: (h.createdBy != null && authors.get(h.createdBy)) || null,
+        stopped: !(await this.dispatcher.stillManaged(h)),
+      })),
+    );
   }
 
   @Get(':id')
@@ -82,6 +99,7 @@ export class WebhookController {
         config: body.config,
         projectId,
         userId: projectId !== undefined ? undefined : req.user.userId,
+        createdBy: projectId !== undefined ? req.user.userId : null,
       }),
     );
   }
@@ -99,7 +117,12 @@ export class WebhookController {
     await this.assertCan(webhook, req.user.userId);
     if (body.url !== undefined) await assertPublicHttpUrl(body.url);
     // Switching it back on gives it a clean slate (it may have been switched off after repeated failures).
-    const updated = await this.webhookService.update(id, { ...body, ...(body.active ? { failureCount: 0 } : {}) });
+    // Whoever saves a project webhook answers for it from now on (`Webhook.createdBy`).
+    const updated = await this.webhookService.update(id, {
+      ...body,
+      ...(body.active ? { failureCount: 0 } : {}),
+      ...(webhook.projectId != null ? { createdBy: req.user.userId } : {}),
+    });
     return updated ? maskSecret(updated) : null;
   }
 

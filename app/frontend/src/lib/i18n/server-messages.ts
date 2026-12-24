@@ -121,6 +121,8 @@ const EXACT: Record<string, MessageKey> = {
 	'q is required (at least 3 characters)': 'errors.server.queryTooShort',
 	'A project needs at least one bucket for each status': 'errors.server.lastBucketOfStatus',
 	'Unknown kanban bucket': 'errors.server.unknownBucket',
+	'Only the project owner can move a task to a project with another owner or out of the project':
+		'errors.server.moveNeedsOwner',
 	'The status does not match the kanban bucket': 'errors.server.bucketStatusMismatch',
 	"Only the project owner can share it with people outside the project's teams":
 		'errors.server.outsideTeamShare',

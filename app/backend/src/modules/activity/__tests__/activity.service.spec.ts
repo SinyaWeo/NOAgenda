@@ -70,6 +70,16 @@ describe('ActivityService.record', () => {
     expect(saved[0].apiTokenName).toBe(`bob ${'x'.repeat(56)}`);
   });
 
+  it('remembers the project a move took the task out of, and nothing when it stayed', async () => {
+    const { svc, saved } = build();
+    await svc.record(taskEvent({ fromProjectId: 20 }));
+    await svc.record(taskEvent({ fromProjectId: 10 }));
+    expect(saved.map((r) => [r.projectId, r.fromProjectId])).toEqual([
+      [10, 20],
+      [10, null],
+    ]);
+  });
+
   it('skips an update that changed nothing', async () => {
     const { svc, repo } = build();
     await expect(svc.record(taskEvent({ changes: {} }))).resolves.toBeNull();

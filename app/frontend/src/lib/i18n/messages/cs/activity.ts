@@ -10,6 +10,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'activity.viaToken': '{token} (API token uživatele {user})',
 	'activity.undoToken': 'Vrátit, co tento agent udělal…',
 	'activity.untitled': 'bez názvu',
+	'activity.hiddenItem': 'položka, kterou nemůžete otevřít',
 	'activity.noValue': '—',
 	'activity.valueChanged': 'Změněno: {field}',
 	'activity.change': '{field}: {from} → {to}',

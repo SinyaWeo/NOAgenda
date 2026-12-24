@@ -229,6 +229,9 @@ export class TemplateService {
     assertTokenChangeRoom(planned.length);
     const name = opts.name?.trim();
 
+    // Under a project the new projects belong to that project's owner, like any subproject.
+    const ownerId = opts.parentId != null ? await this.nodes.subprojectOwner(opts.parentId, userId) : userId;
+
     const root = await this.ds.transaction(async (m) => {
       const nodeRepo = m.getRepository(Node);
       const created: Node[] = [];
@@ -248,7 +251,7 @@ export class TemplateService {
           nodeRepo.create({
             type: isProject ? NodeType.PROJECT : NodeType.TASK,
             ...(isProject
-              ? { name: title, ownerId: userId }
+              ? { name: title, ownerId }
               : {
                   title,
                   status: (opts.imported && n.status) || NodeStatus.OPEN,

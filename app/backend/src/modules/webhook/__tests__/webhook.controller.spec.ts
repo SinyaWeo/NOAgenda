@@ -1,6 +1,7 @@
 import type { TestingModule } from '@nestjs/testing';
 import { Test } from '@nestjs/testing';
 import { NodeAccessService } from '../../node/node-access.service';
+import { UserService } from '../../user/user.service';
 import { WebhookController } from '../webhook.controller';
 import { WebhookService } from '../webhook.service';
 import { WebhookDispatcher } from '../webhook-dispatcher.service';
@@ -27,9 +28,13 @@ describe('WebhookController', () => {
         },
         {
           provide: WebhookService,
-          useValue: { findAll: jest.fn(), findById: jest.fn() },
+          useValue: { findAll: jest.fn(), findById: jest.fn(), update: jest.fn(async (id, data) => ({ id, ...data })) },
         },
-        { provide: WebhookDispatcher, useValue: { sendTest: jest.fn() } },
+        { provide: WebhookDispatcher, useValue: { sendTest: jest.fn(), stillManaged: jest.fn(async () => false) } },
+        {
+          provide: UserService,
+          useValue: { summaries: jest.fn(async () => new Map([[4, { id: 4, username: 'ben' }]])) },
+        },
       ],
     }).compile();
     controller = module.get<WebhookController>(WebhookController);
@@ -38,6 +43,17 @@ describe('WebhookController', () => {
 
   it('should be defined', () => {
     expect(controller).toBeDefined();
+  });
+
+  it('a project webhook names who set it up and says when it stopped; whoever saves it takes it over', async () => {
+    const hook = { id: 7, url: 'https://example.com/h', event: '*', projectId: 10, createdBy: 4 };
+    jest.mocked(service.findAll).mockResolvedValue([hook] as never);
+    jest.mocked(service.findById).mockResolvedValue(hook as never);
+    expect(await controller.findAll(authReq(1), '10')).toEqual([
+      expect.objectContaining({ author: { id: 4, username: 'ben' }, stopped: true }),
+    ]);
+    await controller.update(7, { active: true }, authReq(1));
+    expect(service.update).toHaveBeenCalledWith(7, { active: true, failureCount: 0, createdBy: 1 });
   });
 
   describe('the signing secret is write-only', () => {

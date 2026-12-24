@@ -11,6 +11,8 @@ export interface DomainEvent {
   nodeId: number;
   /** The project it belongs to (the project itself for project events), or null for a personal task. Omit to look it up. */
   projectId?: number | null;
+  /** The project it was in before this change, when it may have left it: its history keeps the move too. */
+  fromProjectId?: number;
   /** A user who always may hear about it: the project's owner, or a personal task's creator. */
   owner?: number | null;
   /** Who did it (the signed-in user), when known. Recorded in the activity log. */

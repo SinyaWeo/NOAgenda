@@ -59,6 +59,10 @@ const ALLOWED_MIME_TYPES = [
 /** Declared types whose content we can verify from the first bytes. */
 const SNIFFABLE = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf']);
 
+/** An attachment as returned: only the id of its task, since the uploader may see their file without access to that. */
+type AttachmentView = Omit<Attachment, 'node'> & { node: { id: number } | null };
+const view = (a: Attachment): AttachmentView => ({ ...a, node: a.node ? { id: a.node.id } : null });
+
 @LimitedTokens('nodes')
 @Controller('attachments')
 export class AttachmentController {
@@ -117,23 +121,23 @@ export class AttachmentController {
   }
 
   @Get()
-  async findAll(@Query('taskId') taskId: number | undefined, @Request() req: AuthRequest): Promise<Attachment[]> {
+  async findAll(@Query('taskId') taskId: number | undefined, @Request() req: AuthRequest): Promise<AttachmentView[]> {
     if (taskId) {
       // Everyone who can read the task may list its attachments.
       await this.access.assertRead(req.user.userId, Number(taskId));
-      return this.attachmentService.findAll(Number(taskId));
+      return (await this.attachmentService.findAll(Number(taskId))).map(view);
     }
     if (usesLimitedToken()) throw new ForbiddenException(TOKEN_LIMITED);
     // Without a task, only the caller's own uploads.
-    return this.attachmentService.findByUploader(req.user.userId);
+    return (await this.attachmentService.findByUploader(req.user.userId)).map(view);
   }
 
   @Get(':id')
-  async findById(@Param('id') id: number, @Request() req: AuthRequest): Promise<Attachment> {
+  async findById(@Param('id') id: number, @Request() req: AuthRequest): Promise<AttachmentView> {
     const attachment = await this.attachmentService.findById(id);
     if (!attachment) throw new NotFoundException();
     await this.assertCan(attachment, req.user.userId, false);
-    return attachment;
+    return view(attachment);
   }
 
   @Get(':id/download')

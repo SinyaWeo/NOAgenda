@@ -8,6 +8,7 @@ import { BaseEntity } from '@common/base.entity';
 @Entity('activities')
 @Index('IDX_activities_node', ['nodeId', 'id'])
 @Index('IDX_activities_project', ['projectId', 'id'])
+@Index('IDX_activities_fromProject', ['fromProjectId', 'id'])
 @Index('IDX_activities_owner', ['ownerId', 'id'])
 @Index('IDX_activities_actor', ['actorId', 'id'])
 @Index('IDX_activities_createdAt', ['createdAt'])
@@ -19,6 +20,10 @@ export class Activity extends BaseEntity {
   /** The project the node belonged to, or null for a personal task. */
   @Column({ type: 'int', nullable: true })
   projectId!: number | null;
+
+  /** The project a move took the task out of: the entry shows in that project's history too. */
+  @Column({ type: 'int', nullable: true })
+  fromProjectId!: number | null;
 
   @Column({ type: 'int', nullable: true })
   actorId!: number | null;

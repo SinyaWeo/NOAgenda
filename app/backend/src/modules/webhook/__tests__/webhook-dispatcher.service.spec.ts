@@ -71,9 +71,27 @@ describe('WebhookDispatcher.recipientsOf', () => {
   });
 
   it('gives the owner their personal task events, and nobody else', async () => {
-    const { svc } = build([hook({ id: 1, userId: 3 }), hook({ id: 2, userId: 4 })]);
+    const { svc } = build([hook({ id: 1, userId: 3 }), hook({ id: 2, userId: 4 })], {
+      levels: { 3: Access.ADMIN, 4: Access.WRITE },
+    });
     const personal = { name: 'task.created', data: {}, nodeId: 5, projectId: null, owner: 3 };
     expect((await svc.recipientsOf(personal)).map((h) => h.id)).toEqual([1]);
+  });
+
+  it("stops at a subtask its creator can no longer read (unassigned from someone else's task)", async () => {
+    const { svc } = build([hook({ userId: 3 })], { levels: { 3: Access.NONE } });
+    const personal = { name: 'comment.created', data: {}, nodeId: 5, projectId: null, owner: 3 };
+    expect(await svc.recipientsOf(personal)).toEqual([]);
+  });
+
+  it('a project webhook stops when whoever set it up no longer manages the project', async () => {
+    const hooks = [
+      hook({ id: 1, projectId: 10, createdBy: 7 }),
+      hook({ id: 2, projectId: 10, createdBy: 8 }),
+      hook({ id: 3, projectId: 10, createdBy: null }), // added before authors were recorded
+    ];
+    const { svc } = build(hooks, { levels: { 7: Access.ADMIN, 8: Access.WRITE } });
+    expect((await svc.recipientsOf(event)).map((h) => h.id)).toEqual([1, 3]);
   });
 
   it('keeps delivering a deleted project to its owner although it no longer exists', async () => {

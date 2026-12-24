@@ -146,6 +146,9 @@ describe('describeActivity', () => {
 		expect(describeActivity(rel(null, { kind: 'related', projectId: 4, title: null }), en)).toBe(
 			'alice removed from “Home” the relation: related “#4”'
 		);
+		expect(describeActivity(rel({ kind: 'related', title: null, hidden: true }), en)).toBe(
+			'alice added to “Home” the relation: related “an item you cannot open”'
+		);
 	});
 
 	it('reads public share links created and revoked, with the link and its expiry', () => {

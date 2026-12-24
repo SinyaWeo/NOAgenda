@@ -3,7 +3,7 @@
 	import UseTemplateDialog from '#lib/components/UseTemplateDialog.svelte';
 	import ProjectDateFields from '#lib/components/ProjectDateFields.svelte';
 	import { wholeDayFields } from '#lib/dates.js';
-	import { userTimeZone } from '#lib/auth.svelte.js';
+	import { authSession, userTimeZone } from '#lib/auth.svelte.js';
 	import type { TemplateSummary } from '#lib/types-misc.js';
 	import { errMessage } from '#lib/errors.js';
 	import { apiGetAuth, apiPostAuth } from '#lib/api.js';
@@ -31,6 +31,10 @@
 	let parents = $state<Project[]>([]);
 	let parentId = $state(page.url.searchParams.get('parentId') ?? '');
 	const parentOptions = $derived(projectOptions(parents));
+	/** Under someone else's project it will be theirs, and who sees it follows from that project: no team to choose. */
+	const foreignParent = $derived(
+		parents.some((p) => String(p.id) === parentId && p.ownerId !== authSession.user?.id)
+	);
 	/** Project templates (own and built-in) to start from instead of an empty project. */
 	let templates = $state<TemplateSummary[]>([]);
 	let using = $state<TemplateSummary | null>(null);
@@ -71,7 +75,9 @@
 				description,
 				...wholeDayFields({ startDate: { day: startDay }, dueDate: { day: dueDay } }, userTimeZone()),
 				...(parentId ? { parentId: Number(parentId) } : {}),
-				...(teamId && !singleUserMode.current ? { teamId: Number(teamId), teamPermission } : {})
+				...(teamId && !singleUserMode.current && !foreignParent
+					? { teamId: Number(teamId), teamPermission }
+					: {})
 			});
 			showToast(t('projects.create.created'), 'success');
 			goto(`/projects/${project.id}`);
@@ -123,11 +129,14 @@
 					{/each}
 				</Select>
 				{#if parentId}
-					<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-0">{t('projects.parent.hint')}</p>
+					<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-0">
+						{t('projects.parent.hint')}
+						{#if foreignParent}{t('projects.parent.foreignHint')}{/if}
+					</p>
 				{/if}
 			</div>
 		{/if}
-		{#if !singleUserMode.current && teams.length}
+		{#if !singleUserMode.current && teams.length && !foreignParent}
 			<div class="flex flex-col sm:flex-row gap-4">
 				<div class="flex-1">
 					<Label for="proj-team" class="mb-1">{t('projects.create.team')}</Label>

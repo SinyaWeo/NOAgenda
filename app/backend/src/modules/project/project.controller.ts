@@ -32,7 +32,7 @@ import { NOT_IN_SINGLE_USER_MODE } from '../../common/guards/single-user-mode.gu
 import { UserService } from '../user/user.service';
 import type { User } from '../user/user.entity';
 import { DomainEvents } from '../../common/domain-events';
-import { auditShareChange } from '../project-user/share-audit';
+import { auditShareChange, OUTSIDE_TEAM_SHARE } from '../project-user/share-audit';
 
 /** Who owns a project, as shown to the people it is shared with. */
 type OwnerSummary = Pick<User, 'id' | 'username' | 'name' | 'avatarUrl'>;
@@ -124,6 +124,12 @@ export class ProjectController {
       if (req.user.viaApiToken) throw new ForbiddenException(INTERACTIVE_ONLY);
       if (await this.appSettings.singleUserMode()) throw new ForbiddenException(NOT_IN_SINGLE_USER_MODE);
       if (!(await this.projectTeams.canUseTeam(req.user.userId, teamId))) throw new ForbiddenException();
+      // In someone else's project: the same rules as sharing it (ProjectTeamController.add).
+      if (data.parentId != null && !(await this.access.ownsProjectTree(req.user.userId, data.parentId))) {
+        await this.access.assertProject(req.user.userId, data.parentId, Access.ADMIN);
+        if (!(await this.access.teamInProjectTeams(teamId, data.parentId)))
+          throw new ForbiddenException(OUTSIDE_TEAM_SHARE);
+      }
     }
     const project = await this.projectService.create({ ...data, ownerId: req.user.userId }, req.user.userId);
     if (teamId !== undefined) {
