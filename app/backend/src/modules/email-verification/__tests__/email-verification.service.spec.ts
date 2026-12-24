@@ -9,12 +9,13 @@ const ann = { id: 1, email: 'old@x.com', username: 'ann', language: 'en' };
 
 function build(opts: { mailEnabled?: boolean } = {}) {
   const tokens: Mocks = {
-    delete: jest.fn(async () => ({})),
+    delete: jest.fn(async () => ({ affected: 1 })),
     create: jest.fn((x) => x),
     save: jest.fn(async (x) => x),
     find: jest.fn(async () => []),
     findOne: jest.fn(async () => null),
   };
+  const resets: Mocks = { delete: jest.fn(async () => ({})) };
   const users: Mocks = { update: jest.fn(async () => ({})), findOne: jest.fn(async () => null) };
   const mail: { appName: jest.Mock; link: jest.Mock; send: jest.Mock; enabled: boolean } = {
     appName: jest.fn(async () => 'Acme'),
@@ -22,9 +23,18 @@ function build(opts: { mailEnabled?: boolean } = {}) {
     send: jest.fn(async () => true),
     enabled: opts.mailEnabled ?? true,
   };
-  const svc = new EmailVerificationService(asMock(tokens), asMock(users), asMock(mail), realTranslator());
-  return { svc, mail, tokens, users };
+  const svc = new EmailVerificationService(
+    asMock(tokens),
+    asMock(users),
+    asMock(resets),
+    asMock(mail),
+    realTranslator(),
+  );
+  return { svc, mail, tokens, users, resets };
 }
+
+/** Notices are sent in the background. */
+const settle = () => new Promise((r) => setImmediate(r));
 
 describe('EmailVerificationService.send', () => {
   it('never writes the name to an address nobody confirmed: whoever registered chose that text', async () => {
@@ -63,9 +73,18 @@ describe('EmailVerificationService.requestChange', () => {
     expect(await svc.requestChange(ann, 'new@x.com')).toBe(true);
     expect(users.update).not.toHaveBeenCalled();
     expect(tokens.save).toHaveBeenCalledWith(expect.objectContaining({ email: 'new@x.com' }));
-    const msg = mail.send.mock.calls[0][0];
-    expect(msg.to).toBe('new@x.com');
+    const msg = mail.send.mock.calls.map(([m]) => m).find((m) => m.to === 'new@x.com');
     expect(msg.subject).toBe('Confirm your new Acme email address');
+  });
+
+  it('tells the current address at once, without a link', async () => {
+    const { svc, mail } = build();
+    await svc.requestChange(ann, 'new@x.com');
+    await settle();
+    const msg = mail.send.mock.calls.map(([m]) => m).find((m) => m.to === 'old@x.com');
+    expect(msg.subject).toBe('Someone asked to change the email address of your Acme account');
+    expect(msg.text).toContain('new@x.com');
+    expect(msg.text).not.toContain('token=');
   });
 
   it('without mail changes the address at once, but as unconfirmed (SSO must not trust it)', async () => {
@@ -132,13 +151,23 @@ describe('EmailVerificationService.verify', () => {
   });
 
   it('switches to the new address only now, and tells the old one', async () => {
-    const { svc, tokens, users, mail } = build();
+    const { svc, tokens, users, mail, resets } = build();
     tokens.findOne.mockResolvedValue(record('new@x.com'));
     await svc.verify('tok');
+    await settle();
     expect(users.update).toHaveBeenCalledWith(1, { email: 'new@x.com', isEmailConfirmed: true });
+    expect(resets.delete).toHaveBeenCalledWith({ user: { id: 1 } }); // mailed to the old address
     const msg = mail.send.mock.calls[0][0];
     expect(msg.to).toBe('old@x.com');
     expect(msg.text).toContain('new@x.com');
+  });
+
+  it('changes nothing when a password reset cancelled the change meanwhile', async () => {
+    const { svc, tokens, users } = build();
+    tokens.findOne.mockResolvedValue(record('new@x.com'));
+    tokens.delete.mockResolvedValueOnce({ affected: 0 });
+    await expect(svc.verify('tok')).rejects.toBeInstanceOf(BadRequestException);
+    expect(users.update).not.toHaveBeenCalled();
   });
 
   it('refuses when another account took the address meanwhile', async () => {
@@ -147,5 +176,19 @@ describe('EmailVerificationService.verify', () => {
     users.findOne.mockResolvedValue({ id: 2, email: 'new@x.com' });
     await expect(svc.verify('tok')).rejects.toBeInstanceOf(ConflictException);
     expect(users.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('EmailVerificationService.passwordChanged', () => {
+  it('drops a pending address change and reset links, and tells the owner', async () => {
+    const { svc, tokens, resets, mail } = build();
+    tokens.find.mockResolvedValue([{ id: 8, email: 'new@x.com', expiresAt: new Date(Date.now() + HOUR) }]);
+    await svc.passwordChanged(asMock({ ...ann, isEmailConfirmed: true }));
+    await settle();
+    expect(tokens.delete).toHaveBeenCalledWith([8]);
+    expect(resets.delete).toHaveBeenCalledWith({ user: { id: 1 } });
+    const [msg] = mail.send.mock.calls[0];
+    expect(msg.to).toBe('old@x.com');
+    expect(msg.subject).toBe('Your Acme password was changed');
   });
 });

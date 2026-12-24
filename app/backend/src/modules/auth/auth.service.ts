@@ -5,10 +5,12 @@ import {
   ForbiddenException,
   HttpException,
   HttpStatus,
+  Logger,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Between, LessThan, Repository } from 'typeorm';
+import { AccountService } from '../account/account.service';
 import { UserService } from '../user/user.service';
 import type { User } from '../user/user.entity';
 import { PasswordResetToken } from './password-reset-token.entity';
@@ -28,6 +30,8 @@ import { MfaService } from '../mfa/mfa.service';
 /** Wrong passwords for one account from ALL addresses together before the account is locked (distributed guessing). */
 export const ACCOUNT_LOCK_THRESHOLD = Number(process.env.ACCOUNT_LOCK_THRESHOLD || 20);
 const RESET_TTL_MS = 60 * 60 * 1000;
+/** At most one reset email per account in this time, whoever asks. */
+export const RESET_COOLDOWN_MS = 5 * 60 * 1000;
 /** How long the activation link of an admin-created account stays valid. */
 export const INVITE_TTL_MS = 72 * 60 * 60 * 1000;
 /** How long a step-up (password re-entered) allows admin changes from that session. */
@@ -62,6 +66,7 @@ export interface MfaChallenge {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
   private readonly throttle = new LoginThrottle(MAX_FAILED_LOGINS, LOCKOUT_MINUTES * 60 * 1000);
   /** Ids (`jti`) of 2FA challenges that already opened a session, with when they may be forgotten. */
   private readonly usedChallenges = new Map<string, number>();
@@ -79,6 +84,7 @@ export class AuthService {
     private readonly reauth: ReauthLimitService,
     private readonly oidc: OidcService,
     private readonly accessStop: AccessStopService,
+    private readonly accounts: AccountService,
   ) {}
 
   private signAccessToken(user: { id: number; username: string; role: string }, sessionId: number) {
@@ -100,9 +106,8 @@ export class AuthService {
     const addressLocked = this.throttle.isLocked(who, meta.ip);
     // 2) Many addresses together have been guessing at this account: it is locked, EXCEPT for an
     //    address the owner is already signed in from. So a botnet cannot lock the real owner out.
-    const accountLocked = !!user?.lockedUntil && user.lockedUntil.getTime() > Date.now();
-    const trustedAddress = accountLocked && !!user && (await this.sessions.hasActiveSessionFromIp(user.id, meta.ip));
-    const blocked = addressLocked || (accountLocked && !trustedAddress);
+    const accountLocked = !!user && this.isAccountLocked(user);
+    const blocked = addressLocked || (accountLocked && !(await this.sessions.hasActiveSessionFromIp(user.id, meta.ip)));
 
     if (!user || blocked || !passwordOk) {
       if (!blocked) {
@@ -117,7 +122,6 @@ export class AuthService {
       }
       throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
-    this.throttle.clear(who, meta.ip);
 
     // Only reachable with the correct password, so this does not disclose accounts.
     this.assertMaySignIn(user);
@@ -125,9 +129,21 @@ export class AuthService {
     if (needsRehash(user.password)) {
       await this.userService.setPasswordHash(user.id, await hashPassword(password));
     }
-    if (user.failedLoginAttempts || user.lockedUntil) await this.userService.resetLoginState(user.id);
+    // With 2FA on, the failures are forgotten only after the right code (`loginWithCode`): otherwise whoever has the
+    // password could enter it again before each lockout and try codes for ever.
+    if (!user.totpEnabledAt) await this.forgetFailures(user, meta.ip);
 
     return this.openSessionOrChallenge(user, meta);
+  }
+
+  private isAccountLocked(user: User): boolean {
+    return !!user.lockedUntil && user.lockedUntil.getTime() > Date.now();
+  }
+
+  /** Signed in: the failed attempts from this address and on this account no longer count. */
+  private async forgetFailures(user: User, ip?: string): Promise<void> {
+    this.throttle.clear(accountKey(user.id), ip);
+    if (user.failedLoginAttempts || user.lockedUntil) await this.userService.resetLoginState(user.id);
   }
 
   /**
@@ -183,23 +199,26 @@ export class AuthService {
     const user = await this.userService.findById(userId);
     if (!user || user.isLocked) throw new UnauthorizedException(INVALID_CREDENTIALS);
     if (this.throttle.isLocked(accountKey(user.id), meta.ip)) throw new UnauthorizedException(INVALID_CREDENTIALS);
-    if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
+    // As at the password step: an address the owner is signed in from is not shut out by others' guessing.
+    const accountLocked = this.isAccountLocked(user);
+    if (accountLocked && !(await this.sessions.hasActiveSessionFromIp(user.id, meta.ip))) {
       throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
     if (!(await this.mfa.verify(user.id, code))) {
       this.throttle.recordFailure(accountKey(user.id), meta.ip);
-      await this.userService.recordFailedLogin(
-        user.id,
-        ACCOUNT_LOCK_THRESHOLD,
-        new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000),
-      );
+      if (!accountLocked) {
+        await this.userService.recordFailedLogin(
+          user.id,
+          ACCOUNT_LOCK_THRESHOLD,
+          new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000),
+        );
+      }
       throw new UnauthorizedException('Invalid code');
     }
     // Checked again after the awaits above: two requests with the same challenge must not both pass.
     if (this.usedChallenges.has(jti)) throw expired();
     this.usedChallenges.set(jti, Date.now() + MFA_CHALLENGE_TTL_MS);
-    this.throttle.clear(accountKey(user.id), meta.ip);
-    if (user.failedLoginAttempts || user.lockedUntil) await this.userService.resetLoginState(user.id);
+    await this.forgetFailures(user, meta.ip);
     const { session, refreshToken } = await this.sessions.create(user.id, meta);
     return { ...this.signAccessToken(user, session.id), refreshToken };
   }
@@ -263,6 +282,10 @@ export class AuthService {
     if (sessionId) await this.sessions.revokeById(sessionId);
   }
 
+  /**
+   * Email a reset link. Anyone can ask for any address, so a request changes nothing for the owner beyond one email per
+   * `RESET_COOLDOWN_MS`: links mailed earlier keep working until they expire or one of them is used.
+   */
   async requestPasswordReset(email: string): Promise<void> {
     const user = await this.userService.findByEmail(email);
     // Always succeeds from the caller's point of view (no email enumeration), and takes about as
@@ -272,18 +295,25 @@ export class AuthService {
       await this.resetTokenRepository.delete({ user: { id: 0 } }).catch(() => undefined);
       return;
     }
-    await this.resetTokenRepository.delete({ user: { id: user.id } });
+    const now = Date.now();
+    // Told by the expiry, which only a reset link has within this hour's last minutes (an invitation lasts days).
+    const recent = await this.resetTokenRepository.existsBy({
+      user: { id: user.id },
+      expiresAt: Between(new Date(now + RESET_TTL_MS - RESET_COOLDOWN_MS), new Date(now + RESET_TTL_MS)),
+    });
+    if (recent) return;
+    await this.resetTokenRepository.delete({ user: { id: user.id }, expiresAt: LessThan(new Date(now)) });
 
     const token = randomToken(32);
     await this.resetTokenRepository.save(
       this.resetTokenRepository.create({
         token: sha256(token), // only the hash is stored; the raw token travels by email
         user,
-        expiresAt: new Date(Date.now() + RESET_TTL_MS),
+        expiresAt: new Date(now + RESET_TTL_MS),
       }),
     );
     // Not awaited: the response time must not reveal whether the account exists.
-    void this.sendResetMail(user, token);
+    void this.sendResetMail(user, token).catch((e: Error) => this.logger.warn(`Reset email failed: ${e.message}`));
   }
 
   private async sendResetMail(
@@ -296,11 +326,13 @@ export class AuthService {
       greeting: mailGreeting(this.translator, user),
       link: this.mail.link('/user/password-reset', { token }),
     };
-    await this.mail.send({
+    const delivered = await this.mail.send({
       to: user.email,
       subject: this.translator.t(user.language, 'email.reset.subject', args),
       text: this.translator.t(user.language, 'email.reset.body', args),
     });
+    // Nobody got this link: do not make the owner wait before asking again.
+    if (!delivered && this.mail.enabled) await this.resetTokenRepository.delete({ token: sha256(token) });
   }
 
   /**
@@ -356,7 +388,9 @@ export class AuthService {
     // Before the sessions end, so that a linked account cannot open a new one in between.
     await this.oidc.unlinkAll({ ...record.user, isEmailConfirmed: true });
     await this.sessions.revokeAllForUser(record.user.id); // sign out everywhere
-    // After the sessions, so that none of them can set up or switch on anything any more.
+    // After the sessions, so that none of them can ask for another address, or set up or switch on anything any more.
+    await this.emailVerification.dropMailedLinks(record.user);
+    await this.accounts.cancelDeletionAfterReset(record.user);
     await this.accessStop.stopAll(record.user);
   }
 }

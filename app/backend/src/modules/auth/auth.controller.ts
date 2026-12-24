@@ -194,7 +194,8 @@ export class AuthController {
     try {
       return this.respond(res, await this.authService.refresh(token, this.meta(req)));
     } catch (err) {
-      this.clearRefreshCookie(res);
+      // Only when there is no session behind it: after a database or server failure it is still good.
+      if (err instanceof UnauthorizedException) this.clearRefreshCookie(res);
       throw err;
     }
   }

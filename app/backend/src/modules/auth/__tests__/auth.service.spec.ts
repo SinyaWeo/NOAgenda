@@ -1,12 +1,19 @@
 import { realTranslator } from '../../../i18n/__tests__/fake-i18n';
 import { BadRequestException, ForbiddenException, HttpStatus, UnauthorizedException } from '@nestjs/common';
-import { AuthService, ACCOUNT_LOCK_THRESHOLD, STEP_UP_MINUTES, INVITE_TTL_MS } from '../auth.service';
+import {
+  AuthService,
+  ACCOUNT_LOCK_THRESHOLD,
+  STEP_UP_MINUTES,
+  INVITE_TTL_MS,
+  RESET_COOLDOWN_MS,
+} from '../auth.service';
 import { MAX_FAILED_LOGINS } from '../../../common/login-throttle';
 import { ReauthLimitService } from '../../session/reauth-limit.service';
 import * as password from '../../../common/password';
 import { sha256 } from '../../../common/tokens';
 import type { JwtService } from '@nestjs/jwt';
 import type { Repository } from 'typeorm';
+import type { AccountService } from '../../account/account.service';
 import type { UserService } from '../../user/user.service';
 import type { PasswordResetToken } from '../password-reset-token.entity';
 import type { SessionService } from '../../session/session.service';
@@ -54,7 +61,8 @@ function build(over: { user?: TestUser | null; verificationRequired?: boolean } 
     verify: jest.fn(async (_id: number, _code: string, _opts?: unknown): Promise<string | null> => 'totp'),
   };
   const resets = {
-    delete: jest.fn(async () => ({ affected: 1 })),
+    delete: jest.fn(async (_where?: unknown) => ({ affected: 1 })),
+    existsBy: jest.fn(async (_where: { expiresAt: { value: Date[] } }) => false),
     save: jest.fn(async (x: Record<string, unknown>) => x),
     create: jest.fn((x: Record<string, unknown>) => x),
     findOne: jest.fn(),
@@ -68,8 +76,13 @@ function build(over: { user?: TestUser | null; verificationRequired?: boolean } 
     hasActiveSessionFromIp: jest.fn(async (_id: number, _ip: string) => false),
     elevate: jest.fn(async () => undefined),
   };
-  const verification = { required: over.verificationRequired ?? false };
+  const verification = {
+    required: over.verificationRequired ?? false,
+    dropMailedLinks: jest.fn(async () => undefined),
+  };
+  const accounts = { cancelDeletionAfterReset: jest.fn(async () => undefined) };
   const mail = {
+    enabled: true,
     send: jest.fn(async (_mail: { subject: string; text: string }) => true),
     appName: jest.fn(async () => 'Acme'),
     link: jest.fn((p: string, q: Record<string, string>) => `https://app${p}?${new URLSearchParams(q)}`),
@@ -88,8 +101,9 @@ function build(over: { user?: TestUser | null; verificationRequired?: boolean } 
     new ReauthLimitService(),
     asMock<OidcService>(oidc),
     asMock<AccessStopService>(accessStop),
+    asMock<AccountService>(accounts),
   );
-  return { svc, users, jwt, resets, sessions, mail, mfa, oidc, accessStop };
+  return { svc, users, jwt, resets, sessions, mail, mfa, oidc, accessStop, verification, accounts };
 }
 
 beforeEach(() => {
@@ -354,6 +368,37 @@ describe('AuthService with two-factor authentication', () => {
     expect(sessions.create).not.toHaveBeenCalled();
   });
 
+  it('entering the password again does not forget the wrong codes', async () => {
+    const { svc, mfa, users, sessions } = build({ user: { ...MFA_USER, failedLoginAttempts: 4 } });
+    mfa.verify.mockResolvedValue(null);
+    const from = { ip: '1.2.3.4' };
+    for (let i = 0; i < MAX_FAILED_LOGINS; i++) {
+      await svc.login('ann', 'pw', from);
+      await expect(svc.loginWithCode('c', '000000', from)).rejects.toThrow('Invalid code');
+    }
+    await expect(svc.login('ann', 'pw', from)).rejects.toThrow(UnauthorizedException);
+    expect(users.resetLoginState).not.toHaveBeenCalled();
+    // from elsewhere the right password and code still work, and only that forgets the failures
+    mfa.verify.mockResolvedValue('totp');
+    await svc.login('ann', 'pw', { ip: '5.6.7.8' });
+    expect(users.resetLoginState).not.toHaveBeenCalled();
+    await svc.loginWithCode('c', '123456', { ip: '5.6.7.8' });
+    expect(users.resetLoginState).toHaveBeenCalledWith(7);
+    expect(sessions.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("others' guessing locks the account, but not for an address the owner is signed in from", async () => {
+    const { svc, sessions, users, mfa } = build({
+      user: { ...MFA_USER, lockedUntil: new Date(Date.now() + 60_000) },
+    });
+    sessions.hasActiveSessionFromIp.mockImplementation(async (_id: number, ip: string) => ip === '1.2.3.4');
+    await expect(svc.loginWithCode('c', '123456', { ip: '9.9.9.9' })).rejects.toThrow(UnauthorizedException);
+    mfa.verify.mockResolvedValueOnce(null);
+    await expect(svc.loginWithCode('c', '000000', { ip: '1.2.3.4' })).rejects.toThrow('Invalid code');
+    expect(users.recordFailedLogin).not.toHaveBeenCalled(); // does not extend the lock
+    await expect(svc.loginWithCode('c', '123456', { ip: '1.2.3.4' })).resolves.toMatchObject({ refreshToken: 'rt' });
+  });
+
   it('a locked account cannot finish signing in', async () => {
     const { svc, sessions } = build({ user: { ...MFA_USER, isLocked: true } });
     await expect(svc.loginWithCode('c', '123456')).rejects.toThrow(UnauthorizedException);
@@ -434,6 +479,46 @@ describe('AuthService password reset', () => {
     expect(sessions.revokeAllForUser.mock.invocationCallOrder[0]).toBeLessThan(
       accessStop.stopAll.mock.invocationCallOrder[0],
     );
+  });
+
+  it('drops links mailed earlier and a scheduled deletion, once no session can ask for them again', async () => {
+    const { svc, resets, sessions, verification, accounts } = build();
+    const user = { id: 7, username: 'ann', email: 'ann@example.com' };
+    resets.findOne.mockResolvedValue({ id: 1, user, expiresAt: new Date(Date.now() + 60_000) });
+    await svc.resetPassword('raw', 'new-password-1');
+    expect(verification.dropMailedLinks).toHaveBeenCalledWith(user);
+    expect(accounts.cancelDeletionAfterReset).toHaveBeenCalledWith(user);
+    expect(sessions.revokeAllForUser.mock.invocationCallOrder[0]).toBeLessThan(
+      verification.dropMailedLinks.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('a second request soon after sends nothing and leaves the first link alone', async () => {
+    const { svc, resets, mail } = build();
+    resets.existsBy.mockResolvedValue(true);
+    await svc.requestPasswordReset('ann@example.com');
+    await new Promise((r) => setImmediate(r));
+    expect(resets.delete).not.toHaveBeenCalled();
+    expect(resets.save).not.toHaveBeenCalled();
+    expect(mail.send).not.toHaveBeenCalled();
+    // only reset links of the last minutes count: an invitation expires days later
+    const [from, to] = resets.existsBy.mock.calls[0][0].expiresAt.value;
+    expect(to.getTime() - from.getTime()).toBe(RESET_COOLDOWN_MS);
+    expect(to.getTime()).toBeLessThan(Date.now() + INVITE_TTL_MS - RESET_COOLDOWN_MS);
+  });
+
+  it('a later request deletes only expired links', async () => {
+    const { svc, resets } = build();
+    await svc.requestPasswordReset('ann@example.com');
+    expect(resets.delete.mock.calls).toEqual([[{ user: { id: 7 }, expiresAt: expect.anything() }]]);
+  });
+
+  it('an email that could not be delivered does not make the owner wait', async () => {
+    const { svc, resets, mail } = build();
+    mail.send.mockResolvedValue(false);
+    await svc.requestPasswordReset('ann@example.com');
+    await new Promise((r) => setImmediate(r));
+    expect(resets.delete).toHaveBeenLastCalledWith({ token: resets.save.mock.calls[0][0].token });
   });
 
   it('a token already claimed by a concurrent request is rejected', async () => {

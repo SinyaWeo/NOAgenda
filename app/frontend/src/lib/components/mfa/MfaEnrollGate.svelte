@@ -5,6 +5,7 @@
 	import { refreshCurrentUser } from '#lib/auth.svelte.js';
 	import { t } from '#lib/i18n/index.js';
 	import { mfaGate } from '#lib/mfa.svelte.js';
+	import { flushOutbox } from '#lib/outbox.svelte.js';
 	import TotpSetup from './TotpSetup.svelte';
 
 	/**
@@ -16,6 +17,8 @@
 	async function finished() {
 		mfaGate.current = false;
 		await refreshCurrentUser();
+		// Changes made offline before 2FA was required have waited for this.
+		await flushOutbox();
 	}
 </script>
 

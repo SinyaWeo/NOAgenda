@@ -14,6 +14,11 @@ import {
 } from '../node/node-sql';
 import { ConflictException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import type { User } from '../user/user.entity';
+import { MailService } from '../mail/mail.service';
+import { Translator } from '../../i18n/translator.service';
+import { mailGreeting } from '../../i18n/mail-greeting';
+import { safeTimeZone } from '../../common/zoned-time';
 import { existsSync, unlink } from 'fs';
 import { basename, join, resolve } from 'path';
 
@@ -40,6 +45,11 @@ function chunks<T>(items: T[], size = CHUNK): T[][] {
   return out;
 }
 const marks = (n: number) => Array(n).fill('?').join(',');
+
+export const LAST_ADMIN = 'You are the only administrator. Make someone else an administrator first.';
+
+/** The fields of an account needed to write to its owner. */
+export type AccountOwner = Pick<User, 'id' | 'email' | 'username' | 'language' | 'timezone' | 'isEmailConfirmed'>;
 
 /** A project handed to a new owner while its owner's account was deleted. */
 export interface TransferredProject {
@@ -73,7 +83,11 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(AccountService.name);
   private timer?: NodeJS.Timeout;
 
-  constructor(private readonly ds: DataSource) {}
+  constructor(
+    private readonly ds: DataSource,
+    private readonly mail: MailService,
+    private readonly translator: Translator,
+  ) {}
 
   onModuleInit() {
     const sweep = () => this.purgeDue().catch((e) => this.logger.error(`Account purge failed: ${e.message}`));
@@ -111,14 +125,64 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  async requestDeletion(userId: number): Promise<{ scheduledAt: Date }> {
-    this.assertNoOrphanedTeams(await this.teamsNeedingManager(sqlRunner(this.ds), userId));
+  /**
+   * An instance must keep an administrator who can sign in. `staying`: one whose own deletion is scheduled does not
+   * count (asked when a deletion is requested; when one is due, whoever is still here counts).
+   */
+  private async assertAdminRemains(q: SqlRunner, userId: number, staying: boolean): Promise<void> {
+    const [last] = await q<{ id: number }>(
+      `SELECT me.id FROM users me WHERE me.id = ? AND me.role = 'admin' AND NOT EXISTS (
+         SELECT 1 FROM users o WHERE o.id <> me.id AND o.role = 'admin' AND o.isLocked = 0
+            AND NOT (o.invitedAt IS NOT NULL AND o.isEmailConfirmed = 0)${staying ? ' AND o.isDeletionRequested = 0' : ''})`,
+      [userId],
+    );
+    if (last) throw new ConflictException(LAST_ADMIN);
+  }
+
+  /** Schedule the deletion and tell the owner, who can still cancel it. */
+  async requestDeletion(user: AccountOwner): Promise<{ scheduledAt: Date }> {
+    const userId = user.id;
+    const q = sqlRunner(this.ds);
+    this.assertNoOrphanedTeams(await this.teamsNeedingManager(q, userId));
+    await this.assertAdminRemains(q, userId, true);
     const scheduledAt = new Date(Date.now() + GRACE_DAYS * 24 * 60 * 60 * 1000);
     await this.ds.query('UPDATE users SET isDeletionRequested = 1, deletionScheduledAt = ? WHERE id = ?', [
       scheduledAt,
       userId,
     ]);
+    const date = new Intl.DateTimeFormat(this.translator.resolve(user.language), {
+      dateStyle: 'long',
+      timeStyle: 'short',
+      timeZone: safeTimeZone(user.timezone),
+    }).format(scheduledAt);
+    this.tell(user, 'scheduled', { date, link: this.mail.link('/user/settings/deletion') });
     return { scheduledAt };
+  }
+
+  /**
+   * A password reset also cancels a scheduled deletion: whoever had taken over the account may have asked for it. The
+   * owner is told, and can ask again.
+   */
+  async cancelDeletionAfterReset(user: AccountOwner): Promise<void> {
+    const result: { affectedRows?: number } = await this.ds.query(
+      'UPDATE users SET isDeletionRequested = 0, deletionScheduledAt = NULL WHERE id = ? AND isDeletionRequested = 1',
+      [user.id],
+    );
+    if (!result.affectedRows) return;
+    // The reset confirmed the address.
+    this.tell({ ...user, isEmailConfirmed: true }, 'cancelled', { link: this.mail.link('/user/settings/deletion') });
+  }
+
+  /** Not awaited: mail trouble must not block the change. */
+  private tell(user: AccountOwner, what: 'scheduled' | 'cancelled', extra: Record<string, string>): void {
+    void (async () => {
+      const args = { app: await this.mail.appName(), greeting: mailGreeting(this.translator, user), ...extra };
+      await this.mail.send({
+        to: user.email,
+        subject: this.translator.t(user.language, `email.deletion.${what}.subject`, args),
+        text: this.translator.t(user.language, `email.deletion.${what}.body`, args),
+      });
+    })().catch((e: Error) => this.logger.warn(`Deletion notice to user ${user.id} failed: ${e.message}`));
   }
 
   async cancelDeletion(userId: number): Promise<void> {
@@ -134,7 +198,7 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
     let done = 0;
     for (const { id } of due) {
       try {
-        await this.purgeUser(id);
+        await this.purgeUser(id, { onlyIfDue: true });
         this.logger.log(`Deleted account #${id} (grace period over)`);
         done++;
       } catch (e) {
@@ -155,9 +219,13 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
    * Irreversibly delete a user and their data (see class comment). One transaction.
    * With `transferProjectsTo`, the projects they own (trashed ones included) are first handed to that
    * user in the same transaction, so they survive with all their tasks; the user's personal tasks, ideas,
-   * comments and uploads are still deleted. Returns the transferred projects.
+   * comments and uploads are still deleted. Returns the transferred projects. `onlyIfDue` checks the request
+   * once more under the lock, so a user who cancels at the last moment keeps the account.
    */
-  async purgeUser(userId: number, opts: { transferProjectsTo?: number } = {}): Promise<TransferredProject[]> {
+  async purgeUser(
+    userId: number,
+    opts: { transferProjectsTo?: number; onlyIfDue?: boolean } = {},
+  ): Promise<TransferredProject[]> {
     const files: string[] = [];
     let transferred: TransferredProject[] = [];
 
@@ -165,12 +233,18 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
       const q = sqlRunner(m);
 
       const [user] = await q<{ id: number; avatarUrl: string | null }>(
-        'SELECT id, avatarUrl FROM users WHERE id = ? FOR UPDATE',
-        [userId],
+        `SELECT id, avatarUrl FROM users WHERE id = ?${
+          opts.onlyIfDue ? ' AND isDeletionRequested = 1 AND deletionScheduledAt <= ?' : ''
+        } FOR UPDATE`,
+        opts.onlyIfDue ? [userId, new Date()] : [userId],
       );
-      if (!user) return;
+      if (!user) {
+        if (opts.onlyIfDue) throw new ConflictException('The request was cancelled meanwhile');
+        return;
+      }
 
       this.assertNoOrphanedTeams(await this.teamsNeedingManager(q, userId));
+      await this.assertAdminRemains(q, userId, false);
 
       const to = opts.transferProjectsTo;
       if (to !== undefined && to !== userId) {
@@ -326,7 +400,25 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
         'SELECT id, userAgent, ipAddress, createdAt, lastUsedAt, expiresAt FROM user_sessions WHERE userId = ?',
         [userId],
       ),
-      note: 'Passwords, token hashes, webhook secrets and notification channel addresses are not exported. Attachment files are not included, only their metadata.',
+      calendarLinks: await q(
+        `SELECT id, name, projectId, tokenPrefix, lastUsedAt, suspendedAt, createdAt FROM calendar_feeds WHERE userId = ?`,
+        [userId],
+      ),
+      publicShareLinks: await q(
+        `SELECT id, nodeId, tokenPrefix, expiresAt, lastUsedAt, createdAt FROM share_links WHERE createdBy = ?`,
+        [userId],
+      ),
+      linkedSignIns: await q(
+        `SELECT p.name AS provider, i.subject, i.email, i.lastLoginAt, i.createdAt
+           FROM user_identities i JOIN oidc_providers p ON p.id = i.providerId WHERE i.userId = ?`,
+        [userId],
+      ),
+      telegram: await q('SELECT chatId, label, createdAt FROM telegram_links WHERE userId = ?', [userId]),
+      reminders: await q(
+        'SELECT id, nodeId, reminderDate, daysBefore, atTime, sentAt, createdAt FROM task_reminders WHERE createdBy = ?',
+        [userId],
+      ),
+      note: 'Passwords, token hashes, webhook secrets and notification channel settings are not exported. Attachment files are not included, only their metadata.',
     };
   }
 }

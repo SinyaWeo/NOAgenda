@@ -1,9 +1,16 @@
-import { apiFetchAuth, clearToken, endServerSession, getToken, refreshAccessToken } from './api';
+import {
+	apiFetchAuth,
+	clearToken,
+	endServerSession,
+	getToken,
+	refreshAccessToken,
+	signOutPending
+} from './api';
 import { effectiveZone } from './calendar';
 import { isLocale } from './i18n/core';
 import { setLocale } from './i18n/locale.svelte';
 import { mfaGate } from './mfa.svelte';
-import { isNetworkError, markStale } from './network.svelte';
+import { isNetworkError, markStale, network } from './network.svelte';
 import { cacheGet, cachePut, clearOfflineData, lastCacheUser, setCacheUser } from './offline-cache';
 import { loadOutbox } from './outbox.svelte';
 import type { User } from './types';
@@ -51,7 +58,7 @@ async function signedIn(user: User): Promise<User> {
 }
 
 /**
- * The server cannot be reached: open the session of the account that used this browser last, from its saved
+ * The server cannot be reached, or cannot say right now who is signed in: open the session of the account that used this browser last, from its saved
  * copy, so its saved data can be read offline. The server checks the session again once it can be reached
  * (`revalidateSession`).
  */
@@ -64,12 +71,14 @@ async function restoreOffline(): Promise<User | null> {
 	}
 	await setCacheUser(saved.body.id);
 	loadOutbox(saved.body.id);
-	markStale(saved.savedAt);
+	if (!network.online) markStale(saved.savedAt);
 	setSession('authenticated', saved.body);
 	return saved.body;
 }
 
 export async function refreshCurrentUser(): Promise<User | null> {
+	// A sign-out the server has not heard of yet still counts: never open that session again.
+	if (signOutPending()) clearToken();
 	// No access token (e.g. it was cleared or expired long ago): a valid refresh cookie can still restore the session.
 	if (!getToken()) {
 		const refreshed = await refreshAccessToken();
@@ -77,7 +86,7 @@ export async function refreshCurrentUser(): Promise<User | null> {
 			setSession('unauthenticated', null);
 			return null;
 		}
-		if (refreshed === 'offline') return restoreOffline();
+		if (refreshed !== 'ok') return restoreOffline();
 	}
 
 	authSession.status = 'loading';
@@ -85,6 +94,7 @@ export async function refreshCurrentUser(): Promise<User | null> {
 		try {
 			const res = await apiFetchAuth('/users/me');
 			if (!res.ok) {
+				if (res.status === 429 || res.status >= 500) return await restoreOffline();
 				if (res.status === 401) {
 					clearToken();
 					void clearOfflineData();

@@ -29,6 +29,7 @@ const EXACT: Record<string, MessageKey> = {
 	'That user already owns the project': 'errors.server.alreadyOwner',
 	'The new project owner must be an active user': 'errors.server.ownerInactive',
 	'Step-up needs a signed-in session': 'errors.server.stepUpRequired',
+	'You are the only administrator. Make someone else an administrator first.': 'errors.server.lastAdmin',
 	'Invalid or expired reset token': 'errors.server.resetTokenInvalid',
 	'Invalid or expired verification link': 'errors.server.verifyTokenInvalid',
 	'Plugins cannot be switched on in the demo': 'errors.server.pluginsDemo',

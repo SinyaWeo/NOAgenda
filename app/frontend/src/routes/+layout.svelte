@@ -16,6 +16,7 @@
 		logout as signOut,
 		revalidateSession
 	} from '#lib/auth.svelte.js';
+	import { finishSignOut } from '#lib/api.js';
 	import { network, watchNetwork } from '#lib/network.svelte.js';
 	import { flushOutbox, outbox, syncOutbox } from '#lib/outbox.svelte.js';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
@@ -117,8 +118,9 @@
 		};
 		window.addEventListener('storage', onStorage);
 
-		// Back online: check the session opened offline, then send the changes made meanwhile.
+		// Back online: finish a sign-out made offline, or check the session opened offline, then send the changes made meanwhile.
 		const stopWatching = watchNetwork(async () => {
+			await finishSignOut();
 			await revalidateSession();
 			if (authSession.status === 'authenticated') await flushOutbox();
 		});

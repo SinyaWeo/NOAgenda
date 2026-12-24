@@ -601,7 +601,7 @@ Copy `app/backend/.env.example` and `app/frontend/.env.example` first.
   `REGISTRATION_RATE_LIMIT=100` (default 10 registrations per hour per IP, shared with the scripts run after it).
 - `app/backend/scripts/auth-lifecycle-smoke.py` — email verification, sessions, refresh rotation and theft
   detection, lockout, password reset/change, API tokens. Needs a mail sink with a Mailpit-compatible API
-  (`axllent/mailpit`) and `LOGIN_RATE_LIMIT=100` on the API (see the file header).
+  (`axllent/mailpit`), `LOGIN_RATE_LIMIT=100` and `TRUST_PROXY=1` on the API (see the file header).
 - `app/backend/scripts/hardening-smoke.py` — default-deny routes, API-token scopes, search-only user lookup, upload checks and quota,
   webhook SSRF guard, per-address lockout, join-table uniqueness. Needs the API started with `TRUST_PROXY=1`,
   `USER_STORAGE_QUOTA_MB=1` and `LOGIN_RATE_LIMIT=100` (see the file header).

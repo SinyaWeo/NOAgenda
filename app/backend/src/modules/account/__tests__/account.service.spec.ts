@@ -5,9 +5,22 @@ import * as fs from 'fs';
 import { ConflictException, type Logger } from '@nestjs/common';
 import type { DataSource } from 'typeorm';
 import { asMock } from '../../../common/__tests__/test-utils';
-import { AccountService } from '../account.service';
+import { realTranslator } from '../../../i18n/__tests__/fake-i18n';
+import type { MailService } from '../../mail/mail.service';
+import { AccountService, LAST_ADMIN } from '../account.service';
 
 const UPLOADS = resolve(process.cwd(), 'uploads');
+
+const ANN = {
+  id: 5,
+  username: 'ann',
+  email: 'ann@example.com',
+  language: 'en',
+  timezone: 'Europe/Prague',
+  isEmailConfirmed: true,
+};
+const settle = () => new Promise((r) => setImmediate(r));
+const isLastAdminQuery = (sql: string) => sql.startsWith('SELECT me.id FROM users me');
 
 type Row = Record<string, unknown>;
 type Handler = (sql: string, params: unknown[]) => Row[] | undefined;
@@ -31,7 +44,13 @@ function build(handler: Handler = () => undefined) {
     query: jest.fn(run),
     transaction: jest.fn(async (fn: (m: Manager) => Promise<unknown>) => fn(manager)),
   };
-  return { svc: new AccountService(asMock<DataSource>(ds)), ds, calls, manager };
+  const mail = {
+    send: jest.fn(async (_mail: { to: string; subject: string; text: string }) => true),
+    appName: jest.fn(async () => 'Acme'),
+    link: jest.fn((path: string) => `https://app${path}`),
+  };
+  const svc = new AccountService(asMock<DataSource>(ds), asMock<MailService>(mail), realTranslator());
+  return { svc, ds, calls, manager, mail };
 }
 
 describe('AccountService', () => {
@@ -45,20 +64,55 @@ describe('AccountService', () => {
       const { svc, calls } = build((sql) =>
         sql.startsWith('SELECT t.name FROM teams') ? [{ name: 'Ops' }] : undefined,
       );
-      await expect(svc.requestDeletion(5)).rejects.toBeInstanceOf(ConflictException);
+      await expect(svc.requestDeletion(ANN)).rejects.toBeInstanceOf(ConflictException);
       expect(calls.some((c) => c.sql.startsWith('UPDATE users'))).toBe(false);
     });
 
     it('schedules deletion after the grace period for that user only', async () => {
       const { svc, ds } = build();
       const before = Date.now();
-      const { scheduledAt } = await svc.requestDeletion(5);
+      const { scheduledAt } = await svc.requestDeletion(ANN);
       const days = (scheduledAt.getTime() - before) / 86_400_000;
       expect(days).toBeGreaterThan(svc.graceDays - 0.01);
       expect(days).toBeLessThan(svc.graceDays + 0.01);
       const [sql, params] = ds.query.mock.calls.find(([q]) => /^UPDATE users SET isDeletionRequested = 1/.test(q))!;
       expect(sql).toMatch(/UPDATE users SET isDeletionRequested = 1/);
       expect(params).toEqual([scheduledAt, 5]);
+    });
+
+    it('emails the owner when it will happen, in their zone, and where to cancel', async () => {
+      const { svc, mail } = build();
+      jest.useFakeTimers({ now: new Date('2026-12-24T12:00:00Z'), doNotFake: ['setImmediate'] });
+      await svc.requestDeletion(ANN);
+      jest.useRealTimers();
+      await settle();
+      const [msg] = mail.send.mock.calls[0];
+      expect(msg.to).toBe('ann@example.com');
+      expect(msg.subject).toBe('Your Acme account will be deleted');
+      expect(msg.text).toMatch(/December 31, 2026 at 1:00\sPM/);
+      expect(msg.text).toContain('https://app/user/settings/deletion');
+    });
+
+    it('is refused for the last administrator who could still sign in', async () => {
+      const { svc, calls, mail } = build((sql) => (isLastAdminQuery(sql) ? [{ id: 5 }] : undefined));
+      await expect(svc.requestDeletion(ANN)).rejects.toThrow(LAST_ADMIN);
+      await settle();
+      expect(calls.some((c) => c.sql.startsWith('UPDATE users'))).toBe(false);
+      expect(mail.send).not.toHaveBeenCalled();
+      const { sql, params } = calls.find((c) => isLastAdminQuery(c.sql))!;
+      expect(sql).toMatch(/isLocked = 0[\s\S]*invitedAt[\s\S]*isDeletionRequested = 0/);
+      expect(params).toEqual([5]);
+    });
+
+    it('a password reset cancels it and tells the owner, only when there was one', async () => {
+      const { svc, ds, mail } = build();
+      await svc.cancelDeletionAfterReset(ANN);
+      await settle();
+      expect(mail.send).not.toHaveBeenCalled();
+      ds.query.mockResolvedValueOnce(asMock<Row[]>({ affectedRows: 1 }));
+      await svc.cancelDeletionAfterReset({ ...ANN, language: 'cs' });
+      await settle();
+      expect(mail.send.mock.calls[0][0].subject).toBe('Smazání vašeho účtu Acme bylo zrušeno');
     });
 
     it('cancelDeletion clears the flags for that user only', async () => {
@@ -120,6 +174,19 @@ describe('AccountService', () => {
       // teams survive the user; only their memberships are removed
       expect(calls.some((c) => c.sql.startsWith('DELETE FROM teams'))).toBe(false);
       expect(calls.some((c) => c.sql === 'DELETE FROM team_members WHERE userId = ?' && c.params[0] === 9)).toBe(true);
+    });
+
+    it('when due, checks the request again under the lock: a late cancellation counts', async () => {
+      const { svc, calls } = build(() => []);
+      await expect(svc.purgeUser(9, { onlyIfDue: true })).rejects.toThrow(/cancelled meanwhile/);
+      expect(calls[0].sql).toMatch(/isDeletionRequested = 1 AND deletionScheduledAt <= \? FOR UPDATE$/);
+      expect(calls).toHaveLength(1);
+    });
+
+    it('is refused, deleting nothing, for the last administrator', async () => {
+      const { svc, calls } = build((sql, params) => (isLastAdminQuery(sql) ? [{ id: 9 }] : handler(sql, params)));
+      await expect(svc.purgeUser(9)).rejects.toThrow(LAST_ADMIN);
+      expect(calls.some((c) => c.sql.startsWith('DELETE'))).toBe(false);
     });
 
     it('is refused, deleting nothing, when the user is the last manager of a team', async () => {
@@ -215,6 +282,23 @@ describe('AccountService', () => {
   });
 
   describe('exportData', () => {
+    it('includes calendar links, public links, linked sign-ins, Telegram and reminders of the user', async () => {
+      const tables = ['calendar_feeds', 'share_links', 'user_identities', 'telegram_links', 'task_reminders'];
+      const { svc, calls } = build((sql) => {
+        const table = tables.find((name) => sql.includes(`FROM ${name}`));
+        return table ? [{ table }] : undefined;
+      });
+      const out = await svc.exportData(3);
+      expect(out).toMatchObject({
+        calendarLinks: [{ table: tables[0] }],
+        publicShareLinks: [{ table: tables[1] }],
+        linkedSignIns: [{ table: tables[2] }],
+        telegram: [{ table: tables[3] }],
+        reminders: [{ table: tables[4] }],
+      });
+      for (const name of tables) expect(calls.find((c) => c.sql.includes(`FROM ${name}`))!.params).toEqual([3]);
+    });
+
     it('exports the user data scoped by id, parses filters JSON and omits secrets', async () => {
       const { svc, calls } = build((sql) => {
         if (sql.includes('FROM users WHERE id')) return [{ id: 3, username: 'ann' }];

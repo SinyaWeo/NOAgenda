@@ -4,7 +4,7 @@ Auth lifecycle smoke test: email verification, sessions, refresh-token rotation 
 theft detection, logout, lockout, password reset, password change, API tokens.
 
 Needs a DISPOSABLE database and a mail sink with a Mailpit-compatible API:
-  - API started with SMTP_HOST/SMTP_PORT pointing at the sink and LOGIN_RATE_LIMIT=100
+  - API started with SMTP_HOST/SMTP_PORT pointing at the sink, LOGIN_RATE_LIMIT=100 and TRUST_PROXY=1
   - MAILPIT_URL=http://127.0.0.1:8025  BASE_URL=http://127.0.0.1:3000
 
   BASE_URL=... MAILPIT_URL=... python3 scripts/auth-lifecycle-smoke.py
@@ -17,6 +17,7 @@ M = os.environ.get('MAILPIT_URL', 'http://127.0.0.1:8025')
 CTX = ssl._create_unverified_context() if os.environ.get('AUTHZ_INSECURE') == '1' else None
 COOKIE_PATH_PREFIX = os.environ.get('COOKIE_PATH_PREFIX', '')  # e.g. /api when behind the proxy
 results = []
+ADDRESS = [None]  # the client address to come from (X-Forwarded-For): the per-address rate limits start afresh
 
 
 def call(method, path, body=None, token=None, cookie=None, base=B, headers=None):
@@ -25,6 +26,7 @@ def call(method, path, body=None, token=None, cookie=None, base=B, headers=None)
     req.add_header('Content-Type', 'application/json')
     if token: req.add_header('Authorization', 'Bearer ' + token)
     if cookie: req.add_header('Cookie', cookie)
+    if ADDRESS[0]: req.add_header('X-Forwarded-For', ADDRESS[0])
     for k, v in (headers or {}).items(): req.add_header(k, v)
     try:
         with urllib.request.urlopen(req, context=CTX) as r:
@@ -268,5 +270,46 @@ check('one that was off already is not marked', by[boff['id']]['suspendedAt'], N
 s, lst, _ = call('GET', f"/webhooks?projectId={bp['id']}", token=BOB3); check('the project webhook is off too', (lst[0]['active'], bool(lst[0]['suspendedAt'])) == (False, True), True)
 s, w, _ = call('PUT', f"/webhooks/{bh['id']}", {'event': 'other'}, token=BOB3); check('changing it does not switch it on', (w['active'], bool(w['suspendedAt'])) == (False, True), True)
 s, w, _ = call('PUT', f"/webhooks/{bh['id']}", {'active': True}, token=BOB3); check('turning it on again does', (w['active'], w['suspendedAt']) == (True, None), True)
+
+# ================= links mailed earlier, and a scheduled deletion, do not outlive the password =================
+def verified(name):
+    n, m = register(name); call('POST', '/auth/email/verify', {'token': latest_token(m, 'Confirm')})
+    return n, m, login(n)[1]['access_token']
+
+
+def ask_change(name, token, pw=PW):
+    new = f'{name}-other{run}@example.net'
+    call('POST', '/user/settings/email', {'email': new, 'password': pw}, token=token)
+    return new, latest_token(new, 'Confirm')
+
+
+ADDRESS[0] = '10.77.0.1'
+carl, carl_mail, C1 = verified('carl')
+new, link = ask_change('carl', C1)
+check('the current address is told that a change was requested', new in (mails_for(carl_mail, 'asked to change') or ''), True)
+s, d, _ = call('POST', '/user/deletion/request', {'password': PW}, token=C1); check('carl schedules the deletion of the account', s, 201)
+check('...and is told by email how to cancel it', '/user/settings/deletion' in (mails_for(carl_mail, 'will be deleted') or ''), True)
+call('POST', '/auth/password/token', {'email': carl_mail}); first = latest_token(carl_mail, 'Reset')
+call('DELETE', '/api/v1/messages', base=M)
+s, _, _ = call('POST', '/auth/password/token', {'email': carl_mail}); check('a second reset request soon after answers the same', s, 204)
+check('...but sends no other email', mails_for(carl_mail, 'Reset', 1.5), None)
+CARL_NEW = 'carl got a new pass 6'
+s, _, _ = call('POST', '/auth/password/reset', {'token': first, 'password': CARL_NEW}); check('...and the first link still works', s, 204)
+s, _, _ = call('POST', '/auth/email/verify', {'token': link}); check('the reset cancelled the address change', s, 400)
+check('the owner is told that the deletion was cancelled', bool(mails_for(carl_mail, 'was cancelled')), True)
+s, b, _ = login(carl, CARL_NEW); C2 = b['access_token']
+s, me, _ = call('GET', '/users/me', token=C2); check('address kept, deletion no longer scheduled', (me['email'], me['isDeletionRequested']) == (carl_mail, False), True)
+
+new, link = ask_change('carl', C2, CARL_NEW)
+s, _, _ = call('POST', '/user/settings/password', {'oldPassword': CARL_NEW, 'newPassword': PW}, token=C2); check('carl changes the password in the settings', s, [200, 201])
+s, _, _ = call('POST', '/auth/email/verify', {'token': link}); check('...which cancels a pending address change too', s, 400)
+check('...and tells the owner', bool(mails_for(carl_mail, 'password was changed')), True)
+
+ADDRESS[0] = '10.77.0.2'
+fred, fred_mail, F1 = verified('fred')
+call('POST', '/auth/password/token', {'email': fred_mail}); old = latest_token(fred_mail, 'Reset')
+new, link = ask_change('fred', F1); s, _, _ = call('POST', '/auth/email/verify', {'token': link}); check('fred moves to another address', s, 204)
+s, _, _ = call('POST', '/auth/password/reset', {'token': old, 'password': CARL_NEW}); check('a reset link sent to the previous address is dead', s, 400)
+s, x, _ = call('GET', '/user/export', token=F1); check('the export lists calendar links, public links, sign-ins, Telegram and reminders', [k for k in ('calendarLinks', 'publicShareLinks', 'linkedSignIns', 'telegram', 'reminders') if not isinstance(x.get(k), list)] == [], True)
 
 print(f'\n{sum(results)}/{len(results)} passed'); sys.exit(0 if all(results) else 1)

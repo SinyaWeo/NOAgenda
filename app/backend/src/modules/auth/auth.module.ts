@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { JwtModule, JwtSignOptions } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AccountModule } from '../account/account.module';
 import { UserModule } from '../user/user.module';
 import { SessionModule } from '../session/session.module';
 import { ApiTokenModule } from '../api-token/api-token.module';
@@ -21,6 +22,7 @@ import { PasswordResetToken } from './password-reset-token.entity';
 
 @Module({
   imports: [
+    AccountModule,
     UserModule,
     SessionModule,
     ApiTokenModule,

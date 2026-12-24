@@ -1,5 +1,6 @@
 import { ApiError, apiFetchAuth, apiSendAuth } from './api';
 import { t } from './i18n/translate';
+import { needsMfaEnrollment } from './mfa.svelte';
 import { isNetworkError, network } from './network.svelte';
 import { isQueueable, parseOutbox, replayOutcome, type OutboxEntry, type QueueMethod } from './outbox';
 import { showToast } from './toast.svelte';
@@ -17,7 +18,10 @@ import { showToast } from './toast.svelte';
 export const outbox = $state<{ entries: OutboxEntry[] }>({ entries: [] });
 
 const STORAGE_PREFIX = 'noa.outbox.';
+/** How long to wait before sending again when the server answers that it cannot right now. */
+const RETRY_MS = 30_000;
 let userId: number | null = null;
+let retry: ReturnType<typeof setTimeout> | null = null;
 
 function save(): void {
 	if (userId === null) return;
@@ -97,6 +101,8 @@ let flushing: Promise<void> | null = null;
 /** Send the queued changes, oldest first; stops at the first one that has to wait. */
 export function flushOutbox(): Promise<void> {
 	if (flushing) return flushing;
+	if (retry !== null) clearTimeout(retry);
+	retry = null;
 	flushing = (async () => {
 		let sent = 0;
 		let dropped = 0;
@@ -107,6 +113,7 @@ export function flushOutbox(): Promise<void> {
 				const entry = outbox.entries[0];
 				if (!entry) break;
 				let status: number | 'network';
+				let needsMfaSetup = false;
 				try {
 					const res = await apiFetchAuth(entry.path, {
 						method: entry.method,
@@ -114,12 +121,15 @@ export function flushOutbox(): Promise<void> {
 						body: JSON.stringify(entry.body)
 					});
 					status = res.status;
+					needsMfaSetup = await needsMfaEnrollment(res);
 				} catch (err) {
 					if (!isNetworkError(err)) throw err;
 					status = 'network';
 				}
-				const outcome = replayOutcome(status);
-				if (outcome === 'retry' || outcome === 'signedOut') break;
+				const outcome = replayOutcome(status, needsMfaSetup);
+				// Without a connection, coming back online sends them; a busy server has to be asked again.
+				if (outcome === 'retry' && network.online) retry = setTimeout(() => void flushOutbox(), RETRY_MS);
+				if (outcome !== 'done' && outcome !== 'dropped') break;
 				outbox.entries = outbox.entries.filter((e) => e.id !== entry.id);
 				save();
 				if (outcome === 'done') sent++;

@@ -194,6 +194,7 @@ export class UserSettingsController {
     await this.userService.update(req.user.userId, { password: body.newPassword });
     // Everyone else (including a thief holding an old session) is signed out; this session stays.
     await this.sessions.revokeAllForUser(req.user.userId, req.user.sessionId);
+    await this.emailVerification.passwordChanged(user);
     return { message: 'Password updated successfully' };
   }
 
@@ -218,7 +219,7 @@ export class UserSettingsController {
     const user = await this.userService.findById(req.user.userId);
     if (!user) throw new NotFoundException();
     await this.assertPassword(req, user, body.password);
-    const { scheduledAt } = await this.account.requestDeletion(user.id);
+    const { scheduledAt } = await this.account.requestDeletion(user);
     return { message: 'Account deletion scheduled', scheduledAt, graceDays: this.account.graceDays };
   }
 

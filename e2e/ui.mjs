@@ -1116,6 +1116,21 @@ await rp.getByLabel('Send my notifications here').check();
 await rp.getByRole('button', { name: 'Save', exact: true }).click();
 await rp.getByTestId('channel-chat-webhook-suspended').waitFor({ state: 'detached' });
 ok('a stopped channel says so and is switched on again', (await api(rp, '/user/plugins')).body.find((x) => x.key === 'chat-webhook').enabled === true);
+// Signing out without a connection counts: opening the app online again does not bring the session back.
+await rp.goto(BASE + '/dashboard');
+await rp.waitForSelector('button[aria-label="Account menu"]');
+await resetCtx.setOffline(true);
+await rp.click('button[aria-label="Account menu"]');
+await rp.click('text=Logout');
+await rp.waitForURL(/\/user\/login/);
+await rp.close();
+const cookieLeft = (await resetCtx.cookies()).some((c) => c.name === 'noa_rt');
+await resetCtx.setOffline(false);
+const rp2 = await resetCtx.newPage(); watch(rp2); rp2.setDefaultTimeout(15000);
+await rp2.goto(BASE + '/dashboard');
+await rp2.waitForURL(/\/user\/login/);
+await rp2.waitForFunction(() => localStorage.getItem('noa.signOutPending') === null);
+ok('signing out offline is finished when the app opens online', cookieLeft && !(await resetCtx.cookies()).some((c) => c.name === 'noa_rt'));
 await resetCtx.close();
 
 // ---------- logout

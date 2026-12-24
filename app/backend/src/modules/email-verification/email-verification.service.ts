@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../user/user.entity';
 import { EmailVerificationToken } from '../auth/email-verification-token.entity';
+import { PasswordResetToken } from '../auth/password-reset-token.entity';
 import { MailService } from '../mail/mail.service';
 import { randomToken, sha256 } from '../../common/tokens';
 import { Translator } from '../../i18n/translator.service';
@@ -20,6 +21,8 @@ export class EmailVerificationService {
     private readonly tokens: Repository<EmailVerificationToken>,
     @InjectRepository(User)
     private readonly users: Repository<User>,
+    @InjectRepository(PasswordResetToken)
+    private readonly resetTokens: Repository<PasswordResetToken>,
     private readonly mail: MailService,
     private readonly translator: Translator,
   ) {}
@@ -72,18 +75,21 @@ export class EmailVerificationService {
    * new one is opened (verify() then switches it). Without working mail there is no way to confirm,
    * so the address is changed at once but counts as unconfirmed: single sign-on links accounts by confirmed
    * address, and must not hand the real owner of this one someone else's account. Where sign-in needs a
-   * confirmed address that would lock the user out, so there the change is refused. Returns whether the change is now pending.
+   * confirmed address that would lock the user out, so there the change is refused. The current address is told at once,
+   * while its owner can still stop the change. Returns whether the change is now pending.
    */
   async requestChange(
-    user: Pick<User, 'id' | 'email' | 'username'> & { language?: string | null },
+    user: Pick<User, 'id' | 'email' | 'username'> & { language?: string | null; isEmailConfirmed?: boolean },
     newEmail: string,
   ): Promise<boolean> {
     if (!this.mail.enabled) {
       if (this.required) throw new BadRequestException(EMAIL_CHANGE_NEEDS_MAIL);
       await this.tokens.delete({ user: { id: user.id } });
       await this.users.update(user.id, { email: newEmail, isEmailConfirmed: false, invitedAt: null });
+      await this.resetTokens.delete({ user: { id: user.id } });
       return false;
     }
+    this.tell(user, 'changeRequested', { newEmail });
     await this.send({ ...user, email: newEmail }, 'change');
     return true;
   }
@@ -100,6 +106,21 @@ export class EmailVerificationService {
     const live = await this.tokens.find({ where: { user: { id: user.id } } });
     const stale = live.filter((t) => t.email !== user.email).map((t) => t.id);
     if (stale.length) await this.tokens.delete(stale);
+  }
+
+  /**
+   * The password was changed or reset: links mailed before must not undo that. Drops a pending address change (whoever
+   * knew the old password may have asked for it) and every reset link.
+   */
+  async dropMailedLinks(user: Pick<User, 'id' | 'email'>): Promise<void> {
+    await this.cancelChange(user);
+    await this.resetTokens.delete({ user: { id: user.id } });
+  }
+
+  /** The user changed their password in the settings: drop older links and tell the owner. */
+  async passwordChanged(user: User): Promise<void> {
+    await this.dropMailedLinks(user);
+    this.tell(user, 'passwordChanged');
   }
 
   async verify(token: string): Promise<void> {
@@ -119,19 +140,31 @@ export class EmailVerificationService {
         throw new ConflictException('Email is already in use');
       }
     }
+    // Claim the token first: a password reset may be cancelling this very change right now.
+    const claimed = await this.tokens.delete(record.id);
+    if (!claimed.affected) throw new BadRequestException('Invalid or expired verification link');
     await this.users.update(user.id, { email: record.email, isEmailConfirmed: true });
     await this.tokens.delete({ user: { id: user.id } });
-    if (record.email !== oldEmail) await this.notifyChanged(user, oldEmail, record.email);
+    if (record.email === oldEmail) return;
+    // Reset links went to the previous address, which has no say over the account any more.
+    await this.resetTokens.delete({ user: { id: user.id } });
+    this.tell(user, 'changed', { newEmail: record.email });
   }
 
-  /** Tell the previous address that the account no longer uses it (in case it was not its owner's doing). */
-  private async notifyChanged(user: User, oldEmail: string, newEmail: string): Promise<void> {
-    const args = { app: await this.mail.appName(), greeting: mailGreeting(this.translator, user), newEmail };
-    await this.mail.send({
-      to: oldEmail,
-      subject: this.translator.t(user.language, 'email.changed.subject', args),
-      text: this.translator.t(user.language, 'email.changed.body', args),
-    });
+  /** Security notice to the address the account has (had) now, in case it was not its owner's doing. Not awaited. */
+  private tell(
+    user: Pick<User, 'id' | 'email' | 'username'> & { language?: string | null; isEmailConfirmed?: boolean },
+    what: 'changeRequested' | 'changed' | 'passwordChanged',
+    extra: Record<string, string> = {},
+  ): void {
+    void (async () => {
+      const args = { app: await this.mail.appName(), greeting: mailGreeting(this.translator, user), ...extra };
+      await this.mail.send({
+        to: user.email,
+        subject: this.translator.t(user.language, `email.${what}.subject`, args),
+        text: this.translator.t(user.language, `email.${what}.body`, args),
+      });
+    })().catch((e: Error) => this.logger.warn(`Notice to user ${user.id} failed: ${e.message}`));
   }
 
   /** Resend for an unverified account. Callers always answer 204, whatever happens here. */

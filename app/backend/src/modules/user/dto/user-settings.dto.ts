@@ -1,4 +1,5 @@
 import { MaxBytes } from '../../../common/max-bytes';
+import { SingleLine } from '../../../common/single-line';
 import { IsTimeZone } from '../../../common/is-time-zone';
 import { IsString, IsEmail, IsOptional, IsIn, MinLength, MaxLength } from 'class-validator';
 
@@ -7,6 +8,7 @@ export class UpdateGeneralSettingsDto {
   @IsOptional()
   @IsString()
   @MaxLength(255)
+  @SingleLine()
   name?: string;
 
   /** Interface language: the UI is translated into these. */

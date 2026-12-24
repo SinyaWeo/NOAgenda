@@ -53,5 +53,23 @@
     "webhooks": "Webhooky (ty, které jste nastavili v projektech, najdete v nastavení každého projektu)",
     "channels": "Kanály upozornění (chat a Telegram)",
     "links": "Veřejné odkazy na projekty a úkoly (smazány: pokud je stále potřebujete, vytvořte nové)"
+  },
+  "changeRequested": {
+    "subject": "Někdo požádal o změnu e-mailové adresy vašeho účtu {app}",
+    "body": "{greeting}\n\nněkdo požádal, aby váš účet v aplikaci {app} používal místo této adresy adresu {newEmail}. Změna čeká na otevření odkazu, který jsme na novou adresu poslali.\n\nPokud jste to byli vy, nemusíte tu nic dělat.\n\nPokud jste to nebyli vy, někdo zná vaše heslo: ihned si ho obnovte. Tím se zruší i tato změna. Potom kontaktujte správce."
+  },
+  "passwordChanged": {
+    "subject": "Vaše heslo v aplikaci {app} bylo změněno",
+    "body": "{greeting}\n\nheslo k vašemu účtu v aplikaci {app} bylo právě změněno v nastavení účtu a vaše ostatní relace byly odhlášeny. Změna e-mailové adresy, která čekala na potvrzení, a dříve poslané odkazy pro obnovení hesla už neplatí.\n\nPokud jste to nebyli vy, ihned si obnovte heslo a kontaktujte správce."
+  },
+  "deletion": {
+    "scheduled": {
+      "subject": "Váš účet {app} bude smazán",
+      "body": "{greeting}\n\nněkdo požádal o smazání vašeho účtu v aplikaci {app}. Účet bude nenávratně smazán {date}, i se všemi vašimi projekty, úkoly a soubory.\n\nPokud si ho chcete nechat, přihlaste se a smazání zde zrušte:\n\n{link}\n\nPokud jste o smazání nežádali vy, ihned si obnovte heslo: tím se zruší i smazání. Potom kontaktujte správce."
+    },
+    "cancelled": {
+      "subject": "Smazání vašeho účtu {app} bylo zrušeno",
+      "body": "{greeting}\n\nheslo k vašemu účtu v aplikaci {app} bylo právě obnoveno. Pro jistotu jsme zrušili naplánované smazání účtu a účet zůstává beze změny.\n\nPokud ho opravdu chcete smazat, požádejte o to znovu zde:\n\n{link}\n\nPokud jste heslo neobnovili vy, ihned kontaktujte správce."
+    }
   }
 }

@@ -187,6 +187,8 @@ export const apiGet = <T>(path: string) => call<T>(false, 'GET', path);
 /** Store the (short-lived) access token in localStorage so it survives reloads. */
 export function setToken(token: string) {
 	lastRefreshFailure = 0;
+	lastRefreshTrouble = 0;
+	setSignOutPending(false);
 	if (typeof localStorage !== 'undefined') {
 		localStorage.setItem('access_token', token);
 	}
@@ -217,21 +219,50 @@ export function clearToken() {
 // --- Session refresh ---
 // The access token is short-lived (minutes). The long-lived credential is an
 // httpOnly refresh cookie that scripts cannot read; the backend rotates it on use.
-/** `ok`: new access token; `rejected`: no valid session; `offline`: the server could not be asked. */
-export type RefreshResult = 'ok' | 'rejected' | 'offline';
+/**
+ * `ok`: new access token; `rejected`: no valid session; `offline`: no answer; `unavailable`: an answer that says
+ * nothing about the session (the server is restarting or busy, too many requests).
+ */
+export type RefreshResult = 'ok' | 'rejected' | 'offline' | 'unavailable';
 
 let refreshInFlight: Promise<RefreshResult> | null = null;
 let lastRefreshFailure = 0;
+let lastRefreshTrouble = 0;
+
+/**
+ * Set while a sign-out has not reached the server yet (made offline). Until it has, the refresh cookie, which
+ * scripts cannot delete, still works: it must not be used to sign in again.
+ */
+const SIGN_OUT_PENDING_KEY = 'noa.signOutPending';
+
+export function signOutPending(): boolean {
+	return typeof localStorage !== 'undefined' && localStorage.getItem(SIGN_OUT_PENDING_KEY) !== null;
+}
+
+function setSignOutPending(pending: boolean): void {
+	if (typeof localStorage === 'undefined') return;
+	try {
+		if (pending) localStorage.setItem(SIGN_OUT_PENDING_KEY, '1');
+		else localStorage.removeItem(SIGN_OUT_PENDING_KEY);
+	} catch {
+		// storage full or blocked: sign-out still works with a connection
+	}
+}
 
 /**
  * Exchange the refresh cookie for a new access token. Concurrent callers share one
  * request (the cookie rotates, so parallel refreshes would race). Only `rejected`
- * means there is no valid session: `offline` says nothing about it.
+ * means there is no valid session: `offline` and `unavailable` say nothing about it.
  */
-export function refreshAccessToken(): Promise<RefreshResult> {
+export async function refreshAccessToken(): Promise<RefreshResult> {
 	if (refreshInFlight) return refreshInFlight;
+	if (signOutPending()) {
+		await finishSignOut();
+		return 'rejected';
+	}
+	if (Date.now() - lastRefreshTrouble < 3_000) return 'unavailable';
 	// Don't hammer the server while logged out.
-	if (Date.now() - lastRefreshFailure < 10_000) return Promise.resolve('rejected');
+	if (Date.now() - lastRefreshFailure < 10_000) return 'rejected';
 	refreshInFlight = (async (): Promise<RefreshResult> => {
 		let res: Response;
 		try {
@@ -242,36 +273,54 @@ export function refreshAccessToken(): Promise<RefreshResult> {
 		}
 		markOnline();
 		try {
-			if (!res.ok) {
+			if (res.status === 401 || res.status === 403) {
 				lastRefreshFailure = Date.now();
 				return 'rejected';
 			}
-			const data = (await res.json()) as { access_token?: string };
-			if (!data.access_token) return 'rejected';
-			setToken(data.access_token);
-			lastRefreshFailure = 0;
-			return 'ok';
+			const data = res.ok ? ((await res.json()) as { access_token?: string }) : {};
+			if (data.access_token) {
+				// Signed out while this was under way: do not bring the session back.
+				if (signOutPending()) return 'rejected';
+				setToken(data.access_token);
+				return 'ok';
+			}
 		} catch {
-			return 'rejected';
+			// not our API's answer (e.g. the page of a proxy or a hotel Wi-Fi)
 		}
+		lastRefreshTrouble = Date.now();
+		return 'unavailable';
 	})().finally(() => {
 		refreshInFlight = null;
 	});
 	return refreshInFlight;
 }
 
-/** Tell the server to end this session and drop the refresh cookie (best effort). */
+/**
+ * Tell the server to end this session and drop the refresh cookie. Without a connection the sign-out is remembered
+ * and finished later (`finishSignOut`); this browser does not use the session again in between.
+ */
 export async function endServerSession(): Promise<void> {
+	setSignOutPending(true);
+	// A refresh under way would set a new cookie after this one is dropped.
+	if (refreshInFlight) await refreshInFlight;
+	await finishSignOut();
+}
+
+/** Finish a sign-out the server has not confirmed yet, if there is one. */
+export async function finishSignOut(): Promise<void> {
+	if (!signOutPending()) return;
 	try {
-		await fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' });
+		const res = await fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' });
+		if (res.ok) setSignOutPending(false);
 	} catch {
-		// offline: the local token is cleared by the caller anyway
+		// still offline
 	}
 }
 
 /**
  * apiFetch with the Bearer token attached. If the access token is missing or has
- * expired, silently refreshes it from the cookie and retries once.
+ * expired, silently refreshes it from the cookie and retries once. When that cannot be decided right now, the
+ * answer is not a 401 (which ends the session) but a 503, or a network error without a connection.
  */
 export async function apiFetchAuth(path: string, options: RequestInit = {}) {
 	const isAuthEndpoint = path.startsWith('/auth/');
@@ -284,7 +333,12 @@ export async function apiFetchAuth(path: string, options: RequestInit = {}) {
 	};
 	if (!getToken() && !isAuthEndpoint) await refreshAccessToken();
 	let res = await send();
-	if (res.status === 401 && !isAuthEndpoint && (await refreshAccessToken()) === 'ok') res = await send();
+	if (res.status === 401 && !isAuthEndpoint) {
+		const refreshed = await refreshAccessToken();
+		if (refreshed === 'ok') res = await send();
+		else if (refreshed === 'offline') throw new TypeError('No connection to refresh the session');
+		else if (refreshed === 'unavailable') return new Response(null, { status: 503 });
+	}
 	// An admin change needs the password again (step-up): ask for it, then send the request once more.
 	if (path !== STEP_UP_PATH && (await needsStepUp(res)) && (await requestStepUp())) res = await send();
 	// The account must set up 2FA first (e.g. a team just started requiring it): show the setup instead.

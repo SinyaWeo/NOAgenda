@@ -29,6 +29,13 @@ describe('user settings DTOs', () => {
     expect(out).toMatchObject({ name: 'Ann', theme: 'dark' });
   });
 
+  it('rejects a name with line breaks or invisible characters', async () => {
+    for (const name of ['Ann\nPay here', 'Ann\u200b', 'Ann\u202e'])
+      await expect(pipe.transform({ name }, meta(UpdateGeneralSettingsDto))).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+  });
+
   it('no longer accepts the removed default project setting', async () => {
     await expect(pipe.transform({ defaultProjectId: 4 }, meta(UpdateGeneralSettingsDto))).rejects.toBeInstanceOf(
       BadRequestException,

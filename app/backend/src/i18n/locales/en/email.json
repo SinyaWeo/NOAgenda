@@ -53,5 +53,23 @@
     "webhooks": "Webhooks (those you set up in projects are in the settings of each project)",
     "channels": "Notification channels (chat and Telegram)",
     "links": "Public links to projects and tasks (deleted: create new ones if you still need them)"
+  },
+  "changeRequested": {
+    "subject": "Someone asked to change the email address of your {app} account",
+    "body": "{greeting}\n\nsomeone asked to use {newEmail} instead of this address for your {app} account. The change waits until the link sent to the new address is opened.\n\nIf this was you, there is nothing to do here.\n\nIf it was not you, someone knows your password: reset it right away. That also cancels this change. Then contact your administrator."
+  },
+  "passwordChanged": {
+    "subject": "Your {app} password was changed",
+    "body": "{greeting}\n\nthe password of your {app} account was just changed in the account settings, and your other sessions were signed out. A change of email address that was waiting for confirmation and password reset links sent earlier no longer work.\n\nIf you did not do this, reset your password right away and contact your administrator."
+  },
+  "deletion": {
+    "scheduled": {
+      "subject": "Your {app} account will be deleted",
+      "body": "{greeting}\n\nsomeone asked to delete your {app} account. It will be deleted for good on {date}, with all your projects, tasks and files.\n\nIf you want to keep it, sign in and cancel the deletion here:\n\n{link}\n\nIf you did not ask for this, reset your password right away: that also cancels the deletion. Then contact your administrator."
+    },
+    "cancelled": {
+      "subject": "The deletion of your {app} account was cancelled",
+      "body": "{greeting}\n\nthe password of your {app} account was just reset. To be safe, the scheduled deletion of the account was cancelled, and the account stays as it is.\n\nIf you do want to delete it, ask for it again here:\n\n{link}\n\nIf you did not reset the password, contact your administrator right away."
+    }
   }
 }
