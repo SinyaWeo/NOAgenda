@@ -52,3 +52,15 @@ export const listsNothing = () => ({
     return qb;
   }),
 });
+
+/** Run `work` as on the public demo (`DEMO_MODE=true`), and put the setting back. */
+export async function onDemo<T>(work: () => Promise<T>): Promise<T> {
+  const before = process.env.DEMO_MODE;
+  process.env.DEMO_MODE = 'true';
+  try {
+    return await work();
+  } finally {
+    if (before === undefined) delete process.env.DEMO_MODE;
+    else process.env.DEMO_MODE = before;
+  }
+}

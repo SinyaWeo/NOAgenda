@@ -73,8 +73,9 @@
 
 	<h2>8. Changes</h2>
 	<p>
-		We may update these terms. We will publish the new version here and tell you about material changes.
-		Continuing to use the service after a change means you accept it.
+		We may update these terms. We will publish the new version here and update the date above. [Operator: say
+		how you tell users about material changes, for example by email.] Continuing to use the service after a
+		change means you accept it.
 	</p>
 
 	<h2>9. Governing law and contact</h2>

@@ -4,7 +4,7 @@
 #   0 0 * * *  ENV_FILE=/opt/noagenda/docker/demo.env COMPOSE_PROJECT=noagenda-demo /opt/noagenda/docker/demo-reset.sh
 #
 # Env: ENV_FILE (default docker/.env.demo), COMPOSE_FILE, COMPOSE_PROJECT (default noagenda-demo).
-# Re-creates the example users and their data (seed --reset), deletes uploaded files and sessions.
+# Empties the whole database and re-creates the example users and their data (seed --reset), deletes uploaded files.
 # Never point this at the real instance: it deletes data. It refuses unless DEMO_MODE=true is set in the env file AND
 # in the running backend, and both are the same instance.
 set -euo pipefail

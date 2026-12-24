@@ -1,48 +1,19 @@
-# NOAgenda Refactor Backend (NestJS + TypeORM + MariaDB)
+# NOAgenda backend
 
-## Getting Started
+The REST API: NestJS, TypeORM and MariaDB. Setup, demo data and tests are described in the [main README](../../README.md),
+the configuration and the smoke tests in [DEPLOYMENT.md](../../DEPLOYMENT.md).
 
-1. Copy your MariaDB connection details into the .env file (see below).
-2. Run `npm run start:dev` to start the backend server.
+- `src/modules/<feature>/`: one folder per feature (entity, service, controller, module, `dto/`, `__tests__/`)
+- `src/common/`: shared guards, decorators and helpers
+- `src/migrations/`: database migrations
+- `src/i18n/`: texts of emails and notifications (English and Czech)
+- `src/scripts/`: seed and admin scripts
+- `scripts/`: smoke tests against a running API, only for a throwaway database
 
-## Environment Variables
-Create a `.env` file in the backend directory with the following content:
-
-```
-DB_HOST=localhost
-DB_PORT=3306
-DB_USERNAME=your_db_user
-DB_PASSWORD=your_db_password
-DB_DATABASE=noagenda
-JWT_SECRET=your_jwt_secret
-```
-
-## Project Structure
-- `src/`
-  - `modules/` — Feature modules (users, auth, etc.)
-  - `common/` — Shared utilities, DTOs, guards, etc.
-  - `config/` — Configuration files
-
-## Scripts
-- `npm run start:dev` — Start backend in development mode
-- `npm run build` — Build the backend
-- `npm run seed` — Fill a development database with example data (10 users, 3 teams, projects, tasks). Run migrations first. All users share the password `password123`; `alice` is an admin. Use `npm run seed -- --reset` to delete and re-create the example data. Refuses to run with `NODE_ENV=production`.
-
----
-
-# NOAgenda Refactor Frontend (SvelteKit)
-
-## Getting Started
-
-1. Run `npm run dev` in the frontend-new directory to start the frontend dev server.
-
-## Project Structure
-- `src/routes/` — SvelteKit routes
-- `src/lib/` — Shared components and utilities
-- `src/components/` — UI components
-
----
-
-# Notes
-- This is a work-in-progress refactor. API compatibility with the original app will be maintained.
-- Update this README as you migrate features and modules.
+| Command | What it does |
+|---|---|
+| `npm run start:dev` | Start with reload (needs `.env`, see `.env.example`) |
+| `npm run build` | Build to `dist/` |
+| `npm test`, `npm run lint`, `npm run format:check` | Checks that CI runs |
+| `npm run migration:generate -- src/migrations/<Name>` | New migration after an entity changed |
+| `npm run seed` | Example data for development |

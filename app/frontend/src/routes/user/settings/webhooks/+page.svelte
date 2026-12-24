@@ -6,6 +6,7 @@
 	import { onMount } from 'svelte';
 	import { apiGetAuth, apiPostAuth, apiDeleteAuth } from '#lib/api.js';
 	import type { WebhookInfo } from '#lib/types.js';
+	import { demoMode } from '#lib/appConfig.svelte.js';
 	import WebhookStatus from '#lib/components/WebhookStatus.svelte';
 	import { Alert, Button, Card, Input, Label, Select } from 'flowbite-svelte';
 	import { LinkOutline } from 'flowbite-svelte-icons';
@@ -88,45 +89,55 @@
 		{#if error}<Alert color="red" class="mb-4">{error}</Alert>{/if}
 		{#if success}<Alert color="green" class="mb-4">{success}</Alert>{/if}
 
-		<Card class="max-w-none mb-4">
-			<h2 class="text-base font-semibold text-gray-900 dark:text-white mb-3">
-				{t('settings.webhooks.addTitle')}
-			</h2>
-			<form onsubmit={create} class="flex flex-col gap-4">
-				<div>
-					<Label for="wh-url" class="mb-1">
-						{t('settings.webhooks.url')} <span class="text-red-700 dark:text-red-400">*</span>
-					</Label>
-					<Input id="wh-url" type="url" bind:value={newUrl} placeholder="https://example.com/hook" required />
-				</div>
-				<div class="grid grid-cols-2 gap-4">
+		{#if demoMode.current}
+			<Alert color="yellow" class="mb-4">{t('settings.webhooks.demo')}</Alert>
+		{:else}
+			<Card class="max-w-none mb-4">
+				<h2 class="text-base font-semibold text-gray-900 dark:text-white mb-3">
+					{t('settings.webhooks.addTitle')}
+				</h2>
+				<form onsubmit={create} class="flex flex-col gap-4">
 					<div>
-						<Label for="wh-event" class="mb-1">{t('settings.webhooks.event')}</Label>
-						<Select placeholder="" id="wh-event" bind:value={newEvent}>
-							<option value="*">{t('settings.webhooks.allEvents')}</option>
-							{#each EVENT_OPTIONS as ev (ev)}<option value={ev}>{ev}</option>{/each}
-						</Select>
-					</div>
-					<div>
-						<Label for="wh-secret" class="mb-1">
-							{t('settings.webhooks.secret')}
-							<span class="text-xs text-gray-500 dark:text-gray-400">({t('common.optional')})</span>
+						<Label for="wh-url" class="mb-1">
+							{t('settings.webhooks.url')} <span class="text-red-700 dark:text-red-400">*</span>
 						</Label>
 						<Input
-							id="wh-secret"
-							type="text"
-							bind:value={newSecret}
-							placeholder={t('settings.webhooks.secretPlaceholder')}
+							id="wh-url"
+							type="url"
+							bind:value={newUrl}
+							placeholder="https://example.com/hook"
+							required
 						/>
 					</div>
-				</div>
-				<div>
-					<Button type="submit" disabled={saving || !newUrl.trim()}>
-						{saving ? t('settings.webhooks.creating') : t('settings.webhooks.create')}
-					</Button>
-				</div>
-			</form>
-		</Card>
+					<div class="grid grid-cols-2 gap-4">
+						<div>
+							<Label for="wh-event" class="mb-1">{t('settings.webhooks.event')}</Label>
+							<Select placeholder="" id="wh-event" bind:value={newEvent}>
+								<option value="*">{t('settings.webhooks.allEvents')}</option>
+								{#each EVENT_OPTIONS as ev (ev)}<option value={ev}>{ev}</option>{/each}
+							</Select>
+						</div>
+						<div>
+							<Label for="wh-secret" class="mb-1">
+								{t('settings.webhooks.secret')}
+								<span class="text-xs text-gray-500 dark:text-gray-400">({t('common.optional')})</span>
+							</Label>
+							<Input
+								id="wh-secret"
+								type="text"
+								bind:value={newSecret}
+								placeholder={t('settings.webhooks.secretPlaceholder')}
+							/>
+						</div>
+					</div>
+					<div>
+						<Button type="submit" disabled={saving || !newUrl.trim()}>
+							{saving ? t('settings.webhooks.creating') : t('settings.webhooks.create')}
+						</Button>
+					</div>
+				</form>
+			</Card>
+		{/if}
 
 		{#if loading}
 			<p class="text-gray-500 dark:text-gray-400">{t('common.loading')}</p>

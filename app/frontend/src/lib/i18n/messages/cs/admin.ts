@@ -3,6 +3,8 @@ import type { messages as en } from '../en/admin';
 
 // Messages for the "admin" area. Keys are prefixed "admin." (see ../README.md).
 export const messages: Record<keyof typeof en, Message> = {
+	'admin.demo':
+		'Toto je ukázková verze: administraci si můžete prohlédnout, ale změny uživatelů, rolí a nastavení jsou vypnuté.',
 	'admin.checking': 'Ověřuji oprávnění…',
 	'admin.back': 'Správa',
 	'admin.title': 'Správa — {app}',

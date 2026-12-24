@@ -137,7 +137,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.tokens.name': 'Název tokenu',
 	'settings.tokens.namePlaceholder': 'např. OpenClaw',
 	'settings.tokens.nameHint':
-		'Pojmenujte ho podle agenta nebo nástroje, který ho bude používat: záznam aktivity ukazuje tento název u každé změny, kterou provede, i ostatním, kdo položku vidí.',
+		'Pojmenujte ho podle agenta nebo nástroje, který ho bude používat: záznam aktivity ukazuje tento název u změn, které provede v projektech, úkolech a nápadech, i ostatním, kdo položku vidí.',
 	'settings.tokens.expiry': 'Platnost do',
 	'settings.tokens.access': 'Přístup',
 	'settings.tokens.scope.read': 'Čtení',
@@ -356,6 +356,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.security.statusOff': 'Vypnuto',
 	'settings.security.required':
 		'Dvoufázové ověření pro váš účet vyžaduje správce nebo některý z vašich týmů, proto ho nelze vypnout.',
+	'settings.webhooks.demo': 'V ukázkové verzi jsou webhooky vypnuté.',
 	'settings.security.demo': 'V ukázkové verzi nelze dvoufázové ověření nastavit: její účty jsou sdílené.',
 	'settings.security.recoveryLeft': 'Nepoužité záložní kódy: {count}',
 	'settings.security.recoveryLow': 'Docházejí vám záložní kódy. Vytvořte si nové.',

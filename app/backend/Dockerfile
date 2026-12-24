@@ -13,6 +13,7 @@ WORKDIR /app
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node package.json ./
+COPY --chown=node:node LICENSE ./
 # Uploaded files live here; mount a volume on /app/uploads to persist them.
 RUN mkdir -p uploads/avatars && chown -R node:node uploads
 USER node

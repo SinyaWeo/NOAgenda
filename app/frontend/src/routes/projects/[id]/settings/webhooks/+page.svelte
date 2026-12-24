@@ -5,6 +5,7 @@
 	import { loadOnParamChange } from '#lib/param-loader.svelte.js';
 	import type { WebhookInfo } from '#lib/types.js';
 	import { page } from '$app/state';
+	import { demoMode } from '#lib/appConfig.svelte.js';
 	import WebhookStatus from '#lib/components/WebhookStatus.svelte';
 	import { Alert, Button, Card, Input } from 'flowbite-svelte';
 	import { LinkOutline } from 'flowbite-svelte-icons';
@@ -55,22 +56,26 @@
 />
 {#if pageLoad.error}<Alert color="red" class="mb-4">{pageLoad.error}</Alert>{/if}
 
-<Card class="mb-4">
-	<h2 class="text-base font-semibold text-gray-900 dark:text-white mb-3">
-		{t('projects.webhooks.add')}
-	</h2>
-	<form onsubmit={addWebhook} class="flex gap-2">
-		<Input
-			type="url"
-			bind:value={newUrl}
-			aria-label={t('settings.webhooks.url')}
-			placeholder="https://your-url.example.com/hook"
-			required
-			class="flex-1"
-		/>
-		<Button type="submit">{t('common.add')}</Button>
-	</form>
-</Card>
+{#if demoMode.current}
+	<Alert color="yellow" class="mb-4">{t('settings.webhooks.demo')}</Alert>
+{:else}
+	<Card class="mb-4">
+		<h2 class="text-base font-semibold text-gray-900 dark:text-white mb-3">
+			{t('projects.webhooks.add')}
+		</h2>
+		<form onsubmit={addWebhook} class="flex gap-2">
+			<Input
+				type="url"
+				bind:value={newUrl}
+				aria-label={t('settings.webhooks.url')}
+				placeholder="https://your-url.example.com/hook"
+				required
+				class="flex-1"
+			/>
+			<Button type="submit">{t('common.add')}</Button>
+		</form>
+	</Card>
+{/if}
 
 {#if pageLoad.loading}
 	<p class="text-gray-500 dark:text-gray-400">{t('common.loading')}</p>

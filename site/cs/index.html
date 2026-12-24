@@ -156,7 +156,7 @@
 								<span class="material-symbols-outlined">search</span>
 							</div>
 							<h3>Štítky, filtry a vyhledávání</h3>
-							<p>Vlastní štítky nebo vestavěná sada v jazyce každého uživatele, uložené filtry a hledání napříč vším.</p>
+							<p>Vlastní štítky nebo vestavěná sada v jazyce každého uživatele, uložené filtry a hledání v úkolech a projektech.</p>
 						</div>
 						<div class="tile">
 							<div class="icon" aria-hidden="true">
@@ -177,7 +177,7 @@
 								<span class="material-symbols-outlined">upload_file</span>
 							</div>
 							<h3>Šablony, import a export</h3>
-							<p>Začněte ze šablony, přeneste práci z Trella, Todoistu, Vikunji nebo CSV a kdykoli exportujte všechna svá data.</p>
+							<p>Začněte ze šablony, přeneste práci z Trella, Todoistu, Vikunji nebo CSV a kdykoli exportujte svá data (přiložené soubory jsou v exportu jen vypsané).</p>
 						</div>
 						<div class="tile">
 							<div class="icon" aria-hidden="true">
@@ -220,7 +220,7 @@
 							<li>Agent může plánovat, upravovat úkoly, komentovat, nastavovat připomínky, uspořádat kanban a uklidit hotovou práci</li>
 							<li>Pět oprávnění: čtení, přidávání, čtení a zápis, archivace nebo mazání, pro všechno nebo jen pro vybrané projekty</li>
 							<li>Projekty, úkoly a nápady, které agent smaže, čekají v koši; vysypat ho nemůže</li>
-							<li>Protokol aktivity u každé změny ukáže, který agent ji provedl</li>
+							<li>Protokol aktivity ukáže, který agent změnil projekt, úkol nebo nápad</li>
 							<li>Správce může přístup agentů vypnout pro celý server</li>
 						</ul>
 						<pre tabindex="0" role="group" aria-label="Příkazy"><code># například v Claude Code
@@ -292,9 +292,12 @@ claude mcp add --transport http noagenda \
 							>Přečíst návod k nasazení</a
 						>
 					</div>
-					<pre tabindex="0" role="group" aria-label="Příkazy"><code># on your server
+					<pre tabindex="0" role="group" aria-label="Příkazy"><code># na serveru, v kopii repozitáře
+docker/edge.sh up
 cp docker/.env.production.example docker/.env.production
-$EDITOR docker/.env.production
+$EDITOR docker/.env.production  # doména, tajné klíče
+$EDITOR docker/sites/app.caddy  # viz návod
+docker/edge.sh reload
 docker/deploy.sh</code></pre>
 				</div>
 			</section>

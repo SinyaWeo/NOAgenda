@@ -221,11 +221,12 @@ export class UserSettingsController {
   @Throttle({ default: { ttl: 3600000, limit: 5 } })
   async exportData(@Request() req: AuthRequest, @Res() res: Response) {
     const day = new Date().toISOString().slice(0, 10);
-    await this.dataExport.write(req.user.userId, res, () => {
+    const start = () => {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="noagenda-export-${day}.json"`);
       res.setHeader('Cache-Control', 'no-store');
-    });
+    };
+    await this.dataExport.write(req.user.userId, res, start, req.user.sessionId);
   }
 
   /** POST /user/deletion/request — schedule deletion after a grace period (password required). */

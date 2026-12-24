@@ -33,9 +33,13 @@
 		</li>
 		<li>
 			<strong>Security and technical data:</strong> for each signed-in device the browser/app name and IP address,
-			and the time it was last used (shown to you under Settings → Sessions); failed sign-in attempts (username
-			and IP address); standard server logs, which can contain IP addresses and, when an email could not be delivered,
+			and the time it was last used (shown to you under Settings → Sessions); standard server logs, which can contain
+			IP addresses, the username and IP address of failed sign-in attempts and, when an email could not be delivered,
 			its address. This is used only to keep accounts secure and the service running.
+		</li>
+		<li>
+			<strong>Two-factor authentication</strong> (only if you turn it on): the secret shared with your authenticator
+			app, stored encrypted, and your recovery codes, stored only in a form they cannot be read back from.
 		</li>
 		<li>
 			<strong>Linked sign-in accounts</strong> (only if you use single sign-on): for each account at an identity
@@ -49,6 +53,14 @@
 			turn them off or disconnect under Settings → Notification channels.
 		</li>
 		<li>
+			<strong>Webhooks</strong> (only if you create one): the address you entered and its signing secret, both stored
+			encrypted, which events it gets and how the last delivery ended. You can delete them under Settings → Webhooks.
+		</li>
+		<li>
+			<strong>Calendar links</strong> (only if you create one): its name, the project it covers if you chose one
+			and when it was last used. Only a hash of the link's secret and its first few characters are stored.
+		</li>
+		<li>
 			<strong>Public links</strong> (only if you create one): which project or task it shows, when you created it,
 			its expiry date if you set one and when it was last opened. Only a hash of the link's secret is stored, never
 			the link itself. Creating and revoking a link is recorded in the activity log.
@@ -57,6 +69,8 @@
 			<strong>API tokens</strong> (only if you create one, for example for an AI agent): its name, what it may do
 			and reach, when it was created and last used, and its expiry date if you set one. Only a hash of the token
 			and its first few characters are stored. Changes made with it are recorded in the activity log under its name.
+			If a token asks for something that needs your approval, we store that request with its content until 30 days
+			after it expires.
 		</li>
 		<li>
 			<strong>Consent record:</strong> the time you accepted the Terms and this policy when registering.
@@ -72,15 +86,20 @@
 	<ul>
 		<li>a sign-in cookie (<code>noa_rt</code>, HttpOnly, valid up to 30 days) that keeps you signed in;</li>
 		<li>
-			a short-lived access token (15 minutes) and a few preferences (e.g. sidebar state, theme) in your
-			browser's local storage;
+			a short-lived access token (15 minutes) and a few preferences (theme, language, sidebar state, whether
+			ideas are shown) in your browser's local storage;
 		</li>
 		<li>
 			copies of what you recently opened (such as your projects, tasks and ideas) and changes you made while
 			offline that are not sent yet, in your browser's storage, so the app can be used without a connection.
 		</li>
 	</ul>
-	<p>Because these are essential, no cookie consent banner is shown. They are removed when you sign out.</p>
+	<p>
+		Because these are essential, no cookie consent banner is shown. When you sign out, the sign-in cookie, the
+		access token, the copies and any unsent changes are removed; the preferences stay in the browser. If your
+		session ends by itself (for example because it expired), unsent changes stay on that device until you sign
+		in again, so they are not lost. On a shared computer, always sign out.
+	</p>
 
 	<h2>3. Why we process it</h2>
 	<p>
@@ -95,6 +114,13 @@
 			<strong>People you collaborate with:</strong> anything in a project you share is visible to the people (or
 			teams) you shared it with. Your username and display name are visible to other signed-in users so they can
 			add you to projects.
+		</li>
+		<li>
+			<strong>Administrators of this service:</strong> they see all accounts with their email addresses, and the
+			activity log of all projects and tasks, including private ones, with their titles and what changed. They can
+			take over a project or hand it to someone else, for which a reason is recorded, and lock or delete accounts.
+			They can also switch the service to single-user mode, which gives all content to one administrator and deletes
+			the other accounts. Whoever runs the server can technically access everything stored on it.
 		</li>
 		<li>
 			<strong>Your avatar:</strong> anyone who has the address of the picture can open it, also without an account.
@@ -119,6 +145,16 @@
 			<strong>Chat services</strong> (only if you turn on a notification channel): the notifications you chose,
 			with their text (such as a task title) and a link to the item, are sent to the service you picked (Slack,
 			Discord, Microsoft Teams, Mattermost or Telegram). Its own privacy policy covers what it does with them.
+		</li>
+		<li>
+			<strong>Receivers of webhooks</strong> (only if one is set up): the changes it covers, with their content,
+			are sent to the address you entered. A project's managers can set one up for the whole project, which then
+			also sends what you do in it.
+		</li>
+		<li>
+			<strong>Anyone with your calendar link</strong> (only if you create one): the link shows the titles, descriptions
+			and dates of your tasks without signing in, so give it only to your calendar application, whose provider then
+			receives them. The link stops working when you delete it.
 		</li>
 		<li>
 			<strong>AI agents and other tools you connect</strong> (only if you give one an API token): it can read whatever
@@ -158,12 +194,14 @@
 			working but stays listed under Settings → Public links until you remove it).
 		</li>
 		<li>
-			Notification channel settings and a linked Telegram chat: until you disconnect them or delete your
-			account.
+			Notification channel settings, a linked Telegram chat, webhooks, calendar links and API tokens: until
+			you disconnect or delete them or delete your account.
 		</li>
 		<li>Backups made before deletion are overwritten on a rolling schedule of about [14] days.</li>
-		<li>Failed sign-in attempts: [30] days.</li>
-		<li>Server logs: until they reach a set size, when the oldest entries are overwritten.</li>
+		<li>
+			Server logs, including failed sign-in attempts: until they reach a set size, when the oldest entries are
+			overwritten.
+		</li>
 	</ul>
 
 	<h2>6. Your rights</h2>
@@ -194,7 +232,7 @@
 
 	<h2>9. Changes</h2>
 	<p>
-		We will publish changes on this page and update the date above. If a change is material we will tell you
-		in the app or by email.
+		We will publish changes on this page and update the date above. [Operator: say how you tell users about
+		material changes, for example by email.]
 	</p>
 </LegalPage>

@@ -84,7 +84,8 @@ jobs:
           # The source label links a newly created package to this repository, which is what grants this
           # workflow's GITHUB_TOKEN write access to it.
           LABELS=(--label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY"
-                  --label "org.opencontainers.image.revision=$SHA")
+                  --label "org.opencontainers.image.revision=$SHA"
+                  --label "org.opencontainers.image.licenses=AGPL-3.0-or-later")
           docker build "${LABELS[@]}" -t "$REPO-backend:$TAG" app/backend
           docker build "${LABELS[@]}" \
             --build-arg VITE_API_BASE=/api \

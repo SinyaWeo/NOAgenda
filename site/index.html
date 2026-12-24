@@ -155,7 +155,7 @@
 								<span class="material-symbols-outlined">search</span>
 							</div>
 							<h3>Labels, filters and search</h3>
-							<p>Your own labels or a built-in set in each person's language, saved filters and search across everything.</p>
+							<p>Your own labels or a built-in set in each person's language, saved filters and search across tasks and projects.</p>
 						</div>
 						<div class="tile">
 							<div class="icon" aria-hidden="true">
@@ -176,7 +176,7 @@
 								<span class="material-symbols-outlined">upload_file</span>
 							</div>
 							<h3>Templates, import and export</h3>
-							<p>Start from a template, bring work over from Trello, Todoist, Vikunja or CSV, and export all your data at any time.</p>
+							<p>Start from a template, bring work over from Trello, Todoist, Vikunja or CSV, and export your data at any time (attached files are listed, not included).</p>
 						</div>
 						<div class="tile">
 							<div class="icon" aria-hidden="true">
@@ -219,7 +219,7 @@
 							<li>Agents can plan, update, comment, set reminders, arrange the kanban board and tidy up finished work</li>
 							<li>Five permissions: read, add, read &amp; write, archive or delete, for everything or only for chosen projects</li>
 							<li>Projects, tasks and ideas an agent deletes wait in the trash; it can never empty it</li>
-							<li>The activity log names the agent behind every change</li>
+							<li>The activity log names the agent behind its changes to projects, tasks and ideas</li>
 							<li>An admin can switch agent access off for the whole server</li>
 						</ul>
 						<pre tabindex="0" role="group" aria-label="Commands"><code># for example, in Claude Code
@@ -288,9 +288,12 @@ claude mcp add --transport http noagenda \
 							>Read the deployment guide</a
 						>
 					</div>
-					<pre tabindex="0" role="group" aria-label="Commands"><code># on your server
+					<pre tabindex="0" role="group" aria-label="Commands"><code># on your server, in a copy of the repository
+docker/edge.sh up
 cp docker/.env.production.example docker/.env.production
-$EDITOR docker/.env.production
+$EDITOR docker/.env.production  # domain, secrets
+$EDITOR docker/sites/app.caddy  # see the guide
+docker/edge.sh reload
 docker/deploy.sh</code></pre>
 				</div>
 			</section>

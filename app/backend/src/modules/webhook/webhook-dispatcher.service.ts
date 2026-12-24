@@ -7,6 +7,7 @@ import { Node } from '../node/node.entity';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import { DomainEvent, DomainEvents } from '../../common/domain-events';
 import { assertPublicHttpUrl, BLOCKED_ADDRESS } from '../../common/url-guard';
+import { isDemoMode } from '../../common/demo-users';
 import { JobQueue } from '../../common/job-queue';
 import { NotificationService } from '../notification/notification.service';
 import { UserService } from '../user/user.service';
@@ -149,7 +150,8 @@ export class WebhookDispatcher implements OnModuleInit {
   }
 
   async dispatch(e: DomainEvent): Promise<void> {
-    if (e.auditOnly) return;
+    // None can be made on the demo; one from before it became a demo stays silent too.
+    if (e.auditOnly || isDemoMode()) return;
     for (const hook of await this.recipientsOf(e)) {
       const delivery = { id: randomUUID(), event: e.name, occurredAt: e.at ?? new Date(), data: e.data };
       if (!this.queue.push(ownerOf(hook), () => this.attempt(hook, delivery, 0))) void this.noteDropped(hook.id);

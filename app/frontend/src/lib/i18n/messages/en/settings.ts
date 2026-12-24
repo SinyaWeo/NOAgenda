@@ -134,7 +134,7 @@ export const messages = {
 	'settings.tokens.name': 'Token Name',
 	'settings.tokens.namePlaceholder': 'e.g. OpenClaw',
 	'settings.tokens.nameHint':
-		'Name it after the agent or tool that will use it: the activity log shows this name with every change it makes, also to others who can see the item.',
+		'Name it after the agent or tool that will use it: the activity log shows this name next to the changes it makes to projects, tasks and ideas, also to others who can see the item.',
 	'settings.tokens.expiry': 'Expiry',
 	'settings.tokens.access': 'Access',
 	'settings.tokens.scope.read': 'Read',
@@ -343,6 +343,7 @@ export const messages = {
 	'settings.security.statusOff': 'Off',
 	'settings.security.required':
 		'Two-factor authentication is required for your account by an administrator or one of your teams, so it cannot be switched off.',
+	'settings.webhooks.demo': 'Webhooks are switched off on the demo.',
 	'settings.security.demo':
 		'Two-factor authentication cannot be set up on the demo: its accounts are shared.',
 	'settings.security.recoveryLeft': 'Unused recovery codes: {count}',

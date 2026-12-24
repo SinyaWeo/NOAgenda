@@ -30,6 +30,9 @@ export const DEMO_USERS: DemoUser[] = [
   { username: 'judy', name: 'Judy Marek', language: 'cs', teamRole: 'member' },
 ];
 
+/** Answer (403) of everything switched off on the demo. */
+export const DEMO_DISABLED = 'This action is disabled on the demo';
+
 export const isDemoMode = (env: NodeJS.ProcessEnv = process.env): boolean => env.DEMO_MODE === 'true';
 
 /**

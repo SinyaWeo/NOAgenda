@@ -180,6 +180,8 @@ t_two() { # two instances side by side; pointing a script at the wrong one
   check "two: ... nothing was touched" "$(sql twoa "SELECT COUNT(*) FROM users") $(dc twoa exec -T backend cat /app/uploads/real.txt)" "0 real"
   echo DEMO_MODE=true >> "$(envf twob)"; run twob deploy.sh v1
   run twob demo-reset.sh; check "two: demo-reset fills a real demo" "$code $(sql twob "SELECT COUNT(*) FROM users")" "0 10" "$out"
+  sql twob "INSERT INTO app_settings (\`key\`, value) VALUES ('appName', 'Renamed'); INSERT INTO users (username, email, password) VALUES ('left', 'left@example.test', 'x'); DELETE FROM quotes"
+  run twob demo-reset.sh; check "two: ... and leaves nothing a visitor changed" "$code $(sql twob "SELECT (SELECT COUNT(*) FROM users), (SELECT COUNT(*) FROM app_settings), (SELECT COUNT(*) > 0 FROM quotes)" | tr '\t' ' ')" "0 10 0 1" "$out"
 }
 
 t_files() { # no instance needed: env file handling, pings, the backup directory, the proxy

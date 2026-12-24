@@ -5,6 +5,7 @@ import { UserService } from '../../user/user.service';
 import { WebhookController } from '../webhook.controller';
 import { WebhookService } from '../webhook.service';
 import { WebhookDispatcher } from '../webhook-dispatcher.service';
+import { NotInDemoGuard } from '../../../common/guards/not-in-demo.guard';
 import { authReq } from '../../../common/__tests__/test-utils';
 
 describe('WebhookController', () => {
@@ -85,5 +86,10 @@ describe('WebhookController', () => {
       expect(one).toMatchObject({ hasSecret: true });
       expect(all.map((w) => (w as { hasSecret?: boolean }).hasSecret)).toEqual([true, false]);
     });
+  });
+
+  it('none can be made, changed or tried on the demo', () => {
+    for (const route of ['create', 'update', 'test'] as const)
+      expect(Reflect.getMetadata('__guards__', WebhookController.prototype[route])).toContain(NotInDemoGuard);
   });
 });

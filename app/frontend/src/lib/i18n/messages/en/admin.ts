@@ -1,5 +1,7 @@
 // Messages for the "admin" area. Keys are prefixed "admin." (see ../README.md).
 export const messages = {
+	'admin.demo':
+		'This is the demo: you can look around the administration, but changes to users, roles and settings are switched off.',
 	'admin.checking': 'Checking permissions…',
 	'admin.back': 'Admin',
 	'admin.title': 'Admin — {app}',

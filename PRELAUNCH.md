@@ -18,7 +18,7 @@ docker/preflight.sh remote https://your.domain           # is the LIVE site corr
 
 - [ ] **Review the code.** The security work has had one reviewer: the agent that wrote it. Read the diff, or have
       someone else read it.
-- [ ] **CI is green** on GitHub (backend, frontend, authz, trash, auth-lifecycle, browser, docker, deploy-scripts, migrations, hardening), and the
+- [ ] **CI is green** on GitHub (backend, frontend, authz, trash, auth-lifecycle, browser, docker, deploy-scripts, migrations, hardening, background), and the
       **Release** workflow has published the images to GHCR (see "Prebuilt images" in [DEPLOYMENT.md](DEPLOYMENT.md)).
 - [ ] Decide **who can sign up**. Default is anyone. For a soft launch set `REGISTRATION_INVITE_CODE`
       (share the code with the people you invite) or `REGISTRATION_ENABLED=false`.

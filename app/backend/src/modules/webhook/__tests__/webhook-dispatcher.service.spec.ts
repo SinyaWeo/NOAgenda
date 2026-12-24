@@ -11,7 +11,7 @@ import type { Node } from '../../node/node.entity';
 import type { UserService } from '../../user/user.service';
 import type { NotificationService } from '../../notification/notification.service';
 import type { DomainEvents } from '../../../common/domain-events';
-import { asMock, type Mocks } from '../../../common/__tests__/test-utils';
+import { asMock, onDemo, type Mocks } from '../../../common/__tests__/test-utils';
 
 const hook = (over: Record<string, unknown> = {}) => ({
   id: 1,
@@ -472,5 +472,13 @@ describe('WebhookDispatcher shares the queue fairly', () => {
     await new Promise((r) => setImmediate(r));
     expect(reached.filter((id) => id <= 60)).toHaveLength(3);
     expect(reached).toEqual(expect.arrayContaining([101, 102, 103]));
+  });
+});
+
+describe('WebhookDispatcher on the demo', () => {
+  it('sends nothing, not even for a webhook that is already there', async () => {
+    const { svc, repo } = build([hook({ userId: 3 })], { levels: { 3: Access.ADMIN } });
+    await onDemo(() => svc.dispatch({ name: 'task.updated', data: {}, nodeId: 5, projectId: 10, owner: 3 }));
+    expect(repo.find).not.toHaveBeenCalled();
   });
 });

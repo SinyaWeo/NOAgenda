@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { authSession } from '#lib/auth.svelte.js';
+	import { demoMode } from '#lib/appConfig.svelte.js';
+	import { Alert } from 'flowbite-svelte';
 	import { goto } from '$app/navigation';
 	import { t } from '#lib/i18n/index.js';
 
@@ -17,6 +19,9 @@
 </script>
 
 {#if allowed}
+	{#if demoMode.current}<Alert color="yellow" class="mb-4" data-testid="admin-demo">
+			{t('admin.demo')}
+		</Alert>{/if}
 	{@render children?.()}
 {:else}
 	<p class="text-gray-500 dark:text-gray-400" role="status">{t('admin.checking')}</p>

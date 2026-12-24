@@ -1,8 +1,8 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { SessionService } from '../session.service';
 import type { Repository } from 'typeorm';
 import type { UserSession } from '../session.entity';
-import { asMock } from '../../../common/__tests__/test-utils';
+import { asMock, onDemo } from '../../../common/__tests__/test-utils';
 import { sha256 } from '../../../common/tokens';
 
 /** Minimal in-memory stand-in for the TypeORM repository. */
@@ -28,6 +28,7 @@ function fakeRepo() {
       const r = rows.find((x) => matches(x, where));
       return r ? { ...r } : null;
     }),
+    find: jest.fn(async () => rows.map((r) => ({ ...r }))),
     update: jest.fn(async (where: Row, set: Row) => {
       let affected = 0;
       for (const r of rows)
@@ -107,6 +108,23 @@ describe('SessionService refresh-token rotation', () => {
     const { repo, svc } = make();
     const s = await svc.create(1);
     await svc.revokeByRefreshToken(s.refreshToken);
+    expect(repo.rows).toHaveLength(0);
+  });
+
+  it("on the demo shows and ends only the caller's own session: the account is shared", async () => {
+    const { repo, svc } = make();
+    const mine = (await svc.create(1)).session.id;
+    const other = (await svc.create(1)).session.id;
+    expect((await svc.findAll(1, mine)).map((s) => s.id).sort()).toEqual([mine, other]);
+    await onDemo(async () => {
+      expect((await svc.findAll(1, mine)).map((s) => s.id)).toEqual([mine]);
+      expect(await svc.findAll(1, undefined)).toEqual([]);
+      await expect(svc.revoke(other, 1, mine)).rejects.toBeInstanceOf(NotFoundException);
+      expect(repo.rows).toHaveLength(2);
+      await svc.revoke(mine, 1, mine);
+    });
+    expect(repo.rows.map((r) => r.id)).toEqual([other]);
+    await svc.revoke(other, 1, 99); // anywhere else: any session of one's own
     expect(repo.rows).toHaveLength(0);
   });
 });

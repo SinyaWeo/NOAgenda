@@ -7,8 +7,8 @@ A self-hosted task and project management app: projects, tasks, kanban boards, t
 - **Projects and tasks** in a single hierarchy (projects, tasks and subtasks share one `node` model), with statuses,
   priorities, due dates, percent done, recurring tasks and task relations
 - **Views**: every project shows as a list, Kanban board (its own buckets, each tied to a status), table, Gantt timeline, calendar or mind map, plus an upcoming-tasks page
-- **Ideas**: private notes, optionally linked to a project and shareable with teams
-- **Quick notes** on the dashboard: one-line notes you can tick off or turn into a task, project or idea
+- **Ideas**: private notes, optionally linked to a project and shareable with teams; tick them off or turn them into a task or project
+- **Inbox**: jot down tasks and ideas on the dashboard first, one task per line, and sort them later
 - **Quick add** that understands dates, times, priorities, labels, projects and repeats typed in the title
   (`Call the bank tomorrow 9:30 !3 #home +Flat every month`, also in Czech)
 - **Optional time of day** on start and due dates; a task without one is due any time that day
@@ -25,7 +25,8 @@ A self-hosted task and project management app: projects, tasks, kanban boards, t
   taking it over) with a logged reason, also when deleting an account so shared projects are not lost
 - **Activity log**: an audit trail of changes to tasks and projects
 - **Organization**: labels, saved filters, search across tasks and projects
-- **Reminders** and **webhooks** for integrations, plus **API tokens** (read, add, read & write, archive, or delete;
+- **Reminders** and notifications in the app, by Telegram, Slack, Discord, Microsoft Teams or Mattermost
+- **Webhooks** for integrations, plus **API tokens** (read, add, read & write, archive, or delete;
   for everything or only for chosen projects)
 - **AI agents**: a built-in MCP server (`/api/mcp`) lets OpenClaw, Claude Code and other agents work with your projects,
   tasks and ideas through an API token, with exactly that user's rights (see [DEPLOYMENT.md](DEPLOYMENT.md))
@@ -53,6 +54,7 @@ app/backend/    NestJS API: feature modules in src/modules/<feature>/
 app/frontend/   SvelteKit UI: routes in src/routes/, shared code in src/lib/
 docker/         Dev database compose file, production stack, Caddyfile, backup/deploy scripts
 e2e/            Real-browser (Playwright) test of the production stack
+site/           The project's website (static, English and Czech)
 noagenda.sh     Helper script for local development
 ```
 
@@ -83,8 +85,10 @@ To start the pieces by hand: `docker compose -f docker/docker-compose.yml up -d`
 cd app/backend
 npm run seed             # 10 example users (1 admin, 3 team managers, 6 members), 3 teams, shared projects
                          # and subtasks (password: password123)
-npm run seed -- --reset  # wipe and re-seed
+npm run seed -- --reset  # delete the example users with their data and seed again
 ```
+
+With `DEMO_MODE=true` a reset empties the **whole database** first, not only the example data.
 
 The seeder refuses to run when `NODE_ENV=production`, unless the backend runs with `DEMO_MODE=true` and `ALLOW_DEMO_SEED=true` is given. That is how a public demo
 instance resets itself; see "Several instances on one host" in [DEPLOYMENT.md](DEPLOYMENT.md).
@@ -134,6 +138,10 @@ Backend code lives under `app/backend/src/modules/<feature>/` (entity, service, 
 `__tests__/`); shared backend code is in `src/common/`. The frontend mirrors the backend domains in `src/routes/`, with
 shared code in `src/lib/`. When you change an API, update the backend controller and the matching frontend API call
 together, and run lint, format check and tests before opening a pull request.
+
+## Security
+
+Please report security problems privately, see [SECURITY.md](SECURITY.md).
 
 ## License
 

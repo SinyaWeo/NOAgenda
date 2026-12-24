@@ -248,9 +248,13 @@ For a demo that visitors can try without signing up, add to its env file:
   account-deletion endpoints are disabled so visitors cannot lock each other out (so is setting up two-factor
   authentication, and no 2FA requirement is enforced). Attachment and avatar uploads are
   disabled too (HTTP 403), so the public demo cannot be used to store files.
+  The app admin can look at the administration but change nothing there (users, roles, teams, settings, quotes, plugins, SSO).
+  Nothing is sent out: webhooks, notification channels and the MCP server are off, and public links cannot be created.
+  Visitors share the example accounts, so each sees, exports and can end only their own session, not the addresses of the others.
 - `REGISTRATION_ENABLED=false` and an empty `SMTP_HOST`.
 
-`docker/demo-reset.sh` re-creates the example data (`seed --reset`) and clears uploads. It refuses to run unless
+`docker/demo-reset.sh` empties the whole database (every account, project, setting, token and session, whoever made it), puts the
+example data and the default quotes back (`seed --reset`) and clears uploads. Visitors are signed out by it. It refuses to run unless
 `DEMO_MODE=true` is set in the env file and in the running backend, and both are the same instance. Run it once after the first deploy to create the users, then schedule it, e.g. nightly:
 `0 0 * * * ENV_FILE=/opt/noagenda/docker/demo.env COMPOSE_PROJECT=noagenda-demo /opt/noagenda/docker/demo-reset.sh >> $HOME/noagenda-demo-reset.log 2>&1`
 (`COMPOSE_PROJECT` defaults to `noagenda-demo`; set it to match the project name your demo stack was started with.)
@@ -414,6 +418,7 @@ switches it on under **Admin → Plugins**. Settings are per instance; secret se
 | Plugin | What it does | Admin settings |
 |---|---|---|
 | Single sign-on | Sign-in buttons for OpenID Connect providers (see "Single sign-on" above) | None here: the providers are managed on **Admin → Single sign-on** |
+| Telegram | Each user connects their own Telegram chat with a one-time link (**Settings → Notification channels**) and gets the notification types they choose there; `/stop` disconnects it | The token of your bot, from @BotFather (checked when saved). One bot per instance |
 | Chat webhook | Each user sends their own notifications to a Slack, Discord, Microsoft Teams (Workflows) or Mattermost incoming webhook (**Settings → Notification channels**): which notification types, a test message, and the outcome of the last delivery | Optional list of allowed chat hosts (e.g. `hooks.slack.com, discord.com`); empty allows any public address |
 
 Deliveries run in the background (3 attempts for network errors, 5xx and 429) and never delay or fail the action that
@@ -439,7 +444,7 @@ advice, so have them reviewed before you accept real users.
   can still open. It is sent piece by piece and one at a time per user, so a large account does not use up the server's memory.
 - **Delete**: Settings → Delete account (password required). The account is scheduled and **purged after a
   7-day grace period** (`ACCOUNT_DELETION_GRACE_DAYS`); the user can cancel until then. The purge removes the user,
-  every project they own (with its tasks, comments, attachments, views, webhooks), their personal tasks, labels,
+  every project they own (with its tasks, comments, attachments, webhooks), their personal tasks, labels,
   their team memberships, filters, tokens, sessions, notifications, and their comments/uploads elsewhere. Tasks they
   created inside other people's projects are kept but anonymised; projects shared *with* them are untouched.
   The activity log and the text history forget everything about the user's own items; entries about other people's projects stay and
@@ -481,7 +486,8 @@ advice, so have them reviewed before you accept real users.
   and verification links are single-use, stored hashed, valid 1 h / 24 h.
 - **Every route requires a sign-in unless it is explicitly marked public** (default-deny). The public ones are exactly: health/info,
   `auth/*` (login, refresh, logout, reset and verification flows, config, and the two single sign-on steps
-  `POST auth/oidc/:slug/start` and `POST auth/oidc/callback`), `POST /users` (registration) and `GET /quotes/random`.
+  `POST auth/oidc/:slug/start` and `POST auth/oidc/callback`), `POST /users` (registration), `GET /quotes/random`, and two that need a
+  secret link instead of a sign-in: `GET /calendar/:token.ics` (calendar feeds) and `POST /shared` (public share links).
   A unit test fails if any other route becomes public.
 - **API tokens** (Settings > API tokens): shown once, stored hashed, usable as `Authorization: Bearer noa_...`. Each has a
   permission, and each includes the ones before it: *Read* (the default), *Add* (create tasks, projects, ideas, labels and
@@ -620,7 +626,7 @@ advice, so have them reviewed before you accept real users.
 | `ACTIVITY_RETENTION_DAYS` | `.env.production` | Days the activity log is kept (default `365`) |
 | `SECRETS_ROLLBACK_DECRYPT` | `.env.production` | Only for reverting the encryption migrations: `true` writes the secrets back in plain text (see "Secrets at rest") |
 | `COMPOSE_PROJECT`, `ENV_FILE` | environment of the `docker/*.sh` scripts | Compose project and env file when several instances share a host (see above) |
-| `DEMO_MODE` | demo instance only | `true` lists the example users on the login page and disables password, email and account-deletion changes. Never on an instance with real data |
+| `DEMO_MODE` | demo instance only | `true` lists the example users on the login page and switches off account, admin and webhook changes and uploads (see "Public demo instance"); a reset then empties the whole database. Never on an instance with real data |
 | `ALLOW_DEMO_SEED` | set by `demo-reset.sh` | `true` lets `seed.js` run with `NODE_ENV=production`, on an instance with `DEMO_MODE=true` only |
 | `USER_STORAGE_QUOTA_MB` | `.env.production` | Attachment storage per user (default `200`) |
 | `TOKEN_CHANGE_LIMIT` | `.env.production` | Changes per hour an API token may make before it is paused, unless its owner set its own (default `100`; `0` = no default limit) |
@@ -668,6 +674,9 @@ Copy `app/backend/.env.example` and `app/frontend/.env.example` first.
 - `app/backend/scripts/background-smoke.py` — work done after a request: webhooks and chat channels (repeats, backlog, outages, locked
   accounts), reminders, the notification list, and stopping the server without losing anything. Needs `TRUST_PROXY=1`,
   `WEBHOOK_ALLOW_PRIVATE=true` (never on a real instance without need) and a way to run SQL; it stops the API at the end (see the file header).
+- `app/backend/scripts/demo-smoke.py` — the public demo: visitors cannot see each other's sessions, change the administration or send anything
+  out, and the reset leaves nothing of theirs. Needs `DEMO_MODE=true`, `TRUST_PROXY=1`, a way to run SQL and the built seed script; it empties the
+  database (see the file header).
 - `app/backend/scripts/integrity-smoke.py` — changes made at the same moment, what goes with a deleted account or project, long lists. Needs
   `TRUST_PROXY=1`, `ACCOUNT_PURGE_INTERVAL_SECONDS=3` and a way to run SQL (see the file header).
 - `app/backend/scripts/performance-smoke.py` — what every list shows on a random tree of shared, archived and trashed items (compared with the

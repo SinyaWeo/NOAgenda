@@ -1,7 +1,7 @@
 import { PassThrough } from 'stream';
 import { text } from 'stream/consumers';
 import type { DataSource } from 'typeorm';
-import { asMock } from '../../../common/__tests__/test-utils';
+import { asMock, onDemo } from '../../../common/__tests__/test-utils';
 import { Access, type NodeAccessService } from '../../node/node-access.service';
 import { DataExportService, EXPORT_RUNNING } from '../data-export.service';
 
@@ -126,5 +126,16 @@ describe('exportData', () => {
     await first;
     const again = new PassThrough();
     await Promise.all([text(again), service.write(3, again, () => undefined)]);
+  });
+
+  it("on the demo lists only the caller's own session, elsewhere all of them", async () => {
+    const { service } = build((sql) => (sql.includes('FROM user_sessions') ? [{ id: 5 }, { id: 6 }] : undefined));
+    const sessions = async () => {
+      const out = new PassThrough();
+      const [json] = await Promise.all([text(out), service.write(3, out, () => undefined, 6)]);
+      return (JSON.parse(json) as ExportShape).sessions;
+    };
+    expect(await sessions()).toEqual([{ id: 5 }, { id: 6 }]);
+    expect(await onDemo(sessions)).toEqual([{ id: 6 }]);
   });
 });

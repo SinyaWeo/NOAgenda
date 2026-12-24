@@ -10,6 +10,7 @@
  *
  *   npm run seed                 # no-op if the example users already exist
  *   npm run seed -- --reset      # delete the example users and everything they own, then seed again
+ *                                # (on the demo, DEMO_MODE=true: empty the whole database first)
  *
  * Needs the migrations applied. With NODE_ENV=production it runs only on the public demo: DEMO_MODE=true in the running
  * backend and ALLOW_DEMO_SEED=true for this call (docker/demo-reset.sh). It creates an admin whose password is public.
@@ -20,7 +21,7 @@ import type { EntityManager } from 'typeorm';
 import { In } from 'typeorm';
 import dataSource from '../data-source';
 import { hashPassword } from '../common/password';
-import { DEMO_PASSWORD, DEMO_USERS, seedAllowed } from '../common/demo-users';
+import { DEMO_PASSWORD, DEMO_USERS, isDemoMode, seedAllowed } from '../common/demo-users';
 import { User } from '../modules/user/user.entity';
 import { UserRole } from '../modules/user/user-role.enum';
 import { Team } from '../modules/team/team.entity';
@@ -39,9 +40,12 @@ import { IdeaTeam } from '../modules/idea/idea-team.entity';
 import { SavedFilter } from '../modules/saved-filter/saved-filter.entity';
 import type { FilterCriteriaDto } from '../modules/saved-filter/dto/filter-criteria.dto';
 import { TaskReminder } from '../modules/task-reminder/task-reminder.entity';
+import { Quote } from '../modules/quotes/quote.entity';
+import { DEFAULT_QUOTES } from '../modules/quotes/default-quotes';
 import { Notification, type NotificationType } from '../modules/notification/notification.entity';
 import { ShareLink } from '../modules/share-link/share-link.entity';
 import { SHARE_TOKEN_PREFIX } from '../modules/share-link/share-link.constants';
+import { inTransaction } from '../common/transaction';
 import { randomToken, sha256 } from '../common/tokens';
 import { addDaysZoned, dayDiff, fromZoned, safeTimeZone, toZoned } from '../common/zoned-time';
 import { dayOf, daysBeforeAt, wholeDay } from '../common/whole-day';
@@ -233,6 +237,32 @@ async function removeSeedData(m: EntityManager): Promise<void> {
   // Teams outlive their creator (ownerId is only SET NULL), so remove the example teams explicitly.
   await m.delete(Team, { ownerId: In(ids) });
   await m.delete(User, { id: In(ids) });
+}
+
+/** Kept (partly) by `emptyDatabase`: the app fills them only when it starts. */
+const KEPT_TABLES = ['migrations', 'labels', 'plugin'];
+
+/**
+ * The demo's reset: whatever visitors left goes, wherever it is, so a new table needs nothing here. Only the built-in
+ * labels and plugins (switched off, without settings) stay, and the default quotes come back.
+ * DELETE and not TRUNCATE: that would end the transaction, and visitors would see an empty app meanwhile.
+ */
+async function emptyDatabase(m: EntityManager): Promise<void> {
+  const tables = await m.query<{ name: string }[]>(
+    "SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'",
+  );
+  await m.query('SET FOREIGN_KEY_CHECKS = 0'); // of this connection only, which ends with the script
+  try {
+    const emptied = tables.map((t) => t.name).filter((name) => !KEPT_TABLES.includes(name));
+    // All rows are locked before the first one goes: a visitor's comment on a task then waits, and is refused with it.
+    for (const name of emptied) await m.query(`SELECT 1 FROM \`${name}\` FOR UPDATE`);
+    for (const name of emptied) await m.query(`DELETE FROM \`${name}\``);
+    await m.query('DELETE FROM labels WHERE builtinKey IS NULL');
+    await m.query('UPDATE plugin SET enabled = 0, config = NULL');
+  } finally {
+    await m.query('SET FOREIGN_KEY_CHECKS = 1');
+  }
+  await m.save(DEFAULT_QUOTES.map((text) => m.create(Quote, { text })));
 }
 
 interface SeedLink {
@@ -757,8 +787,9 @@ async function main(): Promise<void> {
       console.log('Example users already exist; nothing to do. Use --reset to delete and re-create them.');
       return;
     }
-    const { counts, links } = await dataSource.transaction(async (m) => {
-      if (reset) await removeSeedData(m);
+    // Visitors may be using the demo right now: a deadlock with them only means another try.
+    const { counts, links } = await inTransaction(dataSource, async (m) => {
+      if (reset) await (isDemoMode() ? emptyDatabase(m) : removeSeedData(m));
       return seed(m);
     });
     console.log(

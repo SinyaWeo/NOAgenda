@@ -344,6 +344,24 @@ jobs:
         run: |
           SQL_CMD="mysql --protocol=TCP -h127.0.0.1 -uroot -pci-root-password noagenda_ci -N" API_PID="$(cat api.pid)" \
           BASE_URL=http://127.0.0.1:3000 python3 scripts/background-smoke.py
+      # The test above has stopped the API: start it again as the public demo.
+      - name: Start API as the demo
+        working-directory: app/backend
+        env:
+          DEMO_MODE: true
+          REGISTRATION_ENABLED: false
+        run: |
+          nohup node dist/main.js > api-demo.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:3000/health && exit 0; sleep 2; done
+          cat api-demo.log; exit 1
+      # Last: it empties the database.
+      - name: Public demo smoke test
+        working-directory: app/backend
+        env:
+          DEMO_MODE: true
+        run: |
+          SQL_CMD="mysql --protocol=TCP -h127.0.0.1 -uroot -pci-root-password noagenda_ci -N" \
+          BASE_URL=http://127.0.0.1:3000 python3 scripts/demo-smoke.py
       - if: failure()
         run: cat app/backend/api.log
 

@@ -1,42 +1,19 @@
-# sv
+# NOAgenda frontend
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
+The web interface: Svelte 5, SvelteKit, Tailwind CSS 4 and Flowbite-Svelte. Setup is described in the
+[main README](../../README.md).
 
-## Creating a project
+- `src/routes/`: pages
+- `src/lib/`: shared code; `components/` for components, `i18n/` for texts (see [its README](src/lib/i18n/README.md))
+- `src/service-worker/`: offline use of the app
+- `src/assets/app.css`: global styles and the Tailwind configuration
 
-If you're seeing this, you've probably already done this step. Congrats!
+| Command         | What it does                                         |
+| --------------- | ---------------------------------------------------- |
+| `npm run dev`   | Start with reload (needs `.env`, see `.env.example`) |
+| `npm run build` | Production build to `build/` (needs `VITE_API_BASE`) |
+| `npm run check` | Type check                                           |
+| `npm test`      | Unit tests                                           |
+| `npm run lint`  | ESLint; `npm run format:check` checks the formatting |
 
-```sh
-# create a new project
-npx sv create my-app
-```
-
-To recreate this project with the same configuration:
-
-```sh
-# recreate this project
-npx sv@0.12.7 create --template minimal --types ts --no-install .
-```
-
-## Developing
-
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
-
-```sh
-npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
-```
-
-## Building
-
-To create a production version of your app:
-
-```sh
-npm run build
-```
-
-You can preview the production build with `npm run preview`.
-
-> To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
+Every text a user sees needs an English and a Czech version. Browser tests are in [`e2e/`](../../e2e/README.md).

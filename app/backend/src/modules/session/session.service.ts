@@ -11,6 +11,7 @@ import { Repository, MoreThan, Not } from 'typeorm';
 import { UserSession } from './session.entity';
 import { randomToken, sha256 } from '../../common/tokens';
 import { mfaMissingSql } from '../mfa/mfa-policy';
+import { isDemoMode } from '../../common/demo-users';
 
 const REFRESH_TTL_DAYS = Number(process.env.REFRESH_TOKEN_TTL_DAYS || 30);
 /** A just-rotated token presented again within this window is a parallel request (two tabs), not theft. */
@@ -191,13 +192,15 @@ export class SessionService implements OnModuleInit, OnModuleDestroy {
     await this.repo.delete(exceptSessionId ? { userId, id: Not(exceptSessionId) } : { userId });
   }
 
+  /** On the demo only the caller's own session: its accounts are shared, the others belong to other visitors. */
   async findAll(userId: number, currentSessionId?: number): Promise<SafeSession[]> {
     const rows = await this.repo.find({
       where: [{ userId, expiresAt: MoreThan(new Date()) }],
       order: { lastUsedAt: 'DESC' },
     });
+    const shown = isDemoMode() ? rows.filter((s) => s.id === currentSessionId) : rows;
     // Never expose token hashes.
-    return rows.map((s) => ({
+    return shown.map((s) => ({
       id: s.id,
       userAgent: s.userAgent,
       ipAddress: s.ipAddress,
@@ -208,7 +211,8 @@ export class SessionService implements OnModuleInit, OnModuleDestroy {
     }));
   }
 
-  async revoke(id: number, userId: number): Promise<void> {
+  async revoke(id: number, userId: number, currentSessionId?: number): Promise<void> {
+    if (isDemoMode() && id !== currentSessionId) throw new NotFoundException(); // another visitor's, see findAll
     const session = await this.repo.findOne({ where: { id, userId } });
     if (!session) throw new NotFoundException();
     await this.repo.delete(id);

@@ -16,6 +16,6 @@ export class SessionController {
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   revoke(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
-    return this.service.revoke(Number(id), req.user.userId);
+    return this.service.revoke(Number(id), req.user.userId, req.user.sessionId);
   }
 }

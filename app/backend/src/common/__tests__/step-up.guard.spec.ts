@@ -5,7 +5,8 @@ import { StepUpGuard } from '../guards/step-up.guard';
 import { UserRole } from '../../modules/user/user-role.enum';
 import type { SessionService } from '../../modules/session/session.service';
 import type { AuthUser } from '../auth-user';
-import { asMock } from './test-utils';
+import { DEMO_DISABLED } from '../demo-users';
+import { asMock, onDemo } from './test-utils';
 
 const ADMIN: AuthUser = { userId: 1, username: 'root', role: UserRole.ADMIN, sessionId: 9 };
 
@@ -75,5 +76,16 @@ describe('StepUpGuard', () => {
     const { guard } = build(null);
     const user: AuthUser = { userId: 2, username: 'ann', role: UserRole.USER, sessionId: 3 };
     await expect(guard.canActivate(ctx('DELETE', user, [UserRole.ADMIN]))).resolves.toBe(true);
+  });
+
+  it('refuses every admin change on the demo, stepped up or not, and still lets the admin look', async () => {
+    const { guard, sessions } = build(soon());
+    await onDemo(async () => {
+      for (const m of ['POST', 'PUT', 'PATCH', 'DELETE'])
+        await expect(guard.canActivate(ctx(m, ADMIN, [UserRole.ADMIN]))).rejects.toThrow(DEMO_DISABLED);
+      await expect(guard.canActivate(ctx('GET', ADMIN, [UserRole.ADMIN]))).resolves.toBe(true);
+      await expect(guard.canActivate(ctx('POST', ADMIN))).resolves.toBe(true); // not an admin-only route
+    });
+    expect(sessions.elevatedUntil).not.toHaveBeenCalled(); // no password prompt first
   });
 });

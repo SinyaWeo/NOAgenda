@@ -9,6 +9,7 @@ import { marks, type SqlRunner, sqlRunner } from '../../common/sql';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import { createdNodeIds, nodeTitles, ownedRootIds, rowsByIds, subtreeIds } from '../node/node-sql';
 import { avatarFile } from './account.service';
+import { isDemoMode } from '../../common/demo-users';
 
 export const EXPORT_RUNNING = 'Your data export is already being prepared: wait until it is finished';
 type Row = Record<string, unknown>;
@@ -46,12 +47,12 @@ export class DataExportService {
   ) {}
 
   /** Writes the document to `out`; `start` is called once it is sure to be written. Refused while another one of the user runs. */
-  async write(userId: number, out: Writable, start: () => void): Promise<void> {
+  async write(userId: number, out: Writable, start: () => void, sessionId?: number): Promise<void> {
     if (this.running.has(userId)) throw new ConflictException(EXPORT_RUNNING);
     this.running.add(userId);
     try {
       start();
-      await pipeline(Readable.from(this.pieces(userId)), out);
+      await pipeline(Readable.from(this.pieces(userId, sessionId)), out);
     } catch (e) {
       // Part of it is out, so the connection was cut instead of an error answer: the browser shows a failed download.
       if ((e as { code?: string }).code !== 'ERR_STREAM_PREMATURE_CLOSE')
@@ -61,7 +62,7 @@ export class DataExportService {
     }
   }
 
-  private async *pieces(userId: number): AsyncGenerator<string> {
+  private async *pieces(userId: number, sessionId?: number): AsyncGenerator<string> {
     let first = true;
     const value = (name: string, v: unknown) => {
       const text = `${first ? '{' : ','}\n${JSON.stringify(name)}: ${JSON.stringify(v)}`;
@@ -70,7 +71,7 @@ export class DataExportService {
     };
     yield value('exportedAt', new Date().toISOString());
     yield value('format', 'noagenda-export-v1');
-    for await (const [name, content] of this.sections(userId)) {
+    for await (const [name, content] of this.sections(userId, sessionId)) {
       if (!Array.isArray(content) && !isPages(content)) {
         yield value(name, content);
         continue;
@@ -88,7 +89,10 @@ export class DataExportService {
   }
 
   /** Name and content of each part: a value, rows, or pages of rows. */
-  private async *sections(userId: number): AsyncGenerator<[string, unknown[] | AsyncIterable<Row[]> | Row | string]> {
+  private async *sections(
+    userId: number,
+    sessionId?: number,
+  ): AsyncGenerator<[string, unknown[] | AsyncIterable<Row[]> | Row | string]> {
     const q = sqlRunner(this.ds);
     const mine = (sql: string) => q(sql, [userId]);
     /** `sql` ends in the condition on the user; read by id, page after page. */
@@ -225,12 +229,11 @@ export class DataExportService {
         SHORT,
       ),
     ];
-    yield [
-      'sessions',
-      await mine(
-        'SELECT id, userAgent, ipAddress, createdAt, lastUsedAt, expiresAt FROM user_sessions WHERE userId = ?',
-      ),
-    ];
+    const sessions = await mine(
+      'SELECT id, userAgent, ipAddress, createdAt, lastUsedAt, expiresAt FROM user_sessions WHERE userId = ?',
+    );
+    // The demo's accounts are shared: the other sessions are other visitors' addresses and browsers.
+    yield ['sessions', isDemoMode() ? sessions.filter((s) => Number(s.id) === sessionId) : sessions];
     yield [
       'calendarLinks',
       await mine(

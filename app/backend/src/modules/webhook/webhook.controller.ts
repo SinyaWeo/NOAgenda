@@ -24,6 +24,7 @@ import { NodeAccessService } from '../node/node-access.service';
 import { CreateWebhookDto, UpdateWebhookDto } from './dto/webhook.dto';
 import { UserService } from '../user/user.service';
 import type { UserSummary } from '../../common/public-user';
+import { NotInDemoGuard } from '../../common/guards/not-in-demo.guard';
 import { assertPublicHttpUrl } from '../../common/url-guard';
 
 /** A project webhook as Managers see it: who set it up, and whether it stopped because they no longer manage the project or
@@ -87,7 +88,7 @@ export class WebhookController {
 
   // A lasting channel (it would keep working after the token is revoked): interactive sessions only.
   @Post()
-  @UseGuards(NoApiTokenGuard)
+  @UseGuards(NoApiTokenGuard, NotInDemoGuard)
   async create(@Request() req: AuthRequest, @Body() body: CreateWebhookDto): Promise<Webhook> {
     const projectId = body.projectId;
     if (projectId !== undefined) await this.access.assertAdmin(req.user.userId, projectId);
@@ -108,7 +109,7 @@ export class WebhookController {
 
   // A lasting channel (it would keep working after the token is revoked): interactive sessions only.
   @Put(':id')
-  @UseGuards(NoApiTokenGuard)
+  @UseGuards(NoApiTokenGuard, NotInDemoGuard)
   async update(
     @Param('id') id: number,
     @Body() body: UpdateWebhookDto,
@@ -130,6 +131,7 @@ export class WebhookController {
 
   /** Send a `ping` to the webhook now and report what its server answered. */
   @Post(':id/test')
+  @UseGuards(NotInDemoGuard)
   @Throttle({ default: { ttl: 60000, limit: 10 } })
   @HttpCode(HttpStatus.OK)
   async test(@Param('id') id: number, @Request() req: AuthRequest): Promise<DeliveryResult> {
