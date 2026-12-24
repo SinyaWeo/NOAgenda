@@ -13,7 +13,12 @@ export const messages: Record<keyof typeof en, Message> = {
 		'Zatím nemáte žádné šablony. Otevřete nastavení projektu nebo úkol a zvolte „Uložit jako šablonu“.',
 	'templates.kind.project': 'Projekt',
 	'templates.kind.task': 'Úkol',
-	'templates.taskCount': 'Úkolů: {count}',
+	'templates.taskCount': {
+		one: '{count} úkol',
+		few: '{count} úkoly',
+		many: '{count} úkolu',
+		other: '{count} úkolů'
+	},
 	'templates.useAction': 'Použít',
 	'templates.preview': 'Náhled',
 	'templates.hidePreview': 'Skrýt náhled',

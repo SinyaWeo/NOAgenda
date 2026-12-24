@@ -2,7 +2,8 @@
 	import { t, fmt, type MessageKey } from '#lib/i18n/index.js';
 	import { apiDeleteAuth, apiGetAuth, apiPostAuth } from '#lib/api.js';
 	import type { AppNotification } from '#lib/types.js';
-	import { Badge, Dropdown } from 'flowbite-svelte';
+	import { Badge } from 'flowbite-svelte';
+	import Menu from '#lib/components/Menu.svelte';
 	import { BellOutline } from 'flowbite-svelte-icons';
 
 	/** Notifications are (re)loaded whenever the signed-in user changes. */
@@ -95,34 +96,33 @@
 	});
 </script>
 
-<button
+<Menu
 	id="notif-btn"
-	aria-label={unreadCount > 0
+	kind="panel"
+	label={unreadCount > 0
 		? t('layout.notifications.withUnread', { count: unreadCount })
 		: t('layout.notifications.title')}
-	class="relative bg-transparent border-0 cursor-pointer p-1.5 rounded-md text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center"
-	onclick={loadNotifications}
+	buttonClass="relative bg-transparent border-0 cursor-pointer p-1.5 rounded-md text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center"
+	onopen={loadNotifications}
+	class="w-80 max-h-[min(420px,70dvh)]"
 >
-	<BellOutline class="w-5 h-5" />
-	{#if unreadCount > 0}
-		<Badge
-			color="red"
-			class="absolute -top-0.5 -right-0.5 min-w-[14px] h-3.5 text-[10px] px-1 flex items-center justify-center"
-		>
-			{unreadCount}
-		</Badge>
-	{/if}
-</button>
-<Dropdown
-	triggeredBy="#notif-btn"
-	placement="bottom-end"
-	class="w-80 max-w-[calc(100vw-1rem)] max-h-[min(420px,70dvh)] overflow-y-auto"
->
+	{#snippet button()}
+		<BellOutline class="w-5 h-5" />
+		{#if unreadCount > 0}
+			<Badge
+				color="red"
+				aria-hidden="true"
+				class="absolute -top-0.5 -right-0.5 min-w-[14px] h-3.5 text-[10px] px-1 flex items-center justify-center"
+			>
+				{unreadCount}
+			</Badge>
+		{/if}
+	{/snippet}
 	<div class="flex items-center justify-between px-4 py-2 border-b border-gray-200 dark:border-gray-600">
 		<strong class="text-sm text-gray-900 dark:text-white">{t('layout.notifications.title')}</strong>
 		<button
 			onclick={markAllRead}
-			class="text-xs text-primary-600 dark:text-primary-400 bg-transparent border-0 cursor-pointer"
+			class="text-xs text-primary-700 dark:text-primary-400 bg-transparent border-0 cursor-pointer"
 		>
 			{t('layout.notifications.markAllRead')}
 		</button>
@@ -162,4 +162,4 @@
 			</div>
 		{/each}
 	{/if}
-</Dropdown>
+</Menu>

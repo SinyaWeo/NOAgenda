@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageTitle from '#lib/components/PageTitle.svelte';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import type { Component } from 'svelte';
 	import { authSession } from '#lib/auth.svelte.js';
@@ -98,6 +99,8 @@
 	}[];
 </script>
 
+<PageTitle title={t('layout.title.settings')} />
+
 <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-4">{t('settings.title')}</h1>
 
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-stretch">
@@ -109,9 +112,17 @@
 					: ''}"
 			>
 				<div class="flex items-center gap-3">
-					<s.icon class="w-8 h-8 shrink-0 {s.danger ? 'text-red-600' : 'text-primary-600'}" />
+					<s.icon
+						class="w-8 h-8 shrink-0 {s.danger
+							? 'text-red-700 dark:text-red-400'
+							: 'text-primary-700 dark:text-primary-400'}"
+					/>
 					<div>
-						<p class="font-semibold m-0 {s.danger ? 'text-red-600' : 'text-gray-900 dark:text-white'}">
+						<p
+							class="font-semibold m-0 {s.danger
+								? 'text-red-700 dark:text-red-400'
+								: 'text-gray-900 dark:text-white'}"
+						>
 							{t(s.labelKey)}
 						</p>
 						<p class="text-sm text-gray-500 dark:text-gray-400 m-0">{t(s.descKey)}</p>
@@ -130,7 +141,7 @@
 		<a href="/admin/quotes" class="no-underline h-full">
 			<Card class="hover:shadow-md transition-shadow cursor-pointer h-full">
 				<div class="flex items-center gap-3">
-					<QuoteOutline class="w-8 h-8 shrink-0 text-primary-600" />
+					<QuoteOutline class="w-8 h-8 shrink-0 text-primary-700 dark:text-primary-400" />
 					<div>
 						<p class="font-semibold m-0 text-gray-900 dark:text-white">
 							{t('settings.quotes.title')}

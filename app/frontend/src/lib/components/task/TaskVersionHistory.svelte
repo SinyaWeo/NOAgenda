@@ -84,7 +84,7 @@
 </script>
 
 {#if failed && !items.length}
-	<p class="text-sm text-red-500 m-0">{t('tasks.history.loadFailed')}</p>
+	<p class="text-sm text-red-700 dark:text-red-400 m-0">{t('tasks.history.loadFailed')}</p>
 {:else if loaded && !items.length}
 	<p class="text-sm text-gray-500 dark:text-gray-400 m-0">{t('tasks.history.empty')}</p>
 {:else if items.length}
@@ -124,7 +124,9 @@
 			</li>
 		{/each}
 	</ul>
-	{#if failed}<p class="text-sm text-red-500 m-0 mt-2">{t('tasks.history.loadFailed')}</p>{/if}
+	{#if failed}<p class="text-sm text-red-700 dark:text-red-400 m-0 mt-2">
+			{t('tasks.history.loadFailed')}
+		</p>{/if}
 	{#if next != null}
 		<div class="mt-3">
 			<Button size="xs" color="light" onclick={more}>{t('activity.loadMore')}</Button>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { localizeServerMessage } from '#lib/i18n/server-messages.js';
 	import { apiPostAuth, apiPutAuth } from '#lib/api.js';
 	import { errMessage } from '#lib/errors.js';
 	import { showToast } from '#lib/toast.svelte.js';
@@ -28,7 +29,7 @@
 			showToast(
 				r.ok
 					? t('settings.webhooks.testOk', { status: r.status ?? '' })
-					: t('settings.webhooks.testFailed', { error: r.error ?? '' }),
+					: t('settings.webhooks.testFailed', { error: localizeServerMessage(r.error ?? '') }),
 				r.ok ? 'success' : 'error'
 			);
 			await onChanged();
@@ -73,7 +74,7 @@
 	{#if webhook.lastDeliveryAt}
 		{#if webhook.lastError}
 			<span class="text-xs font-medium tone-yellow">{t('settings.webhooks.statusFailed')}</span>
-			<span>{webhook.lastError}</span>
+			<span>{localizeServerMessage(webhook.lastError)}</span>
 		{:else}
 			<span class="text-xs font-medium tone-green">{webhook.lastStatus ?? 'OK'}</span>
 		{/if}

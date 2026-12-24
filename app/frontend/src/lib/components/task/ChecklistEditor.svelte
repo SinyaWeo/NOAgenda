@@ -129,11 +129,11 @@
 	}
 
 	const ICON_BUTTON =
-		'p-1 pointer-coarse:p-2 rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 disabled:opacity-30 disabled:hover:text-gray-400';
+		'p-1 pointer-coarse:p-2 rounded text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 disabled:opacity-30 disabled:hover:text-gray-400';
 </script>
 
 {#if failed}
-	<p class="text-xs text-red-500 m-0">{t('tasks.checklist.loadFailed')}</p>
+	<p class="text-xs text-red-700 dark:text-red-400 m-0">{t('tasks.checklist.loadFailed')}</p>
 {:else}
 	<div>
 		{#if items.length}
@@ -155,7 +155,7 @@
 						/>
 						<div
 							class="flex-1 min-w-0 {item.done
-								? 'line-through text-gray-400 dark:text-gray-500'
+								? 'line-through text-gray-500 dark:text-gray-400'
 								: 'text-gray-700 dark:text-gray-300'}"
 						>
 							<InlineText

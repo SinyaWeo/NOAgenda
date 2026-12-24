@@ -74,6 +74,8 @@
 			size="sm"
 			bind:value={newSubtaskTitle}
 			placeholder={t('tasks.subtasks.placeholder')}
+			aria-label={t('tasks.subtasks.placeholder')}
+			maxlength={255}
 			class="flex-1"
 		/>
 		<Button type="submit" size="xs">{t('common.add')}</Button>

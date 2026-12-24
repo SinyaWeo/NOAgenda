@@ -88,7 +88,7 @@
 	<div class="flex justify-between text-xs">
 		<button
 			type="button"
-			class="bg-transparent border-0 p-0 cursor-pointer text-primary-600 dark:text-primary-400 hover:underline"
+			class="bg-transparent border-0 p-0 cursor-pointer text-primary-700 dark:text-primary-400 hover:underline"
 			onclick={() => {
 				useRecovery = !useRecovery;
 				code = '';

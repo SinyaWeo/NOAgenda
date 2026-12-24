@@ -8,7 +8,8 @@
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { formatTaskDate } from '#lib/dates.js';
 	import { isOverdue } from './util';
-	import { Dropdown, DropdownItem } from 'flowbite-svelte';
+	import Menu from '#lib/components/Menu.svelte';
+	import MenuItem from '#lib/components/MenuItem.svelte';
 	import { CheckOutline, DotsHorizontalOutline } from 'flowbite-svelte-icons';
 
 	interface Props {
@@ -82,64 +83,75 @@
 				<span class="text-xs text-gray-500 dark:text-gray-400">{colTasks.length}</span>
 			</div>
 			<div class="board-col-body">
-				{#each colTasks.slice(0, limitOf(colId(col.key))) as task (task.id)}
-					{const pid = $derived(taskProjectId(task, projectNames))}
-					<div
-						class={['board-card mb-2', { 'board-card-dragging': draggingId === task.id }]}
-						role="listitem"
-						draggable={onStatusChange ? 'true' : undefined}
-						ondragstart={(e) => onDragStart(e, task)}
-						ondragend={onDragEnd}
-					>
-						<a
-							href="/tasks/{task.id}"
-							class="font-medium text-sm text-gray-800 dark:text-gray-200 hover:underline"
-						>
-							{task.title}
-						</a>
-						<ChecklistCount {task} class="ml-1" />
-						{#if pid != null && projectNames[pid]}<a
-								href="/projects/{pid}"
-								class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5 hover:underline"
+				{#if colTasks.length}
+					<div class="contents" role="list">
+						{#each colTasks.slice(0, limitOf(colId(col.key))) as task (task.id)}
+							{const pid = $derived(taskProjectId(task, projectNames))}
+							<div
+								class={['board-card mb-2', { 'board-card-dragging': draggingId === task.id }]}
+								role="listitem"
+								draggable={onStatusChange ? 'true' : undefined}
+								ondragstart={(e) => onDragStart(e, task)}
+								ondragend={onDragEnd}
 							>
-								{projectNames[pid]}
-							</a>{/if}
-						{#if task.dueDate}
-							{const overdue = $derived(isOverdue(task))}
-							<div class="text-xs {overdue ? 'text-red-500' : 'text-gray-500 dark:text-gray-400'} mt-1">
-								{formatTaskDate(task.dueDate, task.dueHasTime)}
-							</div>
-						{/if}
-						{#if task.priority && task.priority > 0}<div class="text-xs mt-0.5" data-priority={task.priority}>
-								{t(`common.priority.${task.priority}` as MessageKey)}
-							</div>{/if}
-						{#if onStatusChange}
-							<div class="flex justify-end -mb-1">
-								<button
-									type="button"
-									id="status-move-{task.id}"
-									class="p-0.5 pointer-coarse:p-2 pointer-coarse:-m-1.5 rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-									title={t('views.changeStatus')}
-									aria-label={t('views.changeStatus')}
+								<a
+									href="/tasks/{task.id}"
+									class="font-medium text-sm text-gray-800 dark:text-gray-200 hover:underline"
 								>
-									<DotsHorizontalOutline class="w-4 h-4" />
-								</button>
-							</div>
-							<Dropdown triggeredBy="#status-move-{task.id}" placement="bottom-end" class="w-48">
-								{#each columns as target (colId(target.key))}
-									{const current = $derived((task.status ?? null) === target.key)}
-									<DropdownItem
-										class="flex items-center gap-2 text-sm {current ? 'font-semibold' : ''}"
-										aria-current={current ? 'true' : undefined}
-										onclick={() => moveTo(task, target.key)}
+									{task.title}
+								</a>
+								<ChecklistCount {task} class="ml-1" />
+								{#if pid != null && projectNames[pid]}<a
+										href="/projects/{pid}"
+										class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5 hover:underline"
 									>
-										<CheckOutline class="w-3.5 h-3.5 shrink-0 {current ? '' : 'invisible'}" />{target.label}
-									</DropdownItem>
-								{/each}
-							</Dropdown>
-						{/if}
+										{projectNames[pid]}
+									</a>{/if}
+								{#if task.dueDate}
+									{const overdue = $derived(isOverdue(task))}
+									<div
+										class="text-xs {overdue
+											? 'text-red-700 dark:text-red-400'
+											: 'text-gray-500 dark:text-gray-400'} mt-1"
+									>
+										{formatTaskDate(task.dueDate, task.dueHasTime)}
+										{#if overdue}<span class="sr-only">({t('tasks.details.overdue')})</span>{/if}
+									</div>
+								{/if}
+								{#if task.priority && task.priority > 0}<div
+										class="text-xs mt-0.5"
+										data-priority={task.priority}
+									>
+										{t(`common.priority.${task.priority}` as MessageKey)}
+									</div>{/if}
+								{#if onStatusChange}
+									<div class="flex justify-end -mb-1">
+										<Menu
+											id="status-move-{task.id}"
+											label={t('views.changeStatus')}
+											buttonClass="p-1 pointer-coarse:p-2 pointer-coarse:-m-1.5 rounded text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+											class="w-48"
+										>
+											{#snippet button()}<DotsHorizontalOutline class="w-4 h-4" />{/snippet}
+											{#each columns as target (colId(target.key))}
+												{const current = $derived((task.status ?? null) === target.key)}
+												<MenuItem
+													class="flex items-center gap-2 text-sm {current ? 'font-semibold' : ''}"
+													{current}
+													onclick={() => moveTo(task, target.key)}
+												>
+													<CheckOutline
+														class="w-3.5 h-3.5 shrink-0 {current ? '' : 'invisible'}"
+													/>{target.label}
+												</MenuItem>
+											{/each}
+										</Menu>
+									</div>
+								{/if}
+							</div>
+						{/each}
 					</div>
-				{/each}
+				{/if}
 				<ShowMore
 					total={colTasks.length}
 					bind:limit={() => limitOf(colId(col.key)), (n) => (limits[colId(col.key)] = n)}

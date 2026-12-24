@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { Button, Modal } from 'flowbite-svelte';
+	import { Button } from 'flowbite-svelte';
+	import Modal from '#lib/components/Modal.svelte';
 	import { t } from '#lib/i18n/index.js';
 	import { pendingConfirm } from '#lib/confirm.svelte.js';
 
@@ -17,8 +18,10 @@
 	}
 </script>
 
-<Modal title={t('common.confirm.title')} bind:open size="xs" outsideclose>
-	<p class="text-base text-gray-600 dark:text-gray-300 m-0">{pendingConfirm.current?.message}</p>
+<Modal title={t('common.confirm.title')} bind:open size="xs" outsideclose aria-describedby="confirm-question">
+	<p id="confirm-question" class="text-base text-gray-600 dark:text-gray-300 m-0">
+		{pendingConfirm.current?.message}
+	</p>
 	<div class="flex justify-end gap-2 mt-4">
 		<Button color="light" onclick={() => answer(false)}>{t('common.cancel')}</Button>
 		<Button color="red" data-testid="confirm-accept" onclick={() => answer(true)}>

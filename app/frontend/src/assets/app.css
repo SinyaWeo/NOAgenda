@@ -96,14 +96,15 @@ a.hover\:bg-primary-800:hover {
 	background-color: var(--color-primary-800);
 }
 
+/* White text on primary-600 is too faint: buttons stay on 700 in the dark theme as well. */
 .dark button.dark\:bg-primary-600,
 .dark a.dark\:bg-primary-600 {
-	background-color: var(--color-primary-600);
+	background-color: var(--color-primary-700);
 }
 
 .dark button.dark\:hover\:bg-primary-700:hover,
 .dark a.dark\:hover\:bg-primary-700:hover {
-	background-color: var(--color-primary-700);
+	background-color: var(--color-primary-800);
 }
 
 button.bg-white,
@@ -141,6 +142,45 @@ a.text-gray-900 {
 .dark button.text-gray-900:not(.dark\:text-white),
 .dark a.text-gray-900:not(.dark\:text-white) {
 	color: var(--color-gray-100);
+}
+
+/* Table texts and the red outline button of Flowbite are too faint on their dark backgrounds. */
+.dark table :where(th, td),
+.dark input[type='file'] {
+	color: var(--color-gray-300);
+}
+.dark .dark\:text-red-500 {
+	color: #fca5a5;
+}
+
+/* Flowbite's Alert colors are below 4.5:1 in both themes: darker text on light, light text on dark. */
+[role='alert'].bg-red-100 {
+	color: #991b1b;
+}
+[role='alert'].bg-yellow-100 {
+	color: #713f12;
+}
+[role='alert'].bg-green-100 {
+	color: #166534;
+}
+[role='alert'].bg-blue-100 {
+	color: #1e40af;
+}
+.dark [role='alert'].bg-red-100 {
+	background-color: #450a0a;
+	color: #fecaca;
+}
+.dark [role='alert'].bg-yellow-100 {
+	background-color: #422006;
+	color: #fef08a;
+}
+.dark [role='alert'].bg-green-100 {
+	background-color: #052e16;
+	color: #bbf7d0;
+}
+.dark [role='alert'].bg-blue-100 {
+	background-color: #172554;
+	color: #bfdbfe;
 }
 
 /* ─────────────────────────────────────────────────────────────────
@@ -289,15 +329,22 @@ a.text-gray-900 {
 .calendar-day-num {
 	font-size: 0.78rem;
 	font-weight: 600;
-	color: #64748b;
+	color: #475569;
 	margin-bottom: 0.25rem;
+}
+.dark .calendar-day-num,
+.dark .calendar-day-header,
+.dark .calendar-more {
+	color: #94a3b8;
 }
 .calendar-task-chip {
 	display: block;
 	font-size: 0.7rem;
 	background: #f1f5f9;
 	border-radius: 3px;
-	padding: 1px 4px;
+	/* At least 24px high: easy to hit. */
+	padding: 4px;
+	line-height: 1rem;
 	margin-bottom: 2px;
 	text-decoration: none;
 	overflow: hidden;
@@ -321,10 +368,10 @@ a.text-gray-900 {
 .calendar-task-project {
 	display: block;
 	font-size: 0.65rem;
-	line-height: 1.2;
-	color: #6b7280;
+	line-height: 24px;
+	color: #4b5563;
 	padding: 0 4px;
-	margin: -1px 0 3px;
+	margin: -2px 0 2px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -343,9 +390,9 @@ a.text-gray-900 {
 .calendar-task-done {
 	text-decoration: line-through;
 }
-/* Future cycle of a repeating task: read-only, so dimmed with a dashed outline and no grab cursor. */
-.calendar-task-future {
-	opacity: 0.65;
+/* Future cycle of a repeating task: read-only, so a dashed outline and no grab cursor. */
+.calendar-task-future,
+.dark .calendar-task-future {
 	border: 1px dashed #94a3b8;
 	background: transparent;
 	cursor: pointer;
@@ -360,9 +407,10 @@ a.text-gray-900 {
 .calendar-more {
 	background: none;
 	border: 0;
-	padding: 0;
+	padding: 0 4px;
+	min-height: 24px;
 	font-size: 0.7rem;
-	color: #64748b;
+	color: #475569;
 	cursor: pointer;
 }
 .calendar-more:hover {
@@ -401,7 +449,7 @@ a.text-gray-900 {
 	color: #15803d;
 }
 [data-priority='2'] {
-	color: #a16207;
+	color: #854d0e;
 }
 [data-priority='3'] {
 	color: #c2410c;
@@ -439,7 +487,7 @@ a.text-gray-900 {
 	color: #15803d;
 }
 .tone-yellow {
-	color: #a16207;
+	color: #854d0e;
 }
 .tone-gray {
 	color: #4b5563;
@@ -448,7 +496,7 @@ a.text-gray-900 {
 	color: #f87171;
 }
 .dark .tone-blue {
-	color: #60a5fa;
+	color: #93c5fd;
 }
 .dark .tone-green {
 	color: #86efac;
@@ -715,6 +763,13 @@ html.dark .svelte-flow .svelte-flow__controls-button svg {
 .svelte-flow .svelte-flow__edge.dep-edge:focus-visible .svelte-flow__edge-path {
 	stroke-width: 3.5;
 }
+.svelte-flow .svelte-flow__edge.dep-edge:focus-visible .svelte-flow__edge-path {
+	stroke: #0f172a;
+	stroke-dasharray: none;
+}
+html.dark .svelte-flow .svelte-flow__edge.dep-edge:focus-visible .svelte-flow__edge-path {
+	stroke: #fff;
+}
 
 /* Keep room for the chevron; Flowbite's px-* size classes otherwise override the plugin's padding. */
 @layer utilities {
@@ -756,4 +811,54 @@ html.dark .progress-slider {
 	border: 2px solid #fff;
 	background: var(--color-primary-600);
 	box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+}
+
+/* What a `Menu` opens. In the components layer, so width and height utilities on a menu win. */
+@layer components {
+	.menu-box {
+		position: fixed;
+		inset: auto;
+		margin: 0;
+		min-width: 11rem;
+		max-width: calc(100vw - 1rem);
+		max-height: calc(100dvh - 1rem);
+		overflow-y: auto;
+		border-radius: 0.5rem;
+		border: 1px solid var(--color-gray-200);
+		background: #fff;
+		box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
+		font-size: 0.875rem;
+		outline: none;
+	}
+	.dark .menu-box {
+		background: var(--color-gray-700);
+		border-color: var(--color-gray-600);
+	}
+	.menu-item {
+		display: block;
+		width: 100%;
+		padding: 0.5rem 1rem;
+		text-align: left;
+		text-decoration: none;
+		cursor: pointer;
+	}
+	.menu-item:hover,
+	.menu-item:focus-visible {
+		background: var(--color-gray-100);
+	}
+	.menu-item:focus-visible {
+		outline: 2px solid var(--color-primary-500);
+		outline-offset: -2px;
+	}
+	.dark .menu-item:hover,
+	.dark .menu-item:focus-visible {
+		background: var(--color-gray-600);
+	}
+	.menu-divider {
+		height: 1px;
+		background: var(--color-gray-200);
+	}
+	.dark .menu-divider {
+		background: var(--color-gray-600);
+	}
 }

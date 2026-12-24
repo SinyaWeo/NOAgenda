@@ -41,7 +41,7 @@
 </script>
 
 {#if failed}
-	<p class="text-xs text-red-500 m-0">{t('tasks.repeat.history.loadFailed')}</p>
+	<p class="text-xs text-red-700 dark:text-red-400 m-0">{t('tasks.repeat.history.loadFailed')}</p>
 {:else if history && history.total > 0}
 	<div>
 		<div class="flex items-baseline gap-3 flex-wrap mb-2">
@@ -52,7 +52,7 @@
 				{t('tasks.repeat.history.total', { count: history.total })}
 			</span>
 			{#if history.streak > 1}
-				<span class="text-xs text-green-600">
+				<span class="text-xs tone-green">
 					{t('tasks.repeat.history.streak', { count: history.streak })}
 				</span>
 			{/if}
@@ -90,7 +90,7 @@
 					{#if c.itemsTotal != null}<span class="text-xs text-gray-700 dark:text-gray-300">
 							{t('tasks.repeat.history.items', { done: c.itemsDone ?? 0, total: c.itemsTotal })}
 						</span>{/if}
-					<span class="text-xs {c.onTime ? 'text-green-600' : 'text-red-500'}">
+					<span class="text-xs {c.onTime ? 'tone-green' : 'text-red-700 dark:text-red-400'}">
 						{c.onTime ? t('tasks.repeat.history.onTime') : t('tasks.repeat.history.late')}
 					</span>
 				</li>

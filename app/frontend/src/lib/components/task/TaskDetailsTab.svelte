@@ -34,7 +34,8 @@
 	import TaskWorkItems from './TaskWorkItems.svelte';
 	import TaskReminderEditor, { type NewReminder } from './TaskReminderEditor.svelte';
 	import { EditOutline, PaperClipOutline } from 'flowbite-svelte-icons';
-	import { Button, Card, Input, Modal, Select } from 'flowbite-svelte';
+	import { Button, Card, Input, Select } from 'flowbite-svelte';
+	import Modal from '#lib/components/Modal.svelte';
 	import { labelTitle } from '#lib/labels.js';
 
 	let {
@@ -610,7 +611,10 @@
 							{:else}
 								<p class="m-0 text-xs text-gray-500 dark:text-gray-400">
 									{t('tasks.details.noLabelsYet')}
-									<a href="/labels" class="text-primary-600 hover:underline">
+									<a
+										href="/labels"
+										class="text-primary-700 dark:text-primary-400 underline hover:no-underline"
+									>
 										{t('tasks.details.createLabels')}
 									</a>
 								</p>
@@ -742,7 +746,7 @@
 									<a
 										href="{API_BASE}/attachments/{att.id}/download"
 										download={att.filename}
-										class="min-w-0 break-all text-primary-600 dark:text-primary-400 hover:underline"
+										class="min-w-0 break-all text-primary-700 dark:text-primary-400 hover:underline"
 										onclick={(e) => {
 											e.preventDefault(); // the file needs the session token: fetched and saved by onDownload
 											onDownload(att.id, att.filename);
@@ -769,7 +773,7 @@
 						<EditableValue
 							class="text-gray-500 dark:text-gray-400 italic"
 							title={t('tasks.attachments.edit')}
-							aria-label={t('tasks.attachments.edit')}
+							aria-label="{t('common.none')}: {t('tasks.attachments.edit')}"
 							aria-expanded={editing === 'attachments'}
 							onclick={() => (editing = editing === 'attachments' ? null : 'attachments')}
 						>

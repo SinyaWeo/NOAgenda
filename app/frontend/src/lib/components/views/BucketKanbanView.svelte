@@ -7,7 +7,9 @@
 	import { BUCKET_STATUSES, effectiveBucketId, isLastOfStatus } from '#lib/kanban.js';
 	import type { BucketMoveHandler } from '#lib/types-views.js';
 	import type { Idea } from '#lib/types-misc.js';
-	import { Button, Dropdown, DropdownItem, Input, Select } from 'flowbite-svelte';
+	import { Button, Input, Select } from 'flowbite-svelte';
+	import Menu from '#lib/components/Menu.svelte';
+	import MenuItem from '#lib/components/MenuItem.svelte';
 	import { CheckOutline, DotsHorizontalOutline, LightbulbOutline } from 'flowbite-svelte-icons';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { formatTaskDate } from '#lib/dates.js';
@@ -183,22 +185,19 @@
 			</div>{/if}
 		{#if onMove}
 			<div class="flex justify-end -mb-1">
-				<button
-					type="button"
+				<Menu
 					id="kanban-move-{task.id}"
-					class="p-0.5 pointer-coarse:p-2 pointer-coarse:-m-1.5 rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-					title={t('views.kanban.moveTo')}
-					aria-label={t('views.kanban.moveTo')}
+					label={t('views.kanban.moveTo')}
+					buttonClass="p-1 pointer-coarse:p-2 pointer-coarse:-m-1.5 rounded text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+					class="w-48"
 				>
-					<DotsHorizontalOutline class="w-4 h-4" />
-				</button>
+					{#snippet button()}<DotsHorizontalOutline class="w-4 h-4" />{/snippet}
+					{#if onClearStatus}
+						{@render moveItem(task.id, NO_STATUS, t('views.kanban.noStatus'))}
+					{/if}
+					{#each buckets as b (b.id)}{@render moveItem(task.id, b.id, b.title)}{/each}
+				</Menu>
 			</div>
-			<Dropdown triggeredBy="#kanban-move-{task.id}" placement="bottom-end" class="w-48">
-				{#if onClearStatus}
-					{@render moveItem(task.id, NO_STATUS, t('views.kanban.noStatus'))}
-				{/if}
-				{#each buckets as b (b.id)}{@render moveItem(task.id, b.id, b.title)}{/each}
-			</Dropdown>
 		{/if}
 	</div>
 {/snippet}
@@ -226,37 +225,36 @@
 		{/if}
 		{#if movable}
 			<div class="flex justify-end -mb-1">
-				<button
-					type="button"
+				<Menu
 					id="kanban-idea-{idea.id}"
-					class="p-0.5 pointer-coarse:p-2 pointer-coarse:-m-1.5 rounded text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-					title={t('ideas.inProject.convertInto')}
-					aria-label={t('ideas.inProject.convertInto')}
+					label={t('ideas.inProject.convertInto')}
+					buttonClass="p-1 pointer-coarse:p-2 pointer-coarse:-m-1.5 rounded text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+					class="w-56"
 				>
-					<DotsHorizontalOutline class="w-4 h-4" />
-				</button>
+					{#snippet button()}<DotsHorizontalOutline class="w-4 h-4" />{/snippet}
+					<div class="px-4 py-2 text-xs text-gray-500 dark:text-gray-400" role="presentation">
+						{t('ideas.inProject.convertInto')}
+					</div>
+					{#each buckets as b (b.id)}
+						<MenuItem class="text-sm" onclick={() => onConvertIdea?.(idea.id, b.id)}>
+							{b.title}
+						</MenuItem>
+					{/each}
+				</Menu>
 			</div>
-			<Dropdown triggeredBy="#kanban-idea-{idea.id}" placement="bottom-end" class="w-56">
-				<li class="px-4 py-2 text-xs text-gray-500 dark:text-gray-400">{t('ideas.inProject.convertInto')}</li>
-				{#each buckets as b (b.id)}
-					<DropdownItem class="text-sm" onclick={() => onConvertIdea?.(idea.id, b.id)}>
-						{b.title}
-					</DropdownItem>
-				{/each}
-			</Dropdown>
 		{/if}
 	</div>
 {/snippet}
 
 {#snippet moveItem(taskId: number, target: ColumnId, label: string)}
 	{const current = $derived(columnOf.get(taskId) === target)}
-	<DropdownItem
+	<MenuItem
 		class="flex items-center gap-2 text-sm {current ? 'font-semibold' : ''}"
-		aria-current={current ? 'true' : undefined}
+		{current}
 		onclick={() => moveTo(taskId, target)}
 	>
 		<CheckOutline class="w-3.5 h-3.5 shrink-0 {current ? '' : 'invisible'}" />{label}
-	</DropdownItem>
+	</MenuItem>
 {/snippet}
 
 {#if buckets.length}
@@ -273,7 +271,9 @@
 					</h3>
 				</div>
 				<div class="board-col-body">
-					{#each ideas as idea (idea.id)}{@render ideaCard(idea)}{/each}
+					{#if ideas.length}<div class="contents" role="list">
+							{#each ideas as idea (idea.id)}{@render ideaCard(idea)}{/each}
+						</div>{/if}
 					{#if !ideas.length}
 						<p class="text-xs text-gray-500 dark:text-gray-400 text-center m-0">
 							{t('ideas.inProject.empty')}
@@ -299,7 +299,9 @@
 				</h3>
 			</div>
 			<div class="board-col-body">
-				{#each noStatusTasks.slice(0, limitOf(NO_STATUS)) as task (task.id)}{@render card(task)}{/each}
+				{#if noStatusTasks.length}<div class="contents" role="list">
+						{#each noStatusTasks.slice(0, limitOf(NO_STATUS)) as task (task.id)}{@render card(task)}{/each}
+					</div>{/if}
 				{@render more(NO_STATUS, noStatusTasks.length)}
 				{#if !noStatusTasks.length}
 					<p class="text-xs text-gray-500 dark:text-gray-400 text-center m-0">{t('views.column.empty')}</p>
@@ -360,7 +362,7 @@
 							{bucket.title}
 							<span
 								class="font-normal text-xs {overLimit
-									? 'text-red-600 dark:text-red-400'
+									? 'text-red-700 dark:text-red-400'
 									: 'text-gray-500 dark:text-gray-400'}"
 								title={overLimit ? t('views.kanban.overLimit') : undefined}
 							>
@@ -395,7 +397,7 @@
 								{#if onUpdate}
 									<button
 										type="button"
-										class="px-1 text-primary-600 hover:underline"
+										class="px-1 text-primary-700 dark:text-primary-400 hover:underline"
 										onclick={() => startEdit(bucket)}
 									>
 										{t('common.edit')}
@@ -404,7 +406,7 @@
 								{#if onDelete}
 									<button
 										type="button"
-										class="px-1 text-red-600 hover:underline disabled:opacity-30 disabled:no-underline"
+										class="px-1 text-red-700 dark:text-red-400 hover:underline disabled:opacity-30 disabled:no-underline"
 										disabled={busy || lastOfStatus}
 										title={lastOfStatus ? t('views.kanban.lastOfStatus') : undefined}
 										onclick={() => remove(bucket)}
@@ -417,7 +419,9 @@
 					{/if}
 				</div>
 				<div class="board-col-body">
-					{#each bucketTasks.slice(0, limitOf(bucket.id)) as task (task.id)}{@render card(task)}{/each}
+					{#if bucketTasks.length}<div class="contents" role="list">
+							{#each bucketTasks.slice(0, limitOf(bucket.id)) as task (task.id)}{@render card(task)}{/each}
+						</div>{/if}
 					{@render more(bucket.id, bucketTasks.length)}
 					{#if !bucketTasks.length}
 						<p class="text-xs text-gray-500 dark:text-gray-400 text-center m-0">{t('views.column.empty')}</p>

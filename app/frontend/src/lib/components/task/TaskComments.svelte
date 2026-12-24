@@ -55,7 +55,7 @@
 						: ''}"
 				>
 					<div class="flex items-center justify-between">
-						<span class="text-sm font-bold text-primary-600 dark:text-primary-400">
+						<span class="text-sm font-bold text-primary-700 dark:text-primary-400">
 							{comment.author?.username ?? t('common.deletedUser')}
 						</span>
 						<div class="flex items-center gap-2">
@@ -77,7 +77,13 @@
 		<p class="text-sm text-gray-500 dark:text-gray-400 mb-4">{t('tasks.comments.empty')}</p>
 	{/if}
 	<form onsubmit={submitComment} class="flex gap-2">
-		<Input type="text" bind:value={newComment} placeholder={t('tasks.comments.placeholder')} class="flex-1" />
+		<Input
+			type="text"
+			bind:value={newComment}
+			placeholder={t('tasks.comments.placeholder')}
+			aria-label={t('tasks.comments.placeholder')}
+			class="flex-1"
+		/>
 		<Button type="submit" size="sm" disabled={addingComment}>{t('tasks.comments.post')}</Button>
 	</form>
 </Card>

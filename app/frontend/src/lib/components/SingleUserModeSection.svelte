@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { Alert, Button, Checkbox, Input, Label, Modal, Select } from 'flowbite-svelte';
+	import { Alert, Button, Checkbox, Input, Label, Select } from 'flowbite-svelte';
+	import Modal from '#lib/components/Modal.svelte';
 	import { apiGetAuth, apiPostAuth } from '#lib/api.js';
 	import { singleUserMode } from '#lib/appConfig.svelte.js';
 	import { authSession, clearAuthSession } from '#lib/auth.svelte.js';

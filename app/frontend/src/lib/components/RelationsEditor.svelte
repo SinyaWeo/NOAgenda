@@ -93,7 +93,7 @@
 						size="xs"
 						color="light"
 						onclick={() => onDelete(row.rel.kind, row.other.id)}
-						aria-label={t(texts.remove)}
+						aria-label="{t(texts.remove)}: {row.other.title ?? row.other.name ?? fallbackOf(row.other.id)}"
 					>
 						✕
 					</Button>
@@ -113,7 +113,13 @@
 			{search}
 			exclude={taken}
 		/>
-		<Select placeholder="" size="sm" bind:value={newKind} class="w-auto">
+		<Select
+			placeholder=""
+			size="sm"
+			bind:value={newKind}
+			class="w-auto"
+			aria-label={t('tasks.relations.kind')}
+		>
 			{#each kinds as k (k)}<option value={k}>{t(relationKindKey(k))}</option>{/each}
 		</Select>
 		<Button size="xs" onclick={submit} disabled={!canAdd}>{t('common.add')}</Button>

@@ -50,10 +50,6 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{t('archive.title')}</title>
-</svelte:head>
-
 <div class="max-w-3xl">
 	<PageHeader title={t('archive.title')} subtitle={t('archive.hint')} />
 	{#if error}<Alert color="red" class="mb-4">{error}</Alert>{/if}

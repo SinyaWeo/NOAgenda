@@ -138,5 +138,6 @@ export const messages = {
 	'auth.sso.notLinkedHelp':
 		'Sign in with your password once, then link this account in your account settings. Or ask your administrator.',
 	'auth.sso.backToLogin': 'Back to sign-in',
-	'auth.sso.backToSettings': 'Back to settings'
+	'auth.sso.backToSettings': 'Back to settings',
+	'auth.showPassword': 'Show password'
 } as const;

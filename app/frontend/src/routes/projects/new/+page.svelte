@@ -110,9 +110,9 @@
 	<form onsubmit={handleSubmit} class="flex flex-col gap-4">
 		<div>
 			<Label for="proj-name" class="mb-1">
-				{t('common.field.name')} <span class="text-red-500">*</span>
+				{t('common.field.name')} <span class="text-red-700 dark:text-red-400">*</span>
 			</Label>
-			<Input id="proj-name" type="text" bind:value={name} required />
+			<Input id="proj-name" type="text" bind:value={name} required maxlength={255} />
 		</div>
 		<div>
 			<Label for="proj-desc" class="mb-1">{t('common.field.description')}</Label>

@@ -63,10 +63,6 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{t('admin.settings.pageTitle')}</title>
-</svelte:head>
-
 <div class="max-w-xl">
 	<PageHeader title={t('admin.settings.title')} back={{ href: '/admin', label: t('admin.back') }} />
 
@@ -94,13 +90,19 @@
 			<Input id="app-name" bind:value={appName} placeholder={DEFAULT_APP_NAME} maxlength={60} />
 		</div>
 		<div class="flex items-center gap-3">
-			<Toggle bind:checked={allowRegistration} />
-			<span class="text-sm text-gray-700 dark:text-gray-300">{t('admin.settings.allowRegistration')}</span>
+			<Toggle bind:checked={allowRegistration} class="text-sm text-gray-700 dark:text-gray-300">
+				{t('admin.settings.allowRegistration')}
+			</Toggle>
 		</div>
 		<div>
 			<div class="flex items-center gap-3">
-				<Toggle bind:checked={requireAdminMfa} data-testid="require-admin-mfa" />
-				<span class="text-sm text-gray-700 dark:text-gray-300">{t('admin.settings.requireAdminMfa')}</span>
+				<Toggle
+					bind:checked={requireAdminMfa}
+					data-testid="require-admin-mfa"
+					class="text-sm text-gray-700 dark:text-gray-300"
+				>
+					{t('admin.settings.requireAdminMfa')}
+				</Toggle>
 			</div>
 			<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-0">
 				{t('admin.settings.requireAdminMfaHint')}
@@ -108,8 +110,13 @@
 		</div>
 		<div>
 			<div class="flex items-center gap-3">
-				<Toggle bind:checked={publicShareLinks} data-testid="public-share-links" />
-				<span class="text-sm text-gray-700 dark:text-gray-300">{t('admin.settings.publicShareLinks')}</span>
+				<Toggle
+					bind:checked={publicShareLinks}
+					data-testid="public-share-links"
+					class="text-sm text-gray-700 dark:text-gray-300"
+				>
+					{t('admin.settings.publicShareLinks')}
+				</Toggle>
 			</div>
 			<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-0">
 				{t('admin.settings.publicShareLinksHint')}
@@ -117,8 +124,13 @@
 		</div>
 		<div>
 			<div class="flex items-center gap-3">
-				<Toggle bind:checked={mcpEnabled} data-testid="mcp-enabled" />
-				<span class="text-sm text-gray-700 dark:text-gray-300">{t('admin.settings.mcpEnabled')}</span>
+				<Toggle
+					bind:checked={mcpEnabled}
+					data-testid="mcp-enabled"
+					class="text-sm text-gray-700 dark:text-gray-300"
+				>
+					{t('admin.settings.mcpEnabled')}
+				</Toggle>
 			</div>
 			<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-0">
 				{t('admin.settings.mcpEnabledHint')}

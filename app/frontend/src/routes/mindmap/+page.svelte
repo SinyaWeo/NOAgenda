@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { appName } from '#lib/appName.svelte.js';
+	import { flowLabels } from '#lib/flow-labels.js';
+	import PageTitle from '#lib/components/PageTitle.svelte';
 	import { onMount } from 'svelte';
 	import { goto, snapshot } from '$app/navigation';
 	import {
@@ -122,7 +123,7 @@
 					onToggle: () => void toggle(n.id)
 				},
 				style:
-					'background:#3b82f6;color:#fff;border-radius:8px;padding:8px 14px;font-weight:600;border:none;font-size:12px;' +
+					'background:#2563eb;color:#fff;border-radius:8px;padding:8px 14px;font-weight:600;border:none;font-size:12px;' +
 					box
 			} satisfies ProjectFlowNode;
 		}
@@ -320,9 +321,7 @@
 	});
 </script>
 
-<svelte:head>
-	<title>{t('views.mindmap.pageTitle', { app: appName.current })}</title>
-</svelte:head>
+<PageTitle title={t('views.mindmap.title')} />
 
 <div class="flex flex-col h-full">
 	<div class="flex items-center gap-3 px-6 py-4 border-b border-gray-200 dark:border-gray-700">
@@ -339,13 +338,13 @@
 			{t('common.loading')}
 		</div>
 	{:else if error}
-		<div class="flex flex-1 items-center justify-center text-red-500">
+		<div class="flex flex-1 items-center justify-center text-red-700 dark:text-red-400">
 			{error}
 		</div>
 	{:else if nodes.length === 0}
 		<div class="flex flex-1 items-center justify-center flex-col gap-3 text-gray-500 dark:text-gray-400">
 			<p class="text-lg">{t('views.mindmap.noProjects')}</p>
-			<a href="/projects" class="text-primary-600 hover:underline text-sm">
+			<a href="/projects" class="text-primary-700 dark:text-primary-400 hover:underline text-sm">
 				{t('views.mindmap.createProject')}
 			</a>
 		</div>
@@ -355,6 +354,7 @@
 				bind:nodes
 				bind:edges
 				{nodeTypes}
+				ariaLabelConfig={flowLabels()}
 				fitView
 				fitViewOptions={{ padding: 0.1, maxZoom: 1 }}
 				minZoom={0.05}

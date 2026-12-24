@@ -12,8 +12,6 @@ export const messages: Record<keyof typeof en, Message> = {
 	'tasks.toast.duplicated': 'Úkol byl duplikován',
 	'tasks.toast.archived': 'Úkol byl archivován',
 	'tasks.toast.restored': 'Úkol byl obnoven',
-	'tasks.details.addLabel': 'Přidat štítek…',
-	'tasks.details.removeLabel': 'Odebrat štítek {title}',
 	'tasks.details.noLabelsYet': 'Zatím žádné štítky.',
 	'tasks.details.createLabels': 'Vytvořit štítky',
 	'tasks.detail.notFound': 'Úkol nebyl nalezen.',
@@ -231,5 +229,6 @@ export const messages: Record<keyof typeof en, Message> = {
 	'tasks.repeat.history.successRate': 'Splněno {rate} % položek checklistu',
 	'tasks.repeat.history.recent': 'Splněné položky checklistu v posledních cyklech',
 	'tasks.details.afterProjectDeadline': 'Po termínu projektu ({date})',
-	'tasks.repeat.untilProjectDeadline': 'Opakuje se do termínu projektu ({date})'
+	'tasks.repeat.untilProjectDeadline': 'Opakuje se do termínu projektu ({date})',
+	'tasks.relations.kind': 'Druh vazby'
 };

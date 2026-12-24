@@ -6,10 +6,6 @@
 	import ActivityLog from '#lib/components/ActivityLog.svelte';
 </script>
 
-<svelte:head>
-	<title>{t('activity.project.title')}</title>
-</svelte:head>
-
 <div class="max-w-3xl">
 	<PageHeader
 		title={t('activity.project.title')}

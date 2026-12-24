@@ -248,5 +248,8 @@ export const messages = {
 	'admin.sso.preset.help.authentik':
 		'Applications → Providers → Create an OAuth2/OpenID provider (confidential client, the redirect URI above), then an application that uses it. The issuer ends with the application’s slug.',
 	'admin.sso.preset.help.zitadel':
-		'Your project → New application → “Web”, authentication method “Code” with a client secret, and the redirect URI above.'
+		'Your project → New application → “Web”, authentication method “Code” with a client secret, and the redirect URI above.',
+	'admin.users.roleOf': 'Role of {username}',
+	'admin.users.col.actions': 'Actions',
+	'admin.users.inviteLink': 'Activation link'
 } as const;

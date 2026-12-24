@@ -140,5 +140,6 @@ export const messages: Record<keyof typeof en, Message> = {
 	'auth.sso.notLinkedHelp':
 		'Přihlaste se jednou heslem a pak tento účet propojte v nastavení účtu. Nebo se obraťte na správce.',
 	'auth.sso.backToLogin': 'Zpět na přihlášení',
-	'auth.sso.backToSettings': 'Zpět do nastavení'
+	'auth.sso.backToSettings': 'Zpět do nastavení',
+	'auth.showPassword': 'Zobrazit heslo'
 };

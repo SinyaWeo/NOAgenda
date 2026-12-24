@@ -121,5 +121,9 @@ export const messages = {
 	'layout.legal.privacy': 'Privacy',
 	'layout.legal.templateNoticeTitle': 'Template, not yet configured.',
 	'layout.legal.templateNotice':
-		'The operator has not set {nameVar} and {emailVar} when building this site, and this text has not been reviewed by a lawyer. Complete the bracketed parts and have it checked before accepting real users.'
+		'The operator has not set {nameVar} and {emailVar} when building this site, and this text has not been reviewed by a lawyer. Complete the bracketed parts and have it checked before accepting real users.',
+	'layout.closeMenu': 'Close menu',
+	'layout.toast.region': 'Messages',
+	'layout.search.nothing': 'Nothing found',
+	'layout.legal.nav': 'Legal pages'
 } as const;

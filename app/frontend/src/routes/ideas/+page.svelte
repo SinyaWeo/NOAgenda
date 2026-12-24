@@ -231,7 +231,7 @@
 	{#if doneIdeas.length}
 		<button
 			type="button"
-			class="mt-4 mb-2 text-sm text-primary-600 dark:text-primary-400 hover:underline"
+			class="mt-4 mb-2 text-sm text-primary-700 dark:text-primary-400 hover:underline"
 			aria-expanded={showDone}
 			onclick={() => (showDone = !showDone)}
 		>
@@ -301,7 +301,7 @@
 				{:else}
 					<p
 						class="whitespace-pre-wrap break-words m-0 {idea.done
-							? 'line-through text-gray-400 dark:text-gray-500'
+							? 'line-through text-gray-500 dark:text-gray-400'
 							: 'text-gray-900 dark:text-white'}"
 					>
 						{idea.text}

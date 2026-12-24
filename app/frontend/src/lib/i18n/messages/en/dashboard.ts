@@ -31,9 +31,6 @@ export const messages = {
 	'dashboard.overdue.title': 'Overdue',
 	'dashboard.upcomingTasks.title': 'Upcoming Tasks',
 	'dashboard.viewAll': 'View all',
-	'dashboard.recentProjects.title': 'Recent Projects',
-	'dashboard.recentProjects.empty': 'No projects yet. {link}.',
-	'dashboard.recentProjects.create': 'Create one',
 
 	'dashboard.upcoming.title': 'Upcoming Tasks'
 } as const;

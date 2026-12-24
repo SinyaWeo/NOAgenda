@@ -223,7 +223,7 @@
 							<li>Protokol aktivity u každé změny ukáže, který agent ji provedl</li>
 							<li>Správce může přístup agentů vypnout pro celý server</li>
 						</ul>
-						<pre><code># například v Claude Code
+						<pre tabindex="0" role="group" aria-label="Příkazy"><code># například v Claude Code
 claude mcp add --transport http noagenda \
   https://tasks.example.com/api/mcp \
   --header "Authorization: Bearer noa_..."</code></pre>
@@ -292,7 +292,7 @@ claude mcp add --transport http noagenda \
 							>Přečíst návod k nasazení</a
 						>
 					</div>
-					<pre><code># on your server
+					<pre tabindex="0" role="group" aria-label="Příkazy"><code># on your server
 cp docker/.env.production.example docker/.env.production
 $EDITOR docker/.env.production
 docker/deploy.sh</code></pre>

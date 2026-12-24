@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { flowLabels } from '#lib/flow-labels.js';
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { apiGetAuth, apiPatchAuth } from '#lib/api.js';
@@ -111,7 +112,7 @@
 			data: { label: n.name ?? n.title ?? t('views.mindmap.nodeFallback', { id: n.id }) },
 			style:
 				n.type === 'project'
-					? 'background:#3b82f6;color:#fff;border-radius:8px;padding:8px 14px;font-weight:600;border:none;' +
+					? 'background:#2563eb;color:#fff;border-radius:8px;padding:8px 14px;font-weight:600;border:none;' +
 						common
 					: 'background:#f3f4f6;color:#111;border-radius:6px;padding:6px 12px 14px;border:1px solid #d1d5db;' +
 						common
@@ -225,6 +226,7 @@
 			bind:nodes={mmNodes}
 			bind:edges={mmEdges}
 			{nodeTypes}
+			ariaLabelConfig={flowLabels()}
 			fitView
 			fitViewOptions={{ padding: 0.1 }}
 			minZoom={0.05}

@@ -81,12 +81,16 @@
 		<UsersGroupOutline class="w-12 h-12 mx-auto mb-3" />
 		<p>
 			{t('teams.empty.text')}
-			<a href="/teams/new" class="text-primary-600 hover:underline">{t('teams.empty.link')}</a>
+			<a href="/teams/new" class="text-primary-700 dark:text-primary-400 underline hover:no-underline">
+				{t('teams.empty.link')}
+			</a>
 		</p>
 		{#if isAdmin(currentUser)}
 			<p class="text-sm">
 				{t('teams.empty.adminHint')}
-				<a href="/admin/teams" class="text-primary-600 hover:underline">{t('teams.empty.adminLink')}</a>
+				<a href="/admin/teams" class="text-primary-700 dark:text-primary-400 underline hover:no-underline">
+					{t('teams.empty.adminLink')}
+				</a>
 			</p>
 		{/if}
 	</div>

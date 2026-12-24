@@ -32,7 +32,14 @@ Ports used on the host: 8443, 8088 (Caddy), 8126 (mail sink UI/API) and 9443 (mo
 - `state.mjs`, what the browser does by itself: typed text survives a lost connection, a theme change and an app update in
   another window; a late answer never lands on the next task; windows follow an account change; changes made offline survive
   an expired session (not another account), full storage and a refusal by the server; quick add keeps its labels offline
+- `a11y.mjs`, use without a mouse, with a screen reader and on a phone: axe-core finds nothing on any kind of page (both
+  themes, 1280 px in English and 360 px in Czech) and no page is wider than the screen; menus, dialogs, tabs, the phone
+  menu, inline editors and the board keep the keyboard focus; page titles, "nothing found" and late tasks are said in
+  words; errors stay until closed; one click on the theme button is enough
 - No Content-Security-Policy violations or uncaught script errors on any page
+
+`state.mjs` and `a11y.mjs` take test names (`node a11y.mjs byHand`) and share `common.mjs`, which also says how to run them
+against a local dev server.
 
 On failure, screenshots and `stack.log` are written to `e2e/artifacts/` (CI uploads them).
 This test creates users and data in a throwaway database; it never touches a real deployment.

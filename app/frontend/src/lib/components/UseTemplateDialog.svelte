@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { Alert, Button, Input, Label, Modal, Select } from 'flowbite-svelte';
+	import { Alert, Button, Input, Label, Select } from 'flowbite-svelte';
+	import Modal from '#lib/components/Modal.svelte';
 	import { apiGetAuth, apiPostAuth } from '#lib/api.js';
 	import { userTimeZone } from '#lib/auth.svelte.js';
 	import { dayKeyOf } from '#lib/calendar.js';

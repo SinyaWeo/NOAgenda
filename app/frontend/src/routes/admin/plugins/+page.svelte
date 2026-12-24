@@ -27,10 +27,6 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{t('plugins.admin.pageTitle')}</title>
-</svelte:head>
-
 <div class="max-w-3xl">
 	<PageHeader title={t('plugins.admin.title')} back={{ href: '/admin', label: t('admin.back') }} />
 	<p class="text-sm text-gray-600 dark:text-gray-300 mb-4">{t('plugins.admin.intro')}</p>

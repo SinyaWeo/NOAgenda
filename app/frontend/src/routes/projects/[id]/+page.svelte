@@ -1,4 +1,6 @@
 <script lang="ts">
+	import PageTitle from '#lib/components/PageTitle.svelte';
+	import { inRow } from '#lib/focus.js';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -288,6 +290,9 @@
 			);
 		}, 'views.toast.bucketSaveFailed');
 
+	/** Phones only: relations and subprojects are open. */
+	let showExtras = $state(false);
+
 	// Reloads when only the project id changes, not just on first mount.
 	const pageLoad = loadOnParamChange(() => page.params.id ?? '', loadProject);
 
@@ -348,6 +353,7 @@
 {:else if pageLoad.error}
 	<Alert color="red">{pageLoad.error}</Alert>
 {:else if project}
+	<PageTitle title={project.name ?? project.title ?? ''} />
 	<div>
 		<div class="mb-6">
 			{#if parents.length}
@@ -415,54 +421,72 @@
 			/>
 		{/if}
 
-		{#if relations.length || canEditRelations}
-			<div class="mb-6 max-w-2xl">
-				<RelationsEditor
-					nodeId={project.id}
-					{relations}
-					kinds={PROJECT_RELATION_KINDS}
-					search={async (q) => searchProjects(allProjects, q)}
-					labelOf={projectRelationLabel}
-					hrefOf={(id) => `/projects/${id}`}
-					fallbackOf={(id) => t('projects.relations.fallback', { id })}
-					texts={{
-						title: 'projects.relations.title',
-						empty: 'projects.relations.empty',
-						remove: 'projects.relations.remove',
-						selectPlaceholder: 'projects.relations.selectPlaceholder'
-					}}
-					canEdit={canEditRelations}
-					onAdd={addRelation}
-					onDelete={deleteRelation}
-				/>
-			</div>
-		{/if}
+		{#if relations.length || canEditRelations || subprojects.length || canWrite}
+			<!-- On phones the tasks come first: relations and subprojects open on demand. -->
+			<button
+				type="button"
+				class="sm:hidden mb-4 bg-transparent border-0 p-0 min-h-6 text-sm text-primary-700 dark:text-primary-400 underline cursor-pointer"
+				aria-expanded={showExtras}
+				aria-controls="project-extras"
+				onclick={() => (showExtras = !showExtras)}
+			>
+				{t(showExtras ? 'views.project.hideExtras' : 'views.project.showExtras', {
+					count: relations.length + subprojects.length
+				})}
+			</button>
+			<div id="project-extras" class={showExtras ? '' : 'max-sm:hidden'}>
+				{#if relations.length || canEditRelations}
+					<div class="mb-6 max-w-2xl">
+						<RelationsEditor
+							nodeId={project.id}
+							{relations}
+							kinds={PROJECT_RELATION_KINDS}
+							search={async (q) => searchProjects(allProjects, q)}
+							labelOf={projectRelationLabel}
+							hrefOf={(id) => `/projects/${id}`}
+							fallbackOf={(id) => t('projects.relations.fallback', { id })}
+							texts={{
+								title: 'projects.relations.title',
+								empty: 'projects.relations.empty',
+								remove: 'projects.relations.remove',
+								selectPlaceholder: 'projects.relations.selectPlaceholder'
+							}}
+							canEdit={canEditRelations}
+							onAdd={addRelation}
+							onDelete={deleteRelation}
+						/>
+					</div>
+				{/if}
 
-		{#if subprojects.length || canWrite}
-			<div class="flex flex-wrap items-center gap-2 mb-6 text-sm">
-				<span class="font-medium text-gray-700 dark:text-gray-300">{t('projects.sub.title')}:</span>
-				{#each subprojects as sub (sub.id)}
-					<a href="/projects/{sub.id}" class="text-primary-600 dark:text-primary-400 hover:underline">
-						{sub.name ?? sub.title}
-					</a>
-				{:else}
-					<span class="text-gray-500 dark:text-gray-400">{t('projects.sub.empty')}</span>
-				{/each}
-				{#if canWrite}
-					<Button href="/projects/new?parentId={project.id}" color="light" size="xs">
-						{t('projects.sub.new')}
-					</Button>
+				{#if subprojects.length || canWrite}
+					<div class="flex flex-wrap items-center gap-2 mb-6 text-sm">
+						<span class="font-medium text-gray-700 dark:text-gray-300">{t('projects.sub.title')}:</span>
+						{#each subprojects as sub (sub.id)}
+							<a href="/projects/{sub.id}" class="text-primary-700 dark:text-primary-400 hover:underline">
+								{sub.name ?? sub.title}
+							</a>
+						{:else}
+							<span class="text-gray-500 dark:text-gray-400">{t('projects.sub.empty')}</span>
+						{/each}
+						{#if canWrite}
+							<Button href="/projects/new?parentId={project.id}" color="light" size="xs">
+								{t('projects.sub.new')}
+							</Button>
+						{/if}
+					</div>
 				{/if}
 			</div>
 		{/if}
 
 		{#if !archived}
-			<form onsubmit={quickAdd} class="flex gap-2 mb-6 w-full md:w-1/2">
+			<form onsubmit={quickAdd} class="flex flex-wrap gap-2 mb-6 w-full md:w-1/2">
 				<Input
 					type="text"
 					bind:value={newTaskTitle}
 					placeholder={t('views.project.addPlaceholder')}
-					class="flex-1"
+					aria-label={t('views.project.addPlaceholder')}
+					maxlength={255}
+					class="basis-full sm:basis-0 sm:flex-1"
 				/>
 				<Button type="submit" disabled={addingTask || !newTaskTitle.trim()}>
 					{addingTask ? t('views.project.adding') : t('views.project.addTask')}
@@ -480,7 +504,13 @@
 		<div class="flex items-center gap-4 mb-4 flex-wrap">
 			<ButtonGroup class="max-w-full overflow-x-auto *:shrink-0 *:whitespace-nowrap *:ring-primary-700!">
 				{#each VIEWS as v (v.id)}
-					<Button size="sm" color={viewMode === v.id ? 'primary' : 'light'} onclick={() => setView(v.id)}>
+					<Button
+						size="sm"
+						color={viewMode === v.id ? 'primary' : 'light'}
+						aria-pressed={viewMode === v.id}
+						{@attach inRow(viewMode === v.id)}
+						onclick={() => setView(v.id)}
+					>
 						{t(v.label)}
 					</Button>
 				{/each}
@@ -499,13 +529,25 @@
 		{#if FILTERED_VIEWS.includes(viewMode)}
 			<div class="flex items-center gap-3 mb-4 flex-wrap">
 				<span class="text-sm font-medium text-gray-700 dark:text-gray-300">{t('views.project.filter')}</span>
-				<Select placeholder="" size="sm" bind:value={filterStatus} class="w-auto">
+				<Select
+					placeholder=""
+					size="sm"
+					bind:value={filterStatus}
+					class="w-auto"
+					aria-label={t('common.field.status')}
+				>
 					<option value="">{t('views.project.allStatuses')}</option>
 					<option value="open">{t('common.status.open')}</option>
 					<option value="in_progress">{t('common.status.in_progress')}</option>
 					<option value="done">{t('common.status.done')}</option>
 				</Select>
-				<Select placeholder="" size="sm" bind:value={filterPriority} class="w-auto">
+				<Select
+					placeholder=""
+					size="sm"
+					bind:value={filterPriority}
+					class="w-auto"
+					aria-label={t('common.field.priority')}
+				>
 					<option value="">{t('views.project.allPriorities')}</option>
 					{#each [1, 2, 3, 4, 5] as p (p)}
 						<option value={String(p)}>{t(`common.priority.${p}` as MessageKey)}</option>
@@ -570,7 +612,10 @@
 						{t('views.project.emptyArchived')}
 					{:else}
 						{t('views.project.emptyLead')}
-						<a href="/tasks/create?projectId={project.id}" class="text-primary-600 hover:underline">
+						<a
+							href="/tasks/create?projectId={project.id}"
+							class="text-primary-700 dark:text-primary-400 underline hover:no-underline"
+						>
 							{t('views.project.emptyLink')}
 						</a>.
 					{/if}
@@ -582,13 +627,13 @@
 			<Card class="p-0 overflow-hidden max-w-none">
 				{#each filteredTasks.slice(0, listLimit) as task, i (task.id)}
 					<div
-						class="flex items-center gap-2.5 px-4 py-3 {i < filteredTasks.length - 1
+						class="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-4 py-3 {i < filteredTasks.length - 1
 							? 'border-b border-gray-100 dark:border-gray-700'
 							: ''}"
 					>
 						<a
 							href="/tasks/{task.id}"
-							class="flex-1 truncate font-medium text-gray-800 dark:text-gray-200 hover:underline {task.status ===
+							class="basis-full sm:basis-0 sm:flex-1 truncate font-medium text-gray-800 dark:text-gray-200 hover:underline {task.status ===
 							'done'
 								? 'line-through text-gray-500 dark:text-gray-400'
 								: ''}"
@@ -602,10 +647,14 @@
 							{const overdue = $derived(isOverdue(task, userTimeZone()))}
 							<span
 								class="text-xs shrink-0 flex items-center gap-0.5 {overdue
-									? 'text-red-500'
+									? 'text-red-700 dark:text-red-400'
 									: 'text-gray-500 dark:text-gray-400'}"
 							>
-								{#if overdue}<ExclamationCircleOutline class="w-3.5 h-3.5 shrink-0" />{/if}
+								{#if overdue}<ExclamationCircleOutline class="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span
+										class="sr-only"
+									>
+										{t('tasks.details.overdue')}
+									</span>{/if}
 								{formatTaskDate(task.dueDate, task.dueHasTime)}
 							</span>
 						{/if}

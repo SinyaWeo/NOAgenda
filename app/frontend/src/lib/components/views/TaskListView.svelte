@@ -29,14 +29,14 @@
 
 {#each takeFromGroups(groups, limit) as group (group.projectId)}
 	<section class="mb-6">
-		<h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2 flex items-baseline gap-2">
+		<h2 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2 flex items-baseline gap-2">
 			{#if group.projectId != null}
 				<a href="/projects/{group.projectId}" class="hover:underline">{group.name}</a>
 			{:else}
 				{t('views.tasks.noProject')}
 			{/if}
 			<span class="text-xs font-normal text-gray-500 dark:text-gray-400">{sizes.get(group.projectId)}</span>
-		</h3>
+		</h2>
 		<div class="flex flex-col gap-2">
 			{#each group.tasks as task (task.id)}
 				{const due = $derived(task.dueDate ? new Date(task.dueDate) : null)}
@@ -71,16 +71,20 @@
 									{t('archive.marker')}
 								</span>{/if}
 						</div>
-						<div class="shrink-0 flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+						<div class="flex flex-wrap items-center justify-end gap-x-3 sm:gap-x-4 gap-y-1 min-w-0">
 							<span
-								class="text-xs flex items-center gap-0.5 w-28 {overdue
-									? 'text-red-500'
+								class="text-xs flex items-center gap-0.5 sm:w-28 {overdue
+									? 'text-red-700 dark:text-red-400'
 									: due !== null
 										? 'text-gray-600 dark:text-gray-300'
 										: 'text-gray-500 dark:text-gray-400'}"
 								title={t('common.field.dueDate')}
 							>
-								{#if overdue}<ExclamationCircleOutline class="w-3.5 h-3.5 shrink-0" />{/if}
+								{#if overdue}<ExclamationCircleOutline class="w-3.5 h-3.5 shrink-0" aria-hidden="true" /><span
+										class="sr-only"
+									>
+										{t('tasks.details.overdue')}
+									</span>{/if}
 								{due !== null ? formatTaskDate(task.dueDate, task.dueHasTime) : t('views.notSet')}
 								{#if pastDeadline}
 									<span class="inline-flex tone-yellow" title={pastDeadline}>
@@ -89,7 +93,7 @@
 									</span>
 								{/if}
 							</span>
-							<span class="text-xs w-16" data-priority={task.priority} title={t('common.field.priority')}>
+							<span class="text-xs sm:w-16" data-priority={task.priority} title={t('common.field.priority')}>
 								{task.priority && task.priority > 0
 									? t(`common.priority.${task.priority}` as MessageKey)
 									: '—'}

@@ -27,7 +27,7 @@
 	}
 </script>
 
-<div class="min-h-dvh flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
+<main class="min-h-dvh flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
 	<Card class="w-full max-w-md">
 		<div class="text-center mb-6">
 			<h1 class="text-2xl font-bold text-gray-900 dark:text-white">{appName.current}</h1>
@@ -48,7 +48,7 @@
 				</p>
 			</Alert>
 			<p class="text-sm text-center mt-4">
-				<a href="/user/login" class="text-primary-600 dark:text-primary-400 hover:underline">
+				<a href="/user/login" class="text-primary-700 dark:text-primary-400 hover:underline">
 					{t('auth.backToSignIn')}
 				</a>
 			</p>
@@ -56,7 +56,7 @@
 			<form onsubmit={handleRequest} class="flex flex-col gap-4">
 				<div>
 					<Label for="reset-email" class="mb-1">{t('auth.reset.emailLabel')}</Label>
-					<Input id="reset-email" type="email" bind:value={email} required />
+					<Input id="reset-email" type="email" autocomplete="email" bind:value={email} required />
 				</div>
 				<Button type="submit" disabled={loading} class="w-full">
 					{loading ? t('auth.reset.sending') : t('auth.reset.send')}
@@ -70,4 +70,4 @@
 			</p>
 		{/if}
 	</Card>
-</div>
+</main>

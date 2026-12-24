@@ -7,6 +7,33 @@ import type { Params } from './core';
  * current language; anything unknown is shown as the server sent it (never hidden).
  */
 const EXACT: Record<string, MessageKey> = {
+	'Too many failed attempts, try again later': 'errors.server.tooManyAttempts',
+	'A project can only be placed under a project': 'errors.server.projectUnderProject',
+	'User not found': 'errors.server.userNotFound',
+	'You cannot assign this task to that user': 'errors.server.cannotAssign',
+	'That user has no access to this task': 'errors.server.assigneeNoAccess',
+	'Only the creator can sort this task': 'errors.server.onlyCreatorSorts',
+	'Timed out': 'errors.server.timedOut',
+	'Redirects are not followed': 'errors.server.noRedirects',
+	'No webhook address is set': 'errors.server.noWebhookUrl',
+	'File not found on disk': 'errors.server.fileMissing',
+	'Invalid role': 'errors.server.invalidRole',
+	'Projects cannot be transferred to the user being deleted': 'errors.server.transferToDeleted',
+	'The request was cancelled meanwhile': 'errors.server.requestCancelled',
+	'The same change is still being saved': 'errors.server.stillSaving',
+	'Confirm that a database backup was done and verified': 'errors.server.confirmBackup',
+	"Confirm that other users' private ideas and quick notes move to the sole user":
+		'errors.server.confirmPrivateData',
+	'This plugin is not a notification channel': 'errors.server.notChannel',
+	'Invalid start date': 'errors.server.startDateInvalid',
+	'Range must be between 0 and 100 days': 'errors.server.rangeTooLong',
+	Interrupted: 'errors.server.interrupted',
+	'color must be a hex colour like #6366f1': 'errors.server.colorFormat',
+	'url must point to a public address': 'errors.server.urlInternal',
+	'Unknown plugin': 'errors.server.pluginUnavailable',
+	'Invalid file path': 'errors.server.fileMissing',
+	'taskId is required as a query parameter': 'errors.server.taskRequired',
+	'taskId query parameter is required': 'errors.server.taskRequired',
 	'Invalid credentials, or the account is temporarily locked': 'errors.server.invalidCredentials',
 	'Please verify your email address first': 'errors.server.emailNotVerified',
 	'The address cannot be changed while this server cannot send email': 'errors.server.emailChangeNeedsMail',
@@ -167,7 +194,44 @@ const EXACT: Record<string, MessageKey> = {
 	'This action is disabled on the demo': 'errors.server.demoDisabled'
 };
 
-/** class-validator messages: "<field> must be ...". The field name stays as the API calls it. */
+/** Fields of the API as the forms call them; any other keeps its API name. */
+const FIELDS: Record<string, MessageKey> = {
+	name: 'common.field.name',
+	title: 'common.field.title',
+	description: 'common.field.description',
+	status: 'common.field.status',
+	priority: 'common.field.priority',
+	dueDate: 'common.field.dueDate',
+	percentDone: 'common.field.progress',
+	email: 'common.field.email',
+	password: 'common.field.password',
+	username: 'common.field.username',
+	language: 'common.field.language',
+	theme: 'common.field.theme',
+	startDate: 'errors.field.startDate',
+	content: 'errors.field.comment',
+	text: 'errors.field.text',
+	url: 'errors.field.url',
+	timezone: 'errors.field.timezone',
+	code: 'errors.field.code',
+	newPassword: 'errors.field.newPassword',
+	oldPassword: 'errors.field.currentPassword',
+	reason: 'errors.field.reason',
+	author: 'errors.field.author',
+	appName: 'errors.field.appName',
+	inviteCode: 'errors.field.inviteCode',
+	search: 'errors.field.search',
+	repeatAfter: 'errors.field.repeatAfter',
+	repeatUntil: 'errors.field.repeatUntil',
+	repeatCount: 'errors.field.repeatCount'
+};
+
+function fieldLabel(name: string): string {
+	const key = Object.hasOwn(FIELDS, name) ? FIELDS[name] : undefined;
+	return key ? t(key) : name;
+}
+
+/** Messages with a value in them, first of all class-validator's "<field> must be ...". */
 const PATTERNS: [RegExp, (m: RegExpExecArray) => [MessageKey, Params]][] = [
 	[
 		/^Could not read the OpenID configuration of the issuer: (.+)$/,
@@ -191,33 +255,60 @@ const PATTERNS: [RegExp, (m: RegExpExecArray) => [MessageKey, Params]][] = [
 	],
 	[
 		/^(\w+) must be longer than or equal to (\d+) characters$/,
-		(m) => ['errors.validation.minLength', { field: m[1], n: m[2] }]
+		(m) => ['errors.validation.minLength', { field: fieldLabel(m[1]), n: m[2] }]
 	],
 	[
 		/^(\w+) must be shorter than or equal to (\d+) characters$/,
-		(m) => ['errors.validation.maxLength', { field: m[1], n: m[2] }]
+		(m) => ['errors.validation.maxLength', { field: fieldLabel(m[1]), n: m[2] }]
 	],
-	[/^(\w+) must be at most (\d+) bytes/, (m) => ['errors.validation.maxBytes', { field: m[1], n: m[2] }]],
-	[/^(\w+) must be an email$/, (m) => ['errors.validation.email', { field: m[1] }]],
-	[/^(\w+) should not be empty$/, (m) => ['errors.validation.notEmpty', { field: m[1] }]],
-	[/^(\w+) must be a string$/, (m) => ['errors.validation.string', { field: m[1] }]],
-	[/^(\w+) must be an integer number$/, (m) => ['errors.validation.integer', { field: m[1] }]],
-	[/^(\w+) must be a number/, (m) => ['errors.validation.number', { field: m[1] }]],
-	[/^(\w+) must not be less than (\d+)$/, (m) => ['errors.validation.min', { field: m[1], n: m[2] }]],
-	[/^(\w+) must not be greater than (\d+)$/, (m) => ['errors.validation.max', { field: m[1], n: m[2] }]],
-	[/^(\w+) must be a valid time zone/, (m) => ['errors.validation.timezone', { field: m[1] }]],
+	[
+		/^(\w+) must be at most (\d+) bytes/,
+		(m) => ['errors.validation.maxBytes', { field: fieldLabel(m[1]), n: m[2] }]
+	],
+	[/^(\w+) must be an email$/, (m) => ['errors.validation.email', { field: fieldLabel(m[1]) }]],
+	[/^(\w+) should not be empty$/, (m) => ['errors.validation.notEmpty', { field: fieldLabel(m[1]) }]],
+	[/^(\w+) must be a string$/, (m) => ['errors.validation.string', { field: fieldLabel(m[1]) }]],
+	[/^(\w+) must be an integer number$/, (m) => ['errors.validation.integer', { field: fieldLabel(m[1]) }]],
+	[/^(\w+) must be a number/, (m) => ['errors.validation.number', { field: fieldLabel(m[1]) }]],
+	[
+		/^(\w+) must not be less than (\d+)$/,
+		(m) => ['errors.validation.min', { field: fieldLabel(m[1]), n: m[2] }]
+	],
+	[
+		/^(\w+) must not be greater than (\d+)$/,
+		(m) => ['errors.validation.max', { field: fieldLabel(m[1]), n: m[2] }]
+	],
+	[/^(\w+) must be a valid time zone/, (m) => ['errors.validation.timezone', { field: fieldLabel(m[1]) }]],
 	[
 		/^(\w+) must be one of the following values: (.+)$/,
-		(m) => ['errors.validation.oneOf', { field: m[1], values: m[2] }]
+		(m) => ['errors.validation.oneOf', { field: fieldLabel(m[1]), values: m[2] }]
 	],
-	[/^(\w+) must be a valid ISO 8601 date string$/, (m) => ['errors.validation.date', { field: m[1] }]],
-	[/^property (\w+) should not exist$/, (m) => ['errors.validation.unknownField', { field: m[1] }]]
+	[
+		/^(\w+) must be a valid ISO 8601 date string$/,
+		(m) => ['errors.validation.date', { field: fieldLabel(m[1]) }]
+	],
+	[
+		/^(\w+) must not contain line breaks or invisible characters$/,
+		(m) => ['errors.validation.characters', { field: fieldLabel(m[1]) }]
+	],
+	[/^(\w+) must be text$/, (m) => ['errors.validation.string', { field: fieldLabel(m[1]) }]],
+	[/^(\w+) is too long$/, (m) => ['errors.validation.tooLong', { field: fieldLabel(m[1]) }]],
+	[/^(\w+) has an unknown value$/, (m) => ['errors.validation.unknownValue', { field: fieldLabel(m[1]) }]],
+	[/^(\S+) is not an allowed chat host$/, (m) => ['errors.server.hostNotAllowed', { host: m[1] }]],
+	[/^Fill in before switching it on: (.+)$/, (m) => ['errors.server.pluginFillIn', { fields: m[1] }]],
+	// What Node says when a webhook or chat address cannot be reached.
+	[/^getaddrinfo (?:ENOTFOUND|EAI_AGAIN) (\S+)$/, (m) => ['errors.server.hostNotFound', { host: m[1] }]],
+	[/^connect ECONNREFUSED/, () => ['errors.server.connectionRefused', {}]],
+	[
+		/^property (\w+) should not exist$/,
+		(m) => ['errors.validation.unknownField', { field: fieldLabel(m[1]) }]
+	]
 ];
 
 /** One server message (or several joined with ", ") in the current language. */
 export function localizeServerMessage(message: string): string {
 	const trimmed = message.trim();
-	const exact = EXACT[trimmed];
+	const exact = Object.hasOwn(EXACT, trimmed) ? EXACT[trimmed] : undefined;
 	if (exact) return t(exact);
 	for (const [re, make] of PATTERNS) {
 		const m = re.exec(trimmed);

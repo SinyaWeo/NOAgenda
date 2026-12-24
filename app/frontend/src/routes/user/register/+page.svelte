@@ -64,7 +64,7 @@
 	}
 </script>
 
-<div class="min-h-dvh flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
+<main class="min-h-dvh flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
 	<Card class="w-full max-w-md">
 		<div class="text-center mb-6">
 			<div class="flex justify-center mb-3"><Logo size={64} /></div>
@@ -82,7 +82,7 @@
 				<p class="text-sm mt-1">{t('auth.register.closedBody')}</p>
 			</Alert>
 			<p class="text-sm text-center mt-4">
-				<a href="/user/login" class="text-primary-600 dark:text-primary-400 hover:underline">
+				<a href="/user/login" class="text-primary-700 dark:text-primary-400 underline hover:no-underline">
 					{t('auth.goToSignIn')}
 				</a>
 			</p>
@@ -94,7 +94,7 @@
 				</p>
 			</Alert>
 			<p class="text-sm text-center mt-4">
-				<a href="/user/login" class="text-primary-600 dark:text-primary-400 hover:underline">
+				<a href="/user/login" class="text-primary-700 dark:text-primary-400 underline hover:no-underline">
 					{t('auth.goToSignIn')}
 				</a>
 			</p>
@@ -109,17 +109,18 @@
 				{/if}
 				<div>
 					<Label for="reg-username" class="mb-1">{t('common.field.username')}</Label>
-					<Input id="reg-username" type="text" bind:value={username} required />
+					<Input id="reg-username" type="text" autocomplete="username" bind:value={username} required />
 				</div>
 				<div>
 					<Label for="reg-email" class="mb-1">{t('common.field.email')}</Label>
-					<Input id="reg-email" type="email" bind:value={email} required />
+					<Input id="reg-email" type="email" autocomplete="email" bind:value={email} required />
 				</div>
 				<div>
 					<Label for="reg-password" class="mb-1">{t('common.field.password')}</Label>
 					<div class="flex gap-2">
 						<Input
 							id="reg-password"
+							autocomplete="new-password"
 							type={showPassword ? 'text' : 'password'}
 							bind:value={password}
 							required
@@ -129,6 +130,8 @@
 						<Button
 							type="button"
 							color="light"
+							aria-label={t('auth.showPassword')}
+							aria-pressed={showPassword}
 							onclick={() => (showPassword = !showPassword)}
 							class="shrink-0 px-3"
 						>
@@ -145,7 +148,7 @@
 							href="/terms"
 							target="_blank"
 							rel="noopener"
-							class="text-primary-600 dark:text-primary-400 hover:underline"
+							class="text-primary-700 dark:text-primary-400 underline hover:no-underline"
 						>
 							{t('auth.register.termsLink')}
 						</a>
@@ -154,7 +157,7 @@
 							href="/privacy"
 							target="_blank"
 							rel="noopener"
-							class="text-primary-600 dark:text-primary-400 hover:underline"
+							class="text-primary-700 dark:text-primary-400 underline hover:no-underline"
 						>
 							{t('auth.register.privacyLink')}
 						</a>.
@@ -167,11 +170,11 @@
 
 			<p class="text-sm text-center text-gray-500 dark:text-gray-400 mt-4">
 				{t('auth.register.haveAccount')}
-				<a href="/user/login" class="text-primary-600 dark:text-primary-400 hover:underline">
+				<a href="/user/login" class="text-primary-700 dark:text-primary-400 underline hover:no-underline">
 					{t('auth.signIn')}
 				</a>
 			</p>
 		{/if}
 		<LanguageSwitcher />
 	</Card>
-</div>
+</main>

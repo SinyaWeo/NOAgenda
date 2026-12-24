@@ -73,10 +73,6 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{t('admin.sso.pageTitle')}</title>
-</svelte:head>
-
 <div class="max-w-3xl space-y-4">
 	<PageHeader title={t('admin.sso.title')} back={{ href: '/admin', label: t('admin.back') }} />
 	<p class="text-sm text-gray-600 dark:text-gray-300 m-0">{t('admin.sso.intro')}</p>

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { Alert, Button, Label, Modal, Select } from 'flowbite-svelte';
+	import { Alert, Button, Label, Select } from 'flowbite-svelte';
+	import Modal from '#lib/components/Modal.svelte';
 	import { apiDeleteAuth, apiGetAuth } from '#lib/api.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t } from '#lib/i18n/index.js';

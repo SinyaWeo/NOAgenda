@@ -3,7 +3,7 @@
 	import { appName } from '#lib/appName.svelte.js';
 	import { pendingApprovals, refreshPendingApprovals } from '#lib/approvals.svelte.js';
 	import Logo from '#lib/components/Logo.svelte';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import {
 		HomeOutline,
@@ -23,6 +23,7 @@
 		InfoCircleOutline,
 		ChevronRightOutline,
 		ChevronLeftOutline,
+		CloseOutline,
 		CogOutline,
 		InboxOutline,
 		InboxSolid,
@@ -108,6 +109,21 @@
 		return currentPath.startsWith(item.href);
 	}
 
+	let nav: HTMLElement | undefined = $state();
+
+	/** Close the phone menu without going anywhere: back to the button that opened it. */
+	async function closeDrawer() {
+		mobileOpen = false;
+		await tick(); // the page behind it takes the focus again only now
+		document
+			.querySelector<HTMLElement>('[aria-controls="main-nav"][aria-expanded="false"]:not(#main-nav *)')
+			?.focus();
+	}
+
+	$effect(() => {
+		if (isMobile && mobileOpen) nav?.querySelector<HTMLElement>('[data-drawer-close]')?.focus();
+	});
+
 	function toggleSidebar() {
 		collapsed = !collapsed;
 		try {
@@ -120,7 +136,13 @@
 	{const active = $derived(isActive(item))}
 	{const Icon = $derived(active && item.activeIcon ? item.activeIcon : item.icon)}
 	<li>
-		<a href={item.href} class={['nav-link', { active }]}>
+		<a
+			href={item.href}
+			class={['nav-link', { active }]}
+			aria-current={active ? 'page' : undefined}
+			title={compact ? t(item.label) : undefined}
+			aria-label={compact ? t(item.label) : undefined}
+		>
 			<span class="nav-icon">
 				{#if Icon}
 					<Icon class="w-5 h-5" />
@@ -160,7 +182,9 @@
 
 {#snippet sectionTitle(title: string)}
 	{#if !compact}
-		<li class="px-3 mt-4 mb-1 text-xs text-slate-400 uppercase tracking-wider select-none">
+		<li
+			class="px-3 mt-4 mb-1 text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider select-none"
+		>
 			{title}
 		</li>
 	{/if}
@@ -168,9 +192,17 @@
 
 <!-- Dim the page behind the mobile drawer; clicking it closes the drawer -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="mobile-backdrop {mobileOpen ? 'open' : ''}" onclick={() => (mobileOpen = false)}></div>
+<div class="mobile-backdrop {mobileOpen ? 'open' : ''}" onclick={closeDrawer}></div>
+
+<svelte:window
+	onkeydown={(e) => {
+		if (e.key === 'Escape' && isMobile && mobileOpen) void closeDrawer();
+	}}
+/>
 
 <nav
+	bind:this={nav}
+	inert={isMobile && !mobileOpen}
 	aria-label={t('layout.nav.main')}
 	id="main-nav"
 	class="sidebar-nav {compact ? 'sidebar-collapsed' : 'sidebar-expanded'} {mobileOpen ? 'mobile-open' : ''}"
@@ -190,13 +222,22 @@
 			aria-label={compact ? t('layout.nav.expand') : t('layout.nav.collapse')}
 			aria-expanded={!compact}
 			aria-controls="main-nav"
-			class="hidden md:flex bg-transparent border-0 text-slate-400 cursor-pointer p-1 rounded opacity-70 hover:bg-white/10 hover:opacity-100 items-center"
+			class="hidden md:flex bg-transparent border-0 text-slate-500 dark:text-slate-400 cursor-pointer p-1 rounded hover:bg-black/5 dark:hover:bg-white/10 items-center"
 		>
 			{#if compact}
 				<ChevronRightOutline class="w-5 h-5" />
 			{:else}
 				<ChevronLeftOutline class="w-5 h-5" />
 			{/if}
+		</button>
+		<button
+			type="button"
+			data-drawer-close
+			onclick={closeDrawer}
+			aria-label={t('layout.closeMenu')}
+			class="md:hidden bg-transparent border-0 text-slate-500 dark:text-slate-400 cursor-pointer p-2 rounded hover:bg-black/5 dark:hover:bg-white/10 flex items-center"
+		>
+			<CloseOutline class="w-5 h-5" />
 		</button>
 	</div>
 

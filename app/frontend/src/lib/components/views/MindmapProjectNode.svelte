@@ -5,6 +5,13 @@
 
 	/** A project on the map of all projects: its name and a button that shows or hides its tasks. */
 	let { data }: NodeProps<ProjectFlowNode> = $props();
+	const caption = $derived(
+		data.busy
+			? t('views.mindmap.loadingTasks')
+			: data.open && data.shown < data.total
+				? t('views.mindmap.someTasks', { shown: data.shown, total: data.total })
+				: t('views.mindmap.tasks', { count: data.total })
+	);
 </script>
 
 <Handle type="target" position={Position.Top} isConnectable={false} />
@@ -15,18 +22,14 @@
 		type="button"
 		class="nodrag mt-1 rounded px-1.5 py-0.5 text-xs font-medium hover:bg-white/20 cursor-pointer"
 		aria-expanded={data.open}
-		aria-label={t(data.open ? 'views.mindmap.hideTasks' : 'views.mindmap.showTasks', { project: data.label })}
+		aria-label="{caption}: {t(data.open ? 'views.mindmap.hideTasks' : 'views.mindmap.showTasks', {
+			project: data.label
+		})}"
 		disabled={data.busy}
 		onclick={data.onToggle}
 	>
-		{#if data.busy}
-			{t('views.mindmap.loadingTasks')}
-		{:else}
-			{data.open ? '▾' : '▸'}
-			{data.open && data.shown < data.total
-				? t('views.mindmap.someTasks', { shown: data.shown, total: data.total })
-				: t('views.mindmap.tasks', { count: data.total })}
-		{/if}
+		{#if !data.busy}<span aria-hidden="true">{data.open ? '▾' : '▸'}</span>{/if}
+		{caption}
 	</button>
 {/if}
 <Handle type="source" position={Position.Bottom} isConnectable={false} />

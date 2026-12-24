@@ -34,9 +34,6 @@ export const messages: Record<keyof typeof en, Message> = {
 	'dashboard.overdue.title': 'Po termínu',
 	'dashboard.upcomingTasks.title': 'Nadcházející úkoly',
 	'dashboard.viewAll': 'Zobrazit vše',
-	'dashboard.recentProjects.title': 'Nedávné projekty',
-	'dashboard.recentProjects.empty': 'Zatím žádné projekty. {link}.',
-	'dashboard.recentProjects.create': 'Vytvořit projekt',
 
 	'dashboard.upcoming.title': 'Nadcházející úkoly'
 };

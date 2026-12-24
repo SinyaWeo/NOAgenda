@@ -34,7 +34,6 @@ export const messages: Record<keyof typeof en, Message> = {
 		other: '{count} změn provedených offline ještě nebylo odesláno. Odhlášením se smažou.'
 	},
 	'offline.logoutAnyway': 'Přesto odhlásit',
-	'offline.waiting': 'Čeká na odeslání',
 	'offline.storageFull': 'Jste offline a prohlížeč nemá místo, kam změnu uložit. Nic se neuložilo.',
 	'offline.stuck': {
 		one: 'Čeká {count} změna: server ji zatím nemohl uložit. Zkouší se to znovu samo.',

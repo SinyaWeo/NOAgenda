@@ -84,9 +84,9 @@
 
 <div class="max-w-md border-2 border-red-200 dark:border-red-900 rounded-lg p-5">
 	<div class="flex items-start gap-3 mb-5">
-		<ExclamationCircleOutline class="w-6 h-6 text-red-600 shrink-0 mt-0.5" />
+		<ExclamationCircleOutline class="w-6 h-6 text-red-700 dark:text-red-400 shrink-0 mt-0.5" />
 		<div>
-			<p class="font-bold text-red-600 m-0">
+			<p class="font-bold text-red-700 dark:text-red-400 m-0">
 				{t('settings.deletion.warning')}
 			</p>
 			<p class="text-sm text-gray-500 dark:text-gray-400 mt-1 m-0">

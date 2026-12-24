@@ -45,7 +45,7 @@
 	}
 </script>
 
-<div class="min-h-dvh flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
+<main class="min-h-dvh flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
 	<Card class="w-full max-w-md">
 		<div class="text-center mb-6">
 			<div class="flex justify-center mb-3"><Logo size={64} /></div>
@@ -71,6 +71,7 @@
 					<div class="flex gap-2">
 						<Input
 							id="new-password"
+							autocomplete="new-password"
 							type={showPassword ? 'text' : 'password'}
 							bind:value={password}
 							required
@@ -80,6 +81,8 @@
 						<Button
 							type="button"
 							color="light"
+							aria-label={t('auth.showPassword')}
+							aria-pressed={showPassword}
 							onclick={() => (showPassword = !showPassword)}
 							class="shrink-0 px-3"
 						>
@@ -89,7 +92,14 @@
 				</div>
 				<div>
 					<Label for="confirm-password" class="mb-1">{t('auth.newPassword.confirm')}</Label>
-					<Input id="confirm-password" type="password" bind:value={confirmPassword} required minlength={8} />
+					<Input
+						id="confirm-password"
+						type="password"
+						autocomplete="new-password"
+						bind:value={confirmPassword}
+						required
+						minlength={8}
+					/>
 				</div>
 				<Button type="submit" disabled={loading} class="w-full">
 					{#if invite}
@@ -101,4 +111,4 @@
 			</form>
 		{/if}
 	</Card>
-</div>
+</main>

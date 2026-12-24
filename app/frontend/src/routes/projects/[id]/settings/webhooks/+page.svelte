@@ -63,6 +63,7 @@
 		<Input
 			type="url"
 			bind:value={newUrl}
+			aria-label={t('settings.webhooks.url')}
 			placeholder="https://your-url.example.com/hook"
 			required
 			class="flex-1"

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
@@ -76,6 +77,18 @@
 	function setTab(tab: Tab) {
 		activeTab = tab;
 		goto(`?tab=${tab}`, { replace: true, reset: false });
+	}
+
+	/** Left/Right (and Home/End) go through the tabs, as in any tab list. */
+	async function onTabKey(e: KeyboardEvent) {
+		const at = VALID_TABS.indexOf(activeTab);
+		const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: VALID_TABS.length - 1 }[e.key];
+		if (to === undefined) return;
+		e.preventDefault();
+		const tab = VALID_TABS[(to + VALID_TABS.length) % VALID_TABS.length];
+		setTab(tab);
+		await tick();
+		document.getElementById(`task-tab-${tab}`)?.focus();
 	}
 
 	/** Whether the user may publish the task by a public link (its owner, while links are on). */
@@ -439,12 +452,17 @@
 		>
 			{#each [{ id: 'details', label: 'tasks.tab.details' }, { id: 'activity', label: 'tasks.tab.activity' }] as tab (tab.id)}
 				<button
+					type="button"
 					role="tab"
+					id="task-tab-{tab.id}"
 					aria-selected={activeTab === tab.id}
+					aria-controls="task-panel"
+					tabindex={activeTab === tab.id ? 0 : -1}
+					onkeydown={onTabKey}
 					onclick={() => setTab(tab.id as Tab)}
 					class="px-4 py-2 text-sm font-medium border-b-2 transition-colors shrink-0 whitespace-nowrap {activeTab ===
 					tab.id
-						? 'border-primary-600 text-primary-600 dark:text-primary-400 dark:border-primary-400'
+						? 'border-primary-600 text-primary-700 dark:text-primary-400 dark:border-primary-400'
 						: 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}"
 				>
 					{t(tab.label as MessageKey)}
@@ -454,54 +472,56 @@
 
 		<!-- An archived task is read-only: a disabled fieldset turns off every control inside (links still work). -->
 		<fieldset disabled={readOnly} class="min-w-0" data-testid="task-body">
-			{#if activeTab === 'details'}
-				<TaskDetailsTab
-					{task}
-					{taskLabels}
-					{allLabels}
-					{assignees}
-					{assignable}
-					onAssign={assignTo}
-					onAddLabel={addLabel}
-					onRemoveLabel={removeLabel}
-					onStatus={updateStatus}
-					onPercentDone={updatePercentDone}
-					onDefer={deferDueDate}
-					onUpdate={updateTask}
-					{subtasks}
-					{relations}
-					onAddSubtask={addSubtask}
-					onAddRelation={addRelation}
-					onDeleteRelation={deleteRelation}
-					{reminders}
-					onAddReminder={addReminder}
-					onDeleteReminder={deleteReminder}
-					{attachments}
-					onDownload={downloadAttachment}
-					onUpload={uploadAttachment}
-					onDeleteAttachment={deleteAttachment}
-				/>
-				<TaskComments
-					taskId={task.id}
-					{comments}
-					currentUserId={authSession.user?.id}
-					onPostComment={postComment}
-					onDeleteComment={deleteComment}
-				/>
-			{:else}
-				<TaskActivityTab
-					taskId={task.id}
-					activityVersion={[
-						task.updatedAt,
-						comments.length,
-						attachments.length,
-						taskLabels.length,
-						relations.length,
-						assignees.length
-					].join('-')}
-					onRestored={(restored) => (task = restored)}
-				/>
-			{/if}
+			<div id="task-panel" role="tabpanel" aria-labelledby="task-tab-{activeTab}">
+				{#if activeTab === 'details'}
+					<TaskDetailsTab
+						{task}
+						{taskLabels}
+						{allLabels}
+						{assignees}
+						{assignable}
+						onAssign={assignTo}
+						onAddLabel={addLabel}
+						onRemoveLabel={removeLabel}
+						onStatus={updateStatus}
+						onPercentDone={updatePercentDone}
+						onDefer={deferDueDate}
+						onUpdate={updateTask}
+						{subtasks}
+						{relations}
+						onAddSubtask={addSubtask}
+						onAddRelation={addRelation}
+						onDeleteRelation={deleteRelation}
+						{reminders}
+						onAddReminder={addReminder}
+						onDeleteReminder={deleteReminder}
+						{attachments}
+						onDownload={downloadAttachment}
+						onUpload={uploadAttachment}
+						onDeleteAttachment={deleteAttachment}
+					/>
+					<TaskComments
+						taskId={task.id}
+						{comments}
+						currentUserId={authSession.user?.id}
+						onPostComment={postComment}
+						onDeleteComment={deleteComment}
+					/>
+				{:else}
+					<TaskActivityTab
+						taskId={task.id}
+						activityVersion={[
+							task.updatedAt,
+							comments.length,
+							attachments.length,
+							taskLabels.length,
+							relations.length,
+							assignees.length
+						].join('-')}
+						onRestored={(restored) => (task = restored)}
+					/>
+				{/if}
+			</div>
 		</fieldset>
 	</div>
 {:else}

@@ -105,7 +105,10 @@ export const messages = {
 	'settings.import.submit': 'Import',
 	'settings.import.importing': 'Importing…',
 	'settings.import.failed': 'The import failed',
-	'settings.import.done': 'Imported {tasks} tasks into “{name}”.',
+	'settings.import.done': {
+		one: 'Imported {count} task into “{name}”.',
+		other: 'Imported {count} tasks into “{name}”.'
+	},
 	'settings.import.open': 'Open the project',
 	'settings.import.detected': 'The file is a {source} export, so it was imported as one.',
 	'settings.import.encoding':

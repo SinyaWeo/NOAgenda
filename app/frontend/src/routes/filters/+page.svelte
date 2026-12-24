@@ -110,6 +110,8 @@
 				type="text"
 				bind:value={newName}
 				placeholder={t('filters.name')}
+				aria-label={t('filters.name')}
+				maxlength={255}
 				required
 				class="flex-1 min-w-36"
 			/>
@@ -117,6 +119,7 @@
 				type="text"
 				bind:value={newDescription}
 				placeholder={t('filters.descriptionOptional')}
+				aria-label={t('filters.descriptionOptional')}
 				class="flex-1 min-w-36"
 			/>
 		</div>
@@ -150,8 +153,20 @@
 						class="flex flex-col gap-3 flex-1"
 					>
 						<div class="flex gap-2 flex-wrap">
-							<Input type="text" bind:value={editName} required class="flex-1 min-w-36" />
-							<Input type="text" bind:value={editDescription} class="flex-1 min-w-36" />
+							<Input
+								type="text"
+								bind:value={editName}
+								aria-label={t('filters.name')}
+								maxlength={255}
+								required
+								class="flex-1 min-w-36"
+							/>
+							<Input
+								type="text"
+								bind:value={editDescription}
+								aria-label={t('filters.descriptionOptional')}
+								class="flex-1 min-w-36"
+							/>
 						</div>
 						<CriteriaEditor bind:criteria={editCriteria} projects={projectOptions} idPrefix="edit-crit" />
 						<div class="flex gap-2">

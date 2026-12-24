@@ -183,7 +183,7 @@ ok('a subtask can be added from the UI and stays visible under its task after re
 
 const notePath = path.join(tmp, 'note.txt');
 fs.writeFileSync(notePath, 'attachment from the browser');
-await page.click('button[aria-label="Edit attachments"]'); // attachments sit in the Details tab's side column
+await page.click('button[aria-label$="Edit attachments"]'); // attachments sit in the Details tab's side column
 await page.setInputFiles('input[type=file]', notePath);
 await page.waitForSelector('a:has-text("note.txt")');
 const [dl] = await Promise.all([page.waitForEvent('download'), page.click('a:has-text("note.txt")')]);
@@ -257,7 +257,7 @@ const keepTask = async (s) => {
 await keepTask(`Inbox two ${run}`);
 ok('"Keep as a personal task" takes a task out of the Inbox', !(await text()).includes(`Inbox two ${run}`));
 ok('...and the toast says where it went', (await text()).includes('you will find it under Tasks'));
-await page.locator('[role=alert] button:visible', { hasText: 'Undo' }).click();
+await page.locator('.toast-stack button:visible', { hasText: 'Undo' }).click();
 await page.waitForSelector(`a:has-text("Inbox two ${run}")`);
 ok('Undo puts it back in the Inbox', (await text()).includes(`Inbox two ${run}`));
 await keepTask(`Inbox two ${run}`);
@@ -291,7 +291,7 @@ const api = (p, apiPath, method = 'GET', body) =>
   }, [apiPath, method, body]);
 // The value button of a row in the task page's side panel ("Status", "Due Date", "Repeats", "Project").
 const field = (p, label) => p.locator('dl > div').filter({ has: p.locator('dt', { hasText: new RegExp(`^${label}$`) }) }).getByRole('button').first();
-const toast = (p, s) => p.waitForFunction((s) => [...document.querySelectorAll('[role=alert]')].some((e) => e.textContent.includes(s)), s);
+const toast = (p, s) => p.waitForFunction((s) => document.querySelector('.toast-stack')?.textContent.includes(s), s);
 const DAY = 86400000;
 
 // Repeating task: a daily task marked done reopens with the next due date and counts the completed cycle.
@@ -328,7 +328,7 @@ ok('...and the completed cycle shows in its history', /completed cycles/i.test(a
 await page.goto(`${BASE}/projects/${projectId}?view=kanban`);
 const card = page.getByRole('listitem').filter({ hasText: 'Daily standup' });
 await card.getByRole('button', { name: 'Move to bucket' }).click();
-await card.getByRole('button', { name: 'In progress', exact: true }).click();
+await card.getByRole('menuitemradio', { name: 'In progress', exact: true }).click();
 const inColumn = (col) => page.getByRole('group', { name: col }).getByRole('link', { name: 'Daily standup' });
 await inColumn('In progress').waitFor();
 await page.reload();
@@ -435,7 +435,7 @@ await page.locator('input[placeholder="Search projects"]:visible').fill('UI Proj
 await page.locator('button:visible', { hasText: 'UI Project' }).first().click();
 await ideaCard.locator('a', { hasText: 'UI Project' }).waitFor();
 ok('"Move to project" files the idea under the project', (await text()).includes('Idea moved to UI Project'));
-await page.locator('[role=alert] button:visible', { hasText: 'Undo' }).click();
+await page.locator('.toast-stack button:visible', { hasText: 'Undo' }).click();
 await ideaCard.locator('a', { hasText: 'UI Project' }).waitFor({ state: 'detached' });
 ok('...and Undo takes it out again', (await api(page, `/ideas?projectId=${projectId}`)).body.every((i) => i.id !== cardIdea.id));
 await ideaCard.locator('button[aria-label="More actions"]').click();
@@ -842,7 +842,7 @@ await page.waitForSelector('nav[aria-label="Main"]');
 await page.keyboard.press('Tab');
 const first = await page.evaluate(() => document.activeElement?.textContent?.trim());
 ok('first Tab stop is the "Skip to content" link', first === 'Skip to content', first);
-ok('icon buttons have accessible names', (await page.locator('button[aria-label="Account menu"]').count()) === 1 && (await page.locator('button[aria-label="Toggle light/dark theme"]').count()) === 1 && (await page.locator('input[aria-label="Search tasks and projects"]').count()) === 1);
+ok('icon buttons have accessible names', (await page.locator('button[aria-label^="Account menu"]').count()) === 1 && (await page.locator('button[aria-label="Toggle light/dark theme"]').count()) === 1 && (await page.locator('input[aria-label="Search tasks and projects"]').count()) === 1);
 ok('browser tab title is page-specific', (await page.title()) === 'Dashboard · NOAgenda', await page.title());
 
 // ---------- 404 for a signed-in user
@@ -1122,7 +1122,7 @@ const touchTask = (await api(page, '/tasks', 'POST', { title: `Touch card ${run}
 await tp.goto(BASE + '/tasks?view=kanban');
 const touchCard = tp.getByRole('listitem').filter({ hasText: `Touch card ${run}` });
 await touchCard.getByRole('button', { name: 'Change status' }).tap();
-await touchCard.getByRole('button', { name: 'In progress', exact: true }).tap();
+await touchCard.getByRole('menuitemradio', { name: 'In progress', exact: true }).tap();
 await tp.getByRole('group', { name: 'In progress' }).getByRole('link', { name: `Touch card ${run}` }).waitFor();
 ok('touch: a status board card moves with its menu', (await api(tp, `/tasks/${touchTask.id}`)).body.status === 'in_progress');
 await tp.goto(`${BASE}/projects/${projectId}?view=calendar`);
@@ -1187,9 +1187,9 @@ await rp.getByTestId('channel-chat-webhook-suspended').waitFor({ state: 'detache
 ok('a stopped channel says so and is switched on again', (await api(rp, '/user/plugins')).body.find((x) => x.key === 'chat-webhook').enabled === true);
 // Signing out without a connection counts: opening the app online again does not bring the session back.
 await rp.goto(BASE + '/dashboard');
-await rp.waitForSelector('button[aria-label="Account menu"]');
+await rp.waitForSelector('button[aria-label^="Account menu"]');
 await resetCtx.setOffline(true);
-await rp.click('button[aria-label="Account menu"]');
+await rp.click('button[aria-label^="Account menu"]');
 await rp.click('text=Logout');
 await rp.waitForURL(/\/user\/login/);
 await rp.close();
@@ -1204,8 +1204,8 @@ await resetCtx.close();
 
 // ---------- logout
 await page.goto(BASE + '/dashboard');
-await page.waitForSelector('button[aria-label="Account menu"]');
-await page.click('button[aria-label="Account menu"]');
+await page.waitForSelector('button[aria-label^="Account menu"]');
+await page.click('button[aria-label^="Account menu"]');
 await page.click('text=Logout');
 await page.waitForURL(/\/user\/login/);
 ok('logout lands on a clean sign-in page (no redirect memory)', !page.url().includes('redirect='), page.url());

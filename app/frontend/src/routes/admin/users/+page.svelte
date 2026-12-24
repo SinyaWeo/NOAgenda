@@ -162,10 +162,6 @@
 	]);
 </script>
 
-<svelte:head>
-	<title>{t('admin.users.pageTitle')}</title>
-</svelte:head>
-
 <div class="max-w-6xl mx-auto">
 	<PageHeader title={t('admin.users.title')} back={{ href: '/admin', label: t('admin.back') }}>
 		{#snippet actions()}
@@ -187,14 +183,14 @@
 			<TableHeadCell>{t('common.field.email')}</TableHeadCell>
 			<TableHeadCell>{t('admin.users.col.role')}</TableHeadCell>
 			<TableHeadCell>{t('admin.users.col.joined')}</TableHeadCell>
-			<TableHeadCell></TableHeadCell>
+			<TableHeadCell><span class="sr-only">{t('admin.users.col.actions')}</span></TableHeadCell>
 		</TableHead>
 		<TableBody>
 			{#each users as u (u.id)}
 				<TableBodyRow>
 					<TableBodyCell>
 						<span class="font-medium">{u.username}</span>
-						{#if u.name}<span class="text-gray-500 dark:text-gray-400 ml-1">({u.name})</span>{/if}
+						{#if u.name}<span class="text-gray-500 dark:text-gray-300 ml-1">({u.name})</span>{/if}
 					</TableBodyCell>
 					<TableBodyCell>{u.email}</TableBodyCell>
 					<TableBodyCell>
@@ -223,6 +219,7 @@
 								<Select
 									size="sm"
 									class="w-28"
+									aria-label={t('admin.users.roleOf', { username: u.username ?? '' })}
 									items={roleOptions}
 									placeholder={t('admin.users.choose')}
 									value={u.role}

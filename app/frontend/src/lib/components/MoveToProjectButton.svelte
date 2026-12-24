@@ -22,14 +22,17 @@
 	} = $props();
 </script>
 
-<button
-	type="button"
+<ProjectPickerMenu
 	{id}
-	class="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-primary-700 hover:bg-gray-100 dark:text-primary-400 dark:hover:bg-gray-700"
+	{projects}
+	bind:isOpen
+	{onpick}
+	label={t('inbox.moveTo')}
 	title={hint ?? t('inbox.moveHint')}
-	aria-label={t('inbox.moveTo')}
+	buttonClass="shrink-0 inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-primary-700 hover:bg-gray-100 dark:text-primary-400 dark:hover:bg-gray-700"
 >
-	<FolderArrowRightOutline class="w-4 h-4" />
-	<span class="hidden sm:inline">{t('inbox.moveTo')}</span>
-</button>
-<ProjectPickerMenu {projects} triggeredBy="#{id}" bind:isOpen {onpick} />
+	{#snippet button()}
+		<FolderArrowRightOutline class="w-4 h-4" />
+		<span class="hidden sm:inline">{t('inbox.moveTo')}</span>
+	{/snippet}
+</ProjectPickerMenu>

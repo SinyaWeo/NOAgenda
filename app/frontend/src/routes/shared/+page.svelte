@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageTitle from '#lib/components/PageTitle.svelte';
 	import { onMount } from 'svelte';
 	import { Card } from 'flowbite-svelte';
 	import Logo from '#lib/components/Logo.svelte';
@@ -50,12 +51,10 @@
 </script>
 
 <svelte:head>
-	<title
-		>{root ? t('layout.titleWithApp', { title: root.title, app: appName.current }) : appName.current}</title
-	>
 	<meta name="robots" content="noindex, nofollow" />
 	<meta name="referrer" content="no-referrer" />
 </svelte:head>
+{#if root}<PageTitle title={root.title} />{/if}
 
 {#snippet meta(n: SharedTreeNode)}
 	{#if n.status}
@@ -123,7 +122,7 @@
 	</ul>
 {/snippet}
 
-<div class="min-h-dvh bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
+<main class="min-h-dvh bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
 	<div class="max-w-3xl mx-auto px-4 py-6 sm:py-10">
 		<header class="flex items-center gap-2 mb-6">
 			<Logo size={28} />
@@ -135,7 +134,7 @@
 			<p class="text-gray-500 dark:text-gray-400">{t('common.loading')}</p>
 		{:else if failed || !root || !view}
 			<Card class="max-w-none text-center" data-testid="shared-not-found">
-				<p class="m-0 text-gray-600 dark:text-gray-300">{t('share.page.notFound')}</p>
+				<h1 class="m-0 text-base font-normal text-gray-600 dark:text-gray-300">{t('share.page.notFound')}</h1>
 			</Card>
 		{:else}
 			<Card class="max-w-none mb-4" data-testid="shared-root">
@@ -178,4 +177,4 @@
 			<LanguageSwitcher />
 		</footer>
 	</div>
-</div>
+</main>

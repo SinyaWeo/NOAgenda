@@ -91,6 +91,8 @@
 			type="text"
 			bind:value={newTitle}
 			placeholder={t('labels.newPlaceholder')}
+			aria-label={t('labels.newPlaceholder')}
+			maxlength={100}
 			required
 			class="flex-1 min-w-36"
 		/>
@@ -99,6 +101,7 @@
 			bind:value={newColor}
 			class="w-9 h-9 p-0.5 border border-gray-300 dark:border-gray-600 rounded cursor-pointer bg-white dark:bg-gray-700"
 			title={t('labels.pickColor')}
+			aria-label={t('labels.pickColor')}
 		/>
 		<Button type="submit" disabled={creating}>{creating ? t('labels.adding') : t('labels.add')}</Button>
 	</form>

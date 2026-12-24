@@ -27,10 +27,6 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{t('plugins.channels.pageTitle')}</title>
-</svelte:head>
-
 <PageHeader
 	title={t('plugins.channels.title')}
 	back={{ href: '/user/settings', label: t('settings.back') }}

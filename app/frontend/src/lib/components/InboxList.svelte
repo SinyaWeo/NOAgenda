@@ -2,7 +2,8 @@
 	import ChecklistCount from '#lib/components/task/ChecklistCount.svelte';
 	import MoveToProjectButton from '#lib/components/MoveToProjectButton.svelte';
 	import { onMount } from 'svelte';
-	import { Dropdown, DropdownItem } from 'flowbite-svelte';
+	import Menu from '#lib/components/Menu.svelte';
+	import MenuItem from '#lib/components/MenuItem.svelte';
 	import { DotsHorizontalOutline, InboxOutline } from 'flowbite-svelte-icons';
 	import { apiGetAll, apiGetAuth, apiPostAuth, apiPutAuth } from '#lib/api.js';
 	import { errMessage } from '#lib/errors.js';
@@ -137,14 +138,14 @@
 </script>
 
 {#snippet menuItem(label: string, hint: string, run: () => void)}
-	<DropdownItem onclick={run}>
+	<MenuItem onclick={run}>
 		<span class="block text-sm">{label}</span>
 		<span class="block text-xs text-gray-500 dark:text-gray-400">{hint}</span>
-	</DropdownItem>
+	</MenuItem>
 {/snippet}
 
 {#if error}
-	<p class="text-sm text-red-600 dark:text-red-400 m-0">{error}</p>
+	<p class="text-sm text-red-700 dark:text-red-400 m-0">{error}</p>
 {:else if loaded && items.length === 0}
 	<div class="text-center py-6 text-gray-500 dark:text-gray-400">
 		<InboxOutline class="w-8 h-8 mx-auto mb-2" />
@@ -190,25 +191,18 @@
 				bind:isOpen={move.get, move.set}
 				onpick={(p) => moveTo(item, p)}
 			/>
-			<button
-				type="button"
+			<Menu
 				id="inbox-more-{k}"
-				class="shrink-0 rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"
-				title={t('inbox.more')}
-				aria-label={t('inbox.more')}
-			>
-				<DotsHorizontalOutline class="w-4 h-4" />
-			</button>
-			<Dropdown
-				triggeredBy="#inbox-more-{k}"
+				label={t('inbox.more')}
+				buttonClass="shrink-0 rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"
 				bind:isOpen={more.get, more.set}
-				placement="bottom-end"
 				class="w-72"
 			>
+				{#snippet button()}<DotsHorizontalOutline class="w-4 h-4" />{/snippet}
 				{#if item.kind === 'task'}
 					{@render menuItem(t('inbox.keepTask'), t('inbox.keepTaskHint'), () => keep(item))}
 					{@render menuItem(t('inbox.complete'), t('inbox.doneHint'), () => complete(item))}
-					<DropdownItem href="/tasks/{item.id}">{t('inbox.open')}</DropdownItem>
+					<MenuItem href="/tasks/{item.id}">{t('inbox.open')}</MenuItem>
 				{:else}
 					{#each ideaTargets as to (to)}
 						{@render menuItem(t(`ideas.convertTo.${to}`), t(`inbox.convertHint.${to}`), () =>
@@ -218,12 +212,12 @@
 					{@render menuItem(t('inbox.keepIdea'), t('inbox.keepIdeaHint'), () => keep(item))}
 					{@render menuItem(t('inbox.complete'), t('inbox.doneHint'), () => complete(item))}
 				{/if}
-			</Dropdown>
+			</Menu>
 		</li>
 	{/each}
 </ul>
 {#if limit && items.length > limit}
-	<a href="/inbox" class="inline-block mt-2 text-sm text-primary-600 dark:text-primary-400 hover:underline">
+	<a href="/inbox" class="inline-block mt-2 text-sm text-primary-700 dark:text-primary-400 hover:underline">
 		{t('inbox.showAll', { count: items.length })}
 	</a>
 {/if}

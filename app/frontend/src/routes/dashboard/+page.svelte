@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageTitle from '#lib/components/PageTitle.svelte';
 	import ChecklistCount from '#lib/components/task/ChecklistCount.svelte';
 	import { onMount } from 'svelte';
 	import { apiGetAuth, apiGet } from '#lib/api.js';
@@ -92,7 +93,7 @@
 		<p
 			class={[
 				'text-[0.6875rem] sm:text-xs font-medium sm:uppercase sm:tracking-wide m-0 truncate',
-				tone === 'red' ? 'text-red-600 dark:text-red-400' : 'text-gray-500 dark:text-gray-400'
+				tone === 'red' ? 'text-red-700 dark:text-red-400' : 'text-gray-500 dark:text-gray-400'
 			]}
 			title={label}
 		>
@@ -102,7 +103,7 @@
 			class={[
 				'text-xl sm:text-2xl font-bold mt-0.5 sm:mt-1 mb-0',
 				tone === 'blue' && 'tone-blue',
-				tone === 'red' && 'text-red-600 dark:text-red-400',
+				tone === 'red' && 'text-red-700 dark:text-red-400',
 				tone === 'plain' && 'text-gray-900 dark:text-white'
 			]}
 			data-testid={testid}
@@ -112,6 +113,8 @@
 	</Card>
 {/snippet}
 
+<PageTitle title={t('layout.title.dashboard')} />
+<h1 class="sr-only">{t('layout.title.dashboard')}</h1>
 {#if loading}
 	<p class="text-gray-500 dark:text-gray-400">{t('common.loading')}</p>
 {:else}
@@ -136,7 +139,7 @@
 			</div>
 		</div>
 
-		{#if quote}
+		{#if quote?.text}
 			<blockquote
 				class="relative bg-white dark:bg-gray-800 border-l-4 border-primary-500 rounded-lg px-5 py-4 mb-6 shadow-sm"
 			>
@@ -157,7 +160,7 @@
 					<h2 class="text-base font-semibold text-gray-900 dark:text-white m-0">{t('inbox.title')}</h2>
 					<a
 						href="/inbox"
-						class="text-sm text-primary-600 dark:text-primary-400 no-underline hover:underline"
+						class="text-sm text-primary-700 dark:text-primary-400 no-underline hover:underline"
 					>
 						{t('dashboard.viewAll')}
 						<CaretRightSolid class="w-3 h-3 inline ml-0.5" />
@@ -181,7 +184,7 @@
 						</h2>
 						<a
 							href="/upcoming"
-							class="text-sm text-primary-600 dark:text-primary-400 no-underline hover:underline"
+							class="text-sm text-primary-700 dark:text-primary-400 no-underline hover:underline"
 						>
 							{t('dashboard.viewAll')}
 							<CaretRightSolid class="w-3 h-3 inline ml-0.5" />
@@ -194,8 +197,8 @@
 			{#if overdueTasks.length > 0}
 				<Card class="max-w-none h-full border-red-300 dark:bg-gray-800 dark:border-red-700">
 					<div class="flex items-center gap-2 mb-3">
-						<ExclamationCircleOutline class="w-4 h-4 text-red-500" />
-						<h2 class="text-base font-semibold text-red-600 dark:text-red-400 m-0">
+						<ExclamationCircleOutline class="w-4 h-4 text-red-700 dark:text-red-400" />
+						<h2 class="text-base font-semibold text-red-700 dark:text-red-400 m-0">
 							{t('dashboard.overdue.title')}
 						</h2>
 					</div>
@@ -209,7 +212,7 @@
 							>
 								{task.title}
 								<ChecklistCount {task} class="ml-1" />
-								<span class="text-xs text-red-500 shrink-0 ml-2">
+								<span class="text-xs text-red-700 dark:text-red-400 shrink-0 ml-2">
 									{formatTaskDate(task.dueDate, task.dueHasTime)}
 								</span>
 							</a>

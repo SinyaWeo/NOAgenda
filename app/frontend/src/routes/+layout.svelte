@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { showsDark } from '#lib/theme.svelte.js';
+	import { keepFocus, type FocusKeeper } from '#lib/focus.js';
+	import { pageTitle } from '#lib/page-title.svelte.js';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import StepUpDialog from '#lib/components/StepUpDialog.svelte';
 	import MfaEnrollGate from '#lib/components/mfa/MfaEnrollGate.svelte';
@@ -30,7 +33,7 @@
 	import NotificationsMenu from '#lib/components/layout/NotificationsMenu.svelte';
 	import UserMenu from '#lib/components/layout/UserMenu.svelte';
 	import { page } from '$app/state';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate, goto, onNavigate } from '$app/navigation';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { ThemeProvider } from 'flowbite-svelte';
 	import { BarsOutline } from 'flowbite-svelte-icons';
@@ -58,9 +61,10 @@
 		isSharedView || PUBLIC_ROUTES.includes(currentPath.replace(/\/+$/, '') || '/')
 	);
 
-	// Browser-tab titles. A page can still set its own <title>.
+	// Browser-tab titles while a page has not given its own (`PageTitle.svelte`, also part of `PageHeader`).
 	const TITLES: [string, MessageKey][] = [
 		['/dashboard', 'layout.title.dashboard'],
+		['/inbox', 'layout.nav.inbox'],
 		['/projects/new', 'layout.title.newProject'],
 		['/projects', 'layout.title.projects'],
 		['/tasks/create', 'layout.title.newTask'],
@@ -69,6 +73,9 @@
 		['/upcoming', 'layout.title.upcoming'],
 		['/teams', 'layout.title.teams'],
 		['/activity', 'layout.title.activity'],
+		['/approvals', 'layout.nav.approvals'],
+		['/archive', 'layout.nav.archive'],
+		['/trash', 'layout.nav.trash'],
 		['/labels', 'layout.title.labels'],
 		['/templates', 'layout.title.templates'],
 		['/filters', 'layout.title.filters'],
@@ -84,11 +91,25 @@
 		['/terms', 'layout.title.terms'],
 		['/privacy', 'layout.title.privacy']
 	];
-	const pageTitle = $derived.by(() => {
+	const title = $derived.by(() => {
+		if (pageTitle.current) return pageTitle.current;
 		const key = TITLES.find(
 			([prefix]) => currentPath === prefix || currentPath.startsWith(prefix + '/')
 		)?.[1];
 		return key ? t(key) : undefined;
+	});
+
+	// SvelteKit reads the title out right after a navigation. A name that arrives later (a project's, once it
+	// is loaded) is announced from here.
+	let titleAtArrival = $state('');
+	const lateTitle = $derived(pageTitle.current !== titleAtArrival ? pageTitle.current : '');
+	afterNavigate(() => {
+		titleAtArrival = title ?? '';
+	});
+
+	let focusKeeper: FocusKeeper | undefined;
+	onNavigate(({ from, to }) => {
+		if (from?.url.pathname !== to?.url.pathname) focusKeeper?.forget();
 	});
 
 	// Mobile: the sidebar becomes a slide-in drawer.
@@ -97,6 +118,7 @@
 	let signingOut = $state(false);
 
 	onMount(() => {
+		focusKeeper = keepFocus();
 		void loadAppName();
 		void loadAppConfig();
 		void registerServiceWorker();
@@ -143,6 +165,7 @@
 				await flushOutbox();
 		})();
 		return () => {
+			focusKeeper?.stop();
 			mq.removeEventListener('change', sync);
 			window.removeEventListener('storage', onStorage);
 			window.removeEventListener('pageshow', onPageShow);
@@ -176,10 +199,7 @@
 		const session = authSession;
 		if (session.status !== 'authenticated' || !session.user) return;
 		const theme = session.user.theme ?? 'light';
-		document.documentElement.classList.toggle(
-			'dark',
-			theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-		);
+		document.documentElement.classList.toggle('dark', showsDark(theme));
 		try {
 			localStorage.setItem('theme', theme);
 		} catch (_) {} // read by app.html before first paint
@@ -206,12 +226,10 @@
 </script>
 
 <svelte:head>
-	<title
-		>{pageTitle
-			? t('layout.titleWithApp', { title: pageTitle, app: appName.current })
-			: appName.current}</title
-	>
+	<title>{title ? t('layout.titleWithApp', { title, app: appName.current }) : appName.current}</title>
 </svelte:head>
+
+<p class="sr-only" role="status">{lateTitle}</p>
 
 <ThemeProvider theme={{ card: { base: 'p-5' } }}>
 	{#if isSharedView}
@@ -229,8 +247,10 @@
 		<div class="sidebar-shell">
 			<Sidebar {currentPath} showAdmin={isAdmin(user)} {isMobile} bind:mobileOpen={mobileNavOpen} />
 
+			<!-- The open phone menu covers the page: nothing behind it can be reached meanwhile. -->
 			<main
 				id="main-content"
+				inert={isMobile && mobileNavOpen}
 				tabindex="-1"
 				class="flex-1 min-w-0 flex flex-col bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white outline-hidden"
 			>
@@ -263,7 +283,7 @@
 				<div
 					class="flex-1 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:p-6 sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] overflow-auto text-gray-900 dark:text-gray-100"
 				>
-					<div class="page-narrow h-full">
+					<div class="page-narrow h-full" data-page>
 						{@render children?.()}
 					</div>
 				</div>
@@ -275,7 +295,7 @@
 		<!-- Protected page and no session (yet): show nothing of the page. The guard above
 		     redirects to sign-in once it is known that there is no session. -->
 		<div
-			class="min-h-dvh flex items-center justify-center bg-gray-50 dark:bg-gray-900 text-gray-400 dark:text-gray-500"
+			class="min-h-dvh flex items-center justify-center bg-gray-50 dark:bg-gray-900 text-gray-500 dark:text-gray-400"
 			role="status"
 		>
 			<p>{authSession.status === 'loading' ? t('common.loading') : t('layout.redirecting')}</p>

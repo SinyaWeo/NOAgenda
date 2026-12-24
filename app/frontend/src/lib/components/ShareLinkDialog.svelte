@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Alert, Button, Input, Label, Modal } from 'flowbite-svelte';
+	import { Alert, Button, Input, Label } from 'flowbite-svelte';
+	import Modal from '#lib/components/Modal.svelte';
 	import { apiDeleteAuth, apiGetAuth, apiPostAuth } from '#lib/api.js';
 	import { singleUserMode } from '#lib/appConfig.svelte.js';
 	import { userTimeZone } from '#lib/auth.svelte.js';

@@ -55,10 +55,6 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{t('activity.admin.pageTitle')}</title>
-</svelte:head>
-
 <div class="max-w-4xl">
 	<PageHeader
 		title={t('activity.admin.title')}

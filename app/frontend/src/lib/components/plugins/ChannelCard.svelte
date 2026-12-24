@@ -118,7 +118,8 @@
 				{}
 			);
 			if (r.ok) showToast(t('plugins.channels.testOk'));
-			else showToast(t('plugins.channels.testFailed', { error: r.error ?? '' }), 'error', 8000);
+			else
+				showToast(t('plugins.channels.testFailed', { error: localizeServerMessage(r.error ?? '') }), 'error');
 			onupdated({
 				...plugin,
 				lastDeliveryAt: new Date().toISOString(),

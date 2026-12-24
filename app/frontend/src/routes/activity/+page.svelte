@@ -15,10 +15,6 @@
 	const canUndo = (e: ActivityEntry) => e.actor.apiTokenId != null && e.actor.id === authSession.user?.id;
 </script>
 
-<svelte:head>
-	<title>{t('activity.mine.title')}</title>
-</svelte:head>
-
 <div class="max-w-3xl">
 	<PageHeader title={t('activity.mine.title')} subtitle={t('activity.mine.hint')} />
 	<Card class="max-w-none">

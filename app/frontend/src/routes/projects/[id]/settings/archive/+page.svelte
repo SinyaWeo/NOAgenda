@@ -59,7 +59,7 @@
 		</p>
 		<p class="mb-4">
 			{t('projects.archive.status')}
-			<strong class={project.isArchived ? 'text-red-600' : 'text-green-600'}>
+			<strong class={project.isArchived ? 'text-red-700 dark:text-red-400' : 'tone-green'}>
 				{project.isArchived ? t('projects.archive.statusArchived') : t('projects.archive.statusActive')}
 			</strong>
 		</p>

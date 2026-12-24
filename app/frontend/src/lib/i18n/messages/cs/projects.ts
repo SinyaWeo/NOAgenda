@@ -137,5 +137,6 @@ export const messages: Record<keyof typeof en, Message> = {
 	'projects.relation.blocks': 'blokuje',
 	'projects.relation.blockedBy': 'blokováno projektem',
 	'projects.relation.duplicateOf': 'duplikát projektu',
-	'projects.relation.duplicatedBy': 'má duplikát'
+	'projects.relation.duplicatedBy': 'má duplikát',
+	'projects.share.team': 'Tým'
 };

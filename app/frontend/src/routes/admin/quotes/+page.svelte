@@ -9,7 +9,6 @@
 		Checkbox,
 		Input,
 		Label,
-		Modal,
 		Table,
 		TableBody,
 		TableBodyCell,
@@ -18,6 +17,7 @@
 		TableHeadCell,
 		Textarea
 	} from 'flowbite-svelte';
+	import Modal from '#lib/components/Modal.svelte';
 	import { PlusOutline, EditOutline, TrashBinOutline, QuoteOutline } from 'flowbite-svelte-icons';
 	import type { Quote } from '#lib/types.js';
 
@@ -105,10 +105,6 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{t('admin.quotes.pageTitle')}</title>
-</svelte:head>
-
 <div class="max-w-4xl">
 	<PageHeader title={t('admin.quotes.title')} back={{ href: '/admin', label: t('admin.back') }}>
 		{#snippet actions()}
@@ -130,7 +126,7 @@
 				<button
 					type="button"
 					onclick={openNew}
-					class="text-primary-600 dark:text-primary-400 hover:underline"
+					class="text-primary-700 dark:text-primary-400 hover:underline"
 				>
 					{t('admin.quotes.createOne')}
 				</button>

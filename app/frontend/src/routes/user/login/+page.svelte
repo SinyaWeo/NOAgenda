@@ -133,7 +133,7 @@
 	}
 </script>
 
-<div class="min-h-dvh flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
+<main class="min-h-dvh flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
 	<Card class="w-full max-w-md">
 		<div class="text-center mb-6">
 			<div class="flex justify-center mb-3"><Logo size={64} /></div>
@@ -172,6 +172,7 @@
 				<div class="flex gap-2">
 					<Input
 						id="resend-email"
+						autocomplete="email"
 						type="email"
 						bind:value={resendEmail}
 						placeholder={t('auth.emailPlaceholder')}
@@ -222,13 +223,14 @@
 			<form onsubmit={handleLogin} class="flex flex-col gap-4">
 				<div>
 					<Label for="login-username" class="mb-1">{t('common.field.username')}</Label>
-					<Input id="login-username" type="text" bind:value={username} required />
+					<Input id="login-username" type="text" autocomplete="username" bind:value={username} required />
 				</div>
 				<div>
 					<Label for="login-password" class="mb-1">{t('common.field.password')}</Label>
 					<div class="flex gap-2">
 						<Input
 							id="login-password"
+							autocomplete="current-password"
 							type={showPassword ? 'text' : 'password'}
 							bind:value={password}
 							required
@@ -237,6 +239,8 @@
 						<Button
 							type="button"
 							color="light"
+							aria-label={t('auth.showPassword')}
+							aria-pressed={showPassword}
 							onclick={() => (showPassword = !showPassword)}
 							class="shrink-0 px-3"
 						>
@@ -275,7 +279,7 @@
 		{#if registrationEnabled}
 			<p class="text-sm text-center text-gray-500 dark:text-gray-400 mt-4">
 				{t('auth.noAccount')}
-				<a href="/user/register" class="text-primary-600 dark:text-primary-400 hover:underline">
+				<a href="/user/register" class="text-primary-700 dark:text-primary-400 underline hover:no-underline">
 					{t('auth.register')}
 				</a>
 			</p>
@@ -291,4 +295,4 @@
 		</p>
 		<LanguageSwitcher />
 	</Card>
-</div>
+</main>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageTitle from '#lib/components/PageTitle.svelte';
 	import { appName } from '#lib/appName.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { onMount } from 'svelte';
@@ -27,9 +28,9 @@
 	});
 </script>
 
-<svelte:head><title>{t('auth.verify.pageTitle', { app: appName.current })}</title></svelte:head>
+<PageTitle title={t('auth.verify.title')} />
 
-<div class="min-h-dvh flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
+<main class="min-h-dvh flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
 	<Card class="w-full max-w-md">
 		<div class="text-center mb-6">
 			<h1 class="text-2xl font-bold text-gray-900 dark:text-white">{appName.current}</h1>
@@ -50,10 +51,10 @@
 				<p class="text-sm mt-1">{t('auth.verify.invalidBody', { message })}</p>
 			</Alert>
 			<p class="text-sm text-center">
-				<a href="/user/login" class="text-primary-600 dark:text-primary-400 hover:underline">
+				<a href="/user/login" class="text-primary-700 dark:text-primary-400 underline hover:no-underline">
 					{t('auth.verify.requestNew')}
 				</a>
 			</p>
 		{/if}
 	</Card>
-</div>
+</main>

@@ -162,7 +162,13 @@
 		</h2>
 		<form onsubmit={addTeam} class="flex gap-2 mb-4 flex-wrap">
 			{#if allTeams.length}
-				<Select placeholder="" bind:value={newTeamId} required class="flex-1 min-w-36">
+				<Select
+					placeholder=""
+					aria-label={t('projects.share.team')}
+					bind:value={newTeamId}
+					required
+					class="flex-1 min-w-36"
+				>
 					<option value="">{t('projects.share.selectTeam')}</option>
 					{#each allTeams as t (t.id)}<option value={String(t.id)}>{t.name}</option>{/each}
 				</Select>
@@ -171,12 +177,18 @@
 					type="number"
 					bind:value={newTeamId}
 					placeholder={t('projects.share.teamId')}
+					aria-label={t('projects.share.teamId')}
 					required
 					min="1"
 					class="w-28"
 				/>
 			{/if}
-			<Select placeholder="" bind:value={newPermission} class="w-auto">
+			<Select
+				placeholder=""
+				bind:value={newPermission}
+				class="w-auto"
+				aria-label={t('projects.share.permission')}
+			>
 				<option value="read">{t('common.permission.read')}</option><option value="write">
 					{t('common.permission.write')}
 				</option><option value="admin">{t('common.permission.admin')}</option>

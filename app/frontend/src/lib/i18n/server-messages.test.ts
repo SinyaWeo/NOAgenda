@@ -25,15 +25,15 @@ describe('localizeServerMessage', () => {
 		);
 	});
 
-	it('translates class-validator messages and keeps the field name', () => {
+	it('translates class-validator messages and the field name', () => {
 		expect(localizeServerMessage('password must be longer than or equal to 8 characters')).toBe(
-			'password: minimální délka je 8 znaků'
+			'Heslo: minimální délka je 8 znaků'
 		);
-		expect(localizeServerMessage('email must be an email')).toBe('email: zadejte platnou e‑mailovou adresu');
-		expect(localizeServerMessage('name should not be empty')).toBe('name: nesmí být prázdné');
-		expect(localizeServerMessage('priority must not be greater than 5')).toBe('priority: musí být nejvýše 5');
+		expect(localizeServerMessage('email must be an email')).toBe('E‑mail: zadejte platnou e‑mailovou adresu');
+		expect(localizeServerMessage('name should not be empty')).toBe('Název: nesmí být prázdné');
+		expect(localizeServerMessage('priority must not be greater than 5')).toBe('Priorita: musí být nejvýše 5');
 		expect(localizeServerMessage('status must be one of the following values: open, in_progress, done')).toBe(
-			'status: povolené hodnoty jsou open, in_progress, done'
+			'Stav: povolené hodnoty jsou open, in_progress, done'
 		);
 	});
 
@@ -45,7 +45,7 @@ describe('localizeServerMessage', () => {
 
 	it('translates several joined messages one by one', () => {
 		expect(localizeServerMessage('name should not be empty, email must be an email')).toBe(
-			'name: nesmí být prázdné, email: zadejte platnou e‑mailovou adresu'
+			'Název: nesmí být prázdné, E‑mail: zadejte platnou e‑mailovou adresu'
 		);
 	});
 
@@ -56,7 +56,26 @@ describe('localizeServerMessage', () => {
 	it('uses English when the language is English', () => {
 		locale.current = 'en';
 		expect(localizeServerMessage('password must be longer than or equal to 8 characters')).toBe(
-			'password must be at least 8 characters'
+			'Password must be at least 8 characters'
 		);
+	});
+
+	it('translates why a webhook or channel test failed', () => {
+		expect(localizeServerMessage('Timed out')).toBe('server neodpověděl včas');
+		expect(localizeServerMessage('Redirects are not followed')).toBe(
+			'adresa přesměrovává jinam, a to se nenásleduje'
+		);
+		expect(localizeServerMessage('getaddrinfo ENOTFOUND nowhere.example')).toBe(
+			'server nowhere.example nebyl nalezen'
+		);
+		expect(localizeServerMessage('connect ECONNREFUSED 192.0.2.1:443')).toBe('server odmítl spojení');
+		expect(localizeServerMessage('HTTP 500')).toBe('HTTP 500');
+	});
+
+	it('leaves a field without a name of its own as the API calls it', () => {
+		expect(localizeServerMessage('sortOrder must be an integer number')).toBe(
+			'sortOrder: musí být celé číslo'
+		);
+		expect(localizeServerMessage('constructor must be a string')).toBe('constructor: musí být text');
 	});
 });

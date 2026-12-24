@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageTitle from '#lib/components/PageTitle.svelte';
 	import type { Snippet } from 'svelte';
 	import { CaretLeftSolid } from 'flowbite-svelte-icons';
 
@@ -14,6 +15,8 @@
 	}
 	let { title, subtitle, back, actions, titleContent }: Props = $props();
 </script>
+
+<PageTitle {title} />
 
 <header class="mb-6">
 	<!-- min-h keeps the title at the same height whether or not there is an action button -->

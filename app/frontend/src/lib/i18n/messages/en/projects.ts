@@ -131,5 +131,6 @@ export const messages = {
 	'projects.relation.blocks': 'blocks',
 	'projects.relation.blockedBy': 'blocked by',
 	'projects.relation.duplicateOf': 'duplicate of',
-	'projects.relation.duplicatedBy': 'duplicated by'
+	'projects.relation.duplicatedBy': 'duplicated by',
+	'projects.share.team': 'Team'
 } as const;

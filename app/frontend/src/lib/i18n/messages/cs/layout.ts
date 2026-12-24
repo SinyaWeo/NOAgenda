@@ -118,5 +118,9 @@ export const messages: Record<keyof typeof en, Message> = {
 	'layout.legal.privacy': 'Soukromí',
 	'layout.legal.templateNoticeTitle': 'Šablona, dosud nenastaveno.',
 	'layout.legal.templateNotice':
-		'Provozovatel při sestavení tohoto webu nenastavil {nameVar} ani {emailVar} a text nebyl posouzen právníkem. Doplňte části v hranatých závorkách a nechte text zkontrolovat, než přijmete skutečné uživatele.'
+		'Provozovatel při sestavení tohoto webu nenastavil {nameVar} ani {emailVar} a text nebyl posouzen právníkem. Doplňte části v hranatých závorkách a nechte text zkontrolovat, než přijmete skutečné uživatele.',
+	'layout.closeMenu': 'Zavřít menu',
+	'layout.toast.region': 'Zprávy',
+	'layout.search.nothing': 'Nic nenalezeno',
+	'layout.legal.nav': 'Právní dokumenty'
 };

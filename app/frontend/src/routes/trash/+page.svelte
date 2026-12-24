@@ -94,10 +94,6 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{t('trash.title')}</title>
-</svelte:head>
-
 <div class="max-w-3xl">
 	<PageHeader title={t('trash.title')} subtitle={t('trash.hint')} />
 	{#if error}<Alert color="red" class="mb-4">{error}</Alert>{/if}

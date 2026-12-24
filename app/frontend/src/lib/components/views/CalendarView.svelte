@@ -198,6 +198,11 @@
 
 	const name = (task: Task) => task.title ?? task.name ?? '';
 
+	/** The days as rows of the table. */
+	const weeks = $derived(
+		Array.from({ length: Math.ceil(days.length / 7) }, (_, i) => days.slice(i * 7, i * 7 + 7))
+	);
+
 	// Phones: seven columns of about 50px cannot show titles, so the days with tasks are listed instead.
 	const narrow = new MediaQuery('max-width: 639px');
 	const agendaDays = $derived(
@@ -230,6 +235,7 @@
 		>
 			{#if timed(entry)}<span class="calendar-task-time">{fmt.time(entry.date)}</span>{/if}
 			{name(entry.task)}
+			{#if isOverdue(entry.task)}<span class="sr-only">({t('tasks.details.overdue')})</span>{/if}
 		</a>
 	{:else}
 		<a
@@ -260,17 +266,27 @@
 		<h2 class="text-lg font-semibold m-0 capitalize text-gray-800 dark:text-gray-100">{title}</h2>
 	</div>
 	<ButtonGroup>
-		<Button size="xs" color={mode === 'month' ? 'primary' : 'light'} onclick={() => (mode = 'month')}>
+		<Button
+			size="xs"
+			color={mode === 'month' ? 'primary' : 'light'}
+			aria-pressed={mode === 'month'}
+			onclick={() => (mode = 'month')}
+		>
 			{t('views.calendar.month')}
 		</Button>
-		<Button size="xs" color={mode === 'week' ? 'primary' : 'light'} onclick={() => (mode = 'week')}>
+		<Button
+			size="xs"
+			color={mode === 'week' ? 'primary' : 'light'}
+			aria-pressed={mode === 'week'}
+			onclick={() => (mode = 'week')}
+		>
 			{t('views.calendar.week')}
 		</Button>
 	</ButtonGroup>
 </div>
 
 {#if narrow.current}
-	<div class="calendar-agenda" aria-label={title} data-testid="calendar-agenda">
+	<div class="calendar-agenda" role="group" aria-label={title} data-testid="calendar-agenda">
 		{#each agendaDays as key (key)}
 			{const entries = $derived(byDay.get(key) ?? [])}
 			<section class={['calendar-agenda-day', { 'calendar-day-today': key === todayKey }]}>
@@ -286,41 +302,52 @@
 		{/each}
 	</div>
 {:else}
-	<div class="calendar-grid" role="grid" aria-label={title}>
-		{#each headers as h (h)}
-			<div class="calendar-day-header" role="columnheader">{h}</div>
-		{/each}
-		{#each days as key (key)}
-			{const entries = $derived(byDay.get(key) ?? [])}
-			{const shown = $derived(mode === 'week' ? entries : entries.slice(0, MAX_CHIPS))}
-			<div
-				class={[
-					'calendar-day',
-					{
-						'calendar-day-other': mode === 'month' && keyParts(key).month !== focusMonth,
-						'calendar-day-today': key === todayKey,
-						'calendar-day-over': overDay === key,
-						'calendar-day-tall': mode === 'week'
-					}
-				]}
-				role="gridcell"
-				tabindex="-1"
-				aria-label={fmt.dayLong(keyToDate(key))}
-				ondragover={(e) => onDragOver(e, key)}
-				ondragleave={(e) => {
-					if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) overDay = null;
-				}}
-				ondrop={(e) => onDrop(e, key)}
-			>
-				<div class="calendar-day-num">{keyParts(key).day}</div>
-				{#each shown as entry (entry.kind + entry.id + entry.date)}
-					{@render chip(entry)}
+	<div class="calendar-grid" role="table" aria-label={title}>
+		<div class="contents" role="row">
+			{#each headers as h (h)}
+				<div class="calendar-day-header" role="columnheader">{h}</div>
+			{/each}
+		</div>
+		{#each weeks as week (week[0])}
+			<div class="contents" role="row">
+				{#each week as key (key)}
+					{const entries = $derived(byDay.get(key) ?? [])}
+					{const shown = $derived(mode === 'week' ? entries : entries.slice(0, MAX_CHIPS))}
+					<!-- Only a drop target; without a mouse a task's date is changed on its page. -->
+					<!-- svelte-ignore a11y_interactive_supports_focus -->
+					<div
+						class={[
+							'calendar-day',
+							{
+								'calendar-day-other': mode === 'month' && keyParts(key).month !== focusMonth,
+								'calendar-day-today': key === todayKey,
+								'calendar-day-over': overDay === key,
+								'calendar-day-tall': mode === 'week'
+							}
+						]}
+						role="cell"
+						data-day={key}
+						ondragover={(e) => onDragOver(e, key)}
+						ondragleave={(e) => {
+							if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) overDay = null;
+						}}
+						ondrop={(e) => onDrop(e, key)}
+					>
+						<div class="calendar-day-num" aria-current={key === todayKey ? 'date' : undefined}>
+							<span class="sr-only">{fmt.dayLong(keyToDate(key))}</span><span aria-hidden="true">
+								{keyParts(key).day}
+							</span>
+						</div>
+						{#each shown as entry (entry.kind + entry.id + entry.date)}
+							{@render chip(entry)}
+						{/each}
+						{#if shown.length < entries.length}
+							<button type="button" class="calendar-more" onclick={() => showWeekOf(key)}>
+								{t('views.calendar.more', { count: entries.length - shown.length })}
+							</button>
+						{/if}
+					</div>
 				{/each}
-				{#if shown.length < entries.length}
-					<button type="button" class="calendar-more" onclick={() => showWeekOf(key)}>
-						{t('views.calendar.more', { count: entries.length - shown.length })}
-					</button>
-				{/if}
 			</div>
 		{/each}
 	</div>
@@ -333,4 +360,6 @@
 			? t('views.calendar.legendAgenda')
 			: t('views.calendar.legend')}
 </p>
-{#if loadError}<p class="text-xs text-red-600 mt-1">{t('views.calendar.loadFailed')}</p>{/if}
+{#if loadError}<p class="text-xs text-red-700 dark:text-red-400 mt-1">
+		{t('views.calendar.loadFailed')}
+	</p>{/if}

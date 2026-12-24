@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inRow } from '#lib/focus.js';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { untrack } from 'svelte';
 	import { onMount } from 'svelte';
@@ -354,7 +355,13 @@
 
 <ButtonGroup class="mb-4 max-w-full overflow-x-auto *:shrink-0 *:whitespace-nowrap *:ring-primary-700!">
 	{#each VIEWS as v (v.id)}
-		<Button size="sm" color={viewMode === v.id ? 'primary' : 'light'} onclick={() => setView(v.id)}>
+		<Button
+			size="sm"
+			color={viewMode === v.id ? 'primary' : 'light'}
+			aria-pressed={viewMode === v.id}
+			{@attach inRow(viewMode === v.id)}
+			onclick={() => setView(v.id)}
+		>
 			{t(v.label)}
 		</Button>
 	{/each}
@@ -377,7 +384,9 @@
 	<Button size="sm" color="light" onclick={openRefine}>
 		{showRefine ? t('views.filter.hideEditor') : t('views.filter.edit')}
 	</Button>
-	<a href="/filters" class="text-xs text-primary-600 hover:underline">{t('views.filter.manage')}</a>
+	<a href="/filters" class="text-xs text-primary-700 dark:text-primary-400 hover:underline">
+		{t('views.filter.manage')}
+	</a>
 </div>
 
 {#if showRefine}
@@ -391,7 +400,7 @@
 {/if}
 
 {#if chips.length}
-	<div class="flex items-center gap-2 mb-3 flex-wrap" aria-label={t('views.filter.active')}>
+	<div class="flex items-center gap-2 mb-3 flex-wrap" role="group" aria-label={t('views.filter.active')}>
 		{#each chips as chip (chip)}<Badge color="indigo">{chip}</Badge>{/each}
 		<Button size="xs" color="light" onclick={clearFilter}>{t('common.clear')}</Button>
 		{#if !showSave}
@@ -423,8 +432,17 @@
 		<span class="text-sm text-gray-500 dark:text-gray-400">{t('views.sort.label')}</span>
 		<ButtonGroup class="max-w-full overflow-x-auto *:shrink-0 *:whitespace-nowrap *:ring-primary-700!">
 			{#each SORT_FIELDS as [field, label] (field)}
-				<Button size="sm" color={sort === field ? 'primary' : 'light'} onclick={() => changeSort(field)}>
-					{t(label)}{sort === field ? (order === 'ASC' ? ' ↑' : ' ↓') : ''}
+				<Button
+					size="sm"
+					color={sort === field ? 'primary' : 'light'}
+					aria-pressed={sort === field}
+					onclick={() => changeSort(field)}
+				>
+					{t(label)}{#if sort === field}<span aria-hidden="true">
+							&nbsp;{order === 'ASC' ? '↑' : '↓'}
+						</span><span class="sr-only">
+							, {t(order === 'ASC' ? 'views.sort.ascending' : 'views.sort.descending')}
+						</span>{/if}
 				</Button>
 			{/each}
 		</ButtonGroup>
@@ -536,7 +554,9 @@
 			<CheckCircleOutline class="w-12 h-12 mx-auto mb-3" />
 			<p>
 				{t('views.tasks.empty')}
-				<a href="/tasks/create" class="text-primary-600 hover:underline">{t('views.tasks.emptyCreate')}</a>
+				<a href="/tasks/create" class="text-primary-700 dark:text-primary-400 underline hover:no-underline">
+					{t('views.tasks.emptyCreate')}
+				</a>
 			</p>
 		</div>
 	{/if}

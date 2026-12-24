@@ -95,7 +95,7 @@
 			<form onsubmit={create} class="flex flex-col gap-4">
 				<div>
 					<Label for="wh-url" class="mb-1">
-						{t('settings.webhooks.url')} <span class="text-red-500">*</span>
+						{t('settings.webhooks.url')} <span class="text-red-700 dark:text-red-400">*</span>
 					</Label>
 					<Input id="wh-url" type="url" bind:value={newUrl} placeholder="https://example.com/hook" required />
 				</div>

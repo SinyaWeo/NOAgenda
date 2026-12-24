@@ -64,8 +64,8 @@
 	// Narrower title column on phones, so the chart itself keeps most of the width.
 	const narrow = new MediaQuery('max-width: 639px');
 	const titleW = $derived(narrow.current ? 120 : 220);
-	const BAR_TOP = 10;
-	const BAR_H = 20;
+	const BAR_TOP = 8;
+	const BAR_H = 24;
 	/** Width of the resize grips at both ends of a bar. */
 	const GRIP = 6;
 
@@ -449,7 +449,7 @@
 				<button
 					type="button"
 					class="px-3 py-1 text-sm rounded border border-gray-200 dark:border-gray-700 {zoom === z
-						? 'font-semibold text-primary-600 dark:text-primary-400'
+						? 'font-semibold text-primary-700 dark:text-primary-400'
 						: 'text-gray-500 dark:text-gray-400 hover:underline'}"
 					onclick={() => (zoom = z as Zoom)}
 				>
@@ -540,7 +540,7 @@
 				<!-- Dependency arrows: under the bars, which they connect at their ends. -->
 				<svg class="absolute inset-0 overflow-visible pointer-events-none" {width} {height}>
 					<defs>
-						{#each [{ id: 'n', cls: 'text-gray-400 dark:text-gray-500' }, { id: 'r', cls: 'tone-red' }, { id: 's', cls: 'text-primary-600 dark:text-primary-400' }] as m (m.id)}
+						{#each [{ id: 'n', cls: 'text-gray-400 dark:text-gray-500' }, { id: 'r', cls: 'tone-red' }, { id: 's', cls: 'text-primary-700 dark:text-primary-400' }] as m (m.id)}
 							<marker
 								id="{uid}-{m.id}"
 								class={m.cls}
@@ -563,7 +563,7 @@
 							stroke="currentColor"
 							stroke-width={isSel ? 2.5 : 1.5}
 							class={isSel
-								? 'text-primary-600 dark:text-primary-400'
+								? 'text-primary-700 dark:text-primary-400'
 								: a.broken
 									? 'tone-red'
 									: 'text-gray-400 dark:text-gray-500'}
@@ -575,7 +575,7 @@
 							fill="none"
 							stroke="transparent"
 							stroke-width="12"
-							class="cursor-pointer focus:outline-hidden"
+							class="cursor-pointer focus:outline-hidden focus-visible:stroke-gray-900 dark:focus-visible:stroke-white focus-visible:[stroke-width:4]"
 							style="pointer-events: stroke"
 							role="button"
 							tabindex="0"
@@ -602,7 +602,7 @@
 							stroke="currentColor"
 							stroke-width="1.5"
 							stroke-dasharray="4 3"
-							class="text-primary-600 dark:text-primary-400"
+							class="text-primary-700 dark:text-primary-400"
 						/>
 					{/if}
 				</svg>

@@ -37,9 +37,13 @@
 					{t(`common.status.${task.status ?? 'open'}` as MessageKey)}
 				</span>
 				{#if task.dueDate}<span
-						class="text-xs shrink-0 {isOverdue(task) ? 'text-red-500' : 'text-gray-500 dark:text-gray-400'}"
+						class="text-xs shrink-0 {isOverdue(task)
+							? 'text-red-700 dark:text-red-400'
+							: 'text-gray-500 dark:text-gray-400'}"
 					>
-						{formatTaskDate(task.dueDate, task.dueHasTime)}
+						{formatTaskDate(task.dueDate, task.dueHasTime)}{#if isOverdue(task)}<span class="sr-only">
+								, {t('tasks.details.overdue')}
+							</span>{/if}
 					</span>{/if}
 				{#if task.priority}<span class="text-xs shrink-0" data-priority={task.priority ?? 0}>
 						{t(`common.priorityShort.${task.priority}` as MessageKey)}

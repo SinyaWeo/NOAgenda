@@ -96,17 +96,14 @@
 		caret = null;
 	}
 
+	/** For the text area: it may not take the `combobox` role, so the open list shows only in `aria-controls`. */
 	export function aria(): {
-		role: 'combobox';
 		'aria-autocomplete': 'list';
-		'aria-expanded': boolean;
 		'aria-controls': string | undefined;
 		'aria-activedescendant': string | undefined;
 	} {
 		return {
-			role: 'combobox',
 			'aria-autocomplete': 'list',
-			'aria-expanded': open,
 			'aria-controls': open ? listId : undefined,
 			'aria-activedescendant': activeId
 		};

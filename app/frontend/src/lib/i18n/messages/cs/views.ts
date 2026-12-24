@@ -20,7 +20,12 @@ export const messages: Record<keyof typeof en, Message> = {
 	'views.calendar.today': 'Dnes',
 	'views.calendar.prev': 'Předchozí',
 	'views.calendar.next': 'Další',
-	'views.calendar.more': '+{count} dalších',
+	'views.calendar.more': {
+		one: '+{count} další',
+		few: '+{count} další',
+		many: '+{count} dalšího',
+		other: '+{count} dalších'
+	},
 	'views.calendar.repeats': 'Nadcházející opakování úkolu',
 	'views.calendar.legend':
 		'Zeslabené položky jsou nadcházející opakování opakovaných úkolů. Přetažením úkolu na jiný den změníte jeho termín.',
@@ -55,7 +60,6 @@ export const messages: Record<keyof typeof en, Message> = {
 	'views.toast.moved': 'Přesunuto',
 	'views.toast.moveFailed': 'Tam to přesunout nelze',
 	'views.toast.mindmapLoadFailed': 'Myšlenkovou mapu se nepodařilo načíst',
-	'views.toast.childrenLoadFailed': 'Podřízené položky se nepodařilo načíst',
 
 	'views.project.settings': 'Nastavení',
 	'views.project.addPlaceholder': 'Přidat úkol…',
@@ -115,7 +119,12 @@ export const messages: Record<keyof typeof en, Message> = {
 	'views.bulk.setStatus': 'Nastavit stav…',
 	'views.bulk.setPriority': 'Nastavit prioritu…',
 	'views.bulk.moveTo': 'Přesunout do projektu…',
-	'views.bulk.done': 'Upraveno úkolů: {count}',
+	'views.bulk.done': {
+		one: 'Upraven {count} úkol',
+		few: 'Upraveny {count} úkoly',
+		many: 'Upraveno {count} úkolu',
+		other: 'Upraveno {count} úkolů'
+	},
 	'views.bulk.failed': 'Vybrané úkoly se nepodařilo upravit',
 	'views.kanban.noBuckets': 'Zatím žádné sloupce. Přidejte první níže.',
 	'views.kanban.noStatus': 'Bez stavu',
@@ -160,5 +169,24 @@ export const messages: Record<keyof typeof en, Message> = {
 	'views.mindmap.loadingTasks': 'Načítám…',
 
 	'views.showMore.shown': 'Zobrazeno {shown} z {total}',
-	'views.showMore.more': 'Zobrazit dalších {count}'
+	'views.showMore.more': {
+		one: 'Zobrazit {count} další',
+		few: 'Zobrazit {count} další',
+		many: 'Zobrazit {count} dalšího',
+		other: 'Zobrazit {count} dalších'
+	},
+	'views.sort.ascending': 'vzestupně',
+	'views.sort.descending': 'sestupně',
+	'views.project.showExtras': 'Související projekty a podprojekty ({count})',
+	'views.project.hideExtras': 'Skrýt související projekty a podprojekty',
+	'views.mindmap.a11y.node':
+		'Enter nebo mezerník vybere položku. Šipky ji pak posouvají po mapě, Escape výběr zruší.',
+	'views.mindmap.a11y.moved': 'Přesunuto. Nová pozice: {x}, {y}',
+	'views.mindmap.a11y.edge': 'Enter nebo mezerník vybere závislost. Delete ji odstraní, Escape výběr zruší.',
+	'views.mindmap.a11y.controls': 'Ovládání mapy',
+	'views.mindmap.a11y.zoomIn': 'Přiblížit',
+	'views.mindmap.a11y.zoomOut': 'Oddálit',
+	'views.mindmap.a11y.fitView': 'Zobrazit vše',
+	'views.mindmap.a11y.interactive': 'Zamknout nebo odemknout mapu',
+	'views.mindmap.a11y.handle': 'Bod pro propojení'
 };

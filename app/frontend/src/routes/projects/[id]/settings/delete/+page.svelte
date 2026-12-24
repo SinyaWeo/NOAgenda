@@ -33,9 +33,9 @@
 
 <div class="border border-red-300 dark:border-red-700 bg-red-50 dark:bg-red-900/10 rounded-lg p-5 max-w-lg">
 	<div class="flex gap-3 mb-4">
-		<ExclamationCircleOutline class="w-6 h-6 text-red-500 shrink-0 mt-0.5" />
+		<ExclamationCircleOutline class="w-6 h-6 text-red-700 dark:text-red-400 shrink-0 mt-0.5" />
 		<div>
-			<p class="font-bold text-red-600 dark:text-red-400 m-0">
+			<p class="font-bold text-red-700 dark:text-red-400 m-0">
 				{t('projects.delete.warning')}
 			</p>
 			<p class="text-sm text-gray-600 dark:text-gray-300 m-0">

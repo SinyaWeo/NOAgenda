@@ -64,7 +64,7 @@
 							<p class="font-medium text-sm text-gray-900 dark:text-white m-0 truncate">
 								{session.userAgent ?? t('settings.sessions.unknownClient')}
 								{#if session.current}<span
-										class="ml-2 text-xs font-normal text-primary-600 dark:text-primary-400"
+										class="ml-2 text-xs font-normal text-primary-700 dark:text-primary-400"
 									>
 										{t('settings.sessions.thisDevice')}
 									</span>{/if}

@@ -81,10 +81,6 @@
 	const day = (v: string | null) => (v ? formatDateText(v) : t('approvals.noDate'));
 </script>
 
-<svelte:head>
-	<title>{t('approvals.title')}</title>
-</svelte:head>
-
 {#snippet what(p: Proposal)}
 	{const s = $derived(p.summary)}
 	{const href = $derived(itemHref(p))}

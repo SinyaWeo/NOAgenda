@@ -1,6 +1,6 @@
 <script lang="ts">
+	import PageTitle from '#lib/components/PageTitle.svelte';
 	import { singleUserMode } from '#lib/appConfig.svelte.js';
-	import { appName } from '#lib/appName.svelte.js';
 	import { Card } from 'flowbite-svelte';
 	import { t } from '#lib/i18n/index.js';
 	import {
@@ -14,9 +14,7 @@
 	} from 'flowbite-svelte-icons';
 </script>
 
-<svelte:head>
-	<title>{t('admin.title', { app: appName.current })}</title>
-</svelte:head>
+<PageTitle title={t('admin.dashboard.title')} />
 
 <div class="max-w-3xl">
 	<h1 class="text-2xl font-bold mb-6 text-gray-900 dark:text-white">
@@ -26,7 +24,7 @@
 		<a href="/admin/users" class="no-underline">
 			<Card class="hover:shadow-md transition-shadow cursor-pointer h-full">
 				<div class="flex items-center gap-3">
-					<UsersGroupOutline class="w-8 h-8 text-primary-600" />
+					<UsersGroupOutline class="w-8 h-8 text-primary-700 dark:text-primary-400" />
 					<div>
 						<p class="font-semibold text-gray-900 dark:text-white">
 							{t('admin.dashboard.users')}
@@ -39,7 +37,7 @@
 		{#if !singleUserMode.current}<a href="/admin/teams" class="no-underline">
 				<Card class="hover:shadow-md transition-shadow cursor-pointer h-full">
 					<div class="flex items-center gap-3">
-						<UsersGroupSolid class="w-8 h-8 text-primary-600" />
+						<UsersGroupSolid class="w-8 h-8 text-primary-700 dark:text-primary-400" />
 						<div>
 							<p class="font-semibold text-gray-900 dark:text-white">
 								{t('admin.dashboard.teams')}
@@ -52,7 +50,7 @@
 		<a href="/admin/quotes" class="no-underline">
 			<Card class="hover:shadow-md transition-shadow cursor-pointer h-full">
 				<div class="flex items-center gap-3">
-					<QuoteOutline class="w-8 h-8 text-primary-600" />
+					<QuoteOutline class="w-8 h-8 text-primary-700 dark:text-primary-400" />
 					<div>
 						<p class="font-semibold text-gray-900 dark:text-white">
 							{t('admin.dashboard.quotes')}
@@ -67,7 +65,7 @@
 		<a href="/admin/activity" class="no-underline">
 			<Card class="hover:shadow-md transition-shadow cursor-pointer h-full">
 				<div class="flex items-center gap-3">
-					<ClipboardListOutline class="w-8 h-8 text-primary-600" />
+					<ClipboardListOutline class="w-8 h-8 text-primary-700 dark:text-primary-400" />
 					<div>
 						<p class="font-semibold text-gray-900 dark:text-white">
 							{t('admin.dashboard.audit')}
@@ -80,7 +78,7 @@
 		<a href="/admin/plugins" class="no-underline">
 			<Card class="hover:shadow-md transition-shadow cursor-pointer h-full">
 				<div class="flex items-center gap-3">
-					<GridPlusOutline class="w-8 h-8 text-primary-600" />
+					<GridPlusOutline class="w-8 h-8 text-primary-700 dark:text-primary-400" />
 					<div>
 						<p class="font-semibold text-gray-900 dark:text-white">
 							{t('admin.dashboard.plugins')}
@@ -93,7 +91,7 @@
 		<a href="/admin/sso" class="no-underline">
 			<Card class="hover:shadow-md transition-shadow cursor-pointer h-full">
 				<div class="flex items-center gap-3">
-					<FingerprintOutline class="w-8 h-8 text-primary-600" />
+					<FingerprintOutline class="w-8 h-8 text-primary-700 dark:text-primary-400" />
 					<div>
 						<p class="font-semibold text-gray-900 dark:text-white">
 							{t('admin.dashboard.sso')}
@@ -106,7 +104,7 @@
 		<a href="/admin/settings" class="no-underline">
 			<Card class="hover:shadow-md transition-shadow cursor-pointer h-full">
 				<div class="flex items-center gap-3">
-					<CogOutline class="w-8 h-8 text-primary-600" />
+					<CogOutline class="w-8 h-8 text-primary-700 dark:text-primary-400" />
 					<div>
 						<p class="font-semibold text-gray-900 dark:text-white">
 							{t('admin.dashboard.settings')}

@@ -11,8 +11,6 @@ export const messages = {
 	'tasks.toast.duplicated': 'Task duplicated',
 	'tasks.toast.archived': 'Task archived',
 	'tasks.toast.restored': 'Task restored',
-	'tasks.details.addLabel': 'Add label…',
-	'tasks.details.removeLabel': 'Remove label {title}',
 	'tasks.details.noLabelsYet': 'No labels yet.',
 	'tasks.details.createLabels': 'Create labels',
 	'tasks.detail.notFound': 'Task not found.',
@@ -194,5 +192,6 @@ export const messages = {
 	'tasks.repeat.history.successRate': '{rate}% of checklist items done',
 	'tasks.repeat.history.recent': 'Checklist items done in the latest cycles',
 	'tasks.details.afterProjectDeadline': 'After the project deadline ({date})',
-	'tasks.repeat.untilProjectDeadline': 'Repeats until the project deadline ({date})'
+	'tasks.repeat.untilProjectDeadline': 'Repeats until the project deadline ({date})',
+	'tasks.relations.kind': 'Kind of relation'
 } as const;

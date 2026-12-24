@@ -222,7 +222,7 @@
 							<li>The activity log names the agent behind every change</li>
 							<li>An admin can switch agent access off for the whole server</li>
 						</ul>
-						<pre><code># for example, in Claude Code
+						<pre tabindex="0" role="group" aria-label="Commands"><code># for example, in Claude Code
 claude mcp add --transport http noagenda \
   https://tasks.example.com/api/mcp \
   --header "Authorization: Bearer noa_..."</code></pre>
@@ -288,7 +288,7 @@ claude mcp add --transport http noagenda \
 							>Read the deployment guide</a
 						>
 					</div>
-					<pre><code># on your server
+					<pre tabindex="0" role="group" aria-label="Commands"><code># on your server
 cp docker/.env.production.example docker/.env.production
 $EDITOR docker/.env.production
 docker/deploy.sh</code></pre>

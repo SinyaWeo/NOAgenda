@@ -42,10 +42,6 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{t('admin.teams.pageTitle')}</title>
-</svelte:head>
-
 <div class="max-w-4xl">
 	<PageHeader
 		title={t('admin.teams.title')}
@@ -69,7 +65,7 @@
 						<a href="/teams/{team.id}" class="font-bold text-gray-900 dark:text-white hover:underline">
 							{team.name}
 						</a>
-						<a href="/teams/{team.id}/edit" class="text-xs text-primary-600 dark:text-primary-400">
+						<a href="/teams/{team.id}/edit" class="text-xs text-primary-700 dark:text-primary-400">
 							{t('common.edit')}
 						</a>
 					</div>

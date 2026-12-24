@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-	import { Alert, Button, Checkbox, Label, Modal, Select } from 'flowbite-svelte';
+	import { Alert, Button, Checkbox, Label, Select } from 'flowbite-svelte';
+	import Modal from '#lib/components/Modal.svelte';
 	import { apiGetAuth, apiPostAuth } from '#lib/api.js';
 	import { describeActivity } from '#lib/activity.js';
 	import { errMessage } from '#lib/errors.js';

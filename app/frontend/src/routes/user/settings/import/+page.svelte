@@ -116,7 +116,7 @@
 		{#if result}
 			<Alert color="green" class="mb-4">
 				<p class="m-0">
-					{t('settings.import.done', { name: result.name, tasks: result.tasks })}
+					{t('settings.import.done', { name: result.name, count: result.tasks })}
 					<a href="/projects/{result.id}" class="font-medium underline">{t('settings.import.open')}</a>
 				</p>
 				{#if result.detected}

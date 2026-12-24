@@ -263,5 +263,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.sso.preset.help.authentik':
 		'Applications → Providers → vytvořte poskytovatele OAuth2/OpenID (důvěrný klient, adresa pro přesměrování výše) a pak aplikaci, která ho používá. Adresa vydavatele končí identifikátorem (slug) aplikace.',
 	'admin.sso.preset.help.zitadel':
-		'Váš projekt → Nová aplikace → „Web“, způsob ověření „Code“ s tajným klíčem klienta a adresou pro přesměrování výše.'
+		'Váš projekt → Nová aplikace → „Web“, způsob ověření „Code“ s tajným klíčem klienta a adresou pro přesměrování výše.',
+	'admin.users.roleOf': 'Role uživatele {username}',
+	'admin.users.col.actions': 'Akce',
+	'admin.users.inviteLink': 'Aktivační odkaz'
 };

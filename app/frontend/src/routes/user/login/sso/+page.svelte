@@ -111,7 +111,7 @@
 	}
 </script>
 
-<div class="min-h-[60vh] flex items-center justify-center p-4">
+<main class="min-h-[60vh] flex items-center justify-center p-4">
 	<Card class="w-full max-w-md" data-testid="sso-callback">
 		<div class="text-center mb-6">
 			<div class="flex justify-center mb-3"><Logo size={48} /></div>
@@ -135,15 +135,18 @@
 			{/if}
 			<p class="text-sm text-center mt-4">
 				{#if pending?.purpose === 'link'}
-					<a href="/user/settings/security" class="text-primary-600 dark:text-primary-400 hover:underline">
+					<a
+						href="/user/settings/security"
+						class="text-primary-700 dark:text-primary-400 underline hover:no-underline"
+					>
 						{t('auth.sso.backToSettings')}
 					</a>
 				{:else}
-					<a href="/user/login" class="text-primary-600 dark:text-primary-400 hover:underline">
+					<a href="/user/login" class="text-primary-700 dark:text-primary-400 underline hover:no-underline">
 						{t('auth.sso.backToLogin')}
 					</a>
 				{/if}
 			</p>
 		{/if}
 	</Card>
-</div>
+</main>

@@ -21,7 +21,6 @@ export const messages = {
 		other: '{count} changes made offline have not been sent yet. Signing out deletes them.'
 	},
 	'offline.logoutAnyway': 'Sign out anyway',
-	'offline.waiting': 'Waiting to sync',
 	'offline.storageFull':
 		'You are offline and this browser has no room to keep the change. Nothing was saved.',
 	'offline.stuck': {

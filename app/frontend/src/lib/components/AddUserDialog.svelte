@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { Alert, Button, Input, Label, Modal, Select } from 'flowbite-svelte';
+	import { Alert, Button, Input, Label, Select } from 'flowbite-svelte';
+	import Modal from '#lib/components/Modal.svelte';
 	import { apiPostAuth } from '#lib/api.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t, locale, LOCALES } from '#lib/i18n/index.js';
@@ -92,6 +93,7 @@
 			class="mt-3 font-mono text-xs"
 			readonly
 			value={manual.link}
+			aria-label={t('admin.users.inviteLink')}
 			onfocus={(e) => (e.target as HTMLInputElement).select()}
 		/>
 		<div class="flex justify-end gap-2 mt-4">

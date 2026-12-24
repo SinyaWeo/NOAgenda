@@ -10,7 +10,10 @@ export const messages = {
 		'You have no templates yet. Open a project’s settings or a task and choose “Save as template”.',
 	'templates.kind.project': 'Project',
 	'templates.kind.task': 'Task',
-	'templates.taskCount': '{count} tasks',
+	'templates.taskCount': {
+		one: '{count} task',
+		other: '{count} tasks'
+	},
 	'templates.useAction': 'Use',
 	'templates.preview': 'Preview',
 	'templates.hidePreview': 'Hide preview',

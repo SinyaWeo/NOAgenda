@@ -59,8 +59,11 @@
 							{task.priority ? t(`common.priorityShort.${task.priority}` as MessageKey) : '—'}
 						</span>
 					</TableBodyCell>
-					<TableBodyCell class={isOverdue(task) ? 'text-red-500' : 'text-gray-500 dark:text-gray-400'}>
+					<TableBodyCell
+						class={isOverdue(task) ? 'text-red-700 dark:text-red-400' : 'text-gray-500 dark:text-gray-400'}
+					>
 						{task.dueDate ? formatTaskDate(task.dueDate, task.dueHasTime) : '—'}
+						{#if isOverdue(task)}· {t('tasks.details.overdue')}{/if}
 						{#if deadlineWarning(task)}
 							{const warning = $derived(deadlineWarning(task))}
 							<span class="inline-flex align-middle tone-yellow" title={warning}>

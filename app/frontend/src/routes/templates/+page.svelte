@@ -86,10 +86,6 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{t('templates.title')}</title>
-</svelte:head>
-
 {#snippet tree(nodes: TemplateNode[])}
 	<ul class="list-none m-0 pl-4 border-l border-gray-200 dark:border-gray-700">
 		{#each nodes as n, idx (idx)}

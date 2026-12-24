@@ -155,12 +155,14 @@
 				<div class="flex items-center gap-3 mt-auto pt-2 border-t border-gray-100 dark:border-gray-700">
 					<a
 						href="/projects/{project.id}"
-						class="text-sm text-primary-600 dark:text-primary-400 no-underline hover:underline"
+						aria-label="{t('projects.open')}: {project.name ?? project.title}"
+						class="text-sm text-primary-700 dark:text-primary-400 no-underline hover:underline"
 					>
 						{t('projects.open')}
 					</a>
 					<a
 						href="/projects/{project.id}/edit"
+						aria-label="{t('projects.settings')}: {project.name ?? project.title}"
 						class="text-sm text-gray-500 dark:text-gray-400 no-underline hover:underline"
 					>
 						{t('projects.settings')}
@@ -174,7 +176,9 @@
 		<FolderOutline class="w-12 h-12 mx-auto mb-3" />
 		<p>
 			{t('projects.empty.text')}
-			<a href="/projects/new" class="text-primary-600 hover:underline">{t('projects.empty.link')}</a>
+			<a href="/projects/new" class="text-primary-700 dark:text-primary-400 underline hover:no-underline">
+				{t('projects.empty.link')}
+			</a>
 		</p>
 	</div>
 {/if}

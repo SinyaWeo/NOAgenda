@@ -107,7 +107,12 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.import.submit': 'Importovat',
 	'settings.import.importing': 'Importuji…',
 	'settings.import.failed': 'Import se nezdařil',
-	'settings.import.done': 'Importováno {tasks} úkolů do „{name}“.',
+	'settings.import.done': {
+		one: 'Importován {count} úkol do „{name}“.',
+		few: 'Importovány {count} úkoly do „{name}“.',
+		many: 'Importováno {count} úkolu do „{name}“.',
+		other: 'Importováno {count} úkolů do „{name}“.'
+	},
 	'settings.import.open': 'Otevřít projekt',
 	'settings.import.detected': 'Soubor je export z: {source}, a tak byl importován.',
 	'settings.import.encoding':

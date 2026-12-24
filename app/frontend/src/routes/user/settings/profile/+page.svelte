@@ -279,48 +279,65 @@
 				</div>
 			</div>
 			<dl class="divide-y divide-gray-100 dark:divide-gray-700 m-0">
-				<div class="py-2.5 text-sm">
-					<div class="flex justify-between items-center gap-4">
-						<dt class={DT}>{t('common.field.email')}</dt>
-						<dd class="m-0 text-gray-800 dark:text-gray-200 min-w-0 break-all">
-							<EditableValue
-								title={t('tasks.details.change')}
-								aria-expanded={editing === 'email'}
-								onclick={toggleEmail}
-							>
-								{user.email ?? '—'}
-							</EditableValue>
+				<div class="py-2.5 text-sm flex flex-wrap justify-between items-center gap-x-4">
+					<dt class={DT}>{t('common.field.email')}</dt>
+					<dd class="m-0 text-gray-800 dark:text-gray-200 min-w-0 break-all">
+						<EditableValue
+							title={t('tasks.details.change')}
+							aria-expanded={editing === 'email'}
+							onclick={toggleEmail}
+						>
+							{user.email ?? '—'}
+						</EditableValue>
+					</dd>
+					{#if pendingEmail || editing === 'email'}
+						<dd class="m-0 basis-full">
+							{#if pendingEmail}
+								<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-0 text-right">
+									{t('settings.email.pending', { email: pendingEmail })}
+									·
+									<button
+										type="button"
+										class="bg-transparent border-0 p-0 cursor-pointer text-primary-700 dark:text-primary-500 hover:underline"
+										onclick={cancelEmailChange}
+									>
+										{t('settings.email.cancelPending')}
+									</button>
+								</p>
+							{/if}
+							{#if editing === 'email'}
+								<form onsubmit={saveEmail} class={PANEL}>
+									<p class="text-xs text-gray-500 dark:text-gray-400 m-0">{t('settings.email.intro')}</p>
+									<Label for="new-email">{t('settings.email.newEmail')}</Label>
+									<Input
+										id="new-email"
+										type="email"
+										autocomplete="email"
+										size="sm"
+										bind:value={newEmail}
+										required
+										autofocus
+									/>
+									<Label for="email-pw">{t('settings.email.currentPassword')}</Label>
+									<Input
+										id="email-pw"
+										type="password"
+										autocomplete="current-password"
+										size="sm"
+										bind:value={emailPassword}
+										required
+									/>
+									<div class="flex gap-2">
+										<Button type="submit" size="xs" disabled={saving}>
+											{saving ? t('settings.email.sending') : t('settings.email.submit')}
+										</Button>
+										<Button type="button" size="xs" color="light" onclick={() => (editing = null)}>
+											{t('common.cancel')}
+										</Button>
+									</div>
+								</form>
+							{/if}
 						</dd>
-					</div>
-					{#if pendingEmail}
-						<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-0 text-right">
-							{t('settings.email.pending', { email: pendingEmail })}
-							·
-							<button
-								type="button"
-								class="bg-transparent border-0 p-0 cursor-pointer text-primary-700 dark:text-primary-500 hover:underline"
-								onclick={cancelEmailChange}
-							>
-								{t('settings.email.cancelPending')}
-							</button>
-						</p>
-					{/if}
-					{#if editing === 'email'}
-						<form onsubmit={saveEmail} class={PANEL}>
-							<p class="text-xs text-gray-500 dark:text-gray-400 m-0">{t('settings.email.intro')}</p>
-							<Label for="new-email">{t('settings.email.newEmail')}</Label>
-							<Input id="new-email" type="email" size="sm" bind:value={newEmail} required autofocus />
-							<Label for="email-pw">{t('settings.email.currentPassword')}</Label>
-							<Input id="email-pw" type="password" size="sm" bind:value={emailPassword} required />
-							<div class="flex gap-2">
-								<Button type="submit" size="xs" disabled={saving}>
-									{saving ? t('settings.email.sending') : t('settings.email.submit')}
-								</Button>
-								<Button type="button" size="xs" color="light" onclick={() => (editing = null)}>
-									{t('common.cancel')}
-								</Button>
-							</div>
-						</form>
 					{/if}
 				</div>
 				<div class={ROW}>
@@ -410,13 +427,29 @@
 				{t('settings.password.title')}
 			</h2>
 			<form onsubmit={savePassword} class="flex flex-col gap-4">
+				<!-- Tells password managers whose password this is. -->
+				<input
+					type="text"
+					class="hidden"
+					autocomplete="username"
+					value={user.username}
+					readonly
+					tabindex="-1"
+					aria-hidden="true"
+				/>
 				<label class="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400 cursor-pointer">
 					<input type="checkbox" bind:checked={showPasswords} class="rounded" />
 					{t('settings.password.show')}
 				</label>
 				<div>
 					<Label for="old-pw" class="mb-1">{t('settings.password.current')}</Label>
-					<Input id="old-pw" type={showPasswords ? 'text' : 'password'} bind:value={oldPassword} required />
+					<Input
+						id="old-pw"
+						autocomplete="current-password"
+						type={showPasswords ? 'text' : 'password'}
+						bind:value={oldPassword}
+						required
+					/>
 				</div>
 				<div>
 					<Label for="new-pw" class="mb-1">
@@ -425,6 +458,7 @@
 					</Label>
 					<Input
 						id="new-pw"
+						autocomplete="new-password"
 						type={showPasswords ? 'text' : 'password'}
 						bind:value={newPassword}
 						required
@@ -435,6 +469,7 @@
 					<Label for="confirm-pw" class="mb-1">{t('settings.password.confirm')}</Label>
 					<Input
 						id="confirm-pw"
+						autocomplete="new-password"
 						type={showPasswords ? 'text' : 'password'}
 						bind:value={confirmPassword}
 						required

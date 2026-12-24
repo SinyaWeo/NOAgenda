@@ -123,9 +123,9 @@
 		<form onsubmit={handleSave} class="flex flex-col gap-4">
 			<div>
 				<Label for="team-name" class="mb-1">
-					{t('common.field.name')} <span class="text-red-500">*</span>
+					{t('common.field.name')} <span class="text-red-700 dark:text-red-400">*</span>
 				</Label>
-				<Input id="team-name" type="text" bind:value={name} required />
+				<Input id="team-name" type="text" bind:value={name} required maxlength={100} />
 			</div>
 			<div>
 				<Label for="team-desc" class="mb-1">{t('common.field.description')}</Label>
@@ -133,8 +133,13 @@
 			</div>
 			<div>
 				<div class="flex items-center gap-3">
-					<Toggle bind:checked={requireMfa} data-testid="team-require-mfa" />
-					<span class="text-sm text-gray-700 dark:text-gray-300">{t('teams.edit.requireMfa')}</span>
+					<Toggle
+						bind:checked={requireMfa}
+						data-testid="team-require-mfa"
+						class="text-sm text-gray-700 dark:text-gray-300"
+					>
+						{t('teams.edit.requireMfa')}
+					</Toggle>
 				</div>
 				<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-0">{t('teams.edit.requireMfaHint')}</p>
 			</div>
@@ -209,12 +214,12 @@
 	</Card>
 
 	<div class="max-w-xl border-2 border-red-200 dark:border-red-900 rounded-lg p-4">
-		<h2 class="flex items-center gap-2 text-base font-semibold text-red-600 mb-3">
+		<h2 class="flex items-center gap-2 text-base font-semibold text-red-700 dark:text-red-400 mb-3">
 			<ExclamationCircleOutline class="w-5 h-5" />{t('teams.edit.dangerZone')}
 		</h2>
 		<div class="flex items-center justify-between gap-3">
 			<div>
-				<p class="text-sm font-bold text-red-600 m-0">{t('teams.edit.deleteTitle')}</p>
+				<p class="text-sm font-bold text-red-700 dark:text-red-400 m-0">{t('teams.edit.deleteTitle')}</p>
 				<p class="text-xs text-gray-500 dark:text-gray-400 m-0">
 					{t('teams.edit.deleteDesc')}
 				</p>

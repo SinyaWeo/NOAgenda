@@ -17,7 +17,10 @@ export const messages = {
 	'views.calendar.today': 'Today',
 	'views.calendar.prev': 'Previous',
 	'views.calendar.next': 'Next',
-	'views.calendar.more': '+{count} more',
+	'views.calendar.more': {
+		one: '+{count} more',
+		other: '+{count} more'
+	},
 	'views.calendar.repeats': 'Upcoming cycle of a repeating task',
 	'views.calendar.legend':
 		'Dimmed entries are upcoming cycles of repeating tasks. Drag a task to another day to reschedule it.',
@@ -52,7 +55,6 @@ export const messages = {
 	'views.toast.moved': 'Moved',
 	'views.toast.moveFailed': 'Could not move it there',
 	'views.toast.mindmapLoadFailed': 'Could not load the mind map',
-	'views.toast.childrenLoadFailed': 'Could not load the children',
 
 	'views.project.settings': 'Settings',
 	'views.project.addPlaceholder': 'Add a task…',
@@ -110,7 +112,10 @@ export const messages = {
 	'views.bulk.setStatus': 'Set status…',
 	'views.bulk.setPriority': 'Set priority…',
 	'views.bulk.moveTo': 'Move to project…',
-	'views.bulk.done': '{count} tasks updated',
+	'views.bulk.done': {
+		one: '{count} task updated',
+		other: '{count} tasks updated'
+	},
 	'views.bulk.failed': 'Could not update the selected tasks',
 	'views.kanban.noBuckets': 'No buckets yet. Add the first one below.',
 	'views.kanban.noStatus': 'No status',
@@ -150,5 +155,22 @@ export const messages = {
 	'views.mindmap.loadingTasks': 'Loading…',
 
 	'views.showMore.shown': 'Showing {shown} of {total}',
-	'views.showMore.more': 'Show {count} more'
+	'views.showMore.more': {
+		one: 'Show {count} more',
+		other: 'Show {count} more'
+	},
+	'views.sort.ascending': 'ascending',
+	'views.sort.descending': 'descending',
+	'views.project.showExtras': 'Related projects and subprojects ({count})',
+	'views.project.hideExtras': 'Hide related projects and subprojects',
+	'views.mindmap.a11y.node':
+		'Enter or Space selects an item. The arrow keys then move it on the map, Escape cancels.',
+	'views.mindmap.a11y.moved': 'Moved. New position: {x}, {y}',
+	'views.mindmap.a11y.edge': 'Enter or Space selects a dependency. Delete removes it, Escape cancels.',
+	'views.mindmap.a11y.controls': 'Map controls',
+	'views.mindmap.a11y.zoomIn': 'Zoom in',
+	'views.mindmap.a11y.zoomOut': 'Zoom out',
+	'views.mindmap.a11y.fitView': 'Show everything',
+	'views.mindmap.a11y.interactive': 'Lock or unlock the map',
+	'views.mindmap.a11y.handle': 'Connection point'
 } as const;

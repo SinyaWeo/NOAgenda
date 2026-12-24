@@ -134,9 +134,9 @@
 		<form onsubmit={handleSave} class="flex flex-col gap-4">
 			<div>
 				<Label for="proj-name" class="mb-1">
-					{t('common.field.name')} <span class="text-red-500">*</span>
+					{t('common.field.name')} <span class="text-red-700 dark:text-red-400">*</span>
 				</Label>
-				<Input id="proj-name" type="text" bind:value={name} required />
+				<Input id="proj-name" type="text" bind:value={name} required maxlength={255} />
 			</div>
 			<div>
 				<Label for="proj-desc" class="mb-1">{t('common.field.description')}</Label>
@@ -198,7 +198,7 @@
 	{/if}
 
 	<div class="border border-red-300 dark:border-red-700 rounded-lg p-4 max-w-xl">
-		<h2 class="text-base font-semibold text-red-600 dark:text-red-400 mb-3">
+		<h2 class="text-base font-semibold text-red-700 dark:text-red-400 mb-3">
 			{t('projects.edit.dangerZone')}
 		</h2>
 		<div class="flex flex-col gap-3">
@@ -244,7 +244,7 @@
 			{#if canRemove}
 				<div class="flex items-center justify-between border-t border-gray-100 dark:border-gray-700 pt-3">
 					<div>
-						<p class="font-medium text-red-600 dark:text-red-400 m-0">
+						<p class="font-medium text-red-700 dark:text-red-400 m-0">
 							{t('projects.edit.deleteTitle')}
 						</p>
 						<p class="text-sm text-gray-500 dark:text-gray-400 m-0">

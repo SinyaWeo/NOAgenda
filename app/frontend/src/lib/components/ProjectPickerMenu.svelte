@@ -1,19 +1,29 @@
 <script lang="ts">
-	import { Dropdown, DropdownGroup, DropdownItem, Input } from 'flowbite-svelte';
+	import type { Snippet } from 'svelte';
+	import { Input } from 'flowbite-svelte';
+	import Menu from '#lib/components/Menu.svelte';
 	import { t } from '#lib/i18n/index.js';
 	import { filterProjectTree } from '#lib/project-tree.js';
 	import type { Project } from '#lib/types.js';
 
-	/** A dropdown that picks one project: a search box above the projects, shown as a tree. */
+	/** A button that opens a box to pick one project: a search box above the projects, shown as a tree. */
 	let {
 		projects,
-		triggeredBy,
+		id,
+		label,
+		title,
+		buttonClass,
+		button,
 		isOpen = $bindable(false),
 		onpick
 	}: {
 		projects: Project[];
-		/** CSS selector of the button that opens it. */
-		triggeredBy: string;
+		/** The button's element id, unique on the page. */
+		id: string;
+		label: string;
+		title?: string;
+		buttonClass?: string;
+		button: Snippet;
 		isOpen?: boolean;
 		onpick: (project: Project) => void;
 	} = $props();
@@ -28,7 +38,17 @@
 	}
 </script>
 
-<Dropdown {triggeredBy} bind:isOpen placement="bottom-end" class="w-64" onclose={() => (query = '')}>
+<Menu
+	{id}
+	{label}
+	{title}
+	{buttonClass}
+	{button}
+	kind="panel"
+	bind:isOpen
+	class="w-64"
+	onclose={() => (query = '')}
+>
 	{#if projects.length}
 		<div class="p-2">
 			<Input
@@ -40,15 +60,19 @@
 			/>
 		</div>
 	{/if}
-	<DropdownGroup class="max-h-64 overflow-y-auto">
+	<ul class="max-h-64 overflow-y-auto list-none m-0 py-2 text-sm">
 		{#each rows as { project, depth } (project.id)}
-			<DropdownItem onclick={() => pick(project)}>
-				<span class="block truncate" style:padding-left="{depth * 0.75}rem">
-					{project.name ?? project.title}
-				</span>
-			</DropdownItem>
+			<li>
+				<button type="button" class="menu-item" onclick={() => pick(project)}>
+					<span class="block truncate" style:padding-left="{depth * 0.75}rem">
+						{project.name ?? project.title}
+					</span>
+				</button>
+			</li>
 		{:else}
-			<DropdownItem disabled>{t(projects.length ? 'inbox.noMatch' : 'inbox.noProjects')}</DropdownItem>
+			<li class="px-4 py-2 text-gray-500 dark:text-gray-400">
+				{t(projects.length ? 'inbox.noMatch' : 'inbox.noProjects')}
+			</li>
 		{/each}
-	</DropdownGroup>
-</Dropdown>
+	</ul>
+</Menu>

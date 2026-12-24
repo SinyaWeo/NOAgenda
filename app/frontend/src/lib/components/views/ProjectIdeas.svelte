@@ -28,7 +28,7 @@
 			{t('ideas.inProject.title')}
 			<span class="font-normal text-xs text-gray-500 dark:text-gray-400">({ideas.length})</span>
 		</h3>
-		<a href="/ideas" class="ml-auto text-xs text-primary-600 dark:text-primary-400 hover:underline">
+		<a href="/ideas" class="ml-auto text-xs text-primary-700 dark:text-primary-400 hover:underline">
 			{t('ideas.inProject.all')}
 		</a>
 	</div>

@@ -42,6 +42,7 @@
 	);
 	const options = $derived([...taskOptions, ...projectOptions]);
 	const expanded = $derived(open && results !== null && options.length > 0);
+	const nothing = $derived(open && results !== null && options.length === 0);
 	const activeId = $derived(expanded && activeIndex >= 0 ? options[activeIndex]?.id : undefined);
 
 	function close() {
@@ -74,7 +75,7 @@
 				if (mySeq !== seq) return; // a newer search superseded this one
 				results = result;
 				activeIndex = -1;
-				open = result.tasks.length + result.projects.length > 0;
+				open = true;
 			} catch (_) {}
 		}, 300);
 	}
@@ -179,4 +180,13 @@
 			{/each}
 		</div>
 	{/if}
+	<div role="status">
+		{#if nothing}
+			<p
+				class="absolute top-full mt-1 left-0 right-0 m-0 px-3 py-2 text-sm text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg z-[300]"
+			>
+				{t('layout.search.nothing')}
+			</p>
+		{/if}
+	</div>
 </div>
