@@ -39,6 +39,10 @@
     "linked": {
       "subject": "K vašemu účtu {app} byl přidán nový způsob přihlášení",
       "body": "{greeting}\n\nk vašemu účtu v aplikaci {app} se nyní lze přihlásit přes {provider}.\n\nPokud jste to nebyli vy, odeberte propojený účet v nastavení účtu, změňte si heslo a ihned kontaktujte správce."
+    },
+    "unlinked": {
+      "subject": "Z vašeho účtu {app} byly odebrány propojené účty pro přihlášení",
+      "body": "{greeting}\n\nheslo k vašemu účtu v aplikaci {app} bylo právě obnoveno. Pro jistotu jsme odebrali účty, které s ním byly propojené pro přihlášení: {providers}. Odhlášeny byly i všechny relace.\n\nPřihlaste se novým heslem. Pokud chcete propojený účet znovu používat, propojte ho v nastavení účtu.\n\nPokud jste heslo neobnovili vy, ihned kontaktujte správce."
     }
   }
 }

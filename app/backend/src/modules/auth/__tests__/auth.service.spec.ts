@@ -12,6 +12,7 @@ import type { PasswordResetToken } from '../password-reset-token.entity';
 import type { SessionService } from '../../session/session.service';
 import type { EmailVerificationService } from '../../email-verification/email-verification.service';
 import type { MailService } from '../../mail/mail.service';
+import type { OidcService } from '../../oidc/oidc.service';
 import type { MfaService } from '../../mfa/mfa.service';
 import { asMock } from '../../../common/__tests__/test-utils';
 
@@ -72,6 +73,7 @@ function build(over: { user?: TestUser | null; verificationRequired?: boolean } 
     appName: jest.fn(async () => 'Acme'),
     link: jest.fn((p: string, q: Record<string, string>) => `https://app${p}?${new URLSearchParams(q)}`),
   };
+  const oidc = { unlinkAll: jest.fn(async () => undefined) };
   const svc = new AuthService(
     asMock<UserService>(users),
     asMock<JwtService>(jwt),
@@ -82,8 +84,9 @@ function build(over: { user?: TestUser | null; verificationRequired?: boolean } 
     realTranslator(),
     asMock<MfaService>(mfa),
     new ReauthLimitService(),
+    asMock<OidcService>(oidc),
   );
-  return { svc, users, jwt, resets, sessions, mail, mfa };
+  return { svc, users, jwt, resets, sessions, mail, mfa, oidc };
 }
 
 beforeEach(() => {
@@ -400,7 +403,7 @@ describe('AuthService password reset', () => {
   });
 
   it('resets the password, is single use, and signs the user out everywhere', async () => {
-    const { svc, resets, users, sessions } = build();
+    const { svc, resets, users, sessions, oidc } = build();
     resets.findOne.mockResolvedValue({
       id: 1,
       user: { id: 7, username: 'ann' },
@@ -412,6 +415,11 @@ describe('AuthService password reset', () => {
     expect(users.resetLoginState).toHaveBeenCalledWith(7);
     expect(resets.delete).toHaveBeenCalledWith({ user: { id: 7 } });
     expect(sessions.revokeAllForUser).toHaveBeenCalledWith(7);
+    // linked sign-in accounts go too, before the sessions, so none of them can open a new session in between
+    expect(oidc.unlinkAll).toHaveBeenCalledWith(expect.objectContaining({ id: 7, username: 'ann' }));
+    expect(oidc.unlinkAll.mock.invocationCallOrder[0]).toBeLessThan(
+      sessions.revokeAllForUser.mock.invocationCallOrder[0],
+    );
   });
 
   it('a token already claimed by a concurrent request is rejected', async () => {

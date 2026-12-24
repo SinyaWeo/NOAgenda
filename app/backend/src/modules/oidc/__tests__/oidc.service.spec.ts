@@ -56,6 +56,7 @@ function build(opts: Opts = {}) {
     findOneBy: jest.fn(async (w: Partial<UserIdentity>) => identities.find(match(w)) ?? null),
     existsBy: jest.fn(async (w: Partial<UserIdentity>) => identities.some(match(w))),
     find: jest.fn(async () => identities),
+    findBy: jest.fn(async (w: Partial<UserIdentity>) => identities.filter(match(w))),
     create: jest.fn((x: object) => x),
     save: jest.fn(async (x: Partial<UserIdentity>) => {
       const saved = { id: 40 + identities.length, createdAt: new Date(), ...x };
@@ -92,7 +93,7 @@ function build(opts: Opts = {}) {
     asMock<Translator>(translator),
     asMock<OidcClient>(client),
   );
-  return { svc, providerRepo, identityRepo, users, client, mail, identities };
+  return { svc, providerRepo, identityRepo, users, client, mail, translator, identities };
 }
 
 /** A flow as `start` would have sealed it. */
@@ -265,6 +266,43 @@ describe('OidcService', () => {
       const { svc } = build({ identities: [{ id: 3, userId: 9, providerId: 1, subject: 'x' }] });
       await expect(svc.unlink(7, 3)).rejects.toBeInstanceOf(NotFoundException);
       await expect(svc.unlink(9, 3)).resolves.toBeUndefined();
+    });
+  });
+
+  describe('after a password reset', () => {
+    it('removes every identity, also while single sign-on is off, and tells the owner which', async () => {
+      const { svc, identityRepo, mail, translator } = build({
+        pluginOn: false,
+        identities: [{ id: 3, userId: 7, providerId: 1 }],
+      });
+      await svc.unlinkAll(ALICE);
+      expect(identityRepo.delete).toHaveBeenCalledWith({ userId: 7 });
+      await new Promise((r) => setImmediate(r)); // the mail goes out in the background
+      expect(mail.send).toHaveBeenCalledWith({
+        to: 'alice@example.com',
+        subject: 'email.sso.unlinked.subject',
+        text: 'email.sso.unlinked.body',
+      });
+      expect(translator.t).toHaveBeenCalledWith(
+        'en',
+        'email.sso.unlinked.body',
+        expect.objectContaining({ providers: 'Google' }),
+      );
+    });
+
+    it('sends nothing when no account was linked', async () => {
+      const { svc, identityRepo, mail } = build();
+      await svc.unlinkAll(ALICE);
+      await new Promise((r) => setImmediate(r));
+      expect(identityRepo.delete).not.toHaveBeenCalled();
+      expect(mail.send).not.toHaveBeenCalled();
+    });
+
+    it('a failing mail server does not undo the removal', async () => {
+      const { svc, identityRepo, mail } = build({ identities: [{ id: 3, userId: 7, providerId: 1 }] });
+      mail.send.mockRejectedValue(new Error('smtp down'));
+      await expect(svc.unlinkAll(ALICE)).resolves.toBeUndefined();
+      expect(identityRepo.delete).toHaveBeenCalled();
     });
   });
 

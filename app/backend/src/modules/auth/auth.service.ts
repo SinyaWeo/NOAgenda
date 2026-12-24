@@ -21,6 +21,7 @@ import { mailGreeting } from '../../i18n/mail-greeting';
 import { hashPassword, needsRehash, verifyPassword } from '../../common/password';
 import { randomToken, sha256 } from '../../common/tokens';
 import { LOCKOUT_MINUTES, LoginThrottle, MAX_FAILED_LOGINS } from '../../common/login-throttle';
+import { OidcService } from '../oidc/oidc.service';
 import { MfaService } from '../mfa/mfa.service';
 
 /** Wrong passwords for one account from ALL addresses together before the account is locked (distributed guessing). */
@@ -75,6 +76,7 @@ export class AuthService {
     private readonly translator: Translator,
     private readonly mfa: MfaService,
     private readonly reauth: ReauthLimitService,
+    private readonly oidc: OidcService,
   ) {}
 
   private signAccessToken(user: { id: number; username: string; role: string }, sessionId: number) {
@@ -349,6 +351,8 @@ export class AuthService {
     await this.userService.resetLoginState(record.user.id);
     this.throttle.clearUser(accountKey(record.user.id));
     await this.resetTokenRepository.delete({ user: { id: record.user.id } }); // any other outstanding tokens
+    // Before the sessions end, so that a linked account cannot open a new one in between.
+    await this.oidc.unlinkAll({ ...record.user, isEmailConfirmed: true });
     await this.sessions.revokeAllForUser(record.user.id); // sign out everywhere
   }
 }

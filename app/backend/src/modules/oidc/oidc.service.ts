@@ -74,6 +74,9 @@ export function normalizeDomains(raw: string | undefined | null): string | null 
   return list.length ? [...new Set(list)].join(',') : null;
 }
 
+/** What a notice by email needs to know about its recipient. */
+type MailedUser = Pick<User, 'id' | 'email' | 'username' | 'language' | 'isEmailConfirmed'>;
+
 /** May an account with this email address be used with the provider? Exact domain match, no subdomains. */
 export function domainAllowed(allowedDomains: string | null, email: string | null): boolean {
   if (!allowedDomains) return true;
@@ -314,19 +317,36 @@ export class OidcService {
     this.logger.log(`Admin unlinked identity ${identityId}`);
   }
 
-  private notifyLinked(
-    user: Pick<User, 'id' | 'email' | 'username' | 'language' | 'isEmailConfirmed'>,
-    provider: OidcProvider,
-  ): void {
+  /**
+   * After a password reset: remove every identity of the user, whether or not single sign-on is switched on, and
+   * tell them which. Whoever had taken over the account may have linked their own, and it would outlive the reset.
+   */
+  async unlinkAll(user: MailedUser): Promise<void> {
+    const linked = await this.identities.findBy({ userId: user.id });
+    if (!linked.length) return;
+    await this.identities.delete({ userId: user.id });
+    this.logger.log(`Unlinked ${linked.length} identities of user ${user.id} after a password reset`);
+    const names = await this.providers.find({
+      where: { id: In(linked.map((i) => i.providerId)) },
+      order: { name: 'ASC' },
+    });
+    this.notify(user, 'unlinked', { providers: names.map((p) => p.name).join(', ') });
+  }
+
+  private notifyLinked(user: MailedUser, provider: OidcProvider): void {
+    this.notify(user, 'linked', { provider: provider.name });
+  }
+
+  private notify(user: MailedUser, what: 'linked' | 'unlinked', details: Record<string, string>): void {
     void (async () => {
       const app = await this.mail.appName().catch(() => 'NOAgenda');
-      const args = { app, greeting: mailGreeting(this.translator, user), provider: provider.name };
+      const args = { app, greeting: mailGreeting(this.translator, user), ...details };
       await this.mail.send({
         to: user.email,
-        subject: this.translator.t(user.language, 'email.sso.linked.subject', args),
-        text: this.translator.t(user.language, 'email.sso.linked.body', args),
+        subject: this.translator.t(user.language, `email.sso.${what}.subject`, args),
+        text: this.translator.t(user.language, `email.sso.${what}.body`, args),
       });
-    })().catch((e: Error) => this.logger.warn(`SSO link notice to user ${user.id} failed: ${e.message}`));
+    })().catch((e: Error) => this.logger.warn(`SSO ${what} notice to user ${user.id} failed: ${e.message}`));
   }
 
   // ---- Admin: providers ----

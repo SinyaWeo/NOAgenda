@@ -39,6 +39,10 @@
     "linked": {
       "subject": "A sign-in method was added to your {app} account",
       "body": "{greeting}\n\nyour {app} account can now be signed in to with {provider}.\n\nIf you did not do this, remove the linked account in your account settings, change your password and contact your administrator right away."
+    },
+    "unlinked": {
+      "subject": "Linked sign-in accounts were removed from your {app} account",
+      "body": "{greeting}\n\nthe password of your {app} account was just reset. To be safe, the accounts linked to it for signing in were removed: {providers}. All sessions were signed out too.\n\nSign in with your new password. If you want to use a linked account again, link it in your account settings.\n\nIf you did not reset the password, contact your administrator right away."
     }
   }
 }

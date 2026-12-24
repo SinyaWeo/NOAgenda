@@ -425,7 +425,8 @@ advice, so have them reviewed before you accept real users.
 - **Lockout** (two layers, so it cannot be used to lock the real owner out): 5 wrong passwords for one account **from one
   address** lock that address out of that account for 15 minutes (`MAX_FAILED_LOGINS`, `LOCKOUT_MINUTES`); an attacker only
   locks themselves. 20 wrong passwords from **all addresses together** (`ACCOUNT_LOCK_THRESHOLD`) lock the account for
-  everyone except addresses the owner is currently signed in from. A password reset clears both. Login errors are identical for
+  everyone except addresses the owner is currently signed in from. A password reset clears both; it
+  also removes the user's linked single sign-on accounts and tells them by email. Login errors are identical for
   unknown user / wrong password / locked. The per-address counter is in memory (reset when the API restarts).
 - **Step-up for admin changes**: every admin-only request that changes something (users, teams, settings, quotes, plugins,
   single sign-on providers)
