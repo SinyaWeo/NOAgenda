@@ -21,8 +21,8 @@ function build(nodes: N[], grants: Record<number, string[]> = {}, assigned: [num
     findOne: jest.fn(async ({ where }: { where: { id: number } }) => nodes.find((n) => n.id === where.id) ?? null),
     findOneBy: jest.fn(async (where: { id: number }) => nodes.find((n) => n.id === where.id) ?? null),
     // levels(): find({ where: { id: In([...]) } })
-    find: jest.fn(async ({ where }: { where: { id: { value: number[] } } }) =>
-      nodes.filter((n) => where.id.value.includes(n.id)),
+    find: jest.fn(async ({ where }: { where: { id: { value: number[] }; type?: NodeType } }) =>
+      nodes.filter((n) => where.id.value.includes(n.id) && (!where.type || n.type === where.type)),
     ),
     manager: {
       // args: [projectId, userId, projectId, userId]
@@ -47,21 +47,33 @@ function build(nodes: N[], grants: Record<number, string[]> = {}, assigned: [num
                 }
                 return out;
               })
-            : sql.includes('WITH RECURSIVE')
-              ? // projectIdsOf: the closest project above each start node
+            : sql.includes('n.createdBy')
+              ? // personalRootsOf: the top-level task above each start task, unless a project comes first
                 args.flatMap((start) => {
-                  let cur = nodes.find((n) => n.id === start);
-                  while (cur && cur.type !== NodeType.PROJECT) cur = nodes.find((n) => n.id === cur?.parentId);
-                  return cur ? [{ start, projectId: cur.id }] : [];
+                  let cur = nodes.find((n) => n.id === start && n.type === NodeType.TASK);
+                  while (cur?.parentId != null)
+                    cur = nodes.find((n) => n.id === cur?.parentId && n.type === NodeType.TASK);
+                  return cur ? [{ start, id: cur.id, createdBy: cur.createdBy ?? null }] : [];
                 })
-              : sql.includes('task_assignees')
-                ? assigned.filter(([t, u]) => t === args[0] && u === args[1]).map(() => ({ 1: 1 }))
-                : // grants: [userId, ...projectIds]
-                  args
-                    .slice(1)
-                    .flatMap((projectId) =>
-                      (grants[projectId * 1000 + args[0]] ?? []).map((permission) => ({ projectId, permission })),
-                    ),
+              : sql.startsWith('SELECT nodeId FROM task_assignees')
+                ? assigned
+                    .filter(([t, u]) => u === args[0] && args.slice(1).includes(t))
+                    .map(([nodeId]) => ({ nodeId }))
+                : sql.includes('WITH RECURSIVE')
+                  ? // projectIdsOf: the closest project above each start node
+                    args.flatMap((start) => {
+                      let cur = nodes.find((n) => n.id === start);
+                      while (cur && cur.type !== NodeType.PROJECT) cur = nodes.find((n) => n.id === cur?.parentId);
+                      return cur ? [{ start, projectId: cur.id }] : [];
+                    })
+                  : sql.includes('task_assignees')
+                    ? assigned.filter(([t, u]) => t === args[0] && u === args[1]).map(() => ({ 1: 1 }))
+                    : // grants: [userId, ...projectIds]
+                      args
+                        .slice(1)
+                        .flatMap((projectId) =>
+                          (grants[projectId * 1000 + args[0]] ?? []).map((permission) => ({ projectId, permission })),
+                        ),
       ),
     },
   };
@@ -110,6 +122,36 @@ describe('NodeAccessService', () => {
     const many = await svc.levels(ME, ids);
     for (const id of ids) expect([id, many.get(id)]).toEqual([id, await svc.level(ME, id)]);
     expect(Object.fromEntries(many)).toMatchObject({ 10: 3, 12: 3, 21: 1, 31: 2, 40: 3, 41: 0, 42: 2, 50: 0, 999: 0 });
+  });
+
+  it('assertWriteTasks answers for the first task refused, in a fixed number of queries', async () => {
+    const mine = Array.from({ length: 50 }, (_, i) => task(100 + i, null, ME));
+    const nodes = [
+      ...mine,
+      project(20, OTHER),
+      task(21, 20, OTHER),
+      { ...project(30, ME), isArchived: true },
+      task(31, 30, ME),
+      task(41, null, OTHER),
+    ];
+    const svc = build(nodes, { [20 * 1000 + ME]: ['read'] });
+    const query = jest.spyOn(
+      (svc as unknown as { nodeRepository: { manager: { query: jest.Mock } } }).nodeRepository.manager,
+      'query',
+    );
+    await expect(
+      svc.assertWriteTasks(
+        ME,
+        mine.map((n) => n.id),
+      ),
+    ).resolves.toBeUndefined();
+    expect(query.mock.calls.length).toBeLessThan(6);
+    await expect(svc.assertWriteTasks(ME, [100, 21])).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(svc.assertWriteTasks(ME, [100, 31])).rejects.toBeInstanceOf(ConflictException);
+    await expect(svc.assertWriteTasks(ME, [100, 41, 21])).rejects.toBeInstanceOf(NotFoundException); // not visible
+    await expect(svc.assertWriteTasks(ME, [100, 999])).rejects.toBeInstanceOf(NotFoundException);
+    await expect(svc.assertWriteTasks(ME, [100, 30])).rejects.toBeInstanceOf(NotFoundException); // a project
+    await expect(svc.assertWriteTasks(ME, [21, 41])).rejects.toBeInstanceOf(ForbiddenException); // the first one decides
   });
 
   it('levels() of nothing is empty', async () => {

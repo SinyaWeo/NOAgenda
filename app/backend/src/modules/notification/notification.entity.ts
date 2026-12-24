@@ -1,4 +1,4 @@
-import { Entity, Column, ManyToOne, ForeignKey } from 'typeorm';
+import { Entity, Column, ManyToOne, ForeignKey, Index } from 'typeorm';
 import { User } from '../user/user.entity';
 import { Node } from '../node/node.entity';
 import { BaseEntity } from '@common/base.entity';
@@ -19,6 +19,7 @@ export type NotificationType =
   | 'webhook_disabled';
 
 @Entity('notifications')
+@Index('IDX_notifications_read_updatedAt', ['read', 'updatedAt'])
 export class Notification extends BaseEntity {
   @Column()
   message!: string;

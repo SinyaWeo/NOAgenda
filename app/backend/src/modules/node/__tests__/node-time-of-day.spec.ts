@@ -139,7 +139,7 @@ describe('NodeService time of day', () => {
     const now = new Date('2026-12-04T23:30:00Z');
     const bounds = await svc.overdueBounds(3, now);
     expect(bounds).toEqual({ now, today: new Date('2026-12-05T12:00:00Z') });
-    await svc.findAll({ type: NodeType.TASK, overdue: bounds });
+    await svc.findAll({ userId: 3, type: NodeType.TASK, overdue: bounds });
     const call = qb.andWhere.mock.calls.find((c) => String(c[0]).includes(':odToday'));
     expect(call?.[0]).toBe('node.dueDate < IF(node.dueHasTime, :odNow, :odToday)');
     expect(call?.[1]).toEqual({ odNow: now, odToday: bounds.today });

@@ -577,6 +577,8 @@ advice, so have them reviewed before you accept real users.
   the update, the ones uploaded before.
 - **Files nothing points to** (left when the server stopped in the middle of a deletion): once a day, in production only, they are moved to
   `uploads/orphaned` and deleted a week later. If you restore a database that needs one of them, it is moved back by itself.
+- **A project comes without its tasks**: `GET /projects/:id` (and `/nodes/:id` of a project) has no `children` any more; ask for
+  `GET /tasks?projectId=` or `/nodes/:id/tree`. A task still comes with its subtasks.
 - **Long descriptions in lists**: `GET /tasks`, `/projects`, `/nodes` and the children of an item give the first 500 characters, marked
   `descriptionShortened: true`. Scripts that read whole descriptions must ask for the single item (`GET /tasks/:id`, `/projects/:id`), and must
   never write a shortened one back.
@@ -665,6 +667,9 @@ Copy `app/backend/.env.example` and `app/frontend/.env.example` first.
   accounts), reminders, the notification list, and stopping the server without losing anything. Needs `TRUST_PROXY=1`,
   `WEBHOOK_ALLOW_PRIVATE=true` (never on a real instance without need) and a way to run SQL; it stops the API at the end (see the file header).
 - `app/backend/scripts/integrity-smoke.py` — changes made at the same moment, what goes with a deleted account or project, long lists. Needs
+  `TRUST_PROXY=1`, `ACCOUNT_PURGE_INTERVAL_SECONDS=3` and a way to run SQL (see the file header).
+- `app/backend/scripts/performance-smoke.py` — what every list shows on a random tree of shared, archived and trashed items (compared with the
+  access rules worked out in the script), and how many rows and queries lists, trees, bulk changes and an account deletion cost. Needs
   `TRUST_PROXY=1`, `ACCOUNT_PURGE_INTERVAL_SECONDS=3` and a way to run SQL (see the file header).
 - `app/backend/scripts/files-privacy-smoke.py` — uploaded files, avatars, the storage quota, short descriptions in lists, the data export, and that
   nothing private is left after an account is deleted. Needs `TRUST_PROXY=1`, `USER_STORAGE_QUOTA_MB=1`,

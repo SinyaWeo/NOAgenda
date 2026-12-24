@@ -1,11 +1,8 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { apiGetAll } from '#lib/api.js';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
-	import { groupByProject } from '#lib/project-groups.js';
-	import { loadProjectNames } from '#lib/project-names.js';
+	import { searchTasks } from '#lib/relation-search.js';
 	import type { RelationKind, Task, TaskRelation } from '#lib/types.js';
-	import { relationLabel, RELATION_KINDS, type RelationCandidateGroup } from '#lib/types-task.js';
+	import { relationLabel, RELATION_KINDS } from '#lib/types-task.js';
 	import RelationsEditor from '#lib/components/RelationsEditor.svelte';
 	import { Button, Input } from 'flowbite-svelte';
 
@@ -27,32 +24,11 @@
 
 	let newSubtaskTitle = $state('');
 
-	// Tasks the user can link to, grouped like the Tasks view: personal first, then by project.
-	let allTasks = $state<Task[]>([]);
-	let projectNames = $state<Record<number, string>>({});
-	onMount(async () => {
-		const [list, names] = await Promise.all([
-			apiGetAll<Task>('/tasks?sort=title&order=asc').catch((): Task[] => []),
-			loadProjectNames()
-		]);
-		allTasks = list;
-		projectNames = names;
-	});
-
 	// Per-task input must not leak from the task we just left.
 	$effect(() => {
 		void taskId;
 		newSubtaskTitle = '';
 	});
-
-	/** Tasks to link to, grouped by project (personal ones first). */
-	const candidates = $derived<RelationCandidateGroup[]>(
-		groupByProject(allTasks, projectNames).map((g) => ({
-			key: g.projectId ?? 'personal',
-			label: g.projectId != null ? g.name : t('views.tasks.noProject'),
-			options: g.tasks.map((task) => ({ id: task.id, label: `${task.title} (#${task.id})` }))
-		}))
-	);
 
 	const LABEL = 'block text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1';
 	const SECTION = 'mt-4 pt-4 border-t border-gray-100 dark:border-gray-700';
@@ -109,7 +85,7 @@
 		nodeId={taskId}
 		{relations}
 		kinds={RELATION_KINDS}
-		{candidates}
+		search={searchTasks}
 		labelOf={relationLabel}
 		hrefOf={(id) => `/tasks/${id}`}
 		fallbackOf={(id) => t('tasks.relations.taskFallback', { id })}

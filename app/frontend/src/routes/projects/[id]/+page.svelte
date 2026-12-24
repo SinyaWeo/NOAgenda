@@ -22,18 +22,17 @@
 	import type { Idea, IdeaTarget } from '#lib/types-misc.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { singleUserMode } from '#lib/appConfig.svelte.js';
-	import { ancestors, projectOptions } from '#lib/project-tree.js';
+	import { ancestors } from '#lib/project-tree.js';
+	import { searchProjects } from '#lib/relation-search.js';
 	import { announceRecurrence, cycleOf, statusFields } from '#lib/recurrence.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { formatTaskDate, isOverdue } from '#lib/dates.js';
 	import { userTimeZone } from '#lib/auth.svelte.js';
 	import type { KanbanBucket, NodeStatus, Project, RelationKind, Task, TaskRelation } from '#lib/types.js';
-	import {
-		PROJECT_RELATION_KINDS,
-		projectRelationLabel,
-		type RelationCandidateGroup
-	} from '#lib/types-task.js';
+	import { PROJECT_RELATION_KINDS, projectRelationLabel } from '#lib/types-task.js';
+	import ShowMore from '#lib/components/ShowMore.svelte';
+	import { LIST_START } from '#lib/partial-list.js';
 	import RelationsEditor from '#lib/components/RelationsEditor.svelte';
 	import ArchivedNotice from '#lib/components/ArchivedNotice.svelte';
 
@@ -86,9 +85,6 @@
 	let relations = $state<TaskRelation[]>([]);
 	const canEditRelations = $derived(!archived && project?.access === 'admin');
 	let restoring = $state(false);
-	const relationCandidates = $derived<RelationCandidateGroup[]>([
-		{ key: 'projects', label: null, options: projectOptions(allProjects) }
-	]);
 	const projectOverdue = $derived(project ? isOverdue(project, userTimeZone()) : false);
 	let newTaskTitle = $state('');
 	let addingTask = $state(false);
@@ -113,6 +109,8 @@
 		} catch (_) {}
 	}
 
+	/** How many rows of the list are drawn (see `partial-list.ts`). */
+	let listLimit = $state(LIST_START);
 	const filteredTasks = $derived(
 		tasks.filter((t) => {
 			if (filterStatus && t.status !== filterStatus) return false;
@@ -423,7 +421,7 @@
 					nodeId={project.id}
 					{relations}
 					kinds={PROJECT_RELATION_KINDS}
-					candidates={relationCandidates}
+					search={async (q) => searchProjects(allProjects, q)}
 					labelOf={projectRelationLabel}
 					hrefOf={(id) => `/projects/${id}`}
 					fallbackOf={(id) => t('projects.relations.fallback', { id })}
@@ -582,7 +580,7 @@
 			<p class="text-gray-500 dark:text-gray-400">{t('views.project.noMatch')}</p>
 		{:else}
 			<Card class="p-0 overflow-hidden max-w-none">
-				{#each filteredTasks as task, i (task.id)}
+				{#each filteredTasks.slice(0, listLimit) as task, i (task.id)}
 					<div
 						class="flex items-center gap-2.5 px-4 py-3 {i < filteredTasks.length - 1
 							? 'border-b border-gray-100 dark:border-gray-700'
@@ -631,6 +629,7 @@
 					</div>
 				{/each}
 			</Card>
+			<ShowMore total={filteredTasks.length} bind:limit={listLimit} />
 		{/if}
 	</div>
 {:else}

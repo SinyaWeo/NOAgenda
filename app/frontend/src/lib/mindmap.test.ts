@@ -7,6 +7,7 @@ import {
 	dependencyEdges,
 	dependencyOfEdge,
 	findDropTarget,
+	firstTasks,
 	flowNodeHref,
 	flowNodeIdAt,
 	IDEA_HEADER,
@@ -214,5 +215,29 @@ describe('ideas on the global map', () => {
 		const [, plain] = ideaFlowNodes([idea(1, 'Garden')], [{ x: 0, y: 0 }], 'Ideas (1)', false);
 		expect(plain.data.project).toBeUndefined();
 		expect(ideaFlowNodes([], [], 'Ideas (0)', true)).toEqual([]);
+	});
+});
+
+describe('firstTasks', () => {
+	const node = (id: number, type: 'task' | 'project', children: AppNode[] = []) =>
+		({ id, type, children }) as unknown as AppNode;
+	const tree = [
+		node(1, 'task', [node(2, 'task', [node(3, 'task')])]),
+		node(10, 'project', [node(11, 'task')]),
+		node(4, 'task')
+	];
+	const ids = (r: { nodes: AppNode[] }) => r.nodes.map((n) => n.id);
+
+	it('takes the first tasks, each after its parent, and counts all of them', () => {
+		expect(ids(firstTasks(tree, 100))).toEqual([1, 2, 3, 10, 11, 4]);
+		const some = firstTasks(tree, 2);
+		expect(ids(some)).toEqual([1, 2, 10]);
+		expect(some.total).toBe(5);
+	});
+
+	it('can leave out subprojects with everything in them', () => {
+		const own = firstTasks(tree, 100, true);
+		expect(ids(own)).toEqual([1, 2, 3, 4]);
+		expect(own.total).toBe(4);
 	});
 });

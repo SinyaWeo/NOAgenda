@@ -1,5 +1,7 @@
 <script lang="ts">
 	import ChecklistCount from '#lib/components/task/ChecklistCount.svelte';
+	import ShowMore from '#lib/components/ShowMore.svelte';
+	import { LIST_START, takeFromGroups } from '#lib/partial-list.js';
 	import type { Task } from '#lib/types.js';
 	import type { StatusChangeHandler } from '#lib/types-views.js';
 	import { Card, Progressbar } from 'flowbite-svelte';
@@ -19,10 +21,13 @@
 	}
 	let { tasks, projectNames, onStatusChange, selected = [], onToggle }: Props = $props();
 
+	/** How many are drawn (see `partial-list.ts`). */
+	let limit = $state(LIST_START);
 	const groups = $derived(groupByProject(tasks, projectNames));
+	const sizes = $derived(new Map(groups.map((g) => [g.projectId, g.tasks.length])));
 </script>
 
-{#each groups as group (group.projectId)}
+{#each takeFromGroups(groups, limit) as group (group.projectId)}
 	<section class="mb-6">
 		<h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2 flex items-baseline gap-2">
 			{#if group.projectId != null}
@@ -30,7 +35,7 @@
 			{:else}
 				{t('views.tasks.noProject')}
 			{/if}
-			<span class="text-xs font-normal text-gray-500 dark:text-gray-400">{group.tasks.length}</span>
+			<span class="text-xs font-normal text-gray-500 dark:text-gray-400">{sizes.get(group.projectId)}</span>
 		</h3>
 		<div class="flex flex-col gap-2">
 			{#each group.tasks as task (task.id)}
@@ -115,3 +120,4 @@
 		</div>
 	</section>
 {/each}
+<ShowMore total={tasks.length} bind:limit />

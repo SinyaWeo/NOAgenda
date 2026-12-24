@@ -4,7 +4,7 @@ import { IsNull, Repository } from 'typeorm';
 import { CalendarFeed } from './calendar-feed.entity';
 import { Node, NodeStatus, NodeType } from '../node/node.entity';
 import { Access, NodeAccessService } from '../node/node-access.service';
-import { subtreeIds, UNDER_ARCHIVED_SQL, VISIBLE_TO_USER_SQL } from '../node/node-sql';
+import { subtreeIds, VISIBLE_UNARCHIVED_SQL } from '../node/node-sql';
 import { TaskService } from '../task/task.service';
 import { MailService } from '../mail/mail.service';
 import { mfaMissingSql } from '../mfa/mfa-policy';
@@ -134,9 +134,8 @@ export class CalendarFeedService {
     const qb = this.nodes
       .createQueryBuilder('node')
       .where('node.type = :type', { type: NodeType.TASK })
-      .andWhere(VISIBLE_TO_USER_SQL, { uid: owner.userId })
       // Archived tasks and everything in an archived project are left out, like in the app's lists.
-      .andWhere(`NOT ${UNDER_ARCHIVED_SQL}`)
+      .andWhere(VISIBLE_UNARCHIVED_SQL, { uid: owner.userId })
       .andWhere("(node.status IS NULL OR node.status != 'done')")
       .andWhere('node.dueDate IS NOT NULL')
       .andWhere('node.dueDate >= :from AND node.dueDate <= :to', {

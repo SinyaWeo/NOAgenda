@@ -90,6 +90,50 @@ export function findDropTarget(moved: FlowNode, all: FlowNode[]): FlowNode | nul
 	);
 }
 
+/** How many tasks of one project a map draws at first: thousands of nodes freeze the page. */
+export const MAX_MAP_TASKS = 200;
+
+/**
+ * The first `max` tasks of a loaded tree (`GET /nodes/:id/tree`), each before its subtasks, and how many there are.
+ * With `skipProjects`, subprojects and everything in them are left out (on a map that shows them on their own).
+ */
+export function firstTasks(
+	children: readonly AppNode[],
+	max: number,
+	skipProjects = false
+): { nodes: AppNode[]; total: number } {
+	const nodes: AppNode[] = [];
+	const seen = new Set<number>();
+	let total = 0;
+	const walk = (list: readonly AppNode[]) => {
+		for (const n of list) {
+			if (seen.has(n.id) || (skipProjects && n.type === 'project')) continue;
+			seen.add(n.id);
+			const isTask = n.type === 'task';
+			// Subprojects always stay: they are few, and what is below them needs them.
+			if (!isTask || total < max) nodes.push(n);
+			if (isTask) total++;
+			walk(n.children ?? []);
+		}
+	};
+	walk(children);
+	return { nodes, total };
+}
+
+/** A project on the map of all projects (node type `project`, drawn by `MindmapProjectNode.svelte`). */
+export type ProjectFlowNode = FlowNode<
+	{
+		label: string;
+		/** Its tasks: how many there are and how many are drawn while `open`. */
+		total: number;
+		shown: number;
+		open: boolean;
+		busy: boolean;
+		onToggle: () => void;
+	},
+	'project'
+>;
+
 /** Flow ids of the project's ideas (and their column header), kept apart from node ids of the tree. */
 export const IDEA_NODE = 'idea-';
 export const IDEA_HEADER = `${IDEA_NODE}header`;

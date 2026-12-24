@@ -123,7 +123,7 @@ export class ApiTokenService {
   }
 
   async projectOptions(userId: number): Promise<TokenProjectOption[]> {
-    const projects = await this.nodes.findAll({ userId, type: NodeType.PROJECT, sort: 'name', archived: 'include' });
+    const projects = await this.nodes.findRefs({ userId, type: NodeType.PROJECT, sort: 'name', archived: 'include' });
     const ids = projects.map((p) => p.id);
     const shared = await this.access.sharedProjects(userId, ids);
     return projects.map((p) => ({

@@ -3,12 +3,13 @@
 	import type { RelationKind, TaskRelation } from '#lib/types.js';
 	import { relationKindKey, type RelationCandidateGroup } from '#lib/types-task.js';
 	import { Button, Select } from 'flowbite-svelte';
+	import CandidatePicker from './CandidatePicker.svelte';
 
 	let {
 		nodeId,
 		relations,
 		kinds,
-		candidates,
+		search,
 		labelOf,
 		hrefOf,
 		fallbackOf,
@@ -21,7 +22,8 @@
 		nodeId: number;
 		relations: TaskRelation[];
 		kinds: RelationKind[];
-		candidates: RelationCandidateGroup[];
+		/** What can be linked and matches the text (empty: a few to start with), in groups. */
+		search: (query: string) => Promise<RelationCandidateGroup[]>;
 		/** How a relation reads from this side ("blocks" / "blocked by"). */
 		labelOf: (kind: RelationKind, incoming: boolean) => MessageKey;
 		hrefOf: (id: number) => string;
@@ -33,13 +35,14 @@
 		onDelete: (kind: RelationKind, relatedId: number) => void;
 	} = $props();
 
-	let newRelatedId = $state<number | ''>('');
+	let newRelatedId = $state<number | null>(null);
+	let picker = $state<CandidatePicker>();
 	let newKind = $state<RelationKind>('related');
 
 	// Input for one item must not leak into the next one viewed.
 	$effect(() => {
 		void nodeId;
-		newRelatedId = '';
+		picker?.reset();
 		newKind = 'related';
 	});
 
@@ -54,19 +57,14 @@
 	);
 
 	/** Not this item, and not one it already points to with the chosen kind. */
-	const groups = $derived.by(() => {
-		const linked = new Set(rows.filter((r) => !r.incoming && r.rel.kind === newKind).map((r) => r.other.id));
-		return candidates
-			.map((g) => ({ ...g, options: g.options.filter((o) => o.id !== nodeId && !linked.has(o.id)) }))
-			.filter((g) => g.options.length);
-	});
-	const canAdd = $derived(
-		newRelatedId !== '' && groups.some((g) => g.options.some((o) => o.id === newRelatedId))
+	const taken = $derived(
+		new Set([nodeId, ...rows.filter((r) => !r.incoming && r.rel.kind === newKind).map((r) => r.other.id)])
 	);
+	const canAdd = $derived(newRelatedId !== null && !taken.has(newRelatedId));
 
 	async function submit() {
-		if (!canAdd || newRelatedId === '') return;
-		if (await onAdd(newRelatedId, newKind)) newRelatedId = '';
+		if (!canAdd || newRelatedId === null) return;
+		if (await onAdd(newRelatedId, newKind)) picker?.reset();
 	}
 </script>
 
@@ -108,23 +106,13 @@
 {/if}
 {#if canEdit}
 	<div class="flex items-center gap-2 flex-wrap">
-		<Select
-			size="sm"
-			bind:value={newRelatedId}
-			placeholder={t(texts.selectPlaceholder)}
-			aria-label={t(texts.selectPlaceholder)}
-			class="flex-1 min-w-48"
-		>
-			{#each groups as group (group.key)}
-				{#if group.label != null}
-					<optgroup label={group.label}>
-						{#each group.options as o (o.id)}<option value={o.id}>{o.label}</option>{/each}
-					</optgroup>
-				{:else}
-					{#each group.options as o (o.id)}<option value={o.id}>{o.label}</option>{/each}
-				{/if}
-			{/each}
-		</Select>
+		<CandidatePicker
+			bind:this={picker}
+			bind:selected={newRelatedId}
+			label={t(texts.selectPlaceholder)}
+			{search}
+			exclude={taken}
+		/>
 		<Select placeholder="" size="sm" bind:value={newKind} class="w-auto">
 			{#each kinds as k (k)}<option value={k}>{t(relationKindKey(k))}</option>{/each}
 		</Select>

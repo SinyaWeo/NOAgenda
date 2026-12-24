@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { appName } from '#lib/appName.svelte.js';
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { goto, snapshot } from '$app/navigation';
 	import {
 		SvelteFlow,
 		Controls,
@@ -13,22 +13,25 @@
 	} from '@xyflow/svelte';
 	import '@xyflow/svelte/dist/style.css';
 	import { authSession } from '#lib/auth.svelte.js';
-	import { apiGetAll, apiGetAuth, apiPatchAuth } from '#lib/api.js';
+	import { apiGetAuth, apiPatchAuth } from '#lib/api.js';
 	import {
 		canDropOn,
 		canMove,
 		findDropTarget,
+		firstTasks,
 		flowNodeHref,
 		flowNodeIdAt,
 		ideaFlowNodes,
 		isDependencyEdge,
 		isIdeaNode,
 		layoutForest,
+		MAX_MAP_TASKS,
 		NODE_W,
 		permissionOf,
 		projectOf,
 		sortIdeasByProject,
-		V_GAP
+		V_GAP,
+		type ProjectFlowNode
 	} from '#lib/mindmap.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { errMessage } from '#lib/errors.js';
@@ -38,19 +41,40 @@
 	import { MindmapDependencies } from '#lib/mindmap-dependencies.svelte.js';
 	import DependencyPanel from '#lib/components/views/DependencyPanel.svelte';
 	import MindmapIdeaNode from '#lib/components/views/MindmapIdeaNode.svelte';
+	import MindmapProjectNode from '#lib/components/views/MindmapProjectNode.svelte';
 
-	/** Idea cards are drawn by their own component (with their project's name). */
-	const nodeTypes = { idea: MindmapIdeaNode };
+	/** Ideas (with their project's name) and projects (with a button for their tasks) have their own components. */
+	const nodeTypes = { idea: MindmapIdeaNode, project: MindmapProjectNode };
 
 	let loading = $state(true);
 	let error = $state('');
 
 	let nodes = $state.raw<FlowNode[]>([]);
 	let edges = $state.raw<Edge[]>([]);
-	/** Every loaded project and task by id, to work out which project (and permission) a node is in. */
+
+	let projects: AppNode[] = [];
+	let ideas: Idea[] = [];
+	/** Tasks directly in each project, for the number on a closed one. */
+	let stats: Record<number, { total: number } | undefined> = {};
+	/** The projects whose tasks are shown, with those tasks: everything else is loaded only when it is opened. */
+	const opened = new Map<number, { nodes: AppNode[]; total: number }>();
+	const busy = new Set<number>();
+	/** Every project and shown task by id, to work out which project (and permission) a node is in. */
 	let byId = new Map<number, AppNode>();
 	/** Laid-out positions, to put a node back when a drop is refused. */
 	let home = new Map<string, { x: number; y: number }>();
+	let loadSeq = 0;
+
+	/** Going back to the map (after opening a task) shows it as it was left. */
+	let restored: number[] = [];
+	snapshot<number[]>({
+		id: 'mindmap-open-projects',
+		capture: () => [...opened.keys()],
+		restore: (ids) => {
+			restored = ids;
+			if (!loading) void openAgain().then((some) => some && draw());
+		}
+	});
 
 	const deps = new MindmapDependencies(
 		() => byId,
@@ -72,87 +96,161 @@
 	const permission = (id: number) => permissionOf(id, byId, authSession.user?.id);
 
 	function toFlowNode(n: AppNode, x: number, y: number): FlowNode {
-		const common = `width:${NODE_W}px;box-sizing:border-box;text-align:center;overflow:hidden;text-overflow:ellipsis;`;
-		return {
+		const box = `width:${NODE_W}px;box-sizing:border-box;text-align:center;overflow:hidden;text-overflow:ellipsis;`;
+		const label = n.name ?? n.title ?? t('views.mindmap.nodeFallback', { id: n.id });
+		const common = {
 			id: String(n.id),
 			position: { x, y },
 			width: NODE_W,
 			// Removing things happens elsewhere; the Delete key must never drop a node from the map.
 			deletable: false,
-			// Only tasks can wait for each other (drag from a task's bottom dot onto another task).
-			connectable: n.type === 'task',
 			// Nodes the user may not move (read-only projects) cannot be picked up at all.
-			draggable: canMove(n, permission(n.id)),
-			data: { label: n.name ?? n.title ?? t('views.mindmap.nodeFallback', { id: n.id }) },
+			draggable: canMove(n, permission(n.id))
+		};
+		if (n.type === 'project') {
+			const tasks = opened.get(n.id);
+			return {
+				...common,
+				type: 'project',
+				connectable: false,
+				data: {
+					label,
+					total: tasks?.total ?? stats[n.id]?.total ?? 0,
+					shown: tasks?.nodes.length ?? 0,
+					open: !!tasks,
+					busy: busy.has(n.id),
+					onToggle: () => void toggle(n.id)
+				},
+				style:
+					'background:#3b82f6;color:#fff;border-radius:8px;padding:8px 14px;font-weight:600;border:none;font-size:12px;' +
+					box
+			} satisfies ProjectFlowNode;
+		}
+		return {
+			...common,
+			// Only tasks can wait for each other (drag from a task's bottom dot onto another task).
+			connectable: true,
+			data: { label },
 			style:
-				n.type === 'project'
-					? 'background:#3b82f6;color:#fff;border-radius:8px;padding:8px 14px;font-weight:600;border:none;' +
-						common
-					: 'background:#f3f4f6;color:#111;border-radius:6px;padding:6px 12px 14px;border:1px solid #d1d5db;' +
-						common
+				'background:#f3f4f6;color:#111;border-radius:6px;padding:6px 12px 14px;border:1px solid #d1d5db;' +
+				box
 		};
 	}
 
+	async function loadTasks(projectId: number): Promise<void> {
+		const tree = await apiGetAuth<AppNode>(`/nodes/${projectId}/tree`);
+		opened.set(projectId, firstTasks(tree.children ?? [], MAX_MAP_TASKS, true));
+	}
+
+	/** Load the projects and ideas, and again the tasks of the projects that are open. */
 	async function loadGraph() {
+		const seq = ++loadSeq;
 		try {
-			const [projects, tasks, ideas] = await Promise.all([
+			const [allProjects, counts, allIdeas] = await Promise.all([
 				apiGetAuth<AppNode[]>('/nodes?type=project'),
-				apiGetAll<AppNode>('/tasks').catch((): AppNode[] => []),
-				apiGetAuth<Idea[]>('/ideas').catch((): Idea[] => [])
+				apiGetAuth<typeof stats>('/projects/stats').catch(() => ({})),
+				apiGetAuth<Idea[]>('/ideas').catch((): Idea[] => []),
+				...[...opened.keys()].map((id) => loadTasks(id).catch(() => void opened.delete(id)))
 			]);
-			const openIdeas = sortIdeasByProject(ideas.filter((i) => !i.done));
-
-			byId = new Map([...projects, ...tasks].map((n) => [n.id, n]));
-			// Subprojects hang under their parent project (first), then the tasks.
-			const byParent = new Map<number, AppNode[]>();
-			for (const n of [...projects, ...tasks]) {
-				if (n.parentId == null || !byId.has(n.parentId)) continue;
-				if (!byParent.has(n.parentId)) byParent.set(n.parentId, []);
-				byParent.get(n.parentId)?.push(n);
-			}
-			// A project is a root unless its parent project is on the map too (then it is drawn under it).
-			const roots = projects.filter((p) => p.parentId == null || !byId.has(p.parentId));
-
-			const graphNodes: FlowNode[] = [];
-			const graphEdges: Edge[] = [];
-
-			const childrenOf = (n: AppNode) => byParent.get(Number(n.id)) ?? [];
-			const positions = layoutForest(roots, childrenOf, (n) => Number(n.id));
-
-			// Emit nodes/edges in tree order; an edge is only drawn for children laid out directly
-			// below this parent (cycles/duplicates are skipped by the layout).
-			const emitted = new Set<number>();
-			const walk = (n: AppNode) => {
-				const id = Number(n.id);
-				const pos = positions.get(id);
-				if (!pos || emitted.has(id)) return;
-				emitted.add(id);
-				graphNodes.push(toFlowNode(n, pos.x, pos.y));
-				for (const c of childrenOf(n)) {
-					const cp = positions.get(Number(c.id));
-					if (!cp || emitted.has(Number(c.id)) || cp.y !== pos.y + V_GAP) continue;
-					graphEdges.push(treeEdge(n.id, c.id));
-					walk(c);
-				}
-			};
-			roots.forEach(walk);
-
-			home = new Map(graphNodes.map((n) => [n.id, n.position]));
-			// Every open idea the user can see, in one column right of all trees, labelled with its project.
-			const ideaNodes = ideaFlowNodes(
-				openIdeas,
-				positions.values(),
-				t('ideas.inProject.mapHeader', { count: openIdeas.length }),
-				true
-			);
-			nodes = [...graphNodes, ...ideaNodes];
-			edges = graphEdges;
-			void deps.load();
+			if (seq !== loadSeq) return; // a newer change is loading the map again
+			projects = allProjects;
+			await openAgain();
+			stats = counts;
+			ideas = sortIdeasByProject(allIdeas.filter((i) => !i.done));
+			draw();
 		} catch (e: unknown) {
 			error = errMessage(e, t('common.somethingWentWrong'));
 		} finally {
 			loading = false;
 		}
+	}
+
+	/** Lay the loaded nodes out. The node `fixed` stays where it is on the screen, everything else moves around it. */
+	function draw(fixed?: number) {
+		byId = new Map([...projects, ...[...opened.values()].flatMap((o) => o.nodes)].map((n) => [n.id, n]));
+		// Subprojects hang under their parent project (first), then the tasks.
+		const byParent = new Map<number, AppNode[]>();
+		for (const n of byId.values()) {
+			if (n.parentId == null || !byId.has(n.parentId)) continue;
+			if (!byParent.has(n.parentId)) byParent.set(n.parentId, []);
+			byParent.get(n.parentId)?.push(n);
+		}
+		// A project is a root unless its parent project is on the map too (then it is drawn under it).
+		const roots = projects.filter((p) => p.parentId == null || !byId.has(p.parentId));
+
+		const graphNodes: FlowNode[] = [];
+		const graphEdges: Edge[] = [];
+
+		const childrenOf = (n: AppNode) => byParent.get(Number(n.id)) ?? [];
+		const positions = layoutForest(roots, childrenOf, (n) => Number(n.id));
+		const was = fixed === undefined ? undefined : nodes.find((n) => n.id === String(fixed))?.position;
+		const now = fixed === undefined ? undefined : positions.get(fixed);
+		if (was && now) {
+			const [dx, dy] = [was.x - now.x, was.y - now.y];
+			for (const [id, p] of positions) positions.set(id, { x: p.x + dx, y: p.y + dy });
+		}
+
+		// Emit nodes/edges in tree order; an edge is only drawn for children laid out directly
+		// below this parent (cycles/duplicates are skipped by the layout).
+		const emitted = new Set<number>();
+		const walk = (n: AppNode) => {
+			const id = Number(n.id);
+			const pos = positions.get(id);
+			if (!pos || emitted.has(id)) return;
+			emitted.add(id);
+			graphNodes.push(toFlowNode(n, pos.x, pos.y));
+			for (const c of childrenOf(n)) {
+				const cp = positions.get(Number(c.id));
+				if (!cp || emitted.has(Number(c.id)) || Math.abs(cp.y - pos.y - V_GAP) > 0.5) continue;
+				graphEdges.push(treeEdge(n.id, c.id));
+				walk(c);
+			}
+		};
+		roots.forEach(walk);
+
+		home = new Map(graphNodes.map((n) => [n.id, n.position]));
+		// Every open idea the user can see, in one column right of all trees, labelled with its project.
+		const ideaNodes = ideaFlowNodes(
+			ideas,
+			positions.values(),
+			t('ideas.inProject.mapHeader', { count: ideas.length }),
+			true
+		);
+		nodes = [...graphNodes, ...ideaNodes];
+		edges = graphEdges;
+		void deps.load();
+	}
+
+	/** Show or hide a project's tasks. */
+	async function toggle(projectId: number) {
+		if (busy.has(projectId)) return;
+		if (opened.delete(projectId)) return draw(projectId);
+		busy.add(projectId);
+		redraw(projectId);
+		try {
+			await loadTasks(projectId);
+		} catch (e: unknown) {
+			showToast(errMessage(e, t('views.toast.mindmapLoadFailed')), 'error');
+		}
+		busy.delete(projectId);
+		draw(projectId);
+	}
+
+	/** Only this project's own node, in place. */
+	function redraw(projectId: number) {
+		const project = byId.get(projectId);
+		if (!project) return;
+		nodes = nodes.map((n) =>
+			n.id === String(projectId) ? toFlowNode(project, n.position.x, n.position.y) : n
+		);
+	}
+
+	/** Load the tasks of the projects that were open when the map was left; true when there were some. */
+	async function openAgain(): Promise<boolean> {
+		const ids = restored.filter((id) => !opened.has(id) && projects.some((p) => p.id === id));
+		restored = [];
+		await Promise.all(ids.map((id) => loadTasks(id).catch(() => undefined)));
+		return ids.length > 0;
 	}
 
 	function putBack(id: string) {
@@ -189,13 +287,15 @@
 			await apiPatchAuth(`/nodes/${nodeId}/move`, {
 				parentId: newParentId
 			});
-			edges = edges.filter((e) => isDependencyEdge(e) || e.target !== movedNode.id);
-			edges = [...edges, treeEdge(newParentId, nodeId)];
 			showToast(t('views.toast.moved'), 'success');
+			// A task put on a closed project would vanish into it: open that one.
+			const project = projectOf(newParentId, byId);
+			if (project && byId.get(nodeId)?.type === 'task' && !opened.has(project.id))
+				opened.set(project.id, { nodes: [], total: 0 });
 		} catch (e: unknown) {
 			showToast(errMessage(e, t('views.toast.moveFailed')), 'error');
-			await loadGraph(); // put the map back as the server has it
 		}
+		await loadGraph(); // the map as the server has it now
 	}
 
 	/**
@@ -203,6 +303,7 @@
 	 * would otherwise take a double-click on a node that cannot be dragged and zoom in instead.
 	 */
 	function openNode(event: MouseEvent) {
+		if ((event.target as HTMLElement | null)?.closest('button')) return; // two quick clicks on "show the tasks"
 		const id = flowNodeIdAt(event.target);
 		const href = id === null ? null : flowNodeHref(id, byId);
 		if (!href) return;
@@ -255,7 +356,7 @@
 				bind:edges
 				{nodeTypes}
 				fitView
-				fitViewOptions={{ padding: 0.1 }}
+				fitViewOptions={{ padding: 0.1, maxZoom: 1 }}
 				minZoom={0.05}
 				ondblclickcapture={openNode}
 				onnodedragstop={handleNodeDragStop}

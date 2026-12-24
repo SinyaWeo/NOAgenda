@@ -1,10 +1,10 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, In, Not, Repository, SelectQueryBuilder } from 'typeorm';
+import { EntityManager, In, Repository, SelectQueryBuilder } from 'typeorm';
 import { diffFields, fullOldTexts, type FieldChanges } from '../../common/diff-fields';
 import { omit } from '../../common/omit';
 import { tokenLimitOf } from '../../common/request-context';
-import { marks, sqlRunner, type SqlRunner } from '../../common/sql';
+import { chunks, marks, sqlRunner, type SqlRunner } from '../../common/sql';
 import { inTransaction } from '../../common/transaction';
 import { existsSync, unlink } from 'fs';
 import { resolve } from 'path';
@@ -29,9 +29,9 @@ import {
   subtreeIds,
   trashedBefore,
   unmarkTrashed,
-  UNDER_ARCHIVED_SQL,
   IN_TOKEN_REACH_SQL,
   VISIBLE_TO_USER_SQL,
+  VISIBLE_UNARCHIVED_SQL,
 } from './node-sql';
 import { isOnTime, isRecurring, recurrenceOnCompletion, seriesFields } from './node-recurrence';
 import { fromZoned, safeTimeZone, shiftByDays, toZoned } from '../../common/zoned-time';
@@ -86,8 +86,12 @@ interface CompletedCycle {
 /** Which archived nodes a list shows (see `NodeFilter.archived`). */
 export type ArchiveScope = 'hide' | 'include' | 'only';
 
+/** What `findRefs` gives of a node. */
+export type NodeRef = Pick<Node, 'id' | 'name' | 'title' | 'parentId'>;
+
 export interface NodeFilter {
-  userId?: number;
+  /** Whose view it is: nothing is ever listed without the access check. */
+  userId: number;
   type?: NodeType;
   parentId?: number | null;
   status?: NodeStatus;
@@ -117,7 +121,6 @@ export interface NodeFilter {
 }
 
 const UPLOADS_DIR = resolve(process.cwd(), 'uploads');
-const CHUNK = 500;
 const MAX_TREE_DEPTH = 64;
 /** Safety ceiling for lists that did not ask for a page size; the app asks for tasks page by page (`apiGetAll`). */
 const MAX_LIST = 1000;
@@ -140,30 +143,37 @@ export class NodeService {
     private readonly translator: Translator,
   ) {}
 
-  async findAll(filter: NodeFilter = {}): Promise<Node[]> {
+  async findAll(filter: NodeFilter): Promise<Node[]> {
+    return this.listed(await this.listQuery(filter));
+  }
+
+  /** `findAll` for whoever needs only ids, names and the tree: everything else stays in the database. */
+  async findRefs(filter: NodeFilter): Promise<NodeRef[]> {
+    const qb = await this.listQuery(filter);
+    return qb.select(['node.id', 'node.name', 'node.title', 'node.parentId']).getMany();
+  }
+
+  /** The list query over `node` for a filter: what the user can see, sorted, one page of it. */
+  private async listQuery(filter: NodeFilter): Promise<SelectQueryBuilder<Node>> {
     const qb = this.nodeRepository.createQueryBuilder('node');
 
     if (filter.type) {
       qb.andWhere('node.type = :type', { type: filter.type });
     }
 
-    if (filter.userId !== undefined) {
-      // Same rules as NodeAccessService.level(): a node is visible when it sits at or
-      // below a project the user owns or was granted (directly or via a team), or
-      // below a personal top-level task they created or are assigned to. Any depth; cycle-safe (UNION).
-      qb.andWhere(VISIBLE_TO_USER_SQL, { uid: filter.userId });
-      const token = tokenLimitOf(filter.userId);
-      if (token) {
-        const { projects, personal } = token.limit;
-        // An empty list is not valid SQL, and no node has the id 0.
-        qb.andWhere(IN_TOKEN_REACH_SQL, { tokenProjects: [0, ...projects.keys()], tokenPersonal: personal ? 1 : 0 });
-      }
-    }
-
+    // Same rules as NodeAccessService.level(): a node is visible when it sits at or
+    // below a project the user owns or was granted (directly or via a team), or
+    // below a personal top-level task they created or are assigned to. Any depth; cycle-safe (UNION).
     const archived = filter.archived ?? 'hide';
+    const hideBelow = archived === 'hide' && filter.parentId == null;
+    qb.andWhere(hideBelow ? VISIBLE_UNARCHIVED_SQL : VISIBLE_TO_USER_SQL, { uid: filter.userId });
     if (archived === 'only') qb.andWhere('node.isArchived = true');
-    else if (archived === 'hide') {
-      qb.andWhere(filter.parentId != null ? 'node.isArchived = false' : `NOT ${UNDER_ARCHIVED_SQL}`);
+    else if (archived === 'hide' && !hideBelow) qb.andWhere('node.isArchived = false');
+    const token = tokenLimitOf(filter.userId);
+    if (token) {
+      const { projects, personal } = token.limit;
+      // An empty list is not valid SQL, and no node has the id 0.
+      qb.andWhere(IN_TOKEN_REACH_SQL, { tokenProjects: [0, ...projects.keys()], tokenPersonal: personal ? 1 : 0 });
     }
 
     if (filter.parentId !== undefined) {
@@ -236,9 +246,7 @@ export class NodeService {
     // Always bounded: an explicit limit is honoured, otherwise a generous safety ceiling.
     const limit = filter.limit ?? (filter.type === NodeType.PROJECT ? MAX_PROJECTS : MAX_LIST);
     const page = filter.limit ? (filter.page ?? 1) : 1;
-    qb.skip((page - 1) * limit).take(limit);
-
-    return this.listed(qb);
+    return qb.skip((page - 1) * limit).take(limit);
   }
 
   /** Runs a list query over `node` with descriptions cut to LIST_DESCRIPTION, already in the database. */
@@ -260,10 +268,13 @@ export class NodeService {
     return nodes;
   }
 
-  /** With its parent and children; the children as in a list (`listed`). */
+  /**
+   * The whole node. A task comes with its parent and its subtasks (as in a list, `listed`); a project without its
+   * children: there may be thousands, and whoever shows them asks for a list.
+   */
   async findById(id: number): Promise<Node | null> {
     const node = await this.nodeRepository.findOne({ where: { id }, relations: { parent: true } });
-    if (node) {
+    if (node && node.type !== NodeType.PROJECT) {
       const children = this.nodeRepository.createQueryBuilder('node').where('node.parentId = :id', { id });
       node.children = await this.listed(children);
     }
@@ -276,49 +287,44 @@ export class NodeService {
 
   /** Ideas hanging under a node are private to their creator, so they are never part of a node's children. */
   async findChildren(parentId: number): Promise<Node[]> {
-    return this.listed(
-      this.nodeRepository
-        .createQueryBuilder('node')
-        .where('node.parentId = :parentId', { parentId })
-        .andWhere('node.type != :idea AND node.isArchived = false', { idea: NodeType.IDEA })
-        .orderBy('node.position', 'ASC')
-        .addOrderBy('node.createdAt', 'DESC'),
-    );
+    return this.childrenOf([parentId], false);
   }
 
-  /** The same with full descriptions, for a copy. */
-  private findFullChildren(parentId: number): Promise<Node[]> {
-    return this.nodeRepository.find({
-      // Archived children are shown only on the Archive page (their own subtree comes with them when opened).
-      where: { parentId, type: Not(NodeType.IDEA), isArchived: false },
-      order: { position: 'ASC', createdAt: 'DESC' },
-    });
+  /** The children of all these nodes in one query, in order; `full`: with whole descriptions, for a copy. */
+  private childrenOf(parentIds: number[], full: boolean): Promise<Node[]> {
+    // Archived children are shown only on the Archive page (their own subtree comes with them when opened).
+    const qb = this.nodeRepository
+      .createQueryBuilder('node')
+      .where('node.parentId IN (:...parentIds)', { parentIds })
+      .andWhere('node.type != :idea AND node.isArchived = false', { idea: NodeType.IDEA })
+      .orderBy('node.position', 'ASC')
+      .addOrderBy('node.createdAt', 'DESC')
+      .addOrderBy('node.id', 'DESC');
+    return full ? qb.getMany() : this.listed(qb);
   }
 
   /** Load the whole tree of a node. Descriptions below it are cut as in a list, unless `full` (a copy needs them). */
   async findTree(rootId: number, { full = false } = {}): Promise<Node | null> {
     const root = await this.findById(rootId);
     if (!root) return null;
-    root.children = await this.loadChildrenRecursive(rootId, full);
-    return root;
-  }
-
-  /** Depth- and cycle-safe: each node is visited once, nesting is capped. */
-  private async loadChildrenRecursive(
-    parentId: number,
-    full: boolean,
-    seen = new Set<number>([parentId]),
-    depth = 0,
-  ): Promise<Node[]> {
-    if (depth >= MAX_TREE_DEPTH) return [];
-    const children = (await (full ? this.findFullChildren(parentId) : this.findChildren(parentId))).filter(
-      (c) => !seen.has(c.id),
-    );
-    for (const child of children) seen.add(child.id);
-    for (const child of children) {
-      child.children = await this.loadChildrenRecursive(child.id, full, seen, depth + 1);
+    // Level by level, one query each. Depth- and cycle-safe: each node is visited once, nesting is capped.
+    root.children = [];
+    const seen = new Set<number>([rootId]);
+    let level = new Map<number, Node>([[rootId, root]]);
+    for (let depth = 0; level.size && depth < MAX_TREE_DEPTH; depth++) {
+      const next = new Map<number, Node>();
+      for (const part of chunks([...level.keys()])) {
+        for (const child of await this.childrenOf(part, full)) {
+          if (seen.has(child.id)) continue;
+          seen.add(child.id);
+          child.children = [];
+          level.get(child.parentId as number)?.children?.push(child);
+          next.set(child.id, child);
+        }
+      }
+      level = next;
     }
-    return children;
+    return root;
   }
 
   /** Tell subscribers (webhooks) what happened to a node. `projectId` is only needed when the node is about to vanish. */
@@ -391,6 +397,12 @@ export class NodeService {
       });
     }
     return null;
+  }
+
+  /** Who owns a live project; null: nobody, or there is no such project. */
+  async projectOwner(projectId: number): Promise<number | null> {
+    const row = await this.nodeRepository.findOne({ where: { id: projectId }, select: { id: true, ownerId: true } });
+    return row?.ownerId ?? null;
   }
 
   /** The project of each node in one query (absent: outside any project). */
@@ -1109,11 +1121,16 @@ export class NodeService {
         await this.realignRelativeReminders(m, data.dueDate !== undefined ? ids : [...cycles.keys()]);
       }
     });
-    const nodes = await this.nodeRepository.find({
-      where: { id: In(ids) },
-      relations: { parent: true, children: true },
-    });
-    for (const n of nodes) if (n.children) n.children = n.children.filter((c) => c.type !== NodeType.IDEA);
+    const nodes = await this.nodeRepository.find({ where: { id: In(ids) }, relations: { parent: true } });
+    const byId = new Map(nodes.map((n) => [n.id, Object.assign(n, { children: [] as Node[] })]));
+    for (const part of chunks(ids)) {
+      const children = this.nodeRepository
+        .createQueryBuilder('node')
+        .where('node.parentId IN (:...part) AND node.type != :idea', { part, idea: NodeType.IDEA });
+      for (const c of await this.listed(children)) byId.get(c.parentId as number)?.children.push(c);
+    }
+    // Looked up once for all: otherwise every listener would for each of the tasks.
+    const projects = await this.projectIdsOf(ids);
     const before = new Map(existing.map((n) => [n.id, n]));
     nodes.forEach((n) => {
       const old = before.get(n.id);
@@ -1121,7 +1138,7 @@ export class NodeService {
       // A tick repeated for a cycle that was already completed changed nothing.
       if (!Object.keys(change).length) return;
       const cycle = completed.get(n.id);
-      this.announce('updated', n, undefined, {
+      this.announce('updated', n, projects.get(n.id) ?? null, {
         actorId: actorId ?? null,
         changes: old ? diffFields(old, change) : {},
         before: old,
@@ -1163,12 +1180,13 @@ export class NodeService {
       if (dueMoved.length) await this.realignRelativeReminders(m, dueMoved);
     });
     const nodes = await this.nodeRepository.find({ where: { id: In(ids) } });
+    const projects = await this.projectIdsOf(ids);
     for (const n of nodes) {
       const old = before.get(n.id);
       const written = writes.find((w) => w.id === n.id)?.data;
       const changesOf =
         old && written ? diffFields(old, { startDate: written.startDate, dueDate: written.dueDate }) : {};
-      this.announce('updated', n, undefined, { actorId: actorId ?? null, changes: changesOf });
+      this.announce('updated', n, projects.get(n.id) ?? null, { actorId: actorId ?? null, changes: changesOf });
     }
     return nodes;
   }
@@ -1324,8 +1342,7 @@ export class NodeService {
       const q = sqlRunner(m);
       files.length = 0;
       const ids = await pick(q);
-      for (let i = 0; i < ids.length; i += CHUNK) {
-        const part = ids.slice(i, i + CHUNK);
+      for (const part of chunks(ids)) {
         const inList = marks(part.length);
         (await q<{ path: string }>(`SELECT path FROM attachments WHERE nodeId IN (${inList})`, part)).forEach((a) =>
           files.push(a.path),
@@ -1397,23 +1414,20 @@ export class NodeService {
   }
 
   async getTaskStats(projectIds: number[]): Promise<Record<number, { total: number; done: number }>> {
-    if (!projectIds.length) return {};
-    const rows: { parentId: number; total: string; done: string }[] = await this.nodeRepository
-      .createQueryBuilder('n')
-      .select('n.parentId', 'parentId')
-      .addSelect('COUNT(*)', 'total')
-      .addSelect(`SUM(CASE WHEN n.status = 'done' THEN 1 ELSE 0 END)`, 'done')
-      .where('n.type = :t', { t: NodeType.TASK })
-      .andWhere('n.parentId IN (:...ids)', { ids: projectIds })
-      .groupBy('n.parentId')
-      .getRawMany();
-
     const result: Record<number, { total: number; done: number }> = {};
-    for (const row of rows) {
-      result[Number(row.parentId)] = {
-        total: Number(row.total),
-        done: Number(row.done),
-      };
+    for (const ids of chunks(projectIds)) {
+      const rows: { parentId: number; total: string; done: string }[] = await this.nodeRepository
+        .createQueryBuilder('n')
+        .select('n.parentId', 'parentId')
+        .addSelect('COUNT(*)', 'total')
+        .addSelect(`SUM(CASE WHEN n.status = 'done' THEN 1 ELSE 0 END)`, 'done')
+        .where('n.type = :t', { t: NodeType.TASK })
+        .andWhere('n.parentId IN (:...ids)', { ids })
+        .groupBy('n.parentId')
+        .getRawMany();
+      for (const row of rows) {
+        result[Number(row.parentId)] = { total: Number(row.total), done: Number(row.done) };
+      }
     }
     return result;
   }

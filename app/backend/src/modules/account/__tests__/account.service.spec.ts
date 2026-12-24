@@ -283,7 +283,7 @@ describe('AccountService', () => {
       expect(calls.some((c) => c.sql.startsWith('UPDATE nodes SET ownerId'))).toBe(false);
     });
 
-    it('chunks large descendant lists (500 per statement)', async () => {
+    it('cuts long lists of nodes (100 per statement, see common/sql.ts)', async () => {
       const roots = Array.from({ length: 1200 }, (_, i) => ({ id: i + 1 }));
       const { svc, calls } = build((sql) => {
         if (sql.startsWith('SELECT id, username, avatarUrl')) return [{ id: 9 }];
@@ -292,7 +292,7 @@ describe('AccountService', () => {
       });
       await svc.purgeUser(9);
       const dels = calls.filter((c) => c.sql.startsWith('DELETE FROM nodes WHERE id IN'));
-      expect(dels.map((c) => c.params.length)).toEqual([500, 500, 200]);
+      expect(dels.map((c) => c.params.length)).toEqual(Array(12).fill(100));
     });
   });
 

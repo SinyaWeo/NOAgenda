@@ -1,5 +1,7 @@
 <script lang="ts">
 	import ChecklistCount from '#lib/components/task/ChecklistCount.svelte';
+	import ShowMore from '#lib/components/ShowMore.svelte';
+	import { COLUMN_START } from '#lib/partial-list.js';
 	import type { Task } from '#lib/types.js';
 	import type { KanbanColumn, StatusChangeHandler } from '#lib/types-views.js';
 	import { taskProjectId } from '#lib/project-groups.js';
@@ -17,6 +19,10 @@
 		projectNames?: Record<number, string>;
 	}
 	let { tasks, columns, onStatusChange, projectNames = {} }: Props = $props();
+
+	/** How many cards of each column are drawn, where it is more than at the start (see `partial-list.ts`). */
+	const limits = $state<Record<string, number>>({});
+	const limitOf = (id: string) => limits[id] ?? COLUMN_START;
 
 	let draggingId = $state<number | null>(null);
 	let overCol = $state<string | null>(null);
@@ -76,7 +82,7 @@
 				<span class="text-xs text-gray-500 dark:text-gray-400">{colTasks.length}</span>
 			</div>
 			<div class="board-col-body">
-				{#each colTasks as task (task.id)}
+				{#each colTasks.slice(0, limitOf(colId(col.key))) as task (task.id)}
 					{const pid = $derived(taskProjectId(task, projectNames))}
 					<div
 						class={['board-card mb-2', { 'board-card-dragging': draggingId === task.id }]}
@@ -134,6 +140,11 @@
 						{/if}
 					</div>
 				{/each}
+				<ShowMore
+					total={colTasks.length}
+					bind:limit={() => limitOf(colId(col.key)), (n) => (limits[colId(col.key)] = n)}
+					class="my-2"
+				/>
 				{#if !colTasks.length}
 					<p class="text-xs text-gray-500 dark:text-gray-400 text-center m-0">{t('views.column.empty')}</p>
 				{/if}

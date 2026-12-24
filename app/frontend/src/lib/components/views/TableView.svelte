@@ -2,6 +2,8 @@
 	import ChecklistCount from '#lib/components/task/ChecklistCount.svelte';
 	import { t, fmt, type MessageKey } from '#lib/i18n/index.js';
 	import { formatTaskDate } from '#lib/dates.js';
+	import ShowMore from '#lib/components/ShowMore.svelte';
+	import { LIST_START } from '#lib/partial-list.js';
 	import type { Task } from '#lib/types.js';
 	import { Table, TableBody, TableBodyCell, TableBodyRow, TableHead, TableHeadCell } from 'flowbite-svelte';
 	import { CheckCircleOutline, FlagOutline } from 'flowbite-svelte-icons';
@@ -15,6 +17,9 @@
 		projectNames?: Record<number, string>;
 	}
 	let { tasks, large = false, projectNames }: Props = $props();
+
+	/** How many are drawn (see `partial-list.ts`). */
+	let limit = $state(LIST_START);
 </script>
 
 {#if tasks.length}
@@ -29,7 +34,7 @@
 			<TableHeadCell>{t('common.field.created')}</TableHeadCell>
 		</TableHead>
 		<TableBody>
-			{#each tasks as task (task.id)}
+			{#each tasks.slice(0, limit) as task (task.id)}
 				<TableBodyRow>
 					<TableBodyCell class="text-gray-500 dark:text-gray-400">{task.id}</TableBodyCell>
 					<TableBodyCell>
@@ -71,6 +76,7 @@
 			{/each}
 		</TableBody>
 	</Table>
+	<ShowMore total={tasks.length} bind:limit />
 {:else}
 	<div class="text-center {large ? 'py-12' : 'py-10'} text-gray-500 dark:text-gray-400">
 		{#if large}<CheckCircleOutline class="w-12 h-12 mx-auto mb-3" />{/if}

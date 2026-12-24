@@ -1,5 +1,7 @@
 <script lang="ts">
 	import ChecklistCount from '#lib/components/task/ChecklistCount.svelte';
+	import ShowMore from '#lib/components/ShowMore.svelte';
+	import { COLUMN_START } from '#lib/partial-list.js';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import type { KanbanBucket, NodeStatus, Task } from '#lib/types.js';
 	import { BUCKET_STATUSES, effectiveBucketId, isLastOfStatus } from '#lib/kanban.js';
@@ -58,6 +60,10 @@
 	);
 	const noStatusTasks = $derived(tasks.filter((t) => columnOf.get(t.id) === NO_STATUS));
 	const statusLabel = (s: NodeStatus) => t(`common.status.${s}` as MessageKey);
+
+	/** How many cards of each column are drawn, where it is more than at the start (see `partial-list.ts`). */
+	const limits = $state<Record<string, number>>({});
+	const limitOf = (id: ColumnId) => limits[id] ?? COLUMN_START;
 
 	let newTitle = $state('');
 	let newStatus = $state<NodeStatus>('open');
@@ -197,6 +203,10 @@
 	</div>
 {/snippet}
 
+{#snippet more(id: ColumnId, total: number)}
+	<ShowMore {total} bind:limit={() => limitOf(id), (n) => (limits[id] = n)} class="my-2" />
+{/snippet}
+
 {#snippet ideaCard(idea: Idea)}
 	{const movable = $derived(canConvert(idea))}
 	<div
@@ -289,7 +299,8 @@
 				</h3>
 			</div>
 			<div class="board-col-body">
-				{#each noStatusTasks as task (task.id)}{@render card(task)}{/each}
+				{#each noStatusTasks.slice(0, limitOf(NO_STATUS)) as task (task.id)}{@render card(task)}{/each}
+				{@render more(NO_STATUS, noStatusTasks.length)}
 				{#if !noStatusTasks.length}
 					<p class="text-xs text-gray-500 dark:text-gray-400 text-center m-0">{t('views.column.empty')}</p>
 				{/if}
@@ -406,7 +417,8 @@
 					{/if}
 				</div>
 				<div class="board-col-body">
-					{#each bucketTasks as task (task.id)}{@render card(task)}{/each}
+					{#each bucketTasks.slice(0, limitOf(bucket.id)) as task (task.id)}{@render card(task)}{/each}
+					{@render more(bucket.id, bucketTasks.length)}
 					{#if !bucketTasks.length}
 						<p class="text-xs text-gray-500 dark:text-gray-400 text-center m-0">{t('views.column.empty')}</p>
 					{/if}

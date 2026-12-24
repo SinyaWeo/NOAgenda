@@ -2,6 +2,8 @@
 	import ChecklistCount from '#lib/components/task/ChecklistCount.svelte';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { formatTaskDate } from '#lib/dates.js';
+	import ShowMore from '#lib/components/ShowMore.svelte';
+	import { LIST_START } from '#lib/partial-list.js';
 	import type { Task } from '#lib/types.js';
 	import { Card } from 'flowbite-svelte';
 	import { CheckCircleOutline } from 'flowbite-svelte-icons';
@@ -11,11 +13,14 @@
 		tasks: Task[];
 	}
 	let { tasks }: Props = $props();
+
+	/** How many are drawn (see `partial-list.ts`). */
+	let limit = $state(LIST_START);
 </script>
 
 {#if tasks.length}
 	<Card class="max-w-none p-0 overflow-hidden">
-		{#each tasks as task, i (task.id)}
+		{#each tasks.slice(0, limit) as task, i (task.id)}
 			<div
 				class="flex items-center gap-3 px-4 py-3 {i < tasks.length - 1
 					? 'border-b border-gray-100 dark:border-gray-700'
@@ -42,6 +47,7 @@
 			</div>
 		{/each}
 	</Card>
+	<ShowMore total={tasks.length} bind:limit />
 {:else}
 	<div class="text-center py-10 text-gray-500 dark:text-gray-400">
 		<CheckCircleOutline class="w-10 h-10 mx-auto mb-2" />

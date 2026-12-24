@@ -1,4 +1,4 @@
-import { marks, SqlRunner, sqlRunner } from '../../common/sql';
+import { chunks, marks, SqlRunner, sqlRunner } from '../../common/sql';
 import { inTransaction } from '../../common/transaction';
 import {
   anonymizeCreator,
@@ -9,6 +9,7 @@ import {
   ownedProjects,
   ownedRootIds,
   ownedSubtree,
+  projectsAmong,
   transferOwnedProjects,
 } from '../node/node-sql';
 import { ConflictException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
@@ -34,15 +35,8 @@ export function unlinkUploads(files: string[]): void {
     if (abs.startsWith(UPLOADS_DIR + '/') && existsSync(abs)) unlink(abs, () => undefined);
   }
 }
-const CHUNK = 500;
 /** How often due accounts are purged. Default hourly; lowered only for automated tests. */
 const PURGE_INTERVAL_S = Number(process.env.ACCOUNT_PURGE_INTERVAL_SECONDS || 3600);
-
-function chunks<T>(items: T[], size = CHUNK): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
-  return out;
-}
 
 export const LAST_ADMIN = 'You are the only administrator. Make someone else an administrator first.';
 
@@ -286,6 +280,11 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
       // Owned projects and personal (top-level) tasks, with everything below them except projects of others.
       const { ids } = await ownedSubtree(q, await ownedRootIds(q, userId), userId);
 
+      for (const part of chunks(await projectsAmong(q, ids))) {
+        const inList = marks(part.length);
+        await q(`DELETE FROM activities WHERE projectId IN (${inList})`, part);
+        await q(`UPDATE activities SET fromProjectId = NULL WHERE fromProjectId IN (${inList})`, part);
+      }
       for (const part of chunks(ids)) {
         const inList = marks(part.length);
         const att = await q<{ path: string }>(`SELECT path FROM attachments WHERE nodeId IN (${inList})`, part);
@@ -296,8 +295,6 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
         await q(`DELETE FROM reactions WHERE entityType IN ('project','task') AND entityId IN (${inList})`, part);
         await q(`DELETE FROM node_revisions WHERE nodeId IN (${inList})`, part);
         await q(`DELETE FROM activities WHERE nodeId IN (${inList})`, part);
-        await q(`DELETE FROM activities WHERE projectId IN (${inList})`, part);
-        await q(`UPDATE activities SET fromProjectId = NULL WHERE fromProjectId IN (${inList})`, part);
         await deleteNodes(q, part);
       }
 

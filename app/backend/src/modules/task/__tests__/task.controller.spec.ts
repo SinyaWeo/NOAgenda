@@ -34,6 +34,7 @@ describe('TaskController', () => {
           useValue: {
             assertRead: jest.fn(),
             assertWrite: jest.fn(),
+            assertWriteTasks: jest.fn(),
             assertAdmin: jest.fn(),
             assertCanModify: jest.fn(),
             assertCanUseAsParent: jest.fn(),
@@ -120,10 +121,8 @@ describe('TaskController', () => {
     };
 
     it('checks write access on every task before changing any, then reschedules them together', async () => {
-      jest.mocked(service.findById).mockImplementation(async (id: number) => ({ id, type: NodeType.TASK }) as never);
       await controller.schedule(body, authReq(2));
-      expect(access.assertWrite).toHaveBeenCalledWith(2, 5);
-      expect(access.assertWrite).toHaveBeenCalledWith(2, 6);
+      expect(access.assertWriteTasks).toHaveBeenCalledWith(2, [5, 6]);
       expect(service.reschedule).toHaveBeenCalledWith(
         [
           { id: 5, startDate: new Date('2026-12-02T11:00:00.000Z'), dueDate: new Date('2026-12-04T11:00:00.000Z') },
@@ -134,17 +133,8 @@ describe('TaskController', () => {
     });
 
     it('changes nothing when one task is not writable', async () => {
-      jest.mocked(service.findById).mockImplementation(async (id: number) => ({ id, type: NodeType.TASK }) as never);
-      jest.mocked(access.assertWrite).mockImplementation(async (_u: number, id: number) => {
-        if (id === 6) throw new ForbiddenException();
-      });
+      jest.mocked(access.assertWriteTasks).mockRejectedValueOnce(new ForbiddenException());
       await expect(controller.schedule(body, authReq(2))).rejects.toBeInstanceOf(ForbiddenException);
-      expect(service.reschedule).not.toHaveBeenCalled();
-    });
-
-    it('only tasks can be rescheduled', async () => {
-      jest.mocked(service.findById).mockResolvedValue({ id: 5, type: NodeType.PROJECT } as never);
-      await expect(controller.schedule(body, authReq(2))).rejects.toBeInstanceOf(NotFoundException);
       expect(service.reschedule).not.toHaveBeenCalled();
     });
 

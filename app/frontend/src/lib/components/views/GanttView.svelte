@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ShowMore from '#lib/components/ShowMore.svelte';
+	import { LIST_START } from '#lib/partial-list.js';
 	import type { Task } from '#lib/types.js';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { CalendarMonthOutline, CloseOutline } from 'flowbite-svelte-icons';
@@ -83,6 +85,9 @@
 					x.task.id - y.task.id
 			)
 	);
+	/** How many rows are drawn (see `partial-list.ts`). Moving a task still pushes the ones below that wait for it. */
+	let limit = $state(LIST_START);
+	const drawn = $derived(rows.slice(0, limit));
 	const rowIndex = $derived(new Map(rows.map((r, i) => [r.task.id, i])));
 	const baseSpans = $derived(new Map(rows.map((r) => [r.task.id, r.span])));
 	const taskById = $derived(new Map(rows.map((r) => [r.task.id, r.task])));
@@ -151,7 +156,7 @@
 	});
 	const xOf = (key: DayKey) => diffDaysKey(range.from, key) * px;
 	const width = $derived(range.days * px);
-	const height = $derived(HEADER + rows.length * ROW);
+	const height = $derived(HEADER + drawn.length * ROW);
 	const todayX = $derived((diffDaysKey(range.from, todayKey) + 0.5) * px);
 
 	const days = $derived(Array.from({ length: range.days }, (_, i) => addDaysKey(range.from, i)));
@@ -200,31 +205,34 @@
 		return { left, right: left + w, width: w, top, mid: top + ROW / 2 };
 	}
 
+	const isDrawn = (id: number) => (rowIndex.get(id) ?? limit) < limit;
 	const arrows = $derived(
-		deps.map((d) => {
-			const a = box(d.fromId);
-			const b = box(d.toId);
-			const g = 8;
-			const x1 = a.right;
-			const x2 = b.left;
-			const path =
-				x2 - x1 >= 2 * g
-					? `M${x1},${a.mid} H${x1 + g} V${b.mid} H${x2}`
-					: `M${x1},${a.mid} H${x1 + g} V${a.mid + (b.mid > a.mid ? ROW / 2 : -ROW / 2)} H${x2 - g} V${b.mid} H${x2}`;
-			const broken = violated(spanFor(d.fromId) as Span, spanFor(d.toId) as Span);
-			return {
-				dep: d,
-				key: dependencyKey(d),
-				path,
-				broken,
-				handle: { x: x1 + g, y: (a.mid + b.mid) / 2 },
-				removable: d.rows.every((r) => editable.has(r.taskId)),
-				label: t(broken ? 'views.dependency.dependencyBroken' : 'views.dependency.dependency', {
-					from: taskById.get(d.fromId)?.title ?? '',
-					to: taskById.get(d.toId)?.title ?? ''
-				})
-			};
-		})
+		deps
+			.filter((d) => isDrawn(d.fromId) && isDrawn(d.toId))
+			.map((d) => {
+				const a = box(d.fromId);
+				const b = box(d.toId);
+				const g = 8;
+				const x1 = a.right;
+				const x2 = b.left;
+				const path =
+					x2 - x1 >= 2 * g
+						? `M${x1},${a.mid} H${x1 + g} V${b.mid} H${x2}`
+						: `M${x1},${a.mid} H${x1 + g} V${a.mid + (b.mid > a.mid ? ROW / 2 : -ROW / 2)} H${x2 - g} V${b.mid} H${x2}`;
+				const broken = violated(spanFor(d.fromId) as Span, spanFor(d.toId) as Span);
+				return {
+					dep: d,
+					key: dependencyKey(d),
+					path,
+					broken,
+					handle: { x: x1 + g, y: (a.mid + b.mid) / 2 },
+					removable: d.rows.every((r) => editable.has(r.taskId)),
+					label: t(broken ? 'views.dependency.dependencyBroken' : 'views.dependency.dependency', {
+						from: taskById.get(d.fromId)?.title ?? '',
+						to: taskById.get(d.toId)?.title ?? ''
+					})
+				};
+			})
 	);
 	const selectedArrow = $derived(arrows.find((a) => a.key === selected) ?? null);
 
@@ -355,7 +363,7 @@
 	}
 	function rowAt(y: number): number | null {
 		const i = Math.floor((y - HEADER) / ROW);
-		return rows[i]?.task.id ?? null;
+		return drawn[i]?.task.id ?? null;
 	}
 
 	function onLinkDown(e: PointerEvent, fromId: number) {
@@ -460,7 +468,7 @@
 			>
 				{t('views.gantt.task')}
 			</div>
-			{#each rows as { task } (task.id)}
+			{#each drawn as { task } (task.id)}
 				{const pid = $derived(taskProjectId(task, projectNames))}
 				<div
 					class="px-3 flex flex-col justify-center min-w-0 border-b border-gray-100 dark:border-gray-700 last:border-b-0"
@@ -519,7 +527,7 @@
 					{/each}
 				</div>
 
-				{#each rows as r, i (r.task.id)}
+				{#each drawn as r, i (r.task.id)}
 					<div
 						class="absolute left-0 right-0 border-b border-gray-100 dark:border-gray-700 {drag?.kind ===
 							'link' && drag.overId === r.task.id
@@ -599,7 +607,7 @@
 					{/if}
 				</svg>
 
-				{#each rows as r (r.task.id)}
+				{#each drawn as r (r.task.id)}
 					{const b = $derived(box(r.task.id))}
 					{const s = $derived(spanFor(r.task.id) as Span)}
 					{const overdue = $derived(isOverdue(r.task))}
@@ -701,6 +709,7 @@
 			</div>
 		</div>
 	</div>
+	<ShowMore total={rows.length} bind:limit />
 {:else}
 	<div class="text-center {large ? 'py-12' : 'py-10'} text-gray-500 dark:text-gray-400">
 		<CalendarMonthOutline class="{large ? 'w-12 h-12 mb-3' : 'w-10 h-10 mb-2'} mx-auto" />

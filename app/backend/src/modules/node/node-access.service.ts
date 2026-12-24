@@ -13,7 +13,7 @@ import { currentUser, tokenLimitOf } from '../../common/request-context';
 import { sqlRunner } from '../../common/sql';
 import { grantCovers, TOKEN_LIMITED, type TokenGrant } from '../../common/token-limit';
 import type { TokenScope } from '../../common/token-scope';
-import { type ArchivedRoot, archivedRootsOf, projectAncestors, projectIdsOf } from './node-sql';
+import { type ArchivedRoot, archivedRootsOf, personalRootsOf, projectAncestors, projectIdsOf } from './node-sql';
 
 /** Access levels, ordered. */
 export enum Access {
@@ -127,8 +127,7 @@ export class NodeAccessService {
   }
 
   /**
-   * `level()` for many nodes at once: nodes are grouped by their project, and each project is checked once.
-   * Personal tasks (no project above them) still go through `level()`. Unknown ids and ideas are NONE.
+   * `level()` for many nodes at once, in a fixed number of queries. Unknown ids and ideas are NONE.
    */
   async levels(userId: number, ids: number[]): Promise<Map<number, Access>> {
     const unique = [...new Set(ids)];
@@ -142,11 +141,58 @@ export class NodeAccessService {
     );
     const projectIds = [...new Set(projectOf.values())];
     const byProject = await this.projectLevels(userId, projectIds);
+    const personal = await this.personalLevels(
+      userId,
+      live.filter((n) => !projectOf.has(n.id)).map((n) => n.id),
+    );
     for (const n of live) {
       const pid = projectOf.get(n.id);
-      out.set(n.id, pid != null ? (byProject.get(pid) ?? Access.NONE) : await this.level(userId, n.id));
+      out.set(n.id, (pid != null ? byProject.get(pid) : personal.get(n.id)) ?? Access.NONE);
     }
     return out;
+  }
+
+  /** The personal part of `level()` for tasks outside any project: ADMIN for the creator of the top-level task, WRITE for its assignee. */
+  private async personalLevels(userId: number, ids: number[]): Promise<Map<number, Access>> {
+    if (!ids.length) return new Map();
+    const q = sqlRunner(this.nodeRepository.manager);
+    const roots = await personalRootsOf(q, ids);
+    const foreign = [...new Set([...roots.values()].filter((r) => r.createdBy !== userId).map((r) => r.id))];
+    const assigned = new Set(
+      foreign.length
+        ? (
+            await q<{ nodeId: number }>(
+              `SELECT nodeId FROM task_assignees WHERE userId = ? AND nodeId IN (${foreign.map(() => '?').join(',')})`,
+              [userId, ...foreign],
+            )
+          ).map((r) => Number(r.nodeId))
+        : [],
+    );
+    const grant = tokenLimitOf(userId)?.limit.personal;
+    return new Map(
+      [...roots].map(([id, root]) => {
+        const level = root.createdBy === userId ? Access.ADMIN : assigned.has(root.id) ? Access.WRITE : Access.NONE;
+        return [id, level === Access.NONE ? level : this.withinToken(userId, level, grant)];
+      }),
+    );
+  }
+
+  /** `assertWrite` for many tasks at once, answering like a check of one after the other; anything but a task is a 404. */
+  async assertWriteTasks(userId: number, ids: number[]): Promise<void> {
+    const unique = [...new Set(ids)];
+    if (!unique.length) return;
+    const tasks = await this.nodeRepository.find({
+      where: { id: In(unique), type: NodeType.TASK },
+      select: { id: true },
+    });
+    const known = new Set(tasks.map((t) => t.id));
+    const levels = await this.levels(userId, [...known]);
+    const archived = await archivedRootsOf(sqlRunner(this.nodeRepository.manager), [...known]);
+    for (const id of unique) {
+      if (!known.has(id)) throw new NotFoundException();
+      this.check(levels.get(id) ?? Access.NONE, Access.WRITE);
+      if (archived.has(id)) throw new ConflictException(ARCHIVED_MESSAGE);
+    }
   }
 
   /**

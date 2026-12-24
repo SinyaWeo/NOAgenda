@@ -61,5 +61,9 @@ export const messages = {
 
 	'common.theme.light': 'Light',
 	'common.theme.dark': 'Dark',
-	'common.theme.system': 'System'
+	'common.theme.system': 'System',
+
+	'common.picker.searching': 'Searching…',
+	'common.picker.failed': 'Search failed. Try again.',
+	'common.picker.noMatches': 'No matches.'
 } as const;

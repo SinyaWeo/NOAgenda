@@ -17,7 +17,7 @@ const MAX_PER_TASK = 400;
 const MAX_OCCURRENCES = 10_000;
 
 export interface TaskFilter {
-  userId?: number;
+  userId: number;
   projectId?: number;
   parentTaskId?: number;
   status?: NodeStatus;
@@ -76,27 +76,26 @@ export class TaskService {
    * Tasks matching the filter, each with the project it belongs to (`projectId`, also for subtasks;
    * null for personal tasks), so lists can group them without walking the tree themselves.
    */
-  async findAll(filter?: TaskFilter): Promise<TaskWithProject[]> {
-    const nodeFilter: NodeFilter = { type: NodeType.TASK };
-    if (filter?.userId !== undefined) nodeFilter.userId = filter.userId;
-    if (filter?.projectId !== undefined) nodeFilter.parentId = filter.projectId;
-    if (filter?.parentTaskId !== undefined) nodeFilter.parentId = filter.parentTaskId;
-    if (filter?.status) nodeFilter.status = filter.status;
-    if (filter?.search) nodeFilter.search = filter.search;
-    if (filter?.sort) nodeFilter.sort = filter.sort;
-    if (filter?.order) nodeFilter.order = filter.order;
-    if (filter?.page) nodeFilter.page = filter.page;
-    if (filter?.limit) nodeFilter.limit = filter.limit;
-    if (filter?.priority !== undefined) nodeFilter.priority = filter.priority;
-    if (filter?.dueBefore) nodeFilter.dueBefore = filter.dueBefore;
-    if (filter?.dueAfter) nodeFilter.dueAfter = filter.dueAfter;
-    if (filter?.includeUndated) nodeFilter.includeUndated = true;
-    if (filter?.excludeDone) nodeFilter.excludeDone = true;
-    if (filter?.inbox && filter.userId !== undefined) nodeFilter.inboxOf = filter.userId;
-    if (filter?.archived) nodeFilter.archived = filter.archived;
-    if (filter?.overdue) nodeFilter.overdue = await this.nodeService.overdueBounds(filter.userId);
+  async findAll(filter: TaskFilter): Promise<TaskWithProject[]> {
+    const nodeFilter: NodeFilter = { type: NodeType.TASK, userId: filter.userId };
+    if (filter.projectId !== undefined) nodeFilter.parentId = filter.projectId;
+    if (filter.parentTaskId !== undefined) nodeFilter.parentId = filter.parentTaskId;
+    if (filter.status) nodeFilter.status = filter.status;
+    if (filter.search) nodeFilter.search = filter.search;
+    if (filter.sort) nodeFilter.sort = filter.sort;
+    if (filter.order) nodeFilter.order = filter.order;
+    if (filter.page) nodeFilter.page = filter.page;
+    if (filter.limit) nodeFilter.limit = filter.limit;
+    if (filter.priority !== undefined) nodeFilter.priority = filter.priority;
+    if (filter.dueBefore) nodeFilter.dueBefore = filter.dueBefore;
+    if (filter.dueAfter) nodeFilter.dueAfter = filter.dueAfter;
+    if (filter.includeUndated) nodeFilter.includeUndated = true;
+    if (filter.excludeDone) nodeFilter.excludeDone = true;
+    if (filter.inbox) nodeFilter.inboxOf = filter.userId;
+    if (filter.archived) nodeFilter.archived = filter.archived;
+    if (filter.overdue) nodeFilter.overdue = await this.nodeService.overdueBounds(filter.userId);
     const tasks = await this.nodeService.findAll(nodeFilter);
-    return this.withProject(tasks, filter?.userId);
+    return this.withProject(tasks, filter.userId);
   }
 
   /**

@@ -140,14 +140,12 @@ export class ActivityService implements OnModuleInit, OnModuleDestroy {
         parentId: (d.parentId ?? null) as number | null,
       } as Parameters<NodeService['projectIdOf']>[0]);
     }
-    const node = await this.nodes.findById(e.nodeId);
-    return node ? this.nodes.projectIdOf(node) : null;
+    return (await this.nodes.projectIdsOf([e.nodeId])).get(e.nodeId) ?? null;
   }
 
   private async ownerOf(e: DomainEvent, projectId: number | null): Promise<number | null> {
     if (projectId == null || projectId === e.nodeId) return e.owner ?? null;
-    const project = await this.nodes.findById(projectId);
-    return project?.ownerId ?? e.owner ?? null;
+    return (await this.nodes.projectOwner(projectId)) ?? e.owner ?? null;
   }
 
   private async usernameOf(userId?: number | null): Promise<string | null> {

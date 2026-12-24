@@ -64,5 +64,9 @@ export const messages: Record<keyof typeof en, Message> = {
 
 	'common.theme.light': 'Světlý',
 	'common.theme.dark': 'Tmavý',
-	'common.theme.system': 'Podle systému'
+	'common.theme.system': 'Podle systému',
+
+	'common.picker.searching': 'Hledám…',
+	'common.picker.failed': 'Hledání se nezdařilo. Zkuste to znovu.',
+	'common.picker.noMatches': 'Nic nenalezeno.'
 };

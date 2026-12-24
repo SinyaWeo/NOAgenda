@@ -17,6 +17,11 @@ export class ProjectService {
     return this.nodeService.findAll({ userId, type: NodeType.PROJECT, archived });
   }
 
+  /** The ids of what `findAll` lists. */
+  async visibleIds(userId: number): Promise<number[]> {
+    return (await this.nodeService.findRefs({ userId, type: NodeType.PROJECT })).map((p) => p.id);
+  }
+
   async findById(id: number): Promise<Node | null> {
     return this.nodeService.findById(id);
   }

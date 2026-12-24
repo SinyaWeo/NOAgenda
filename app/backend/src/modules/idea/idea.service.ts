@@ -6,7 +6,7 @@ import { User } from '../user/user.entity';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import { NodeService } from '../node/node.service';
 import { NodeRevisionService, RevisionPage } from '../node-revision/node-revision.service';
-import type { TrashCursor } from '../node/node-sql';
+import { type TrashCursor, VISIBLE_IDEA_SQL } from '../node/node-sql';
 import { TRASH_PAGE, trashRetentionDays } from '../node/node-trash.service';
 import { MAX_PAGE_SIZE } from '../node/dto/node.dto';
 import { TaskService } from '../task/task.service';
@@ -94,11 +94,7 @@ export class IdeaService {
       .addSelect('u.username', 'username')
       .addSelect('u.name', 'name')
       .where('n.type = :type', { type: NodeType.IDEA })
-      .andWhere(
-        `(n.createdBy = :userId OR EXISTS (SELECT 1 FROM idea_teams it JOIN team_members tm ON tm.teamId = it.teamId
-                                            WHERE it.ideaId = n.id AND tm.userId = :userId))`,
-        { userId },
-      );
+      .andWhere(VISIBLE_IDEA_SQL, { userId });
     if (opts.id !== undefined) qb.andWhere('n.id = :id', { id: opts.id });
     if (opts.projectId !== undefined) qb.andWhere('n.parentId = :projectId', { projectId: opts.projectId });
     if (opts.inbox) {

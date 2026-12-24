@@ -7,6 +7,7 @@ import { BaseEntity } from '@common/base.entity';
  */
 @Entity('node_revisions')
 @Index('IDX_node_revisions_node', ['nodeId', 'id'])
+@Index('IDX_node_revisions_actor', ['actorId', 'id'])
 export class NodeRevision extends BaseEntity {
   @Column({ type: 'int' })
   nodeId!: number;

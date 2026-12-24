@@ -1,4 +1,4 @@
-import { marks } from '../../common/sql';
+import { chunks, marks } from '../../common/sql';
 import type { SqlRunner } from '../../common/sql';
 
 /**
@@ -8,13 +8,32 @@ import type { SqlRunner } from '../../common/sql';
  * builder should, because they hide trashed nodes by themselves.
  */
 
-const CHUNK = 500;
 const MAX_TREE_DEPTH = 64;
-function chunks<T>(items: T[], size = CHUNK): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
-  return out;
-}
+
+/** Personal top-level tasks of `:uid`: created by them or assigned to them. `and` narrows it further. */
+const personalTasks = (and = '') => `
+    SELECT p.id, p.parentId, p.isArchived FROM nodes p
+     WHERE p.createdBy = :uid AND p.type = 'task' AND p.parentId IS NULL AND p.deletedAt IS NULL ${and}
+    UNION
+    SELECT p.id, p.parentId, p.isArchived FROM task_assignees ta JOIN nodes p ON p.id = ta.nodeId
+     WHERE ta.userId = :uid AND p.type = 'task' AND p.parentId IS NULL AND p.deletedAt IS NULL ${and}`;
+
+/**
+ * Where everything the user `:uid` can see starts: projects they own or were granted (directly or via a team)
+ * and their personal top-level tasks. One indexed lookup per rule, never an OR over them: that makes the
+ * database read the nodes of the whole instance for every list.
+ */
+const VISIBLE_STARTS = `
+    SELECT p.id, p.parentId, p.isArchived FROM nodes p
+     WHERE p.ownerId = :uid AND p.type = 'project' AND p.deletedAt IS NULL
+    UNION
+    SELECT p.id, p.parentId, p.isArchived FROM project_users pu JOIN nodes p ON p.id = pu.projectId
+     WHERE pu.userId = :uid AND p.type = 'project' AND p.deletedAt IS NULL
+    UNION
+    SELECT p.id, p.parentId, p.isArchived
+      FROM team_members tm JOIN project_teams pt ON pt.teamId = tm.teamId JOIN nodes p ON p.id = pt.projectId
+     WHERE tm.userId = :uid AND p.type = 'project' AND p.deletedAt IS NULL
+    UNION ${personalTasks()}`;
 
 /**
  * Condition for a query builder over `node` with the parameter `:uid`: the node is at or below a
@@ -23,49 +42,64 @@ function chunks<T>(items: T[], size = CHUNK): T[][] {
  * Trashed rows are skipped on the way down, so a trashed subtree never grants anything.
  */
 export const VISIBLE_TO_USER_SQL = `node.id IN (
-  WITH RECURSIVE tree (id) AS (
-    SELECT p.id FROM nodes p
-     WHERE p.deletedAt IS NULL AND ((p.type = 'project' AND (
-              p.ownerId = :uid
-              OR EXISTS (SELECT 1 FROM project_users pu WHERE pu.projectId = p.id AND pu.userId = :uid)
-              OR EXISTS (SELECT 1 FROM project_teams pt JOIN team_members tm ON tm.teamId = pt.teamId
-                          WHERE pt.projectId = p.id AND tm.userId = :uid)))
-        OR (p.type = 'task' AND p.parentId IS NULL AND (
-              p.createdBy = :uid
-              OR EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.nodeId = p.id AND ta.userId = :uid))))
+  WITH RECURSIVE start AS (${VISIBLE_STARTS}
+  ), tree (id) AS (
+    SELECT id FROM start
     UNION
-    SELECT c.id FROM nodes c JOIN tree t ON c.parentId = t.id WHERE c.type <> 'idea' AND c.deletedAt IS NULL
+    SELECT c.id FROM tree t JOIN nodes c ON c.parentId = t.id WHERE c.type <> 'idea' AND c.deletedAt IS NULL
   )
   SELECT id FROM tree
 )`;
 
 /**
- * Condition for a query builder over `node`, on top of VISIBLE_TO_USER_SQL, for an API token limited to chosen
- * projects: the node is at or below one of `:...tokenProjects`, or (`:tokenPersonal` = 1) belongs to a task
- * outside any project. Trashed rows are skipped on the way down.
+ * VISIBLE_TO_USER_SQL without archived nodes and everything below one (archive covers a whole subtree, but only
+ * the archived root carries `isArchived`). The archived node may sit above the place where the user's view
+ * starts, in somebody else's project, so each start first looks up through its live ancestors (`up`).
+ */
+export const VISIBLE_UNARCHIVED_SQL = `node.id IN (
+  WITH RECURSIVE start AS (${VISIBLE_STARTS}
+  ), up (start, parentId, isArchived) AS (
+    SELECT id, parentId, isArchived FROM start
+    UNION
+    SELECT u.start, p.parentId, p.isArchived FROM up u JOIN nodes p ON p.id = u.parentId WHERE p.deletedAt IS NULL
+  ), tree (id, archived) AS (
+    SELECT start, MAX(isArchived) FROM up GROUP BY start
+    UNION
+    SELECT c.id, t.archived OR c.isArchived FROM tree t JOIN nodes c ON c.parentId = t.id
+     WHERE c.type <> 'idea' AND c.deletedAt IS NULL
+  )
+  SELECT id FROM tree GROUP BY id HAVING MAX(archived) = 0
+)`;
+
+/**
+ * Condition for a query builder over `node`, on top of one of the two above (it shares their `:uid`), for an API
+ * token limited to chosen projects: the node is at or below one of `:...tokenProjects`, or (`:tokenPersonal` = 1)
+ * belongs to a personal task of the user. Trashed rows are skipped on the way down.
  */
 export const IN_TOKEN_REACH_SQL = `node.id IN (
-  WITH RECURSIVE reach (id) AS (
-    SELECT r.id FROM nodes r
-     WHERE r.deletedAt IS NULL AND ((r.type = 'project' AND r.id IN (:...tokenProjects))
-        OR (:tokenPersonal = 1 AND r.type = 'task' AND r.parentId IS NULL))
+  WITH RECURSIVE start AS (
+    SELECT p.id, p.parentId, p.isArchived FROM nodes p
+     WHERE p.id IN (:...tokenProjects) AND p.type = 'project' AND p.deletedAt IS NULL
+    UNION ${personalTasks('AND :tokenPersonal = 1')}
+  ), reach (id) AS (
+    SELECT id FROM start
     UNION
-    SELECT c.id FROM nodes c JOIN reach t ON c.parentId = t.id WHERE c.type <> 'idea' AND c.deletedAt IS NULL
+    SELECT c.id FROM reach t JOIN nodes c ON c.parentId = t.id WHERE c.type <> 'idea' AND c.deletedAt IS NULL
   )
   SELECT id FROM reach
 )`;
 
 /**
- * Condition for a query builder over `node`: the node is archived itself or sits below an archived node
- * (archive covers a whole subtree, but only the archived root carries `isArchived`). Live rows only.
+ * Condition for a query builder over `n` with the parameter `:userId`: an idea of the user, or one shared with a team
+ * they are in. Trashed ones too (the query builder hides them). Two indexed lookups, see VISIBLE_STARTS.
  */
-export const UNDER_ARCHIVED_SQL = `node.id IN (
-  WITH RECURSIVE arch (id) AS (
-    SELECT a.id FROM nodes a WHERE a.isArchived = true AND a.deletedAt IS NULL
+export const VISIBLE_IDEA_SQL = `n.id IN (
+  WITH seen AS (
+    SELECT i.id FROM nodes i WHERE i.createdBy = :userId AND i.type = 'idea'
     UNION
-    SELECT c.id FROM nodes c JOIN arch t ON c.parentId = t.id WHERE c.type <> 'idea' AND c.deletedAt IS NULL
+    SELECT it.ideaId FROM team_members tm JOIN idea_teams it ON it.teamId = tm.teamId WHERE tm.userId = :userId
   )
-  SELECT id FROM arch
+  SELECT id FROM seen
 )`;
 
 /** An archived node that makes others read-only: the node itself or one above it. */
@@ -292,6 +326,34 @@ export async function projectIdsOf(q: SqlRunner, ids: number[]): Promise<Map<num
 }
 
 /**
+ * The top-level task above each given task (itself when it is one), with who created it; live rows only, cycle-safe.
+ * Nodes in a project, or below something in the trash, are not in the result.
+ */
+export async function personalRootsOf(
+  q: SqlRunner,
+  ids: number[],
+): Promise<Map<number, { id: number; createdBy: number | null }>> {
+  const out = new Map<number, { id: number; createdBy: number | null }>();
+  for (const part of chunks(ids)) {
+    const rows = await q<{ start: number; id: number; createdBy: number | null }>(
+      `WITH RECURSIVE up (start, id, type, parentId, createdBy, depth) AS (
+         SELECT n.id, n.id, n.type, n.parentId, n.createdBy, 0 FROM nodes n
+          WHERE n.type = 'task' AND n.deletedAt IS NULL AND n.id IN (${marks(part.length)})
+         UNION ALL
+         SELECT u.start, p.id, p.type, p.parentId, p.createdBy, u.depth + 1 FROM up u JOIN nodes p ON p.id = u.parentId
+          WHERE p.type = 'task' AND p.deletedAt IS NULL AND u.depth < ${MAX_TREE_DEPTH}
+       )
+       SELECT start, id, createdBy FROM up WHERE parentId IS NULL`,
+      part,
+    );
+    for (const r of rows) {
+      out.set(Number(r.start), { id: Number(r.id), createdBy: r.createdBy == null ? null : Number(r.createdBy) });
+    }
+  }
+  return out;
+}
+
+/**
  * Each given project and every project above it (a subproject inherits its parents' grants), with
  * their owners, from each project upwards. The walk climbs only through projects: a project is never placed under a task.
  * Sees trashed rows too (a trashed subtree keeps its shape, and restoring it checks the old access).
@@ -449,6 +511,19 @@ export async function unmarkTrashed(q: SqlRunner, ids: number[]): Promise<void> 
 export async function trashedBefore(q: SqlRunner, cutoff: Date, limit: number): Promise<number[]> {
   const rows = await q<{ id: number }>('SELECT id FROM nodes WHERE deletedAt < ? ORDER BY id LIMIT ?', [cutoff, limit]);
   return rows.map((r) => r.id);
+}
+
+/** Those of `ids` that are projects (trashed or not). */
+export async function projectsAmong(q: SqlRunner, ids: number[]): Promise<number[]> {
+  const out: number[] = [];
+  for (const part of chunks(ids)) {
+    const rows = await q<{ id: number }>(
+      `SELECT id FROM nodes WHERE type = 'project' AND id IN (${marks(part.length)})`,
+      part,
+    );
+    out.push(...rows.map((r) => r.id));
+  }
+  return out;
 }
 
 /** Remove the rows for good (trashed or not). Callers delete what hangs off them first. */

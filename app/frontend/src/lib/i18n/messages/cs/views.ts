@@ -138,7 +138,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'views.mindmap.pageTitle': 'Myšlenková mapa | {app}',
 	'views.mindmap.title': 'Myšlenková mapa',
 	'views.mindmap.subtitle':
-		'Všechny projekty, úkoly a nápady · Dvojklikem otevřete · Přetažením na jiný uzel změníte nadřazenou položku · Tažením z tečky pod úkolem na jiný úkol jej necháte čekat',
+		'Všechny projekty a nápady · Kliknutím na počet úkolů je zobrazíte · Dvojklikem otevřete · Přetažením na jiný uzel změníte nadřazenou položku · Tažením z tečky pod úkolem na jiný úkol jej necháte čekat',
 	'views.mindmap.noProjects': 'Zatím žádné projekty.',
 	'views.mindmap.createProject': 'Začněte vytvořením projektu',
 	'views.mindmap.nodeFallback': 'Uzel {id}',
@@ -147,5 +147,18 @@ export const messages: Record<keyof typeof en, Message> = {
 	'views.mindmap.linkReadOnly': 'Úkol „{title}“ nemůžete upravovat, takže na něj nemůže žádný úkol čekat.',
 	'views.mindmap.linkTasksOnly': 'Čekat na sebe mohou jen úkoly.',
 	'views.mindmap.noTasks': 'V tomto projektu nejsou žádné úkoly k zobrazení v myšlenkové mapě.',
-	'views.mindmap.readOnlyTarget': 'Projekt {project} máte jen pro čtení, nelze do něj nic přesunout'
+	'views.mindmap.readOnlyTarget': 'Projekt {project} máte jen pro čtení, nelze do něj nic přesunout',
+	'views.mindmap.tasks': {
+		one: '{count} úkol',
+		few: '{count} úkoly',
+		many: '{count} úkolu',
+		other: '{count} úkolů'
+	},
+	'views.mindmap.someTasks': '{shown} z {total} úkolů',
+	'views.mindmap.showTasks': 'Zobrazit úkoly projektu {project}',
+	'views.mindmap.hideTasks': 'Skrýt úkoly projektu {project}',
+	'views.mindmap.loadingTasks': 'Načítám…',
+
+	'views.showMore.shown': 'Zobrazeno {shown} z {total}',
+	'views.showMore.more': 'Zobrazit dalších {count}'
 };

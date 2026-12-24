@@ -89,9 +89,7 @@ export class ProjectController {
 
   @Get('stats')
   async getStats(@Request() req: AuthRequest): Promise<Record<number, { total: number; done: number }>> {
-    const projects = await this.projectService.findAll(req.user.userId);
-    const ids = projects.map((p) => p.id);
-    return this.projectService.getTaskStats(ids);
+    return this.projectService.getTaskStats(await this.projectService.visibleIds(req.user.userId));
   }
 
   @Get(':id')

@@ -7,12 +7,14 @@
 	import {
 		canMove,
 		findDropTarget,
+		firstTasks,
 		flowNodeHref,
 		flowNodeIdAt,
 		ideaFlowNodes,
 		isDependencyEdge,
 		isIdeaNode,
 		layoutForest,
+		MAX_MAP_TASKS,
 		NODE_W
 	} from '#lib/mindmap.js';
 	import { MindmapDependencies } from '#lib/mindmap-dependencies.svelte.js';
@@ -29,6 +31,7 @@
 		type Edge
 	} from '@xyflow/svelte';
 	import '@xyflow/svelte/dist/style.css';
+	import ShowMore from '#lib/components/ShowMore.svelte';
 	import DependencyPanel from './DependencyPanel.svelte';
 	import MindmapIdeaNode from './MindmapIdeaNode.svelte';
 
@@ -48,6 +51,10 @@
 	let loaded = $state(false);
 
 	let rootNode: AppNode | null = null;
+	/** Everything below the project, as loaded; the map shows its first `limit` tasks. */
+	let tree: AppNode[] = [];
+	let limit = $state(MAX_MAP_TASKS);
+	let total = $state(0);
 	/** Every node here is in this one project, so its permission decides what may be moved. */
 	const permission = () => rootNode?.access ?? null;
 	const childMap = new Map<number, AppNode[]>();
@@ -111,41 +118,45 @@
 		};
 	}
 
-	/** Load the whole project tree at once, so the initial `fitView` frames all of it. */
+	/** Load the whole project tree at once, so the initial `fitView` frames all that is drawn of it. */
 	async function loadMindmapTree(id: string) {
 		try {
 			// `/nodes/:id` carries the caller's permission, `/tree` the nested children.
-			const [projectNode, tree] = await Promise.all([
+			const [projectNode, whole] = await Promise.all([
 				apiGetAuth<AppNode>(`/nodes/${id}`),
 				apiGetAuth<AppNode>(`/nodes/${id}/tree`)
 			]);
 			rootNode = projectNode;
-			childMap.clear();
-			byId = new Map([[Number(projectNode.id), projectNode]]);
-			const nodes: FlowNode[] = [appNodeToFlowNode(projectNode, 0, 0)];
-			const edges: Edge[] = [];
-			const seen = new Set<number>([Number(projectNode.id)]);
-			const walk = (parentId: number, children: AppNode[]) => {
-				const kids = children.filter((c) => !seen.has(Number(c.id)));
-				childMap.set(parentId, kids);
-				for (const c of kids) {
-					seen.add(Number(c.id));
-					byId.set(Number(c.id), c);
-					nodes.push(appNodeToFlowNode(c, 0, 0));
-					edges.push(treeEdge(parentId, c.id));
-					walk(Number(c.id), c.children ?? []);
-				}
-			};
-			walk(Number(projectNode.id), tree.children ?? []);
-			mmNodes = nodes;
-			mmEdges = edges;
-			relayout();
-			void deps.load();
+			tree = whole.children ?? [];
+			draw();
 		} catch (e: unknown) {
 			showToast(errMessage(e, t('views.toast.mindmapLoadFailed')), 'error');
 		} finally {
 			loaded = true;
 		}
+	}
+
+	/** Put the project and the first `limit` tasks of its tree on the map. */
+	function draw() {
+		if (!rootNode) return;
+		const first = firstTasks(tree, limit);
+		total = first.total;
+		childMap.clear();
+		byId = new Map([[Number(rootNode.id), rootNode]]);
+		const nodes: FlowNode[] = [appNodeToFlowNode(rootNode, 0, 0)];
+		const edges: Edge[] = [];
+		for (const n of first.nodes) {
+			const parentId = Number(n.parentId);
+			byId.set(Number(n.id), n);
+			if (!childMap.has(parentId)) childMap.set(parentId, []);
+			childMap.get(parentId)?.push(n);
+			nodes.push(appNodeToFlowNode(n, 0, 0));
+			edges.push(treeEdge(parentId, n.id));
+		}
+		mmNodes = nodes;
+		mmEdges = edges;
+		relayout();
+		void deps.load();
 	}
 
 	/** A parent -> child line of the tree: not selectable or deletable (moving a node changes it). */
@@ -178,16 +189,7 @@
 		if (mmEdges.some((e) => !isDependencyEdge(e) && e.source === parent.id && e.target === node.id)) return;
 		try {
 			await apiPatchAuth(`/nodes/${node.id}/move`, { parentId: Number(parent.id) });
-			mmEdges = mmEdges.filter((e) => isDependencyEdge(e) || e.target !== node.id);
-			mmEdges = [...mmEdges, treeEdge(parent.id, node.id)];
-			// keep the layout tree in sync with the new parent
-			const moved = [...childMap.values()].flat().find((c) => String(c.id) === node.id);
-			for (const [k, list] of childMap)
-				childMap.set(
-					k,
-					list.filter((c) => String(c.id) !== node.id)
-				);
-			if (moved) childMap.set(Number(parent.id), [...(childMap.get(Number(parent.id)) ?? []), moved]);
+			await loadMindmapTree(projectId);
 			showToast(t('views.toast.moved'), 'success');
 		} catch (e: unknown) {
 			showToast(errMessage(e, t('views.toast.moveFailed')), 'error');
@@ -205,6 +207,11 @@
 		if (!href) return;
 		event.stopPropagation();
 		void goto(href);
+	}
+
+	function showUpTo(n: number) {
+		limit = n;
+		draw();
 	}
 
 	onMount(() => {
@@ -242,6 +249,7 @@
 			<Background variant={BackgroundVariant.Dots} gap={20} size={1} />
 		</SvelteFlow>
 	</div>
+	<ShowMore {total} bind:limit={() => limit, (n) => showUpTo(n)} class="mt-2" />
 	<p class="text-xs text-gray-500 dark:text-gray-400 mt-2">
 		{t('views.mindmap.hint')}
 	</p>

@@ -19,9 +19,8 @@ function build(opts: { projectOwner?: number } = {}) {
     projectIdOf: jest.fn(async (n: { id: number; type: string; parentId: number | null }) =>
       n.type === 'project' ? n.id : n.parentId,
     ),
-    findById: jest.fn(async (id: number) =>
-      id === 10 ? { id: 10, type: 'project', ownerId: opts.projectOwner ?? 3 } : { id: id, type: 'task', parentId: 10 },
-    ),
+    projectIdsOf: jest.fn(async (ids: number[]) => new Map(ids.map((id) => [id, 10]))),
+    projectOwner: jest.fn(async () => opts.projectOwner ?? 3),
   };
   const svc = new ActivityService(asMock(repo), asMock<DomainEvents>({ on: jest.fn() }), asMock<NodeService>(nodes));
   return { svc, repo, saved, nodes };
@@ -110,7 +109,7 @@ describe('ActivityService.record', () => {
       actorId: 2,
       title: 'Write docs',
     });
-    expect(nodes.findById).toHaveBeenCalledWith(5);
+    expect(nodes.projectIdsOf).toHaveBeenCalledWith([5]);
     expect(saved[0]).toMatchObject({ nodeTitle: 'Write docs', projectId: 10, nodeType: 'task', changes: null });
   });
 

@@ -364,9 +364,62 @@ const filedAt = cardTexts.findIndex((c) => c.includes(`Map idea ${run}`));
 const looseAt = cardTexts.findIndex((c) => c.includes(`Loose idea ${run}`));
 ok('the global MindMap shows ideas, a filed one with its project name', filedAt >= 0 && /UI Project/i.test(cardTexts[filedAt]), JSON.stringify(cardTexts));
 ok('...ideas without a project come first', looseAt >= 0 && looseAt < filedAt, JSON.stringify(cardTexts));
-await page.locator('.svelte-flow__node-default').filter({ hasText: 'UI Project' }).first().dblclick();
+const mapProject = page.locator('.svelte-flow__node-project').filter({ hasText: 'UI Project' }).first();
+const taskNodes = page.locator('.svelte-flow__node-default').filter({ hasText: 'Daily standup' });
+ok('the global MindMap starts with projects only', (await taskNodes.count()) === 0);
+await mapProject.getByRole('button', { name: 'Show the tasks of UI Project' }).click();
+await taskNodes.waitFor();
+ok('...the number of tasks on a project shows them', true);
+await page.locator('.svelte-flow__controls-fitview').click();
+await taskNodes.dblclick();
+await page.waitForURL(new RegExp(`/tasks/${repeatId}$`));
+await page.goBack();
+await taskNodes.waitFor();
+ok('...and they are still there on the way back from a task', true);
+await mapProject.getByRole('button', { name: 'Hide the tasks of UI Project' }).click();
+await taskNodes.waitFor({ state: 'detached' });
+ok('...and can be hidden again', true);
+await mapProject.dblclick({ position: { x: 20, y: 12 } });
 await page.waitForURL(new RegExp(`/projects/${projectId}$`));
 ok('double-clicking a project on the global MindMap opens it', true);
+
+// Linking a task: the field searches on the server, by text or number; nothing is loaded before it is used.
+const linkId = (await api(page, '/tasks', 'POST', { title: `Linkable ${run}`, projectId: Number(projectId) })).body.id;
+const listLoads = [];
+const note = (r) => { if (/\/tasks\?(?!parentTaskId=)/.test(r.url())) listLoads.push(r.url()); };
+page.on('request', note);
+await page.goto(`${BASE}/tasks/${repeatId}`);
+const linkField = page.getByRole('combobox', { name: 'Choose a task' });
+await linkField.waitFor();
+await page.waitForLoadState('networkidle');
+ok('opening a task does not load all the others', listLoads.length === 0, listLoads.join(' '));
+await linkField.fill(`linkable ${run}`);
+await page.getByRole('option', { name: `Linkable ${run}` }).waitFor();
+await linkField.press('Enter');
+ok('...a match is picked with the keyboard', (await linkField.inputValue()) === `Linkable ${run} (#${linkId})`, await linkField.inputValue());
+await linkField.locator('xpath=ancestor::section[1]').getByRole('button', { name: 'Add' }).click();
+await page.getByRole('link', { name: `Linkable ${run}` }).waitFor();
+ok('...and linked', (await api(page, `/tasks/${repeatId}/relations`)).body.some((r) => r.relatedNode?.id === linkId));
+await linkField.fill(`#${linkId}`);
+await page.getByText('No matches.').waitFor();
+ok('...a task already linked that way is not offered again', true);
+page.off('request', note);
+await api(page, `/tasks/${linkId}`, 'DELETE');
+
+// A long list is drawn in parts.
+const manyTasks = Array.from({ length: 450 }, (_, i) => ({ id: 900000 + i, type: 'task', title: `Many ${i}`, status: 'open', projectId: Number(projectId), parentId: Number(projectId), createdAt: '2026-12-01T00:00:00Z', dueDate: '2026-12-20T12:00:00Z' }));
+const manyRoute = (u) => u.pathname.endsWith('/tasks') && u.searchParams.get('projectId') === String(projectId);
+await page.route(manyRoute, (r) => r.fulfill({ json: r.request().url().includes('page=2') ? [] : manyTasks, headers: { 'access-control-allow-origin': BASE, 'access-control-allow-credentials': 'true' } }));
+for (const [view, first] of [['list', 200], ['table', 200], ['kanban', 100], ['gantt', 200]]) {
+  await page.goto(`${BASE}/projects/${projectId}${view === 'list' ? '' : `?view=${view}`}`);
+  const drawn = () => page.evaluate(() => new Set([...document.querySelectorAll('a[href^="/tasks/9000"], a[href^="/tasks/9001"], a[href^="/tasks/9002"], a[href^="/tasks/9003"], a[href^="/tasks/9004"]')].map((a) => a.getAttribute('href'))).size);
+  await page.getByText(`Showing ${first} of 450`).waitFor();
+  const before = await drawn();
+  await page.getByRole('button', { name: /^Show \d+ more$/ }).click();
+  await page.waitForFunction((n) => !document.body.innerText.includes(`Showing ${n} of 450`), first);
+  ok(`a long list is drawn in parts (${view})`, before === first && (await drawn()) === 2 * first, `${before}, ${await drawn()}`);
+}
+await page.unroute(manyRoute);
 await api(page, `/ideas/${mapIdea.id}`, 'DELETE');
 await api(page, `/ideas/${looseIdea.id}`, 'DELETE');
 

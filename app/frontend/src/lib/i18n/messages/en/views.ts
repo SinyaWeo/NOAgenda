@@ -133,7 +133,7 @@ export const messages = {
 	'views.mindmap.pageTitle': 'MindMap | {app}',
 	'views.mindmap.title': 'MindMap',
 	'views.mindmap.subtitle':
-		'All projects, tasks and ideas · Double-click to open · Drag onto another node to reparent · Drag from the dot under a task to another task to make it wait',
+		'All projects and ideas · Click the number of tasks to show them · Double-click to open · Drag onto another node to reparent · Drag from the dot under a task to another task to make it wait',
 	'views.mindmap.noProjects': 'No projects yet.',
 	'views.mindmap.createProject': 'Create a project to get started',
 	'views.mindmap.nodeFallback': 'Node {id}',
@@ -142,5 +142,13 @@ export const messages = {
 	'views.mindmap.linkReadOnly': 'You cannot edit “{title}”, so no task can be made to wait for it.',
 	'views.mindmap.linkTasksOnly': 'Only tasks can wait for each other.',
 	'views.mindmap.noTasks': 'No tasks in this project to show in the MindMap.',
-	'views.mindmap.readOnlyTarget': '{project} is read-only for you, nothing can be moved into it'
+	'views.mindmap.readOnlyTarget': '{project} is read-only for you, nothing can be moved into it',
+	'views.mindmap.tasks': { one: '{count} task', other: '{count} tasks' },
+	'views.mindmap.someTasks': '{shown} of {total} tasks',
+	'views.mindmap.showTasks': 'Show the tasks of {project}',
+	'views.mindmap.hideTasks': 'Hide the tasks of {project}',
+	'views.mindmap.loadingTasks': 'Loading…',
+
+	'views.showMore.shown': 'Showing {shown} of {total}',
+	'views.showMore.more': 'Show {count} more'
 } as const;

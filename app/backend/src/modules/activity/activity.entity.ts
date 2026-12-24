@@ -11,6 +11,7 @@ import { BaseEntity } from '@common/base.entity';
 @Index('IDX_activities_fromProject', ['fromProjectId', 'id'])
 @Index('IDX_activities_owner', ['ownerId', 'id'])
 @Index('IDX_activities_actor', ['actorId', 'id'])
+@Index('IDX_activities_action', ['action'])
 @Index('IDX_activities_createdAt', ['createdAt'])
 @Index('IDX_activities_apiToken', ['apiTokenId', 'createdAt'])
 export class Activity extends BaseEntity {

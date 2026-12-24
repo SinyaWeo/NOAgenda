@@ -193,10 +193,7 @@ export class TaskController {
     const ids = body.ids;
     assertTokenChangeRoom(ids.length);
     // Every task must be writable by the caller before anything is changed.
-    for (const id of ids) {
-      await this.requireTask(id);
-      await this.access.assertWrite(req.user.userId, id);
-    }
+    await this.access.assertWriteTasks(req.user.userId, ids);
     const data = this.taskService.normalizeTaskPayload(this.access.sanitize(body.data ?? {}));
     delete data.type;
     if (data.parentId !== undefined) {
@@ -215,10 +212,10 @@ export class TaskController {
   @HttpCode(HttpStatus.OK)
   async schedule(@Body() body: ScheduleDto, @Request() req: AuthRequest): Promise<TaskWithProject[]> {
     assertTokenChangeRoom(body.changes.length);
-    for (const c of body.changes) {
-      await this.requireTask(c.id);
-      await this.access.assertWrite(req.user.userId, c.id);
-    }
+    await this.access.assertWriteTasks(
+      req.user.userId,
+      body.changes.map((c) => c.id),
+    );
     return this.taskService.reschedule(
       body.changes.map((c) => ({
         id: c.id,
