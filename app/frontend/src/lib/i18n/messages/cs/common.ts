@@ -23,6 +23,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'common.optional': 'volitelné',
 	'common.you': 'Vy',
 	'common.unknown': 'Neznámé',
+	'common.deletedUser': 'Smazaný uživatel',
 	'common.somethingWentWrong': 'Něco se pokazilo',
 	'common.pageOf': 'Strana {page}',
 

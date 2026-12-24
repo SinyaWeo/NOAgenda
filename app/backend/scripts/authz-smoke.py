@@ -1426,7 +1426,7 @@ if SQL:
     s, _ = call('PUT', f'/tasks/{ft["id"]}', {'title': 'still shared'}, E); check('its sharing survives', s, 200)
     time.sleep(1)
     s, r = call('GET', f'/admin/activity?projectId={fp["id"]}&action=project.owner_changed', None, D)
-    check('the transfer is in the audit trail', (s, [e['changes']['owner'] for e in r['items']]), (200, [{'from': 'frank', 'to': 'dave'}]))
+    check('the transfer is in the audit trail', (s, [e['changes']['owner'] for e in r['items']]), (200, [{'from': {'deletedUser': True}, 'to': 'dave'}]))
 
     # 2FA requirements: per team (a manager with 2FA sets it) and for all admins (admin setting).
     s, _ = call('PATCH', '/admin/settings', {'requireAdminMfa': 'true'}, D); check('requiring admin 2FA needs 2FA on your own account', s, 400)

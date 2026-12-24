@@ -267,14 +267,16 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.sessions.revoke': 'Odhlásit',
 	'settings.sessions.empty': 'Žádná aktivní přihlášení.',
 
-	'settings.avatar.hint': 'Fotku změníte kliknutím na ni. JPG, PNG, GIF nebo WebP, nejvýše 5 MB.',
+	'settings.avatar.hint': 'Fotku změníte kliknutím na ni. JPG, PNG, GIF nebo WebP, nejvýše 2 MB.',
 	'settings.avatar.upload': 'Nahrát novou fotografii',
+	'settings.avatar.remove': 'Odebrat fotku',
+	'settings.avatar.removed': 'Fotka byla odebrána.',
 	'settings.avatar.failed': 'Nahrání se nezdařilo',
 	'settings.avatar.done': 'Avatar byl změněn.',
 
 	'settings.export.title': 'Export dat',
 	'settings.export.intro':
-		'Stáhněte si úplnou kopii svých dat jako soubor JSON: profil, projekty a úkoly, které vlastníte, komentáře, štítky, týmy, filtry a nastavení. Hesla, tokeny a tajné klíče nejsou nikdy zahrnuty a přílohy jsou jen vypsány, nikoli přibaleny.',
+		'Stáhněte si kopii svých dat jako soubor JSON: profil a nastavení, projekty a úkoly, které vlastníte, nápady a šablony, úkoly, které jste vytvořili nebo máte přiřazené v projektech, kam máte stále přístup, komentáře a štítky a historii své činnosti i textů. Hesla, tokeny a tajné klíče nejsou nikdy zahrnuty a přílohy jsou jen vypsány, nikoli přibaleny. U velkého množství dat to může trvat i minutu.',
 	'settings.export.preparing': 'Připravuji…',
 	'settings.export.download': 'Stáhnout moje data',
 	'settings.export.done': 'Export byl stažen.',

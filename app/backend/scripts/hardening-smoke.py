@@ -53,7 +53,7 @@ def user(n):
     s, l = call('POST', '/auth/login', {'username': name, 'password': PW}); assert s == 200, (s, l)
     return name, u['id'], l['access_token']
 
-PNG = bytes([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) + b'\x00' * 24
+PNG = bytes([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) + b''.join(len(d).to_bytes(4, 'big') + t + d + b'\0' * 4 for t, d in ((b'IHDR', b'\0' * 13), (b'IDAT', b''), (b'IEND', b'')))
 ann, aid, A = user('ann'); bob, bid, Bt = user('bob'); cat, cid, C = user('cat')
 
 # ================= default-deny: every non-public route says 401 without a token

@@ -62,6 +62,29 @@ describe('describeActivity', () => {
 		expect(describeActivity(e, en)).toBe('Unknown created project “untitled”');
 	});
 
+	it('a deleted account is named as such, wherever it appears', () => {
+		const gone = { deletedUser: true };
+		const by = entry({ action: 'task.created', actor: { id: 7, username: null } });
+		expect(describeActivity(by, en)).toBe('Deleted user created task “Write docs”');
+		const assigned = entry({
+			action: 'task.assignee_changed',
+			changes: { assignee: { from: gone, to: 'bob' } }
+		});
+		expect(describeActivity(assigned, en)).toBe('alice reassigned “Write docs” from Deleted user to bob');
+		const owner = entry({
+			action: 'project.owner_changed',
+			nodeType: 'project',
+			changes: { owner: { from: 'bob', to: gone } }
+		});
+		expect(describeActivity(owner, en)).toContain('to Deleted user');
+		const share = entry({
+			action: 'project.share_changed',
+			nodeType: 'project',
+			changes: { target: { type: 'user', id: 7, name: null }, share: { from: null, to: 'read' } }
+		});
+		expect(describeActivity(share, cs)).toContain('Smazaný uživatel');
+	});
+
 	it('reads a project owner change with both usernames, in both languages', () => {
 		const e = entry({
 			action: 'project.owner_changed',

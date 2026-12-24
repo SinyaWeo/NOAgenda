@@ -1,7 +1,7 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { onMount } from 'svelte';
-	import { apiGetAuth, apiPostAuth, apiDeleteAuth, apiFetchAuth, API_BASE } from '#lib/api.js';
+	import { apiGetAuth, apiPostAuth, apiDeleteAuth, apiError, apiFetchAuth, API_BASE } from '#lib/api.js';
 	import { refreshCurrentUser } from '#lib/auth.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t, fmt, LOCALES, isLocale, setLocale } from '#lib/i18n/index.js';
@@ -146,7 +146,7 @@
 		fd.append('avatar', file);
 		try {
 			const res = await apiFetchAuth('/user/settings/avatar/upload', { method: 'PUT', body: fd });
-			if (!res.ok) throw new Error(t('settings.avatar.failed'));
+			if (!res.ok) throw await apiError(res, t('settings.avatar.failed'));
 			const data: AvatarSettings = await res.json();
 			if (user) user = { ...user, avatarUrl: data.avatarUrl ?? undefined };
 			await refreshCurrentUser(); // the header shows the new picture straight away
@@ -155,6 +155,18 @@
 			error = errMessage(e, t('settings.avatar.failed'));
 		} finally {
 			input.value = '';
+		}
+	}
+
+	async function removeAvatar() {
+		clearMessages();
+		try {
+			await apiDeleteAuth('/user/settings/avatar');
+			if (user) user = { ...user, avatarUrl: undefined };
+			await refreshCurrentUser();
+			success = t('settings.avatar.removed');
+		} catch (e: unknown) {
+			error = errMessage(e);
 		}
 	}
 
@@ -240,6 +252,9 @@
 					<input type="file" accept="image/*" onchange={uploadAvatar} class="sr-only" />
 				</label>
 				<p class="text-xs text-center text-gray-500 dark:text-gray-400 m-0">{t('settings.avatar.hint')}</p>
+				{#if user.avatarUrl}
+					<Button size="xs" color="light" onclick={removeAvatar}>{t('settings.avatar.remove')}</Button>
+				{/if}
 				<div class="text-center w-full">
 					{#if editing === 'name'}
 						<form onsubmit={saveName}>

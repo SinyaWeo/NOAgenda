@@ -1,3 +1,4 @@
+import { OneAtATime } from '../../common/interceptors/one-at-a-time.interceptor';
 import type { AuthRequest } from '../../common/auth-user';
 import { Controller, Get, NotFoundException, Param, ParseIntPipe, Post, Query, Request } from '@nestjs/common';
 import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
@@ -18,6 +19,7 @@ export class NodeRevisionController {
 
   /** Saved titles and descriptions of a task or project you can read, newest first. */
   @Get()
+  @OneAtATime()
   async list(@Query() q: RevisionQueryDto, @Request() req: AuthRequest): Promise<RevisionPage> {
     await this.access.assertRead(req.user.userId, q.nodeId);
     return this.revisions.list(q.nodeId, q.before, q.limit);

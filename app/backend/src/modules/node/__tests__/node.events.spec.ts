@@ -1,4 +1,4 @@
-import { asMock, locksGranted } from '../../../common/__tests__/test-utils';
+import { asMock, listsNothing, locksGranted } from '../../../common/__tests__/test-utils';
 import { NodeService } from '../node.service';
 import type { Node } from '../node.entity';
 import { NodeStatus, NodeType, RepeatMode } from '../node.entity';
@@ -32,6 +32,7 @@ function chain(): Record<string, jest.Mock> {
 function build(stored: Node[]) {
   const byId = new Map(stored.map((n) => [n.id, n]));
   const repo: RepoMock = {
+    ...listsNothing(),
     create: jest.fn((x) => x),
     save: jest.fn(async (x) => ({ id: 99, ...x })),
     insert: jest.fn(async () => undefined), // a new project's columns

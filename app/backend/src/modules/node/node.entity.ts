@@ -63,6 +63,9 @@ export class Node extends BaseEntity {
   @Column({ nullable: true, type: 'text' })
   description?: string;
 
+  /** Not stored: `description` is only its beginning, as lists give it (NodeService.listed). Never save such a node. */
+  descriptionShortened?: boolean;
+
   @Column({ type: 'enum', enum: NodeStatus, nullable: true })
   status?: NodeStatus;
 

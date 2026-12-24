@@ -434,13 +434,18 @@ advice, so have them reviewed before you accept real users.
   privacy page says so. Revisit that if you add analytics.
 
 ## Accounts: deleting and exporting data
-- **Export**: Settings → Data export downloads everything the app stores about the user as JSON (no secrets;
-  attachments are listed, not bundled).
+- **Export**: Settings → Data export downloads the user's data as JSON (no secrets; attachments are listed, not bundled): what they own,
+  their ideas, templates, comments and settings, their activity and text history, and the tasks they created or are assigned in projects they
+  can still open. It is sent piece by piece and one at a time per user, so a large account does not use up the server's memory.
 - **Delete**: Settings → Delete account (password required). The account is scheduled and **purged after a
   7-day grace period** (`ACCOUNT_DELETION_GRACE_DAYS`); the user can cancel until then. The purge removes the user,
   every project they own (with its tasks, comments, attachments, views, webhooks), their personal tasks, labels,
   their team memberships, filters, tokens, sessions, notifications, and their comments/uploads elsewhere. Tasks they
   created inside other people's projects are kept but anonymised; projects shared *with* them are untouched.
+  The activity log and the text history forget everything about the user's own items; entries about other people's projects stay and
+  show "Deleted user". What can still contain the username: notifications others already received and comments that mention it.
+  When an **admin deletes an account and transfers its projects**, the files the user added there go to the new owner and their
+  comments stay as "Deleted user".
   Teams survive their creator. A user who is the **only manager of a team** (one-person teams included) cannot
   request deletion, and an admin cannot delete them, until the team is deleted or an admin appoints another manager.
   Collaborators lose any project its owner deletes. A background sweep runs hourly
@@ -567,7 +572,14 @@ advice, so have them reviewed before you accept real users.
 - **Uploads**: images (avatars, and image/PDF attachments) must really be what they claim (checked by file signature, not the
   browser's Content-Type); each user has a storage allowance (`USER_STORAGE_QUOTA_MB`, default 200 MB). Attachment uploads
   take the task id in the query string (`POST /attachments/upload?taskId=7`): access and size are checked before multer writes
-  anything to disk, so a refused upload never touches `uploads/`.
+  anything to disk, so a refused upload never touches `uploads/`. Files in projects the user can no longer open do not count
+  toward the allowance (they could not delete them). Avatars lose the metadata a camera wrote (position, device; not GIFs), including, once after
+  the update, the ones uploaded before.
+- **Files nothing points to** (left when the server stopped in the middle of a deletion): once a day, in production only, they are moved to
+  `uploads/orphaned` and deleted a week later. If you restore a database that needs one of them, it is moved back by itself.
+- **Long descriptions in lists**: `GET /tasks`, `/projects`, `/nodes` and the children of an item give the first 500 characters, marked
+  `descriptionShortened: true`. Scripts that read whole descriptions must ask for the single item (`GET /tasks/:id`, `/projects/:id`), and must
+  never write a shortened one back.
 - **Webhooks**: a target URL must be http(s), contain no credentials and must not resolve to an internal address (loopback,
   private ranges, link-local/cloud metadata). The sender (`webhook-dispatcher.service.ts`) checks again at delivery time and
   connects through a lookup that refuses internal addresses using the same DNS answer it connects to, so DNS rebinding cannot
@@ -652,6 +664,11 @@ Copy `app/backend/.env.example` and `app/frontend/.env.example` first.
 - `app/backend/scripts/background-smoke.py` — work done after a request: webhooks and chat channels (repeats, backlog, outages, locked
   accounts), reminders, the notification list, and stopping the server without losing anything. Needs `TRUST_PROXY=1`,
   `WEBHOOK_ALLOW_PRIVATE=true` (never on a real instance without need) and a way to run SQL; it stops the API at the end (see the file header).
+- `app/backend/scripts/integrity-smoke.py` — changes made at the same moment, what goes with a deleted account or project, long lists. Needs
+  `TRUST_PROXY=1`, `ACCOUNT_PURGE_INTERVAL_SECONDS=3` and a way to run SQL (see the file header).
+- `app/backend/scripts/files-privacy-smoke.py` — uploaded files, avatars, the storage quota, short descriptions in lists, the data export, and that
+  nothing private is left after an account is deleted. Needs `TRUST_PROXY=1`, `USER_STORAGE_QUOTA_MB=1`,
+  `ACCOUNT_PURGE_INTERVAL_SECONDS=3`, a way to run SQL and the uploads folder (see the file header).
 - `app/backend/scripts/validation-account-smoke.py` — input validation, error handling, data export, and the full
   account purge (including that other users' data is untouched). Needs `LOGIN_RATE_LIMIT=100`,
   `DELETION_REQUEST_LIMIT=100` (default 5 per hour per IP), `ACCOUNT_PURGE_INTERVAL_SECONDS=3` and a way to run SQL (see the file header).

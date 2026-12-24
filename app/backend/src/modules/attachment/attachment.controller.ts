@@ -1,3 +1,5 @@
+import { Turns } from '../../common/turns';
+import { cleanFileName, UTF8_FILE_NAMES } from '../../common/file-name';
 import type { AuthRequest, UploadRequest } from '../../common/auth-user';
 import {
   Controller,
@@ -59,15 +61,18 @@ const ALLOWED_MIME_TYPES = [
 /** Declared types whose content we can verify from the first bytes. */
 const SNIFFABLE = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf']);
 
-/** An attachment as returned: only the id of its task, since the uploader may see their file without access to that. */
-type AttachmentView = Omit<Attachment, 'node'> & { node: { id: number } | null };
-const view = (a: Attachment): AttachmentView => ({ ...a, node: a.node ? { id: a.node.id } : null });
+/**
+ * An attachment as returned: only the id of its task, since the uploader may see their file without access to that, and
+ * not where the server keeps the file.
+ */
+type AttachmentView = Omit<Attachment, 'node' | 'path'> & { node: { id: number } | null };
+const view = ({ path: _path, ...a }: Attachment): AttachmentView => ({ ...a, node: a.node ? { id: a.node.id } : null });
 
 @LimitedTokens('nodes')
 @Controller('attachments')
 export class AttachmentController {
-  /** Per-user tail of the upload queue (see {@link serializedFor}). */
-  private readonly uploadChains = new Map<number, Promise<void>>();
+  /** One user's uploads finish one by one, so parallel ones cannot all pass the quota check before any is counted. */
+  private readonly turns = new Turns<number>();
 
   constructor(
     private readonly attachmentService: AttachmentService,
@@ -153,9 +158,8 @@ export class AttachmentController {
     }
     if (!existsSync(resolvedPath)) throw new NotFoundException('File not found on disk');
 
-    // Sanitize filename to prevent header injection (strip non-ASCII and special chars)
-    const safeFilename = basename(attachment.filename).replace(/[^\w.-]/g, '_');
-    res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
+    // Quotes and encodes the name (`filename*` for anything but plain letters).
+    res.attachment(cleanFileName(basename(attachment.filename)));
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.sendFile(resolvedPath);
   }
@@ -179,6 +183,7 @@ export class AttachmentController {
           cb(null, randomUUID() + ext);
         },
       }),
+      ...UTF8_FILE_NAMES,
       limits: { fileSize: MAX_FILE_SIZE },
       fileFilter: (
         _req: AuthRequest,
@@ -193,23 +198,24 @@ export class AttachmentController {
       },
     }),
   )
-  async upload(@UploadedFile() file: Express.Multer.File, @Request() req: UploadRequest): Promise<Attachment> {
+  async upload(@UploadedFile() file: Express.Multer.File, @Request() req: UploadRequest): Promise<AttachmentView> {
     if (!file) throw new BadRequestException('No file uploaded');
     // UploadPrecheckGuard has already validated this id and the caller's write access, before multer ran.
     const taskId = req.uploadTaskId as number;
     const userId = req.user.userId;
-    const created = await this.serializedFor(userId, async () => {
+    const filename = cleanFileName(file.originalname);
+    const created = await this.turns.run(userId, async () => {
       try {
         if (SNIFFABLE.has(file.mimetype) && (await sniffFile(file.path).catch(() => null)) !== file.mimetype) {
           throw new BadRequestException(
             `The file is not a valid ${file.mimetype} (its content does not match its type)`,
           );
         }
-        if ((await this.attachmentService.usedBytes(userId)) + file.size > USER_QUOTA_BYTES) {
+        if (!(await this.attachmentService.fits(userId, file.size, USER_QUOTA_BYTES))) {
           throw new PayloadTooLargeException('Your storage quota is full: delete some attachments first');
         }
         return await this.attachmentService.create({
-          filename: file.originalname,
+          filename,
           path: resolve(file.path),
           size: file.size,
           node: { id: taskId },
@@ -221,28 +227,8 @@ export class AttachmentController {
         throw err;
       }
     });
-    await this.audit(taskId, userId, file.originalname, true, created.id);
-    return created;
-  }
-
-  /**
-   * Runs `fn` after the user's previous upload finished its quota check and insert, so parallel uploads
-   * cannot all pass the check before any of them is counted. One backend process per instance, so in-memory
-   * is enough.
-   */
-  private async serializedFor<T>(userId: number, fn: () => Promise<T>): Promise<T> {
-    const prev = this.uploadChains.get(userId) ?? Promise.resolve();
-    const run = prev.then(fn, fn);
-    const tail = run.then(
-      () => undefined,
-      () => undefined,
-    );
-    this.uploadChains.set(userId, tail);
-    try {
-      return await run;
-    } finally {
-      if (this.uploadChains.get(userId) === tail) this.uploadChains.delete(userId);
-    }
+    await this.audit(taskId, userId, filename, true, created.id);
+    return view(created);
   }
 
   /** There is no trash for attachments, so not with an API token (see NodeTrashController.purge). */

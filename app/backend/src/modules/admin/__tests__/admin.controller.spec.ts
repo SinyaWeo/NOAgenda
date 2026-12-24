@@ -214,7 +214,7 @@ describe('AdminController', () => {
       await ctrl.removeUser(2, { transferProjectsTo: 3 }, req);
       expect(accounts.purgeUser).toHaveBeenCalledWith(2, { transferProjectsTo: 3 });
       expect(transfers.announce).toHaveBeenCalledWith([{ id: 5, name: 'Home' }], {
-        fromName: 'user2',
+        fromName: { deletedUser: true },
         to: { id: 3, username: 'user3' },
         actorId: 1,
         actorName: req.user.username,

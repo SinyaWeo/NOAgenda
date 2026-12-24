@@ -22,8 +22,6 @@ export const messages = {
 	'tasks.toast.subtaskAdded': 'Subtask added',
 	'tasks.toast.commentPosted': 'Comment posted',
 	'tasks.toast.fileUploaded': 'File uploaded',
-	'tasks.toast.uploadFailed': 'Upload failed',
-	'tasks.toast.uploadDisabled': 'Uploads are disabled on the demo',
 	'tasks.toast.downloadFailed': 'Download failed',
 	'tasks.toast.created': 'Task created!',
 

@@ -259,14 +259,16 @@ export const messages = {
 	'settings.sessions.revoke': 'Revoke',
 	'settings.sessions.empty': 'No active sessions.',
 
-	'settings.avatar.hint': 'Click the photo to change it. JPG, PNG, GIF or WebP, max 5 MB.',
+	'settings.avatar.hint': 'Click the photo to change it. JPG, PNG, GIF or WebP, max 2 MB.',
 	'settings.avatar.upload': 'Upload new photo',
+	'settings.avatar.remove': 'Remove photo',
+	'settings.avatar.removed': 'Photo removed.',
 	'settings.avatar.failed': 'Upload failed',
 	'settings.avatar.done': 'Avatar updated.',
 
 	'settings.export.title': 'Data Export',
 	'settings.export.intro':
-		'Download a complete copy of your data as a JSON file: your profile, the projects and tasks you own, your comments, labels, teams, filters and settings. Passwords, tokens and secrets are never included, and attachment files are listed but not bundled.',
+		'Download a copy of your data as a JSON file: your profile and settings, the projects and tasks you own, your ideas and templates, the tasks you created or were assigned in projects you can still open, your comments and labels, and your activity and text history. Passwords, tokens and secrets are never included, and attachment files are listed but not bundled. With a lot of data it can take a minute.',
 	'settings.export.preparing': 'Preparing…',
 	'settings.export.download': 'Download my data',
 	'settings.export.done': 'Your export was downloaded.',

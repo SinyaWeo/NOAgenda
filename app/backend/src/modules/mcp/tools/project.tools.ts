@@ -20,14 +20,15 @@ const listProjects = defineTool({
     limit: z.int().min(1).max(200).default(100),
   }),
   run: async ({ search, archived, page: number, limit }, { api, timeZone }) => {
-    const [projects, stats] = await Promise.all([
-      api.get<ProjectJson[]>('/projects', { archived: archived && 'only' }),
+    const scope = { archived: archived && 'only' };
+    const [projects, stats, found] = await Promise.all([
+      api.get<ProjectJson[]>('/projects', scope),
       archived ? null : api.get<Stats>('/projects/stats'),
+      // Searched by the API: the list has only the beginning of long descriptions.
+      search ? api.get<ProjectJson[]>('/nodes', { type: 'project', search, ...scope }) : null,
     ]);
-    const needle = search?.toLowerCase();
-    const matches = projects.filter(
-      (p) => !needle || `${p.name ?? ''}\n${p.description ?? ''}`.toLowerCase().includes(needle),
-    );
+    const ids = found && new Set(found.map((p) => p.id));
+    const matches = ids ? projects.filter((p) => ids.has(p.id)) : projects;
     const { items, ...rest } = pageOf(matches, number, limit);
     return {
       projects: items.map((p) => {

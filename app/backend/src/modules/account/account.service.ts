@@ -1,17 +1,14 @@
 import { marks, SqlRunner, sqlRunner } from '../../common/sql';
 import { inTransaction } from '../../common/transaction';
-import { secretBox } from '../../common/secret-box';
 import {
   anonymizeCreator,
-  createdBy,
+  deleteActivityOfOwn,
   deleteIdeasOf,
   deleteNodes,
   OwnedProject,
   ownedProjects,
   ownedRootIds,
   ownedSubtree,
-  rowsByIds,
-  subtreeIds,
   transferOwnedProjects,
 } from '../node/node-sql';
 import { ConflictException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
@@ -58,24 +55,15 @@ export interface TransferredProject {
   name: string | null;
 }
 
-function parseJson(value: unknown): unknown {
-  if (typeof value !== 'string') return value;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return value;
-  }
-}
-
 /**
- * Account lifecycle: scheduled deletion (grace period, then a real purge) and a
- * complete JSON export of a user's own data.
+ * Account lifecycle: scheduled deletion (grace period, then a real purge). The export is in DataExportService.
  *
  * Deleting an account removes the user, every project they own (with all tasks,
  * comments, attachments, views, webhooks inside), their personal tasks, labels, their
  * team memberships, filters, tokens, sessions, notifications and their comments and
  * uploads elsewhere. Tasks they created inside other people's projects are kept
- * (shared work) but anonymized. A project someone else owns inside one of theirs moves to the top level. Projects shared WITH them are not affected. Teams survive their
+ * (shared work) but anonymized, also in the activity log and the text history, which forget everything about what
+ * was deleted. A project someone else owns inside one of theirs moves to the top level. Projects shared WITH them are not affected. Teams survive their
  * creator (one-person teams are fine), so the account of the last manager of any team cannot be
  * deleted: the team has to be deleted, or another manager appointed by an admin, first.
  */
@@ -219,8 +207,9 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
   /**
    * Irreversibly delete a user and their data (see class comment). One transaction.
    * With `transferProjectsTo`, the projects they own (trashed ones included) are first handed to that
-   * user in the same transaction, so they survive with all their tasks; the user's personal tasks, ideas,
-   * comments and uploads are still deleted. Returns the transferred projects. `onlyIfDue` checks the request
+   * user in the same transaction, so they survive with all their tasks, files (which go to the new owner) and
+   * comments (without their author); the user's personal tasks, ideas, and comments and uploads elsewhere are still
+   * deleted. Returns the transferred projects. `onlyIfDue` checks the request
    * once more under the lock, so a user who cancels at the last moment keeps the account.
    */
   async purgeUser(
@@ -235,8 +224,8 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
       files.length = 0;
       transferred = [];
 
-      const [user] = await q<{ id: number; avatarUrl: string | null }>(
-        `SELECT id, avatarUrl FROM users WHERE id = ?${
+      const [user] = await q<{ id: number; username: string; avatarUrl: string | null }>(
+        `SELECT id, username, avatarUrl FROM users WHERE id = ?${
           opts.onlyIfDue ? ' AND isDeletionRequested = 1 AND deletionScheduledAt <= ?' : ''
         } FOR UPDATE`,
         opts.onlyIfDue ? [userId, new Date()] : [userId],
@@ -268,6 +257,29 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
             userId,
             ...part,
           ]);
+          await q(`UPDATE activities SET ownerId = ? WHERE ownerId = ? AND projectId IN (${marks(part.length)})`, [
+            to,
+            userId,
+            ...part,
+          ]);
+        }
+        // What they added to those projects belongs to the work handed over.
+        const handedOver = await ownedSubtree(
+          q,
+          transferred.map((p) => p.id),
+          to,
+        );
+        for (const part of chunks(handedOver.ids)) {
+          const inList = marks(part.length);
+          await q(`UPDATE attachments SET uploaderId = ? WHERE uploaderId = ? AND nodeId IN (${inList})`, [
+            to,
+            userId,
+            ...part,
+          ]);
+          await q(`UPDATE comments SET authorId = NULL WHERE authorId = ? AND nodeId IN (${inList})`, [
+            userId,
+            ...part,
+          ]);
         }
       }
 
@@ -283,6 +295,9 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
         await q(`DELETE FROM kanban_buckets WHERE projectId IN (${inList})`, part);
         await q(`DELETE FROM reactions WHERE entityType IN ('project','task') AND entityId IN (${inList})`, part);
         await q(`DELETE FROM node_revisions WHERE nodeId IN (${inList})`, part);
+        await q(`DELETE FROM activities WHERE nodeId IN (${inList})`, part);
+        await q(`DELETE FROM activities WHERE projectId IN (${inList})`, part);
+        await q(`UPDATE activities SET fromProjectId = NULL WHERE fromProjectId IN (${inList})`, part);
         await deleteNodes(q, part);
       }
 
@@ -297,6 +312,7 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
 
       // Shared work they created in other people's projects stays, anonymized.
       await anonymizeCreator(q, userId);
+      await this.forgetInHistory(q, userId, user.username);
 
       // Teams stay (assertNoOrphanedTeams); only the user's own memberships go.
       await q('DELETE FROM team_members WHERE userId = ?', [userId]);
@@ -325,106 +341,38 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
     return transferred;
   }
 
-  // ---------------------------------------------------------------- export
-
-  /** Everything the app stores about this user, as one JSON document. Secrets are never included. */
-  async exportData(userId: number): Promise<Record<string, unknown>> {
-    const q = sqlRunner(this.ds);
-
-    const [profile] = await q(
-      `SELECT id, username, email, name, language, timezone, theme,
-              avatarUrl, role, isEmailConfirmed, termsAcceptedAt, createdAt
-         FROM users WHERE id = ?`,
+  /**
+   * The activity log and the text history outlive accounts on purpose. What they say about the user's own items goes
+   * (also about ones deleted earlier); in other people's projects the entries stay, without a name.
+   */
+  private async forgetInHistory(q: SqlRunner, userId: number, username: string): Promise<void> {
+    await deleteActivityOfOwn(q, userId);
+    await q(
+      `UPDATE activities SET actorName = NULL, apiTokenName = NULL, apiTokenId = NULL, undoData = NULL
+        WHERE actorId = ?`,
       [userId],
     );
-
-    const ownedIds = await subtreeIds(q, await ownedRootIds(q, userId), 'all');
-    const owned = await rowsByIds(q, ownedIds);
-    const ownedSet = new Set(ownedIds);
-    const elsewhere = (await createdBy(q, userId)).filter((n) => !ownedSet.has(n.id));
-
-    const teamsOwned = await q('SELECT id, name, description, createdAt FROM teams WHERE ownerId = ?', [userId]);
-    const memberships = await q(
-      `SELECT t.id AS teamId, t.name AS teamName, m.role, m.createdAt
-         FROM team_members m JOIN teams t ON t.id = m.teamId WHERE m.userId = ?`,
+    await q('UPDATE activities SET ownerId = NULL WHERE ownerId = ?', [userId]);
+    await q('UPDATE node_revisions SET actorName = NULL WHERE actorId = ?', [userId]);
+    // Entries by others that name the user: sharing with them, assigning them, handing them a project.
+    await q(
+      `UPDATE activities SET changes = JSON_SET(changes, '$.target.name', NULL)
+        WHERE action = 'project.share_changed' AND JSON_VALUE(changes, '$.target.type') = 'user'
+          AND JSON_VALUE(changes, '$.target.id') = ?`,
       [userId],
     );
-    const exportedNodeIds = [...ownedIds, ...elsewhere.map((n) => Number(n.id))];
-    const checklistItems: Record<string, unknown>[] = [];
-    for (let i = 0; i < exportedNodeIds.length; i += 500) {
-      const part = exportedNodeIds.slice(i, i + 500);
-      checklistItems.push(
-        ...(await q(
-          `SELECT id, nodeId, title, done, position, doneAt, createdAt FROM checklist_items
-            WHERE nodeId IN (${part.map(() => '?').join(',')}) ORDER BY nodeId, position, id`,
-          part,
-        )),
-      );
+    for (const [action, field] of [
+      ['task.assignee_changed', 'assignee'],
+      ['project.owner_changed', 'owner'],
+    ]) {
+      for (const side of ['from', 'to']) {
+        const path = `$.${field}.${side}`;
+        await q(
+          `UPDATE activities SET changes = JSON_SET(changes, '${path}', JSON_COMPACT('{"deletedUser":true}'))
+            WHERE action = ? AND BINARY JSON_VALUE(changes, '${path}') = BINARY ?`,
+          [action, username],
+        );
+      }
     }
-    const filters = (
-      await q('SELECT id, name, description, filters, createdAt FROM saved_filters WHERE userId = ?', [userId])
-    ).map((f) => ({ ...f, filters: parseJson(f.filters) }));
-
-    return {
-      exportedAt: new Date().toISOString(),
-      format: 'noagenda-export-v1',
-      profile,
-      ownedProjectsAndTasks: owned,
-      tasksCreatedInOtherProjects: elsewhere,
-      checklistItems,
-      comments: await q('SELECT id, content, nodeId, createdAt FROM comments WHERE authorId = ? ORDER BY id', [userId]),
-      attachments: await q('SELECT id, filename, nodeId, createdAt FROM attachments WHERE uploaderId = ? ORDER BY id', [
-        userId,
-      ]),
-      labels: await q('SELECT id, title, color, createdAt FROM labels WHERE createdBy = ?', [userId]),
-      savedFilters: filters,
-      templates: (
-        await q('SELECT id, name, description, kind, data, createdAt FROM templates WHERE userId = ?', [userId])
-      ).map((t) => ({ ...t, data: parseJson(t.data) })),
-      teamsOwned,
-      teamMemberships: memberships,
-      sharedProjectsWithMe: await q('SELECT projectId, permission FROM project_users WHERE userId = ?', [userId]),
-      reactions: await q('SELECT entityType, entityId, reaction, createdAt FROM reactions WHERE userId = ?', [userId]),
-      notifications: await q('SELECT id, message, `read`, createdAt FROM notifications WHERE userId = ? ORDER BY id', [
-        userId,
-      ]),
-      webhooks: (
-        await q<Record<string, unknown> & { url: string }>(
-          'SELECT id, url, event, active, projectId, createdAt FROM webhook WHERE userId = ?',
-          [userId],
-        )
-      ).map((w) => ({ ...w, url: secretBox().decrypt(w.url, 'webhook.url') })),
-      notificationChannels: await q(
-        'SELECT pluginKey AS plugin, enabled, types, createdAt FROM user_plugin_settings WHERE userId = ?',
-        [userId],
-      ),
-      apiTokens: await q(
-        'SELECT id, name, tokenPrefix, expiresAt, lastUsedAt, createdAt FROM api_tokens WHERE userId = ?',
-        [userId],
-      ),
-      sessions: await q(
-        'SELECT id, userAgent, ipAddress, createdAt, lastUsedAt, expiresAt FROM user_sessions WHERE userId = ?',
-        [userId],
-      ),
-      calendarLinks: await q(
-        `SELECT id, name, projectId, tokenPrefix, lastUsedAt, suspendedAt, createdAt FROM calendar_feeds WHERE userId = ?`,
-        [userId],
-      ),
-      publicShareLinks: await q(
-        `SELECT id, nodeId, tokenPrefix, expiresAt, lastUsedAt, createdAt FROM share_links WHERE createdBy = ?`,
-        [userId],
-      ),
-      linkedSignIns: await q(
-        `SELECT p.name AS provider, i.subject, i.email, i.lastLoginAt, i.createdAt
-           FROM user_identities i JOIN oidc_providers p ON p.id = i.providerId WHERE i.userId = ?`,
-        [userId],
-      ),
-      telegram: await q('SELECT chatId, label, createdAt FROM telegram_links WHERE userId = ?', [userId]),
-      reminders: await q(
-        'SELECT id, nodeId, reminderDate, daysBefore, atTime, sentAt, createdAt FROM task_reminders WHERE createdBy = ?',
-        [userId],
-      ),
-      note: 'Passwords, token hashes, webhook secrets and notification channel settings are not exported. Attachment files are not included, only their metadata.',
-    };
   }
 }

@@ -25,13 +25,6 @@ const isLastAdminQuery = (sql: string) => sql.startsWith('SELECT me.id FROM user
 type Row = Record<string, unknown>;
 type Handler = (sql: string, params: unknown[]) => Row[] | undefined;
 type Manager = { query: (sql: string, params?: unknown[]) => Promise<Row[]> };
-type ExportShape = Record<string, unknown> & {
-  profile: Row;
-  ownedProjectsAndTasks: Row[];
-  tasksCreatedInOtherProjects: Row[];
-  savedFilters: { filters: unknown }[];
-  note: string;
-};
 
 function build(handler: Handler = () => undefined) {
   const calls: { sql: string; params: unknown[] }[] = [];
@@ -148,7 +141,8 @@ describe('AccountService', () => {
 
   describe('purgeUser', () => {
     const handler: Handler = (sql) => {
-      if (sql.startsWith('SELECT id, avatarUrl FROM users')) return [{ id: 9, avatarUrl: '/uploads/avatars/me.png' }];
+      if (sql.startsWith('SELECT id, username, avatarUrl FROM users'))
+        return [{ id: 9, username: 'me', avatarUrl: '/uploads/avatars/me.png' }];
       if (sql.includes("type = 'project'")) return [{ id: 100 }];
       if (sql.includes("type <> 'idea'") && sql.includes('parentId IN')) return [{ id: 101 }];
       if (sql.startsWith('SELECT path FROM attachments WHERE nodeId'))
@@ -243,6 +237,37 @@ describe('AccountService', () => {
       );
     });
 
+    it('hands over their files and leaves their comments there without an author', async () => {
+      const { svc, calls } = build((sql, params) => {
+        if (sql.includes('FOR UPDATE') && sql.includes("type = 'project'")) return [{ id: 100, name: 'Shared' }];
+        if (sql.includes("type = 'project'")) return [];
+        return handler(sql, params);
+      });
+      await svc.purgeUser(9, { transferProjectsTo: 4 });
+      const at = (start: string) => calls.findIndex((c) => c.sql.startsWith(start));
+      const files = at('UPDATE attachments SET uploaderId = ? WHERE uploaderId = ? AND nodeId IN');
+      expect(calls[files].params).toEqual([4, 9, 100, 101]);
+      expect(files).toBeLessThan(at('DELETE FROM attachments WHERE uploaderId = ?'));
+      const comments = at('UPDATE comments SET authorId = NULL WHERE authorId = ? AND nodeId IN');
+      expect(calls[comments].params).toEqual([9, 100, 101]);
+      expect(comments).toBeLessThan(at('DELETE FROM comments WHERE authorId = ?'));
+    });
+
+    it('the activity log and the text history forget the name, and everything about private items', async () => {
+      const { svc, calls } = build(handler);
+      await svc.purgeUser(9);
+      const has = (start: string, ...params: unknown[]) =>
+        calls.some((c) => c.sql.startsWith(start) && params.every((p) => c.params.includes(p)));
+      expect(has('DELETE FROM node_revisions WHERE nodeId IN', 100, 101)).toBe(true);
+      expect(has("DELETE FROM node_revisions WHERE nodeId IN (SELECT id FROM nodes WHERE type = 'idea'", 9)).toBe(true);
+      expect(has('DELETE FROM activities WHERE ownerId = ? AND projectId IS NULL', 9)).toBe(true);
+      expect(has('UPDATE activities SET actorName = NULL, apiTokenName = NULL', 9)).toBe(true);
+      expect(has('UPDATE node_revisions SET actorName = NULL WHERE actorId = ?', 9)).toBe(true);
+      for (const action of ['task.assignee_changed', 'project.owner_changed']) {
+        expect(calls.filter((c) => c.params[0] === action && c.params[1] === 'me')).toHaveLength(2);
+      }
+    });
+
     it('transfers nothing when the purge is refused (last manager of a team)', async () => {
       const { svc, calls } = build((sql, params) => {
         if (sql.startsWith('SELECT t.name FROM teams')) return [{ name: 'Ops' }];
@@ -261,7 +286,7 @@ describe('AccountService', () => {
     it('chunks large descendant lists (500 per statement)', async () => {
       const roots = Array.from({ length: 1200 }, (_, i) => ({ id: i + 1 }));
       const { svc, calls } = build((sql) => {
-        if (sql.startsWith('SELECT id, avatarUrl')) return [{ id: 9 }];
+        if (sql.startsWith('SELECT id, username, avatarUrl')) return [{ id: 9 }];
         if (sql.includes("type = 'project'")) return roots;
         return undefined;
       });
@@ -278,59 +303,6 @@ describe('AccountService', () => {
       );
       expect(await svc.ownedProjects(9)).toEqual([{ id: 5, name: 'Home', trashed: true, shares: 3 }]);
       expect(calls[0].params).toEqual([9]);
-    });
-  });
-
-  describe('exportData', () => {
-    it('includes calendar links, public links, linked sign-ins, Telegram and reminders of the user', async () => {
-      const tables = ['calendar_feeds', 'share_links', 'user_identities', 'telegram_links', 'task_reminders'];
-      const { svc, calls } = build((sql) => {
-        const table = tables.find((name) => sql.includes(`FROM ${name}`));
-        return table ? [{ table }] : undefined;
-      });
-      const out = await svc.exportData(3);
-      expect(out).toMatchObject({
-        calendarLinks: [{ table: tables[0] }],
-        publicShareLinks: [{ table: tables[1] }],
-        linkedSignIns: [{ table: tables[2] }],
-        telegram: [{ table: tables[3] }],
-        reminders: [{ table: tables[4] }],
-      });
-      for (const name of tables) expect(calls.find((c) => c.sql.includes(`FROM ${name}`))!.params).toEqual([3]);
-    });
-
-    it('exports the user data scoped by id, parses filters JSON and omits secrets', async () => {
-      const { svc, calls } = build((sql) => {
-        if (sql.includes('FROM users WHERE id')) return [{ id: 3, username: 'ann' }];
-        if (sql.includes("type = 'project'")) return [{ id: 10 }];
-        if (sql.startsWith('SELECT * FROM nodes WHERE id IN')) return [{ id: 10 }];
-        if (sql.startsWith('SELECT * FROM nodes WHERE createdBy')) return [{ id: 10 }, { id: 77 }];
-        if (sql.includes('FROM saved_filters'))
-          return [
-            { id: 1, filters: '{"a":1}' },
-            { id: 2, filters: 'not json' },
-          ];
-        return undefined;
-      });
-      const out = (await svc.exportData(3)) as ExportShape;
-      expect(out.format).toBe('noagenda-export-v1');
-      expect(out.profile).toEqual({ id: 3, username: 'ann' });
-      expect(out.ownedProjectsAndTasks).toEqual([{ id: 10 }]);
-      expect(out.tasksCreatedInOtherProjects).toEqual([{ id: 77 }]);
-      expect(out.savedFilters[0].filters).toEqual({ a: 1 });
-      expect(out.savedFilters[1].filters).toBe('not json');
-      const sqls = calls.map((c) => c.sql).join('\n');
-      expect(sqls).not.toMatch(/password/i);
-      expect(sqls).not.toMatch(/\btoken\b|tokenHash|secret/);
-      expect(calls.find((c) => c.sql.includes('FROM api_tokens'))!.params).toEqual([3]);
-      expect(out.note).toMatch(/not exported/);
-      for (const k of ['apiTokens', 'sessions', 'webhooks', 'notifications', 'comments']) expect(out[k]).toEqual([]);
-    });
-
-    it('every query is parameterised with the user id or node ids', async () => {
-      const { svc, calls } = build();
-      await svc.exportData(3);
-      for (const c of calls) expect(c.params.length).toBeGreaterThan(0);
     });
   });
 });

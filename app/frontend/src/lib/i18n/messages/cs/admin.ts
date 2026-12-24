@@ -95,7 +95,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.users.delete.transferToMe': 'Převést na mě ({username})',
 	'admin.users.delete.deleteProjects': 'Smazat je také',
 	'admin.users.delete.transferNote':
-		'Projekty si ponechají všechny úkoly i sdílení; nový vlastník se stane jejich správcem a dostane upozornění.',
+		'Projekty si ponechají všechny úkoly i sdílení; nový vlastník se stane jejich správcem a dostane upozornění. Soubory, které tam uživatel nahrál, přejdou na nového vlastníka a jeho komentáře zůstanou jako „Smazaný uživatel“.',
 	'admin.users.delete.sharedWarning': {
 		one: '{count} z nich je sdílený: zmizí všem, se kterými je sdílený.',
 		few: '{count} z nich jsou sdílené: zmizí všem, se kterými jsou sdílené.',

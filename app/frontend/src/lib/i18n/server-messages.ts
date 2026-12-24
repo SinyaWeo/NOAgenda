@@ -97,7 +97,6 @@ const EXACT: Record<string, MessageKey> = {
 	'That user is already in the team': 'errors.server.alreadyInTeam',
 	'You already have a team with that name': 'errors.server.teamNameTaken',
 	'Account is locked': 'errors.server.accountLocked',
-	'Already subscribed': 'errors.server.alreadySubscribed',
 	'Restore the parent first': 'errors.server.restoreParentFirst',
 	'A node cannot be its own parent': 'errors.server.ownParent',
 	'A node cannot be moved under its own descendant': 'errors.server.ownDescendant',
@@ -114,6 +113,8 @@ const EXACT: Record<string, MessageKey> = {
 	'This action requires an interactive login, not an API token': 'errors.server.tokenNoInteractive',
 	'Your storage quota is full: delete some attachments first': 'errors.server.quotaFull',
 	'No file uploaded': 'errors.server.noFile',
+	'File too large': 'errors.tooLarge',
+	'Your data export is already being prepared: wait until it is finished': 'errors.server.exportRunning',
 	'The file is not a valid JPEG, PNG, GIF or WebP image': 'errors.server.badImage',
 	'Avatar must be a JPEG, PNG, GIF or WebP image': 'errors.server.badImage',
 	'taskId is required': 'errors.server.taskRequired',
@@ -171,6 +172,12 @@ const PATTERNS: [RegExp, (m: RegExpExecArray) => [MessageKey, Params]][] = [
 	[
 		/^Could not read the OpenID configuration of the issuer: (.+)$/,
 		(m) => ['errors.server.ssoDiscoveryFailed', { reason: m[1] }]
+	],
+	[/^File too large \((\d+) MB maximum\)$/, (m) => ['errors.server.fileTooLarge', { n: m[1] }]],
+	[/^File type '(.*)' is not allowed$/, (m) => ['errors.server.fileType', { type: m[1] || '?' }]],
+	[
+		/^The file is not a valid (.+) \(its content does not match its type\)$/,
+		(m) => ['errors.server.fileContent', { type: m[1] }]
 	],
 	[/^Invalid scope "(.+)"$/, (m) => ['errors.server.ssoInvalidScope', { value: m[1] }]],
 	[/^Invalid email domain "(.+)"$/, (m) => ['errors.server.ssoInvalidDomain', { value: m[1] }]],

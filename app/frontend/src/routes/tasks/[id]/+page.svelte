@@ -4,6 +4,7 @@
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { page } from '$app/state';
 	import {
+		apiError,
 		apiDeleteAuth,
 		apiFetchAuth,
 		apiGetAll,
@@ -346,10 +347,7 @@
 				method: 'POST',
 				body: fd
 			});
-			if (!up.ok) {
-				showToast(t(up.status === 403 ? 'tasks.toast.uploadDisabled' : 'tasks.toast.uploadFailed'), 'error');
-				return;
-			}
+			if (!up.ok) throw await apiError(up);
 			attachments = await apiGetAuth<Attachment[]>(`/attachments?taskId=${id}`);
 			showToast(t('tasks.toast.fileUploaded'), 'success');
 		} catch (e: unknown) {

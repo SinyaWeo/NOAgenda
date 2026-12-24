@@ -56,7 +56,7 @@
 				>
 					<div class="flex items-center justify-between">
 						<span class="text-sm font-bold text-primary-600 dark:text-primary-400">
-							{comment.author?.username ?? t('common.unknown')}
+							{comment.author?.username ?? t('common.deletedUser')}
 						</span>
 						<div class="flex items-center gap-2">
 							<span class="text-xs text-gray-500 dark:text-gray-400">{fmt.dateTime(comment.createdAt)}</span>

@@ -11,6 +11,7 @@ export class Comment extends BaseEntity {
   @ManyToOne(() => Node, { nullable: false, onDelete: 'CASCADE' })
   node!: Node;
 
-  @ManyToOne(() => User, { nullable: false })
-  author!: User;
+  /** Null: the account is gone and the comment stayed with a project that was handed over. */
+  @ManyToOne(() => User, { nullable: true })
+  author!: User | null;
 }

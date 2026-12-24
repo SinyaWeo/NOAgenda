@@ -1,3 +1,4 @@
+import { OneAtATime } from '../../common/interceptors/one-at-a-time.interceptor';
 import { MultiUserOnly } from '../../common/decorators/multi-user-only.decorator';
 import type { AuthRequest } from '../../common/auth-user';
 import {
@@ -40,6 +41,7 @@ export class IdeaController {
   ) {}
 
   @Get()
+  @OneAtATime()
   @LimitedTokens('ideas')
   list(@Request() req: AuthRequest, @Query() q: IdeaListQueryDto): Promise<IdeaView[]> {
     return this.ideas.list(req.user.userId, {
@@ -51,6 +53,7 @@ export class IdeaController {
   }
 
   @Get('trash')
+  @OneAtATime()
   @LimitedTokens('ideas')
   trash(@Request() req: AuthRequest, @Query() q: TrashQueryDto): Promise<IdeaTrashEntry[]> {
     return this.ideas.listTrashed(req.user.userId, trashCursor(q));
@@ -124,6 +127,7 @@ export class IdeaController {
   }
 
   @Get(':id/history')
+  @OneAtATime()
   @LimitedTokens('ideas')
   history(
     @Param('id', ParseIntPipe) id: number,

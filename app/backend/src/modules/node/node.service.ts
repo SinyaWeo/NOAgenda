@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, In, Not, Repository } from 'typeorm';
+import { EntityManager, In, Not, Repository, SelectQueryBuilder } from 'typeorm';
 import { diffFields, fullOldTexts, type FieldChanges } from '../../common/diff-fields';
 import { omit } from '../../common/omit';
 import { tokenLimitOf } from '../../common/request-context';
@@ -122,6 +122,8 @@ const MAX_TREE_DEPTH = 64;
 /** Safety ceiling for lists that did not ask for a page size; the app asks for tasks page by page (`apiGetAll`). */
 const MAX_LIST = 1000;
 const MAX_PROJECTS = 10_000;
+/** Longest description in a list: a thousand full ones would take tens of megabytes. One item comes with all of it. */
+export const LIST_DESCRIPTION = 500;
 
 /** The date fields of a change, as far as it has them. */
 function pickDates(data: Partial<Node>): Partial<Node> {
@@ -236,11 +238,35 @@ export class NodeService {
     const page = filter.limit ? (filter.page ?? 1) : 1;
     qb.skip((page - 1) * limit).take(limit);
 
-    return qb.getMany();
+    return this.listed(qb);
   }
 
+  /** Runs a list query over `node` with descriptions cut to LIST_DESCRIPTION, already in the database. */
+  private async listed(qb: SelectQueryBuilder<Node>): Promise<Node[]> {
+    const fields = this.nodeRepository.metadata.columns.map((c) => c.propertyName);
+    qb.select(fields.filter((f) => f !== 'description').map((f) => `node.${f}`));
+    qb.addSelect(`LEFT(node.description, ${LIST_DESCRIPTION + 1})`, 'listDescription');
+    const { entities: nodes, raw } = await qb.getRawAndEntities<{ node_id: number; listDescription: string | null }>();
+    const descriptions = new Map(raw.map((r) => [Number(r.node_id), r.listDescription]));
+    for (const n of nodes) {
+      Object.assign(n, { description: descriptions.get(n.id) ?? null });
+      if (!n.description || n.description.length <= LIST_DESCRIPTION) continue;
+      n.description = `${n.description
+        .slice(0, LIST_DESCRIPTION)
+        .replace(/[\ud800-\udbff]$/, '')
+        .trimEnd()}…`;
+      n.descriptionShortened = true;
+    }
+    return nodes;
+  }
+
+  /** With its parent and children; the children as in a list (`listed`). */
   async findById(id: number): Promise<Node | null> {
-    const node = await this.nodeRepository.findOne({ where: { id }, relations: { parent: true, children: true } });
+    const node = await this.nodeRepository.findOne({ where: { id }, relations: { parent: true } });
+    if (node) {
+      const children = this.nodeRepository.createQueryBuilder('node').where('node.parentId = :id', { id });
+      node.children = await this.listed(children);
+    }
     // A project's parent row is never returned, only `parentId`: a grant on a subproject does not let anyone read
     // the project above it. (A task's parent is the project or task it sits in, which its reader can read.)
     if (node?.type === NodeType.PROJECT) delete node.parent;
@@ -250,6 +276,18 @@ export class NodeService {
 
   /** Ideas hanging under a node are private to their creator, so they are never part of a node's children. */
   async findChildren(parentId: number): Promise<Node[]> {
+    return this.listed(
+      this.nodeRepository
+        .createQueryBuilder('node')
+        .where('node.parentId = :parentId', { parentId })
+        .andWhere('node.type != :idea AND node.isArchived = false', { idea: NodeType.IDEA })
+        .orderBy('node.position', 'ASC')
+        .addOrderBy('node.createdAt', 'DESC'),
+    );
+  }
+
+  /** The same with full descriptions, for a copy. */
+  private findFullChildren(parentId: number): Promise<Node[]> {
     return this.nodeRepository.find({
       // Archived children are shown only on the Archive page (their own subtree comes with them when opened).
       where: { parentId, type: Not(NodeType.IDEA), isArchived: false },
@@ -257,25 +295,28 @@ export class NodeService {
     });
   }
 
-  /** Recursively load the full tree for a given root node */
-  async findTree(rootId: number): Promise<Node | null> {
+  /** Load the whole tree of a node. Descriptions below it are cut as in a list, unless `full` (a copy needs them). */
+  async findTree(rootId: number, { full = false } = {}): Promise<Node | null> {
     const root = await this.findById(rootId);
     if (!root) return null;
-    root.children = await this.loadChildrenRecursive(rootId);
+    root.children = await this.loadChildrenRecursive(rootId, full);
     return root;
   }
 
   /** Depth- and cycle-safe: each node is visited once, nesting is capped. */
   private async loadChildrenRecursive(
     parentId: number,
+    full: boolean,
     seen = new Set<number>([parentId]),
     depth = 0,
   ): Promise<Node[]> {
     if (depth >= MAX_TREE_DEPTH) return [];
-    const children = (await this.findChildren(parentId)).filter((c) => !seen.has(c.id));
+    const children = (await (full ? this.findFullChildren(parentId) : this.findChildren(parentId))).filter(
+      (c) => !seen.has(c.id),
+    );
     for (const child of children) seen.add(child.id);
     for (const child of children) {
-      child.children = await this.loadChildrenRecursive(child.id, seen, depth + 1);
+      child.children = await this.loadChildrenRecursive(child.id, full, seen, depth + 1);
     }
     return children;
   }

@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { NodeService, SUBPROJECT_AFTER_PARENT } from '../node.service';
 import type { Node } from '../node.entity';
 import { NodeStatus, NodeType, RepeatMode } from '../node.entity';
-import { asMock, locksGranted } from '../../../common/__tests__/test-utils';
+import { asMock, listsNothing, locksGranted } from '../../../common/__tests__/test-utils';
 
 type Row = Pick<Node, 'id' | 'type' | 'parentId' | 'dueDate' | 'dueHasTime' | 'status'> & Partial<Node>;
 
@@ -50,6 +50,7 @@ function build(rows: Row[]) {
     return q;
   };
   const repo = {
+    ...listsNothing(),
     create: jest.fn((x: object) => x),
     save: jest.fn(async (x: object) => ({ id: 99, ...x })),
     update: jest.fn(async () => ({})),

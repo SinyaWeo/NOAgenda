@@ -22,9 +22,22 @@ function text(v: unknown): string {
 	return typeof v === 'string' ? v : v == null ? '' : String(v);
 }
 
-/** One sentence: who did what to which task or project. Names come from the entry itself, so they survive deletions. */
+/** Someone an entry is about. A deleted account keeps its id but no name; what it was assigned or owned says so itself. */
+export function personName(who: { id?: number | null; username: string | null }, t: Translate): string {
+	return who.username ?? t(who.id != null ? 'common.deletedUser' : 'common.unknown');
+}
+
+function person(v: unknown, t: Translate): string {
+	if (typeof v === 'object' && v !== null && 'deletedUser' in v) return t('common.deletedUser');
+	return text(v) || t('common.unknown');
+}
+
+/**
+ * One sentence: who did what to which task or project. Names come from the entry itself, so they survive the deletion
+ * of the item; of a deleted account none is left.
+ */
 export function describeActivity(e: ActivityEntry, t: Translate): string {
-	const user = e.actor.username ?? t('common.unknown');
+	const user = personName(e.actor, t);
 	// An agent is named first, but always with its user: a token can be given any name, even someone else's.
 	const actor = e.actor.apiToken ? t('activity.viaToken', { token: e.actor.apiToken, user }) : user;
 	const title = e.nodeTitle ?? t('activity.untitled');
@@ -55,8 +68,8 @@ export function describeActivity(e: ActivityEntry, t: Translate): string {
 			return say(e.action);
 		case 'task.assignee_changed': {
 			const c = change(e, 'assignee');
-			const from = text(c?.from) || t('common.unknown');
-			const to = text(c?.to) || t('common.unknown');
+			const from = person(c?.from, t);
+			const to = person(c?.to, t);
 			if (!c?.from) return say('assignee.set', { to });
 			if (!c.to) return say('assignee.cleared', { from });
 			return say('assignee.changed', { from, to });
@@ -64,15 +77,15 @@ export function describeActivity(e: ActivityEntry, t: Translate): string {
 		case 'project.owner_changed': {
 			const c = change(e, 'owner');
 			return say('owner.changed', {
-				from: text(c?.from) || t('common.unknown'),
-				to: text(c?.to) || t('common.unknown')
+				from: person(c?.from, t),
+				to: person(c?.to, t)
 			});
 		}
 		case 'project.share_changed': {
 			const c = change(e, 'share');
 			const target = e.changes?.target as { type?: string; name?: string | null; id?: number } | undefined;
-			const who = target?.name ?? `#${target?.id ?? ''}`;
 			const kind = target?.type === 'team' ? 'team' : 'user';
+			const who = target?.name ?? (kind === 'user' ? t('common.deletedUser') : `#${target?.id ?? ''}`);
 			const perm = (v: unknown) => t(k(`common.permission.${text(v)}`));
 			if (!c?.from) return say(`share.${kind}.added`, { target: who, permission: perm(c?.to) });
 			if (!c.to) return say(`share.${kind}.removed`, { target: who });

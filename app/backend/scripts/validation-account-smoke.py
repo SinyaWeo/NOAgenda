@@ -239,7 +239,7 @@ else:
     call('POST', '/labels', {'title': 'own-label'}, O)
     s, oteam, _ = call('POST', '/teams', {'name': 'Own team'}, O)
 
-    paths = [vatt.get('path'), vatt2.get('path')]
+    paths = [sql(f"SELECT path FROM attachments WHERE id = {a['id']};") for a in (vatt, vatt2)]
     if LOCAL_FILES: check('uploads exist on disk before deletion', all(os.path.exists(p) for p in paths), True)
 
     s, r, _ = call('POST', '/user/deletion/request', {'password': PW}, V)

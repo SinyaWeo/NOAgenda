@@ -9,7 +9,8 @@ import type { TransferredProject } from '../account/account.service';
 
 export interface TransferAnnouncement {
   /** Username of the previous owner (kept as text: the account may be gone); null when there was none. */
-  fromName: string | null;
+  /** Not the name when the account is being deleted: the history must not keep it. */
+  fromName: string | { deletedUser: true } | null;
   /** The previous owner, when they still exist: told that their project moved. */
   fromId?: number | null;
   /** Why the admin did it (audit trail). */

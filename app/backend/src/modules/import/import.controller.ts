@@ -13,6 +13,8 @@ import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { memoryStorage } from 'multer';
+import { UTF8_FILE_NAMES } from '../../common/file-name';
+import { OneAtATime } from '../../common/interceptors/one-at-a-time.interceptor';
 import { ImportDto } from './dto/import.dto';
 import { ImportService, type ImportResult } from './import.service';
 import { IMPORT_SOURCES, IMPORT_UNREADABLE, MAX_IMPORT_FILE, type ImportSource } from './import.types';
@@ -25,8 +27,13 @@ export class ImportController {
   @Post(':source')
   @TokenNeeds('add')
   @Throttle({ default: { ttl: 3600000, limit: 30 } })
+  @OneAtATime()
   @UseInterceptors(
-    FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_IMPORT_FILE, files: 1 } }),
+    FileInterceptor('file', {
+      ...UTF8_FILE_NAMES,
+      storage: memoryStorage(),
+      limits: { fileSize: MAX_IMPORT_FILE, files: 1 },
+    }),
   )
   run(
     @Param('source') source: string,

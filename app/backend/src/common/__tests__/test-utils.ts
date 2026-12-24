@@ -41,3 +41,14 @@ export function locksGranted(query: (sql: string, params?: unknown[]) => Promise
     return query(sql, params);
   };
 }
+
+/** What NodeService's list queries (a node's children) need of a mocked `Repository<Node>`; they find nothing. */
+export const listsNothing = () => ({
+  metadata: { columns: [] as { propertyName: string }[] },
+  createQueryBuilder: jest.fn(() => {
+    const qb: Record<string, jest.Mock> = {};
+    for (const k of ['select', 'addSelect', 'where', 'andWhere', 'orderBy', 'addOrderBy']) qb[k] = jest.fn(() => qb);
+    qb.getRawAndEntities = jest.fn(async () => ({ entities: [], raw: [] }));
+    return qb;
+  }),
+});

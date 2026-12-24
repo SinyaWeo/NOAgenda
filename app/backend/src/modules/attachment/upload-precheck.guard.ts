@@ -40,7 +40,7 @@ export class UploadPrecheckGuard implements CanActivate {
     const length = Number(req.headers?.['content-length']);
     if (Number.isFinite(length) && length > 0) {
       if (length > MAX_FILE_SIZE + 64 * 1024) throw new PayloadTooLargeException('File too large (10 MB maximum)');
-      if ((await this.attachments.usedBytes(req.user.userId)) + length > USER_QUOTA_BYTES + 64 * 1024) {
+      if (!(await this.attachments.fits(req.user.userId, length, USER_QUOTA_BYTES + 64 * 1024))) {
         throw new PayloadTooLargeException('Your storage quota is full: delete some attachments first');
       }
     }

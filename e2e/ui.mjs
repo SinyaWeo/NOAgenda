@@ -189,6 +189,22 @@ await page.waitForSelector('a:has-text("note.txt")');
 const [dl] = await Promise.all([page.waitForEvent('download'), page.click('a:has-text("note.txt")')]);
 const dlPath = await dl.path();
 ok('attachment uploaded and downloaded with auth (blob download)', fs.readFileSync(dlPath, 'utf8') === 'attachment from the browser' && dl.suggestedFilename() === 'note.txt');
+await page.setInputFiles('input[type=file]', { name: 'Příloha č. 1.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+await page.waitForSelector('a:has-text("Příloha č. 1.txt")');
+ok('an accented file name is shown as it is', true);
+await page.setInputFiles('input[type=file]', { name: 'page.html', mimeType: 'text/html', buffer: Buffer.from('<p>') });
+await page.waitForFunction(() => document.body.innerText.includes('Files of the type “text/html” cannot be uploaded.'));
+ok('a refused upload says why', true);
+
+// ---------- profile photo
+await page.goto(BASE + '/user/settings/profile');
+await page.waitForSelector('text=Click the photo to change it');
+ok('without a photo there is nothing to remove', (await page.locator('button:has-text("Remove photo")').count()) === 0);
+await page.setInputFiles('input[type=file]', { name: 'me.png', mimeType: 'image/png', buffer: await page.screenshot({ clip: { x: 0, y: 0, width: 64, height: 64 } }) });
+await page.waitForSelector('main img[alt="Avatar"]');
+await page.click('button:has-text("Remove photo")');
+await page.waitForSelector('text=Photo removed.');
+ok('a profile photo can be set and removed', (await page.locator('main img[alt="Avatar"]').count()) === 0);
 
 // ---------- tasks list status change (used a non-existent PATCH route before)
 await page.goto(BASE + '/tasks');

@@ -85,7 +85,7 @@ export const messages = {
 	'admin.users.delete.transferToMe': 'Transfer to me ({username})',
 	'admin.users.delete.deleteProjects': 'Delete them too',
 	'admin.users.delete.transferNote':
-		'The projects keep all their tasks and sharing; the new owner becomes their Manager and is notified.',
+		'The projects keep all their tasks and sharing; the new owner becomes their Manager and is notified. Files the user added there go to the new owner, their comments stay as “Deleted user”.',
 	'admin.users.delete.sharedWarning': {
 		one: '{count} of them is shared: it disappears for everyone it is shared with.',
 		other: '{count} of them are shared: they disappear for everyone they are shared with.'

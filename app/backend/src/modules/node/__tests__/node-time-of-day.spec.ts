@@ -1,4 +1,4 @@
-import { asMock, locksGranted } from '../../../common/__tests__/test-utils';
+import { asMock, listsNothing, locksGranted } from '../../../common/__tests__/test-utils';
 import { NodeService } from '../node.service';
 import type { Node } from '../node.entity';
 import { NodeStatus, NodeType } from '../node.entity';
@@ -18,11 +18,23 @@ const task = (over: Partial<Node> = {}) =>
 
 function build(existing: Node | null = null, timezone = 'Europe/Prague') {
   const qb: Record<string, jest.Mock> = {};
-  for (const k of ['andWhere', 'orderBy', 'addOrderBy', 'skip', 'take', 'update', 'set', 'where'])
+  for (const k of [
+    'select',
+    'addSelect',
+    'andWhere',
+    'orderBy',
+    'addOrderBy',
+    'skip',
+    'take',
+    'update',
+    'set',
+    'where',
+  ])
     qb[k] = jest.fn(() => qb);
-  qb.getMany = jest.fn(async () => []);
+  qb.getRawAndEntities = jest.fn(async () => ({ entities: [], raw: [] }));
   qb.execute = jest.fn(async () => undefined);
   const nodeRepo = {
+    ...listsNothing(),
     create: jest.fn((x) => x),
     save: jest.fn(async (x) => ({ id: 99, ...x })),
     update: jest.fn(async (_id: unknown, _data: Partial<Node>) => ({})),

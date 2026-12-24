@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { asMock, locksGranted } from '../../../common/__tests__/test-utils';
+import { asMock, listsNothing, locksGranted } from '../../../common/__tests__/test-utils';
 import { NodeService } from '../node.service';
 import type { Node } from '../node.entity';
 import { NodeStatus, NodeType } from '../node.entity';
@@ -29,6 +29,7 @@ function build(nodes: Node[], buckets: KanbanBucket[] = []) {
     String(sql).includes('language') ? [{ language: 'cs' }] : [],
   );
   const nodeRepo = {
+    ...listsNothing(),
     create: jest.fn((x) => x),
     save: jest.fn(async (x) => ({ id: 99, ...x })),
     update: jest.fn(async () => ({})),

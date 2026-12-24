@@ -272,6 +272,12 @@ jobs:
         run: |
           SQL_CMD="mysql --protocol=TCP -h127.0.0.1 -uroot -pci-root-password noagenda_ci -N" \
           BASE_URL=http://127.0.0.1:3000 python3 scripts/integrity-smoke.py
+      # Uploaded files, short descriptions in lists, the data export, what is left after an account is deleted.
+      - name: Files and personal data smoke test
+        working-directory: app/backend
+        run: |
+          SQL_CMD="mysql --protocol=TCP -h127.0.0.1 -uroot -pci-root-password noagenda_ci -N" UPLOADS=uploads \
+          BASE_URL=http://127.0.0.1:3000 python3 scripts/files-privacy-smoke.py
       - if: failure()
         run: cat app/backend/api.log
 

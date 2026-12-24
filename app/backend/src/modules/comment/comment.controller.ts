@@ -1,3 +1,4 @@
+import { OneAtATime } from '../../common/interceptors/one-at-a-time.interceptor';
 import type { AuthRequest } from '../../common/auth-user';
 import {
   Controller,
@@ -40,6 +41,7 @@ export class CommentController {
   ) {}
 
   @Get()
+  @OneAtATime()
   async findAll(@Query('taskId') taskId: number | undefined, @Request() req: AuthRequest): Promise<Comment[]> {
     if (!taskId) throw new BadRequestException('taskId query parameter is required');
     await this.access.assertRead(req.user.userId, Number(taskId));

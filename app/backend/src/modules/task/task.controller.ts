@@ -1,3 +1,4 @@
+import { OneAtATime } from '../../common/interceptors/one-at-a-time.interceptor';
 import type { AuthRequest } from '../../common/auth-user';
 import {
   Controller,
@@ -186,6 +187,7 @@ export class TaskController {
   }
 
   @Post('bulk')
+  @OneAtATime()
   @NeedsApproval('bulk', 'move')
   async bulkUpdate(@Body() body: BulkTaskUpdateDto, @Request() req: AuthRequest): Promise<Node[]> {
     const ids = body.ids;
@@ -208,6 +210,7 @@ export class TaskController {
    * The caller needs write access to every one of them.
    */
   @Post('schedule')
+  @OneAtATime()
   @NeedsApproval('bulk')
   @HttpCode(HttpStatus.OK)
   async schedule(@Body() body: ScheduleDto, @Request() req: AuthRequest): Promise<TaskWithProject[]> {

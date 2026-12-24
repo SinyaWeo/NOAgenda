@@ -1,3 +1,4 @@
+import { OneAtATime } from '../../common/interceptors/one-at-a-time.interceptor';
 import type { AuthRequest } from '../../common/auth-user';
 import {
   BadRequestException,
@@ -25,6 +26,7 @@ import { TEMPLATE_WRONG_PARENT, type TemplateSummary, type TemplateTree } from '
  * `template-tree.ts`), so nothing here touches live nodes except saving (read access to the source)
  * and using one (the same checks as creating a project or task at the target).
  */
+@OneAtATime()
 @Controller('templates')
 export class TemplateController {
   constructor(

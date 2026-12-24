@@ -23,7 +23,7 @@ describe('UploadPrecheckGuard', () => {
 
   beforeEach(() => {
     access = { assertWrite: jest.fn(async () => undefined) };
-    attachments = { usedBytes: jest.fn(async () => 0) };
+    attachments = { fits: jest.fn(async () => true) };
     guard = new UploadPrecheckGuard(asMock<NodeAccessService>(access), asMock<AttachmentService>(attachments));
   });
 
@@ -45,7 +45,7 @@ describe('UploadPrecheckGuard', () => {
   it('refuses without write access, so multer never runs', async () => {
     access.assertWrite.mockRejectedValue(new ForbiddenException());
     await expect(guard.canActivate(ctx(request({ taskId: '7' }, 100)))).rejects.toBeInstanceOf(ForbiddenException);
-    expect(attachments.usedBytes).not.toHaveBeenCalled();
+    expect(attachments.fits).not.toHaveBeenCalled();
   });
 
   it('rejects an oversized body with 413', async () => {
@@ -54,7 +54,7 @@ describe('UploadPrecheckGuard', () => {
   });
 
   it('rejects when the declared size would exceed the quota', async () => {
-    attachments.usedBytes.mockResolvedValue(199 * 1024 * 1024);
+    attachments.fits.mockResolvedValue(false);
     const req = request({ taskId: '7' }, 5 * 1024 * 1024);
     await expect(guard.canActivate(ctx(req))).rejects.toBeInstanceOf(PayloadTooLargeException);
   });

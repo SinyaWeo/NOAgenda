@@ -196,7 +196,8 @@ export interface UserSummary {
 export interface Comment {
 	id: number;
 	content: string;
-	author?: UserSummary;
+	/** Null: the account was deleted. */
+	author?: UserSummary | null;
 	createdAt: string;
 }
 

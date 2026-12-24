@@ -614,12 +614,35 @@ export async function rowsByIds(q: SqlRunner, ids: number[]): Promise<Record<str
   return out;
 }
 
-export function createdBy(q: SqlRunner, userId: number): Promise<{ id: number }[]> {
-  return q<{ id: number }>('SELECT * FROM nodes WHERE createdBy = ? ORDER BY id', [userId]);
+/** Every node the user created, trashed ones included. */
+export async function createdNodeIds(q: SqlRunner, userId: number): Promise<{ id: number; type: string }[]> {
+  const rows = await q<{ id: number; type: string }>('SELECT id, type FROM nodes WHERE createdBy = ? ORDER BY id', [
+    userId,
+  ]);
+  return rows.map((r) => ({ id: Number(r.id), type: r.type }));
 }
 
+/** Titles of nodes, trashed ones included. */
+export function nodeTitles(q: SqlRunner, ids: number[]): Promise<{ id: number; title: string | null }[]> {
+  return q(`SELECT id, COALESCE(title, name) AS title FROM nodes WHERE id IN (${marks(ids.length)}) ORDER BY id`, ids);
+}
+
+/** With their text history, trashed ones included. What the activity log says about them goes with `deleteActivityOfOwn`. */
 export async function deleteIdeasOf(q: SqlRunner, userId: number): Promise<void> {
+  await q("DELETE FROM node_revisions WHERE nodeId IN (SELECT id FROM nodes WHERE type = 'idea' AND createdBy = ?)", [
+    userId,
+  ]);
   await q("DELETE FROM nodes WHERE type = 'idea' AND createdBy = ?", [userId]);
+}
+
+/** Activity entries about the user's personal tasks and ideas, and about their projects that no longer exist. */
+export async function deleteActivityOfOwn(q: SqlRunner, userId: number): Promise<void> {
+  await q('DELETE FROM activities WHERE ownerId = ? AND projectId IS NULL', [userId]);
+  await q(
+    `DELETE FROM activities WHERE ownerId = ? AND projectId IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id = activities.projectId)`,
+    [userId],
+  );
 }
 
 /** Shared work a deleted user created in other people's projects stays, without an author. */

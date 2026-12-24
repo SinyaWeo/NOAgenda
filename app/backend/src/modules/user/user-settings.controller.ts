@@ -23,6 +23,7 @@ import { UserService } from './user.service';
 import { diskStorage } from 'multer';
 import { randomUUID } from 'crypto';
 import { unlink } from 'fs';
+import { readFile, writeFile } from 'fs/promises';
 import { basename, resolve, sep } from 'path';
 
 /** Where avatar files live (the multer destination below is relative to the working directory). */
@@ -47,7 +48,9 @@ import {
   UpdatePasswordDto,
   DeletionRequestDto,
 } from './dto/user-settings.dto';
-import { sniffFile } from '../../common/file-sniff';
+import { sniffBuffer } from '../../common/file-sniff';
+import { stripImageMetadata } from '../../common/image-metadata';
+import { DataExportService } from '../account/data-export.service';
 import { ReauthLimitService } from '../session/reauth-limit.service';
 import { AccountService } from '../account/account.service';
 import { Throttle } from '@nestjs/throttler';
@@ -60,6 +63,7 @@ export class UserSettingsController {
     private readonly emailVerification: EmailVerificationService,
     private readonly sessions: SessionService,
     private readonly account: AccountService,
+    private readonly dataExport: DataExportService,
     private readonly reauth: ReauthLimitService,
   ) {}
 
@@ -169,19 +173,32 @@ export class UserSettingsController {
   async uploadAvatar(@Request() req: AuthRequest, @UploadedFile() file: Express.Multer.File) {
     if (!file) throw new BadRequestException('No file uploaded');
     // multer trusted the Content-Type header; check what was actually written to disk.
-    if ((await sniffFile(file.path).catch(() => null)) !== file.mimetype) {
+    const image = await readFile(file.path);
+    const picture = sniffBuffer(image) === file.mimetype ? stripImageMetadata(image, sniffBuffer(image)) : null;
+    if (!picture) {
       unlink(file.path, () => undefined);
       throw new BadRequestException('The file is not a valid JPEG, PNG, GIF or WebP image');
     }
-    const previous = (await this.userService.findByIdSafe(req.user.userId))?.avatarUrl;
+    // Anyone with its address can open an avatar: without the place and time the photo was taken.
+    if (!picture.equals(image)) await writeFile(file.path, picture);
     const avatarUrl = `/uploads/avatars/${file.filename}`;
-    await this.userService.update(req.user.userId, { avatarUrl });
-    // Only the newest avatar is kept: remove the file it replaces (never anything outside avatars/).
-    if (previous && previous !== avatarUrl) {
-      const old = resolve(AVATARS_DIR, basename(previous));
-      if (old.startsWith(AVATARS_DIR + sep)) unlink(old, () => undefined);
-    }
+    this.dropAvatar(await this.userService.replaceAvatar(req.user.userId, avatarUrl));
     return { avatarUrl };
+  }
+
+  /** DELETE /user/settings/avatar — back to the initials */
+  @Delete('settings/avatar')
+  @UseGuards(NoApiTokenGuard, NotInDemoGuard)
+  @HttpCode(204)
+  async removeAvatar(@Request() req: AuthRequest): Promise<void> {
+    this.dropAvatar(await this.userService.replaceAvatar(req.user.userId, null));
+  }
+
+  /** Remove the file of a replaced avatar (never anything outside avatars/). */
+  private dropAvatar(previous: string | null): void {
+    if (!previous) return;
+    const old = resolve(AVATARS_DIR, basename(previous));
+    if (old.startsWith(AVATARS_DIR + sep)) unlink(old, () => undefined);
   }
 
   /** POST /user/settings/password — change password */
@@ -203,12 +220,12 @@ export class UserSettingsController {
   @UseGuards(NoApiTokenGuard)
   @Throttle({ default: { ttl: 3600000, limit: 5 } })
   async exportData(@Request() req: AuthRequest, @Res() res: Response) {
-    const data = await this.account.exportData(req.user.userId);
     const day = new Date().toISOString().slice(0, 10);
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="noagenda-export-${day}.json"`);
-    res.setHeader('Cache-Control', 'no-store');
-    res.send(JSON.stringify(data, null, 2));
+    await this.dataExport.write(req.user.userId, res, () => {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="noagenda-export-${day}.json"`);
+      res.setHeader('Cache-Control', 'no-store');
+    });
   }
 
   /** POST /user/deletion/request — schedule deletion after a grace period (password required). */

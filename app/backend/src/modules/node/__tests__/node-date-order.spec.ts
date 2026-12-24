@@ -1,4 +1,4 @@
-import { asMock } from '../../../common/__tests__/test-utils';
+import { asMock, listsNothing } from '../../../common/__tests__/test-utils';
 import { startsAfterDue } from '../../../common/whole-day';
 import { NodeService, START_AFTER_DUE } from '../node.service';
 import type { Node } from '../node.entity';
@@ -13,6 +13,7 @@ function build(stored: Partial<Node>[]) {
   const nodes = stored.map((n, i) => ({ id: i + 1, type: NodeType.TASK, title: 'T', ...n }) as Node);
   const query = jest.fn(async (sql: string) => (sql.includes('FROM users') ? [{ timezone: 'Europe/Prague' }] : []));
   const repo = {
+    ...listsNothing(),
     create: jest.fn((x) => x),
     save: jest.fn(async (x) => ({ id: 99, ...x })),
     update: jest.fn(async () => ({})),

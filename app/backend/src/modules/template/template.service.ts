@@ -72,8 +72,14 @@ export class TemplateService {
   /** The user's own templates, then the built-ins, in the user's language. */
   async list(userId: number): Promise<TemplateSummary[]> {
     const { language } = await this.userSettings(userId);
-    const own = await this.repo.find({ where: { userId }, order: { name: 'ASC', id: 'ASC' } });
-    return [...BUILTIN_TEMPLATES.map((b) => this.builtinSummary(b.key, language)), ...own.map((t) => summary(t))];
+    const ids = await this.repo.find({ where: { userId }, order: { name: 'ASC', id: 'ASC' }, select: { id: true } });
+    // One at a time: each may hold MAX_TEMPLATE_BYTES, and only its summary is kept.
+    const own: TemplateSummary[] = [];
+    for (const { id } of ids) {
+      const t = await this.repo.findOneBy({ id, userId });
+      if (t) own.push(summary(t));
+    }
+    return [...BUILTIN_TEMPLATES.map((b) => this.builtinSummary(b.key, language)), ...own];
   }
 
   async findOwn(id: number, userId: number): Promise<Template> {
@@ -116,7 +122,7 @@ export class TemplateService {
 
   /** The template tree of a live subtree. The caller checks read access to `nodeId`. */
   async snapshot(nodeId: number, userId: number): Promise<TemplateTree> {
-    const root = await this.nodes.findTree(nodeId);
+    const root = await this.nodes.findTree(nodeId, { full: true });
     if (!root || (root.type !== NodeType.PROJECT && root.type !== NodeType.TASK)) throw new NotFoundException();
     const all: SourceNode[] = [];
     const collect = (n: SourceNode) => {

@@ -20,6 +20,7 @@ export const messages = {
 	'common.optional': 'optional',
 	'common.you': 'You',
 	'common.unknown': 'Unknown',
+	'common.deletedUser': 'Deleted user',
 	'common.somethingWentWrong': 'Something went wrong',
 	'common.pageOf': 'Page {page}',
 

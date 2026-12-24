@@ -22,13 +22,20 @@
 			readable form), optional display name and avatar, and your preferences (theme, timezone, language).
 		</li>
 		<li>
-			<strong>Your content:</strong> projects, tasks, comments, labels, teams, saved filters, attachments you upload,
-			notifications, favourites and similar items you create in the app.
+			<strong>Your content:</strong> projects, tasks, ideas, comments, labels, teams, saved filters, templates,
+			attachments you upload, notifications and similar items you create in the app. From a photo you upload as
+			your avatar we remove what the camera wrote into it, such as the place it was taken (animated GIFs are kept
+			as they are); attachments are stored exactly as you upload them.
+		</li>
+		<li>
+			<strong>Activity log and text history:</strong> who created, changed, moved, shared or deleted a project or
+			task and when, and earlier versions of titles and descriptions. The people who can open the item can see them.
 		</li>
 		<li>
 			<strong>Security and technical data:</strong> for each signed-in device the browser/app name and IP address,
 			and the time it was last used (shown to you under Settings → Sessions); failed sign-in attempts (username
-			and IP address); standard server logs. This is used only to keep accounts secure and the service running.
+			and IP address); standard server logs, which can contain IP addresses and, when an email could not be delivered,
+			its address. This is used only to keep accounts secure and the service running.
 		</li>
 		<li>
 			<strong>Linked sign-in accounts</strong> (only if you use single sign-on): for each account at an identity
@@ -90,6 +97,10 @@
 			add you to projects.
 		</li>
 		<li>
+			<strong>Your avatar:</strong> anyone who has the address of the picture can open it, also without an account.
+			The address is random and is shown only to signed-in users. You can remove the picture in your profile.
+		</li>
+		<li>
 			<strong>Anyone with a public link:</strong> if you share a project or task by a public link, anyone who has
 			the link can read that item and everything in it (titles, descriptions, status, priority, dates and progress)
 			without an account. It does not show people, comments, attachments or labels. The link stops working when
@@ -127,9 +138,21 @@
 			When you ask to delete your account it is scheduled for deletion after a <strong>
 				7-day grace period
 			</strong> (you can cancel during that time). After that your account and the projects you own are permanently
-			removed, together with their tasks, comments and attachments. Tasks you created in other people's projects
-			stay in those projects without your name.
+			removed, together with their tasks, comments, attachments and history, and so are your ideas and your comments
+			and files in other people's projects.
 		</li>
+		<li>
+			What stays after that: tasks you created in other people's projects and what the activity log and text
+			history there say about them, with "Deleted user" instead of your name. Notifications other people
+			already received and texts in which they mentioned you can still contain your username. If an
+			administrator deletes your account and hands your projects to someone else, your files in them go to the
+			new owner and your comments stay without your name.
+		</li>
+		<li>
+			Deleted projects, tasks and ideas: in the trash for [30] days, then removed for good. You can empty your
+			trash earlier.
+		</li>
+		<li>Activity log: [365] days. Text history: as long as the item exists. Read notifications: 90 days.</li>
 		<li>
 			Public links: until you revoke them or the item or your account is deleted (an expired link stops
 			working but stays listed under Settings → Public links until you remove it).
@@ -139,14 +162,16 @@
 			account.
 		</li>
 		<li>Backups made before deletion are overwritten on a rolling schedule of about [14] days.</li>
-		<li>Security logs: [30] days.</li>
+		<li>Failed sign-in attempts: [30] days.</li>
+		<li>Server logs: until they reach a set size, when the oldest entries are overwritten.</li>
 	</ul>
 
 	<h2>6. Your rights</h2>
 	<ul>
 		<li>
-			<strong>Access and portability:</strong> Settings → Data export downloads everything we hold about you as
-			a JSON file.
+			<strong>Access and portability:</strong> Settings → Data export downloads your data as a JSON file. Files
+			you uploaded are listed in it; download them from their tasks. For anything else we hold about you, contact
+			us.
 		</li>
 		<li><strong>Correction:</strong> edit your profile and settings at any time.</li>
 		<li><strong>Deletion:</strong> Settings → Delete account.</li>

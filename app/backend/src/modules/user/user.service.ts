@@ -93,6 +93,16 @@ export class UserService {
     return this.findById(id);
   }
 
+  /** Set or clear the avatar. Returns the one it replaced: with the row locked, each is returned to one caller only. */
+  async replaceAvatar(id: number, avatarUrl: string | null): Promise<string | null> {
+    return inTransaction(this.userRepository.manager, async (m) => {
+      const q = sqlRunner(m);
+      const [row] = await q<{ avatarUrl: string | null }>('SELECT avatarUrl FROM users WHERE id = ? FOR UPDATE', [id]);
+      await q('UPDATE users SET avatarUrl = ? WHERE id = ?', [avatarUrl, id]);
+      return row?.avatarUrl ?? null;
+    });
+  }
+
   /** Record that an activation invite was (re)sent to an admin-created account. */
   async markInvited(id: number): Promise<void> {
     await this.userRepository.update(id, { invitedAt: new Date() });

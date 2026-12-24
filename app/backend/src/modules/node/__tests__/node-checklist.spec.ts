@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { In } from 'typeorm';
-import { asMock } from '../../../common/__tests__/test-utils';
+import { asMock, listsNothing } from '../../../common/__tests__/test-utils';
 import { NodeService } from '../node.service';
 import type { Node } from '../node.entity';
 import { NodeStatus, NodeType, RepeatMode } from '../node.entity';
@@ -44,6 +44,7 @@ function build(
   };
   const query = jest.fn(async (_sql: string, _params?: unknown[]) => [] as unknown[]);
   const repo = {
+    ...listsNothing(),
     create: jest.fn((x) => x),
     save: jest.fn(async (x) => ({ id: 99, ...x })),
     update: jest.fn(async () => ({})),

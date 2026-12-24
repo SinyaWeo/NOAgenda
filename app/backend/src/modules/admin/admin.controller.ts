@@ -194,7 +194,7 @@ export class AdminController {
     const transferred = await this.accounts.purgeUser(userId, to ? { transferProjectsTo: to.id } : {});
     if (to && transferred.length) {
       await this.transfers.announce(transferred, {
-        fromName: user.username,
+        fromName: { deletedUser: true },
         to: { id: to.id, username: to.username },
         actorId: req.user.userId,
         actorName: req.user.username,

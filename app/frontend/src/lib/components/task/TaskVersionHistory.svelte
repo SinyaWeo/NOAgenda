@@ -1,4 +1,5 @@
 <script lang="ts" generics="R">
+	import { personName } from '#lib/activity.js';
 	import { t, fmt } from '#lib/i18n/index.js';
 	import { apiGetAuth, apiPostAuth } from '#lib/api.js';
 	import { errMessage } from '#lib/errors.js';
@@ -107,7 +108,7 @@
 							</p>
 						{/if}
 						<p class="text-xs text-gray-500 dark:text-gray-400 m-0">
-							{fmt.dateTime(r.createdAt)} · {r.actor.username ?? t('common.unknown')}
+							{fmt.dateTime(r.createdAt)} · {personName(r.actor, t)}
 						</p>
 					</div>
 					{#if i > 0}
