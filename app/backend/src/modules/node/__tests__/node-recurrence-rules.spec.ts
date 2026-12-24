@@ -15,6 +15,7 @@ const task = (over: Record<string, unknown> = {}) =>
     repeatWeekdays: null,
     repeatUntil: null,
     repeatCount: null,
+    dueHasTime: true,
     ...over,
   }) as unknown as Node;
 const next = (t: Node, now: string, tz = 'UTC') => nextOccurrence(t, d(now), tz)?.dueDate.toISOString();

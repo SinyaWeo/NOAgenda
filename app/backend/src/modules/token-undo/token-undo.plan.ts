@@ -252,6 +252,12 @@ function planUpdate(
       ops.push({ method: 'PUT', path: `/${e.nodeType === 'project' ? 'projects' : 'tasks'}/${e.nodeId}`, body: rest });
     }
     if ('parentId' in back) ops.push({ method: 'PATCH', path: `/nodes/${e.nodeId}/move`, body: { parentId } });
+    // Completing a cycle also wrote its history and opened subtasks and items again.
+    const cycle = undo.cycle as { completionId?: unknown; subtasks?: unknown; items?: unknown } | undefined;
+    if (cycle && num(cycle.completionId)) {
+      const { completionId, ...body } = cycle;
+      ops.push({ method: 'POST', path: `/tasks/${e.nodeId}/completions/${Number(completionId)}/undo`, body });
+    }
     if (isArchived === true) ops.push({ method: 'PATCH', path: `/nodes/${e.nodeId}/archive`, body: {} });
   }
   return { entry: e, status: 'undo', ops, ...(kept.length ? { keptFields: kept } : {}) };

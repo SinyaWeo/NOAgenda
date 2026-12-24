@@ -60,6 +60,7 @@ const EXACT: Record<string, MessageKey> = {
 		'errors.server.telegramBlocked',
 	'Disconnected from Telegram (/stop).': 'errors.server.telegramStopped',
 	'This dependency would create a cycle': 'errors.server.dependencyCycle',
+	'The date must be between the years 1900 and 2200': 'errors.server.dateYear',
 	'A task cannot start after it is due': 'errors.server.startAfterDue',
 	'These items are already related that way': 'errors.server.relationExists',
 	'A task cannot be related to itself': 'errors.server.relatedToItself',

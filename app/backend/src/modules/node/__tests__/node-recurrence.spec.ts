@@ -12,6 +12,7 @@ const task = (over: Record<string, unknown> = {}) =>
     startDate: null,
     repeatMode: RepeatMode.DEFAULT,
     repeatAfter: 7,
+    dueHasTime: true,
     ...over,
   }) as unknown as Node;
 
@@ -49,7 +50,7 @@ describe('nextOccurrence', () => {
     const next = nextOccurrence(task({ dueDate: d('2026-01-01T09:00:00Z') }), NOW)!;
     expect(next.dueDate).toEqual(d('2026-03-12T09:00:00Z')); // 01-01 + 10 weeks
     expect(next.dueDate.getTime()).toBeGreaterThan(NOW.getTime());
-    expect(next.shiftMs).toBe(next.dueDate.getTime() - d('2026-01-01T09:00:00Z').getTime());
+    expect(next.shiftDays).toBe(70);
   });
 
   it('monthly: due date + N months, past dates skipped', () => {
@@ -70,7 +71,7 @@ describe('nextOccurrence', () => {
   it('without a due date it counts from now and has nothing to shift reminders by', () => {
     const next = nextOccurrence(task({ dueDate: null }), NOW)!;
     expect(next.dueDate).toEqual(d('2026-03-17T12:00:00Z'));
-    expect(next.shiftMs).toBeNull();
+    expect(next.shiftDays).toBeNull();
   });
 
   it('moves the start date along with the due date', () => {
@@ -92,7 +93,7 @@ describe('recurrenceOnCompletion', () => {
   it('reopens a repeating task when it is marked done', () => {
     const r = recurrenceOnCompletion(task(), { status: NodeStatus.DONE }, NOW)!;
     expect(r).toMatchObject({ status: NodeStatus.OPEN, percentDone: 0, dueDate: d('2026-03-17T09:00:00Z') });
-    expect(r.shiftMs).toBe(7 * 24 * 3600 * 1000);
+    expect(r.shiftDays).toBe(7);
   });
 
   it('keeps other fields of the same change', () => {

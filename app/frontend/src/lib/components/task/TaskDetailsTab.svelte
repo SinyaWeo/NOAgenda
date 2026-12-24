@@ -14,6 +14,7 @@
 	import { describeRepeat, emptyRepeat, formFromTask, repeatPayload, type RepeatForm } from '#lib/repeat.js';
 	import {
 		dateTimeToIso,
+		isSaneDay,
 		formatTaskDate,
 		isOverdue,
 		isoToDateInput,
@@ -162,6 +163,7 @@
 	 * time can follow the day; clearing the date closes it.
 	 */
 	async function saveDate(field: 'startDate' | 'dueDate', day: string, time: string) {
+		if (day && !isSaneDay(day)) return;
 		const { iso, hasTime } = dateTimeToIso(day, time, userTimeZone());
 		if ((await onUpdate({ [field]: iso, [TIME_FLAG[field]]: hasTime })) && !iso) editing = null;
 	}

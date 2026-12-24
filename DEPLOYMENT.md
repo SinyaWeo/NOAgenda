@@ -642,6 +642,9 @@ Copy `app/backend/.env.example` and `app/frontend/.env.example` first.
   `USER_STORAGE_QUOTA_MB=1` and `LOGIN_RATE_LIMIT=100` (see the file header).
 - `app/backend/scripts/mcp-smoke.py` — the MCP server: who may connect, tools per token scope, tokens limited to projects, what each tool does, dates in
   the user's time zone, and that an agent cannot reach another user's data.
+- `app/backend/scripts/dates-smoke.py` — repeating tasks and dates: one tick completes one cycle (also when sent twice), series keep
+  their day and time zone, very old tasks stay fast, reminders keep their time of day, undoing an API token's completion. Needs
+  `REGISTRATION_RATE_LIMIT=100` and a way to run SQL (see the file header).
 - `app/backend/scripts/validation-account-smoke.py` — input validation, error handling, data export, and the full
   account purge (including that other users' data is untouched). Needs `LOGIN_RATE_LIMIT=100`,
   `DELETION_REQUEST_LIMIT=100` (default 5 per hour per IP), `ACCOUNT_PURGE_INTERVAL_SECONDS=3` and a way to run SQL (see the file header).
@@ -651,7 +654,7 @@ Copy `app/backend/.env.example` and `app/frontend/.env.example` first.
 - `e2e/run.sh` — real-browser test (Chromium) of the production Docker stack, including single sign-on against a mock
   OpenID Connect provider (`e2e/mock-idp/`, test only); see `e2e/README.md`. It builds and tears down its own
   isolated stack, so it never touches a real deployment. CI runs it on every push.
-- All of these create users/data: run them against a **disposable** database only. CI runs the three scripts on every push.
+- All of these create users/data: run them against a **disposable** database only. CI runs the scripts on every push.
 
 ## Known gaps before opening registration to the public
 - The UI is available in **English and Czech** (see `app/frontend/src/lib/i18n/README.md`). Terms and Privacy texts are templates

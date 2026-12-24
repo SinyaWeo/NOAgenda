@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { In } from 'typeorm';
 import { asMock } from '../../../common/__tests__/test-utils';
 import { NodeService } from '../node.service';
 import type { Node } from '../node.entity';
@@ -32,7 +33,10 @@ function build(
   );
   qb.execute = jest.fn(async () => undefined);
   const items = {
-    find: jest.fn(async () => (opts.titles ?? []).map((title, i) => ({ id: i + 1, title }))),
+    /** Asked for ticked items, it has item 31 of task 5. */
+    find: jest.fn(async (o?: { where?: { done?: boolean } }) =>
+      o?.where?.done ? [{ id: 31, nodeId: 5 }] : (opts.titles ?? []).map((title, i) => ({ id: i + 1, title })),
+    ),
     delete: jest.fn(async () => ({})),
     insert: jest.fn(async () => ({})),
     update: jest.fn(async () => ({})),
@@ -120,7 +124,7 @@ describe('NodeService checklist mode', () => {
       await svc.update(5, { status: NodeStatus.DONE }, 9);
       expect(completions()).toHaveLength(1);
       expect(completions()[0]?.slice(-2)).toEqual([3, 5]);
-      expect(items.update).toHaveBeenCalledWith(expect.objectContaining({ done: true }), { done: false, doneAt: null });
+      expect(items.update).toHaveBeenCalledWith({ id: In([31]) }, { done: false, doneAt: null });
     });
 
     it('keeps the items ticked when the task opts out of the reset', async () => {

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { cleanCriteria, criteriaToQuery, describeCriteria, needsClientDueFilter } from './filters';
 
-const NOW = new Date(2026, 2, 10, 15, 30); // Tue 10 Mar 2026, local time
-const q = (c: Parameters<typeof criteriaToQuery>[0]) => Object.fromEntries(criteriaToQuery(c, NOW));
+const TZ = 'Europe/Prague';
+const NOW = new Date('2026-03-10T14:30:00Z'); // Tue 10 Mar 2026, 15:30 in Prague
+const q = (c: Parameters<typeof criteriaToQuery>[0]) => Object.fromEntries(criteriaToQuery(c, TZ, NOW));
 
 describe('criteriaToQuery', () => {
 	it('sends nothing for empty criteria', () => {
@@ -27,15 +28,18 @@ describe('criteriaToQuery', () => {
 		expect(q({ due: 'overdue' })).toEqual({ overdue: 'true', excludeDone: 'true' });
 	});
 
-	it('today: from local midnight to the last millisecond of today', () => {
-		const r = q({ due: 'today' });
-		expect(r.dueAfter).toBe(new Date(2026, 2, 10, 0, 0, 0).toISOString());
-		expect(r.dueBefore).toBe(new Date(2026, 2, 10, 23, 59, 59, 999).toISOString());
+	it('today: the whole day in the profile zone, whatever zone the browser is in', () => {
+		expect(q({ due: 'today' })).toEqual({
+			dueAfter: '2026-03-09T23:00:00.000Z',
+			dueBefore: '2026-03-10T22:59:59.999Z'
+		});
+		const tokyo = criteriaToQuery({ due: 'today' }, 'Asia/Tokyo', new Date('2026-03-10T16:00:00Z'));
+		expect(tokyo.get('dueAfter')).toBe('2026-03-10T15:00:00.000Z'); // already the 11th there
 	});
 
-	it('week and month: today through the end of day 7 / 30', () => {
-		expect(q({ due: 'week' }).dueBefore).toBe(new Date(2026, 2, 17, 23, 59, 59, 999).toISOString());
-		expect(q({ due: 'month' }).dueBefore).toBe(new Date(2026, 3, 9, 23, 59, 59, 999).toISOString());
+	it('week and month: today through the end of day 7 / 30, across a clock change', () => {
+		expect(q({ due: 'week' }).dueBefore).toBe('2026-03-17T22:59:59.999Z');
+		expect(q({ due: 'month' }).dueBefore).toBe('2026-04-09T21:59:59.999Z');
 	});
 
 	it('"no due date" has no server parameter and is filtered by the caller', () => {

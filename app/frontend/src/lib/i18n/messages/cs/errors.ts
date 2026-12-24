@@ -57,6 +57,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.server.telegramBlocked': 'Bot byl zablokován nebo chat už neexistuje. Propojte Telegram znovu.',
 	'errors.server.telegramStopped': 'Odpojeno z Telegramu příkazem /stop.',
 	'errors.server.dependencyCycle': 'Položky by na sebe čekaly dokola.',
+	'errors.server.dateYear': 'Datum musí být mezi roky 1900 a 2200.',
 	'errors.server.startAfterDue': 'Úkol nemůže začínat až po svém termínu.',
 	'errors.server.relationExists': 'Tyto položky už jsou takto propojené.',
 	'errors.server.templateTooLarge': 'Tohle je na šablonu příliš velké.',

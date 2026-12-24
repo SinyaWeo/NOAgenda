@@ -68,7 +68,7 @@
 	const headers = $derived(weekRow(todayKey, weekStart).map((k) => fmt.weekdayShort(keyToDate(k))));
 
 	// Filters other than the date range: future cycles cannot honour them, so they are left out while any apply.
-	const baseQuery = $derived(criteriaToQuery({ ...cleanCriteria(criteria ?? {}), due: undefined }));
+	const baseQuery = $derived(criteriaToQuery({ ...cleanCriteria(criteria ?? {}), due: undefined }, zone));
 	const filtered = $derived(Object.keys(cleanCriteria({ ...(criteria ?? {}), due: undefined })).length > 0);
 
 	let tasks = $state<Task[]>([]);

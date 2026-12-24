@@ -1,3 +1,4 @@
+import { statusFields } from '#lib/recurrence.js';
 import type { Task } from '#lib/types.js';
 
 /** One row of the Inbox: a task or an idea captured without a project and not sorted yet. */
@@ -32,7 +33,7 @@ export function inboxWrite(item: InboxItem, action: InboxAction): InboxWrite {
 		case 'keep':
 			return { path, body: { inbox: false } };
 		case 'done':
-			return { path, body: item.kind === 'task' ? { status: 'done' } : { done: true } };
+			return { path, body: item.kind === 'task' ? { ...statusFields(item.task, 'done') } : { done: true } };
 	}
 }
 

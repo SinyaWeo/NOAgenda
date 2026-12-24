@@ -23,24 +23,13 @@ export function isoToDateInput(iso: string | null | undefined, timeZone: string)
 	return dayKeyOf(d, timeZone);
 }
 
-/** Local midnight of the calendar day `value` falls on. */
-export function startOfDay(value: string | Date): Date {
-	const d = new Date(value);
-	return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-}
-
-/** `days` calendar days after `date` (DST-safe: works on date parts, not milliseconds). */
-export function addDays(date: Date, days: number): Date {
-	return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
-}
-
-/** Whole calendar days from `a` to `b` (positive when b is later), ignoring time of day and DST. */
-export function diffDays(a: Date, b: Date): number {
-	return Math.round(
-		(Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) -
-			Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) /
-			86400000
-	);
+/**
+ * Is this day ("2027-03-05") in a year the API takes? A date input reports every keystroke, so while "2027" is being
+ * typed the year is 2, then 20, then 202: not dates to save.
+ */
+export function isSaneDay(day: string): boolean {
+	const year = Number(day.split('-')[0]);
+	return year >= 1900 && year <= 2200;
 }
 
 /** A picked day plus an optional "HH:MM": that wall-clock time, or the day's noon (a whole day) without one. */

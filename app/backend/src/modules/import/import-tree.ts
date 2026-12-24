@@ -130,7 +130,12 @@ export function toTemplateTree(
 
     let start = rel(n.start);
     const due = rel(n.due);
-    if (start && due && (start.day > due.day || (start.day === due.day && start.time > due.time))) start = undefined;
+    if (
+      start &&
+      due &&
+      (start.day > due.day || (start.day === due.day && n.startTimed && n.dueTimed && start.time > due.time))
+    )
+      start = undefined;
     if (start) out.start = start;
     if (due) out.due = due;
     if (start && n.startTimed) out.startTimed = true;

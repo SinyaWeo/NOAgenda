@@ -89,6 +89,25 @@ describe('repeat form', () => {
 		expect(formFromTask({ repeatAfter: 3, repeatMode: null }, ZONE).kind).toBe('default');
 	});
 
+	it('a rule that ends both by count and by date keeps both, until another end is chosen', () => {
+		const task = {
+			repeatAfter: 1,
+			repeatMode: 'default',
+			repeatCount: 4,
+			repeatUntil: '2030-01-01T11:00:00Z'
+		};
+		const form = formFromTask(task, ZONE);
+		expect(repeatPayload(form, ZONE)).toMatchObject({
+			repeatCount: 4,
+			repeatUntil: expect.stringMatching(/^2030-01-01T/) as string
+		});
+		expect(repeatPayload({ ...form, end: 'never' }, ZONE)).toMatchObject({
+			repeatCount: null,
+			repeatUntil: null
+		});
+		expect(repeatPayload({ ...form, end: 'until' }, ZONE).repeatCount).toBeNull();
+	});
+
 	it('only the weekly rule sends weekdays, and the interval is a whole number of at least 1', () => {
 		const form = { ...emptyRepeat(), kind: 'monthly' as const, every: 0, weekdays: [1, 2] };
 		expect(repeatPayload(form, ZONE)).toMatchObject({ repeatAfter: 1, repeatWeekdays: null });

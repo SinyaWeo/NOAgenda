@@ -4,6 +4,8 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { userTimeZone } from '#lib/auth.svelte.js';
+	import { dateTimeToIso } from '#lib/dates.js';
 	import { t } from '#lib/i18n/index.js';
 	import type { Reminder } from '#lib/types.js';
 	import { Button, Input, Select } from 'flowbite-svelte';
@@ -41,7 +43,11 @@
 			reminder = { daysBefore, atTime };
 		} else {
 			if (!reminderDate) return;
-			reminder = { reminderDate: new Date(reminderDate).toISOString() };
+			// The typed time is one on the user's profile clock, as reminders are shown, not the browser's.
+			const [day, time] = reminderDate.split('T');
+			const { iso, hasTime } = dateTimeToIso(day, time?.slice(0, 5), userTimeZone());
+			if (!iso || !hasTime) return;
+			reminder = { reminderDate: iso };
 		}
 		saving = true;
 		try {

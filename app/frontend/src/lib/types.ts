@@ -460,6 +460,8 @@ export interface CompletionHistory {
 		completedAt: string;
 		dueDate: string | null;
 		completedBy: number | null;
+		/** Finished in time, judged by the server. */
+		onTime: boolean;
 		/** Checklist tasks: items ticked when this cycle was completed, out of `itemsTotal`. */
 		itemsDone: number | null;
 		itemsTotal: number | null;

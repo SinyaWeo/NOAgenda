@@ -132,6 +132,16 @@ describe('toTemplateTree', () => {
     expect(whole.dueTimed).toBeUndefined();
   });
 
+  it('keeps an afternoon start on the whole day a task is due', () => {
+    const noon = new Date('2026-12-05T11:00:00Z');
+    const start = new Date('2026-12-05T13:00:00Z');
+    const tree = (over: Partial<ImportNode>) =>
+      toTemplateTree(project([task({ start, due: noon, startTimed: true, ...over })]), TZ, titles).tree.root
+        .children[0];
+    expect(tree({}).start).toBeDefined();
+    expect(tree({ dueTimed: true }).start).toBeUndefined();
+  });
+
   it('keeps a sane repeat rule and ignores a broken one', () => {
     const res = toTemplateTree(
       project([

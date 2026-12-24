@@ -26,7 +26,7 @@ interface Rule {
 const RULES: readonly Rule[] = [
 	{ method: 'POST', path: /^\/tasks$/ },
 	{ method: 'POST', path: /^\/ideas$/ },
-	{ method: 'PUT', path: /^\/tasks\/\d+$/, fields: ['status'] },
+	{ method: 'PUT', path: /^\/tasks\/\d+$/, fields: ['status', 'cycleDue'] },
 	{ method: 'PUT', path: /^\/ideas\/\d+$/, fields: ['done'] },
 	{ method: 'PATCH', path: /^\/tasks\/\d+\/checklist\/\d+$/, fields: ['done'] }
 ];

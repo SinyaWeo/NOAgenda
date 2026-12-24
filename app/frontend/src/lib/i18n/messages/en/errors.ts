@@ -54,6 +54,7 @@ export const messages = {
 		'The bot was blocked or the chat no longer exists. Connect Telegram again.',
 	'errors.server.telegramStopped': 'Disconnected from Telegram with /stop.',
 	'errors.server.dependencyCycle': 'That would make them wait for each other in a loop.',
+	'errors.server.dateYear': 'The date must be between the years 1900 and 2200.',
 	'errors.server.startAfterDue': 'A task cannot start after it is due.',
 	'errors.server.relationExists': 'These are already linked that way.',
 	'errors.server.templateTooLarge': 'This is too large to save as a template.',

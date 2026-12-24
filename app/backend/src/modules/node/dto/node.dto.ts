@@ -19,6 +19,7 @@ import {
   IsArray,
   ValidateIf,
 } from 'class-validator';
+import { IsSaneDate } from '../../../common/is-sane-date';
 import { NodeStatus, NodeType, RepeatMode } from '../node.entity';
 import { Permission } from '../../project-user/project-user.entity';
 
@@ -45,11 +46,11 @@ export class NodeCommonDto {
   status?: NodeStatus;
 
   @IsOptional()
-  @IsDateString()
+  @IsSaneDate()
   dueDate?: string;
 
   @IsOptional()
-  @IsDateString()
+  @IsSaneDate()
   startDate?: string;
 
   /** Whether `dueDate` has a time of day; left out = unchanged (a new task has none). */
@@ -95,7 +96,7 @@ export class NodeCommonDto {
 
   /** The series ends with the last occurrence due on this day. */
   @IsOptional()
-  @IsDateString()
+  @IsSaneDate()
   repeatUntil?: string;
 
   /** Occurrences left, the current one included. */
@@ -165,6 +166,14 @@ export class TaskCreateDto extends NodeCommonDto {
 }
 
 export class TaskUpdateDto extends NodeCommonDto {
+  /**
+   * With `status: "done"` on a repeating task: the due date of the cycle being completed (null: it had none).
+   * If that cycle is completed already the request changes nothing, so it is safe to send again.
+   */
+  @IsOptional()
+  @IsDateString()
+  cycleDue?: string | null;
+
   @IsOptional()
   @IsString()
   @IsNotEmpty()
@@ -263,11 +272,11 @@ export class ScheduleChangeDto {
   id!: number;
 
   @ValidateIf((o: ScheduleChangeDto) => o.startDate !== null)
-  @IsDateString()
+  @IsSaneDate()
   startDate!: string | null;
 
   @ValidateIf((o: ScheduleChangeDto) => o.dueDate !== null)
-  @IsDateString()
+  @IsSaneDate()
   dueDate!: string | null;
 }
 

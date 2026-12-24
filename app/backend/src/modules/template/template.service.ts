@@ -276,6 +276,7 @@ export class TemplateService {
                   repeatWeekdays: n.repeatWeekdays ?? null,
                   repeatUntil: p.repeatUntil,
                   repeatCount: n.repeatCount ?? null,
+                  repeatZone: timeZone,
                 }
               : {}),
             repeatResetSubtasks: n.repeatResetSubtasks !== false,

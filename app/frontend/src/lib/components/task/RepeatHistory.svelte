@@ -38,9 +38,6 @@
 	);
 	const ratio = (c: CompletionHistory['items'][number]) =>
 		c.itemsTotal ? Math.min(1, (c.itemsDone ?? 0) / c.itemsTotal) : 0;
-
-	const onTime = (c: CompletionHistory['items'][number]) =>
-		!c.dueDate || new Date(c.completedAt).getTime() <= new Date(c.dueDate).getTime() + 12 * 3600_000;
 </script>
 
 {#if failed}
@@ -91,8 +88,8 @@
 					{#if c.itemsTotal != null}<span class="text-xs text-gray-700 dark:text-gray-300">
 							{t('tasks.repeat.history.items', { done: c.itemsDone ?? 0, total: c.itemsTotal })}
 						</span>{/if}
-					<span class="text-xs {onTime(c) ? 'text-green-600' : 'text-red-500'}">
-						{onTime(c) ? t('tasks.repeat.history.onTime') : t('tasks.repeat.history.late')}
+					<span class="text-xs {c.onTime ? 'text-green-600' : 'text-red-500'}">
+						{c.onTime ? t('tasks.repeat.history.onTime') : t('tasks.repeat.history.late')}
 					</span>
 				</li>
 			{/each}

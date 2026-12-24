@@ -55,66 +55,75 @@ export interface QuickAddResult {
 	repeat: QuickRepeat | null;
 }
 
+// The word lists are Maps: a plain object also "has" the words it inherits, such as "constructor".
 type Unit = 'day' | 'week' | 'month' | 'year';
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 
-const WEEKDAYS: Record<string, number> = {
-	monday: 1,
-	tuesday: 2,
-	wednesday: 3,
-	thursday: 4,
-	friday: 5,
-	saturday: 6,
-	sunday: 7,
-	pondeli: 1,
-	utery: 2,
-	streda: 3,
-	stredu: 3,
-	ctvrtek: 4,
-	patek: 5,
-	sobota: 6,
-	sobotu: 6,
-	nedele: 7,
-	nedeli: 7
-};
+const WEEKDAYS = new Map<string, number>(
+	Object.entries({
+		monday: 1,
+		tuesday: 2,
+		wednesday: 3,
+		thursday: 4,
+		friday: 5,
+		saturday: 6,
+		sunday: 7,
+		pondeli: 1,
+		utery: 2,
+		streda: 3,
+		stredu: 3,
+		ctvrtek: 4,
+		patek: 5,
+		sobota: 6,
+		sobotu: 6,
+		nedele: 7,
+		nedeli: 7
+	})
+);
 
-const UNITS: Record<string, Unit> = {
-	day: 'day',
-	days: 'day',
-	den: 'day',
-	dny: 'day',
-	dni: 'day',
-	dnu: 'day',
-	week: 'week',
-	weeks: 'week',
-	tyden: 'week',
-	tydny: 'week',
-	tydnu: 'week',
-	tydne: 'week',
-	month: 'month',
-	months: 'month',
-	mesic: 'month',
-	mesice: 'month',
-	mesicu: 'month',
-	year: 'year',
-	years: 'year',
-	rok: 'year',
-	roky: 'year',
-	let: 'year'
-};
+const UNITS = new Map<string, Unit>(
+	Object.entries({
+		day: 'day',
+		days: 'day',
+		den: 'day',
+		dny: 'day',
+		dni: 'day',
+		dnu: 'day',
+		week: 'week',
+		weeks: 'week',
+		tyden: 'week',
+		tydny: 'week',
+		tydnu: 'week',
+		tydne: 'week',
+		month: 'month',
+		months: 'month',
+		mesic: 'month',
+		mesice: 'month',
+		mesicu: 'month',
+		year: 'year',
+		years: 'year',
+		rok: 'year',
+		roky: 'year',
+		let: 'year'
+	})
+);
 
-const RELATIVE_DAYS: Record<string, number> = { today: 0, dnes: 0, tomorrow: 1, zitra: 1, pozitri: 2 };
-const REPEAT_WORDS: Record<string, Unit> = {
-	daily: 'day',
-	weekly: 'week',
-	monthly: 'month',
-	yearly: 'year',
-	annually: 'year',
-	denne: 'day',
-	mesicne: 'month',
-	rocne: 'year'
-};
+const RELATIVE_DAYS = new Map<string, number>(
+	Object.entries({ today: 0, dnes: 0, tomorrow: 1, zitra: 1, pozitri: 2 })
+);
+const REPEAT_WORDS = new Map<string, Unit>(
+	Object.entries({
+		daily: 'day',
+		weekly: 'week',
+		monthly: 'month',
+		yearly: 'year',
+		annually: 'year',
+		denne: 'day',
+		mesicne: 'month',
+		rocne: 'year'
+	})
+);
 const EVERY = new Set(['every', 'kazdy', 'kazdou', 'kazde', 'kazdych']);
 const NEXT = new Set(['next', 'pristi']);
 const IN = new Set(['in', 'za']);
@@ -171,6 +180,8 @@ export function parseQuickAdd(line: string, ctx: QuickAddContext): QuickAddResul
 	// One object, not `let`s: TypeScript does not see assignments made inside the helpers below.
 	const s: {
 		day: DayKey | null;
+		/** Named only by weekday, so a time already past today means that weekday next week: 7 days on. */
+		step: number;
 		time: { hour: number; minute: number } | null;
 		priority: number | null;
 		projectId: number | null;
@@ -179,6 +190,7 @@ export function parseQuickAdd(line: string, ctx: QuickAddContext): QuickAddResul
 		labelIds: number[];
 	} = {
 		day: null,
+		step: 0,
 		time: null,
 		priority: null,
 		projectId: null,
@@ -211,19 +223,23 @@ export function parseQuickAdd(line: string, ctx: QuickAddContext): QuickAddResul
 
 	const parseDate = (i: number): number => {
 		const w = at(i);
-		if (w in RELATIVE_DAYS) {
-			s.day = addDaysKey(today, RELATIVE_DAYS[w]);
+		const relative = RELATIVE_DAYS.get(w);
+		if (relative !== undefined) {
+			s.day = addDaysKey(today, relative);
 			return 1;
 		}
-		if (w in WEEKDAYS) {
-			s.day = upcoming(today, WEEKDAYS[w]);
+		const weekday = WEEKDAYS.get(w);
+		if (weekday) {
+			s.day = upcoming(today, weekday);
+			s.step = 7;
 			return 1;
 		}
 		if (NEXT.has(w)) {
 			const nx = at(i + 1);
-			if (nx in WEEKDAYS) s.day = upcoming(today, WEEKDAYS[nx], true);
-			else if (UNITS[nx] === 'week') s.day = addDaysKey(today, 8 - isoWeekday(today));
-			else if (UNITS[nx] === 'month')
+			const nextWeekday = WEEKDAYS.get(nx);
+			if (nextWeekday) s.day = upcoming(today, nextWeekday, true);
+			else if (UNITS.get(nx) === 'week') s.day = addDaysKey(today, 8 - isoWeekday(today));
+			else if (UNITS.get(nx) === 'month')
 				s.day = addMonthsKey(dayKey(keyParts(today).year, keyParts(today).month, 1), 1);
 			else return 0;
 			return 2;
@@ -236,7 +252,7 @@ export function parseQuickAdd(line: string, ctx: QuickAddContext): QuickAddResul
 				n = c;
 				k = 2;
 			} else if (ONE.has(at(i + 1))) k = 2;
-			const unit = UNITS[at(i + k)];
+			const unit = UNITS.get(at(i + k));
 			if (!unit) return 0;
 			s.day = shift(today, unit, n);
 			return k + 1;
@@ -258,9 +274,15 @@ export function parseQuickAdd(line: string, ctx: QuickAddContext): QuickAddResul
 		return 0;
 	};
 
+	/** "týdně" (weekly) without its accents is also "týdne" (weeks), as in "3 týdne": only then does the number decide. */
+	const isWeeklyInCzech = (i: number): boolean => {
+		const word = (words[i] ?? '').toLowerCase().normalize('NFC');
+		return word === 'týdně' || (word === 'tydne' && !/^\d+$/.test(words[i - 1] ?? ''));
+	};
+
 	const parseRepeat = (i: number): number => {
 		const w = at(i);
-		let unit: Unit | undefined = REPEAT_WORDS[w];
+		let unit = isWeeklyInCzech(i) ? 'week' : REPEAT_WORDS.get(w);
 		let every = 1;
 		let k = 1;
 		if (!unit) {
@@ -270,9 +292,9 @@ export function parseQuickAdd(line: string, ctx: QuickAddContext): QuickAddResul
 				every = c;
 				k = 2;
 			}
-			unit = UNITS[at(i + k)];
+			unit = UNITS.get(at(i + k));
 			if (!unit) {
-				const wd = WEEKDAYS[at(i + k)];
+				const wd = WEEKDAYS.get(at(i + k));
 				if (!wd || every !== 1) return 0;
 				s.repeat = { repeatMode: 'weekly', repeatAfter: 1, repeatWeekdays: String(wd) };
 				s.repeatWeekday = wd;
@@ -325,7 +347,7 @@ export function parseQuickAdd(line: string, ctx: QuickAddContext): QuickAddResul
 		if (!s.day) {
 			const n = parseDate(i);
 			if (n) return n;
-			if (ON.has(at(i)) && at(i + 1) in WEEKDAYS && parseDate(i + 1)) return 2;
+			if (ON.has(at(i)) && WEEKDAYS.has(at(i + 1)) && parseDate(i + 1)) return 2;
 		}
 		if (!s.time) {
 			if (parseTime(i)) return 1;
@@ -349,13 +371,18 @@ export function parseQuickAdd(line: string, ctx: QuickAddContext): QuickAddResul
 		i += n;
 	}
 
-	if (s.repeat && !s.day) s.day = s.repeatWeekday ? upcoming(today, s.repeatWeekday) : today;
 	const clock = s.time;
-	// A time without a day means today, or tomorrow once that time has passed.
-	if (clock && !s.day) {
+	// Without a day it is today, or the weekday a repeat names.
+	if (!s.day && s.repeatWeekday) {
+		s.day = upcoming(today, s.repeatWeekday);
+		s.step = 7;
+	} else if (!s.day && (s.repeat || clock)) {
 		s.day = today;
-		if (timeOn(today, clock.hour, clock.minute, ctx.timeZone) <= ctx.now) s.day = addDaysKey(today, 1);
+		s.step = 1;
 	}
+	// A time that has passed today means the next such day, unless today itself was asked for.
+	if (clock && s.day === today && s.step && timeOn(today, clock.hour, clock.minute, ctx.timeZone) <= ctx.now)
+		s.day = addDaysKey(today, s.step);
 	const due = s.day
 		? clock
 			? timeOn(s.day, clock.hour, clock.minute, ctx.timeZone)

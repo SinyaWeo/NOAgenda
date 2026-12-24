@@ -23,6 +23,11 @@ function withSkips(parser: ImportParser, content: string) {
 describe('parseExportDate', () => {
   it('reads timestamps as is and bare days as noon in the user zone', () => {
     expect(parseExportDate('2026-12-05T09:00:00.000Z', TZ)?.toISOString()).toBe('2026-12-05T09:00:00.000Z');
+    // Without an offset it is the user's clock, whatever zone the server runs in.
+    expect(parseExportDate('2026-12-05T09:00', TZ)?.toISOString()).toBe('2026-12-05T08:00:00.000Z');
+    expect(parseExportDate('2026-12-05T09:00:30.123', TZ)?.toISOString()).toBe('2026-12-05T08:00:30.000Z');
+    expect(parseExportDate('2026-12-05T09:00:00+0300', TZ)).toEqual(new Date('2026-12-05T09:00:00+0300'));
+    expect(parseExportDate('2026-02-31T09:00', TZ)).toBeNull();
     expect(parseExportDate('2026-12-05', TZ)?.toISOString()).toBe('2026-12-05T11:00:00.000Z');
     expect(parseExportDate('5. 12. 2026', TZ)?.toISOString()).toBe('2026-12-05T11:00:00.000Z');
     expect(parseExportDate('12/05/2026', TZ)?.toISOString()).toBe('2026-12-05T11:00:00.000Z');

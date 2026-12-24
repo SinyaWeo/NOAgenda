@@ -22,6 +22,10 @@ export class TaskCompletion extends BaseEntity {
   @Column({ type: 'datetime', nullable: true })
   dueDate?: Date | null;
 
+  /** Finished in time, judged when it was completed (null: recorded before this was kept). */
+  @Column({ type: 'boolean', nullable: true })
+  onTime?: boolean | null;
+
   /** For a checklist task: items ticked when this cycle was completed, out of `itemsTotal` (null otherwise). */
   @Column({ type: 'int', nullable: true })
   itemsDone?: number | null;

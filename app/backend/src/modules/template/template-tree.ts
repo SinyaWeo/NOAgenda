@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { NodeStatus, NodeType, type Node } from '../node/node.entity';
 import type { RelationKind } from '../task-relation/task-relation.entity';
+import { isSaneYear } from '../../common/is-sane-date';
 import { addDaysZoned, dayDiff, fromZoned, toZoned, type Zoned } from '../../common/zoned-time';
 import {
   MAX_TEMPLATE_BYTES,
@@ -220,7 +221,7 @@ export function parseDay(value: string): Day {
   if (!m) throw new BadRequestException('Invalid start date');
   const day = { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) };
   const check = new Date(Date.UTC(day.year, day.month - 1, day.day));
-  if (check.getUTCMonth() !== day.month - 1 || check.getUTCDate() !== day.day)
+  if (!isSaneYear(day.year) || check.getUTCMonth() !== day.month - 1 || check.getUTCDate() !== day.day)
     throw new BadRequestException('Invalid start date');
   return day;
 }

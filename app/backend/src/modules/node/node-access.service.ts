@@ -43,6 +43,10 @@ const MAX_DEPTH = 32;
 
 /** Fields a client may never set directly on a node (identity / ownership / bookkeeping). */
 const PROTECTED_NODE_FIELDS = [
+  // Not a stored field: which cycle a tick is for, read by PUT /tasks/:id itself.
+  'cycleDue',
+  'repeatZone',
+  'repeatAnchor',
   'id',
   'ownerId',
   'createdBy',

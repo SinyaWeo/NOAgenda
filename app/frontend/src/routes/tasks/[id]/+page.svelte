@@ -18,7 +18,7 @@
 	import { loadOnParamChange } from '#lib/param-loader.svelte.js';
 	import { goto } from '$app/navigation';
 	import { showToast } from '#lib/toast.svelte.js';
-	import { announceRecurrence } from '#lib/recurrence.js';
+	import { announceRecurrence, statusFields } from '#lib/recurrence.js';
 	import type {
 		Attachment,
 		Comment,
@@ -301,7 +301,7 @@
 		}
 	}
 	const updatePercentDone = (value: number) => updateTask({ percentDone: value });
-	const updateStatus = (status: string) => updateTask({ status });
+	const updateStatus = (status: string) => updateTask(statusFields(task, status));
 	/** Move the due date (or today) by whole days in the profile zone, keeping its time of day there. */
 	function deferDueDate(days: number) {
 		const zone = userTimeZone();

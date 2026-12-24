@@ -23,7 +23,7 @@
 	import { showToast } from '#lib/toast.svelte.js';
 	import { singleUserMode } from '#lib/appConfig.svelte.js';
 	import { ancestors, projectOptions } from '#lib/project-tree.js';
-	import { announceRecurrence } from '#lib/recurrence.js';
+	import { announceRecurrence, cycleOf, statusFields } from '#lib/recurrence.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { formatTaskDate, isOverdue } from '#lib/dates.js';
@@ -241,9 +241,13 @@
 
 	async function moveTaskToBucket(taskId: number, bucketId: number) {
 		try {
-			const before = tasks.find((t) => t.id === taskId)?.status;
+			const old = tasks.find((t) => t.id === taskId);
+			const before = old?.status;
 			const target = buckets.find((b) => b.id === bucketId)?.status;
-			const updated = await apiPutAuth<Task>(`/tasks/${taskId}`, { bucketId });
+			const updated = await apiPutAuth<Task>(`/tasks/${taskId}`, {
+				bucketId,
+				...cycleOf(old, target)
+			});
 			tasks = tasks.map((t) => (t.id === taskId ? updated : t));
 			if (target) announceRecurrence(target, before, updated);
 		} catch (e: unknown) {
@@ -326,8 +330,9 @@
 
 	async function updateTaskStatus(taskId: number, status: NodeStatus | null) {
 		try {
-			const before = tasks.find((t) => t.id === taskId)?.status;
-			const updated = await apiWriteQueued<Task>('PUT', `/tasks/${taskId}`, { status });
+			const old = tasks.find((t) => t.id === taskId);
+			const before = old?.status;
+			const updated = await apiWriteQueued<Task>('PUT', `/tasks/${taskId}`, statusFields(old, status));
 			if (isQueued(updated)) {
 				tasks = tasks.map((t) => (t.id === taskId ? { ...t, status } : t));
 				return;

@@ -25,8 +25,8 @@ import {
   IN_TOKEN_REACH_SQL,
   VISIBLE_TO_USER_SQL,
 } from './node-sql';
-import { isRecurring, recurrenceOnCompletion } from './node-recurrence';
-import { daysBeforeAt, fromZoned, safeTimeZone, toZoned } from '../../common/zoned-time';
+import { isOnTime, isRecurring, recurrenceOnCompletion, seriesFields } from './node-recurrence';
+import { daysBeforeAt, fromZoned, safeTimeZone, shiftByDays, startsAfterDue, toZoned } from '../../common/zoned-time';
 import { earliestDeadline, exceedsDeadline, type Deadline } from '../../common/deadline';
 import { KanbanBucket } from '../kanban-bucket/kanban-bucket.entity';
 import { Translator } from '../../i18n/translator.service';
@@ -49,10 +49,21 @@ export const BUCKET_STATUS_MISMATCH = 'The status does not match the kanban buck
 /** The deadline a node lives under: the strictest due date of its project and the projects above it. */
 export type ProjectDeadline = Deadline & { projectId: number };
 
+export const START_AFTER_DUE = 'A task cannot start after it is due';
 export const SUBPROJECT_AFTER_PARENT = 'A subproject cannot be due after a project above it';
 /** "Due after the project deadline: N tasks, M subprojects" (the frontend matches this shape). */
 export function dueAfterDeadlineMessage(tasks: number, subprojects: number): string {
   return `Due after the project deadline: ${tasks} tasks, ${subprojects} subprojects`;
+}
+
+/** What completing one cycle of a repeating task undid or added, so an agent's completion can be taken back. */
+interface CompletedCycle {
+  completionId: number;
+  /** The zone the series was counted in: putting the old date back by hand would make it that of whoever does. */
+  repeatZone: string | null;
+  /** Subtasks and checklist items the new cycle opened again. */
+  subtasks: number[];
+  items: number[];
 }
 
 /** Which archived nodes a list shows (see `NodeFilter.archived`). */
@@ -255,6 +266,9 @@ export class NodeService {
     const isIdea = node.type === NodeType.IDEA;
     // Children and parent are relations, not the node's own fields.
     const data = omit(node, 'parent', 'children');
+    const texts = audit.before && audit.changes ? fullOldTexts(audit.before, audit.changes as FieldChanges) : undefined;
+    // The full old texts an update shortened in `changes`, so undo can put them back exactly.
+    const undo = texts ? { ...audit.undo, before: texts } : audit.undo;
     this.events.emit({
       name: `${node.type}.${action}`,
       data,
@@ -265,16 +279,9 @@ export class NodeService {
       owner: isProject ? (node.ownerId ?? null) : (node.createdBy ?? null),
       ...(audit.actorId !== undefined ? { actorId: audit.actorId } : {}),
       ...(audit.changes ? { changes: audit.changes } : {}),
-      ...(audit.undo ? { undo: audit.undo } : {}),
       ...(!isProject && audit.fromProjectId !== undefined ? { fromProjectId: audit.fromProjectId } : {}),
-      ...(audit.before && audit.changes ? this.undoOf(audit.before, audit.changes as FieldChanges) : {}),
+      ...(undo && Object.keys(undo).length ? { undo } : {}),
     });
-  }
-
-  /** The full old texts an update shortened in `changes`, so undo can put them back exactly. */
-  private undoOf(before: object, changes: FieldChanges): { undo?: Record<string, unknown> } {
-    const texts = fullOldTexts(before, changes);
-    return texts ? { undo: { before: texts } } : {};
   }
 
   /**
@@ -393,8 +400,14 @@ export class NodeService {
     return parent?.ownerId ?? creatorId ?? undefined;
   }
 
-  async create(input: Partial<Node>, actorId?: number): Promise<Node> {
+  /** `copy`: a copy of an existing node, taken as it is. */
+  async create(input: Partial<Node>, actorId?: number, copy = false): Promise<Node> {
     const data = { ...input };
+    if (!copy && data.type === NodeType.TASK && (data.dueDate || data.repeatAfter)) {
+      const timeZone = await this.userTimeZone(actorId);
+      this.assertDateOrder(null, data, timeZone);
+      Object.assign(data, seriesFields(null, data, timeZone));
+    }
     if (data.type === NodeType.PROJECT && data.parentId != null) {
       data.ownerId = await this.subprojectOwner(data.parentId, data.ownerId);
     }
@@ -508,90 +521,169 @@ export class NodeService {
       .execute();
   }
 
+  /** A task cannot start after it is due; checked when a change moves either date (older tasks may break it). */
+  private assertDateOrder(existing: Node | null, data: Partial<Node>, timeZone: string): void {
+    if ((existing?.type ?? data.type) !== NodeType.TASK) return;
+    const pick = <K extends 'startDate' | 'dueDate' | 'startHasTime' | 'dueHasTime'>(key: K) =>
+      data[key] !== undefined ? data[key] : existing?.[key];
+    const time = (d: unknown) => (d ? new Date(d as Date).getTime() : null);
+    const start = pick('startDate');
+    const due = pick('dueDate');
+    if (!start || !due) return;
+    const startHasTime = !!pick('startHasTime');
+    const dueHasTime = !!pick('dueHasTime');
+    const same =
+      existing &&
+      time(start) === time(existing.startDate) &&
+      time(due) === time(existing.dueDate) &&
+      startHasTime === !!existing.startHasTime &&
+      dueHasTime === !!existing.dueHasTime;
+    if (same) return;
+    const wrong = startsAfterDue(
+      { date: new Date(start), hasTime: startHasTime },
+      { date: new Date(due), hasTime: dueHasTime },
+      timeZone,
+    );
+    if (wrong) throw new BadRequestException(START_AFTER_DUE);
+  }
+
+  /** Does `data` touch the dates or the repeat rule (what `assertDateOrder` and `seriesFields` look at)? */
+  private touchesSchedule(data: Partial<Node>): boolean {
+    return (['startDate', 'dueDate', 'startHasTime', 'dueHasTime', 'repeatAfter', 'repeatMode'] as const).some(
+      (key) => data[key] !== undefined,
+    );
+  }
+
   /**
    * Completing a repeating task does not leave it done: it starts its next cycle (open again, no
    * progress, subtasks unticked unless the task opts out, dates and reminders moved on) until its series ends. Every completion
    * of a repeating task is kept in its history. Everything else is a plain update.
-   * `actorId` is who saves it: the next date is worked out in their time zone.
+   * `actorId` is who saves it: a date they set is counted in their time zone.
+   * `cycleDue`: the due date of the cycle being completed (null: it had none), as the caller saw it. Asking again
+   * for a cycle that is already completed changes nothing, so a repeated request cannot complete the next one too.
    */
-  async update(id: number, input: Partial<Node>, actorId?: number): Promise<Node | null> {
-    const m = this.nodeRepository.manager;
+  async update(id: number, input: Partial<Node>, actorId?: number, cycleDue?: Date | null): Promise<Node | null> {
+    const manager = this.nodeRepository.manager;
     const existing = await this.nodeRepository.findOne({ where: { id } });
     const left = input.parentId !== undefined ? await this.projectIdsOf([id]) : null;
     // Dropping a task into a bucket sets its status first, so a "done" bucket completes a repeating task too.
     const data = this.applyTimeFlags(existing, await this.applyBucketRules(existing, input));
+    if (existing?.type === NodeType.TASK && this.touchesSchedule(data)) {
+      const timeZone = await this.timeZoneOf(manager, actorId);
+      this.assertDateOrder(existing, data, timeZone);
+      Object.assign(data, seriesFields(existing, data, timeZone));
+    }
     // Switching between text and checklist turns description lines into items or items into lines.
-    const checklist = existing ? await this.checklistSwitch(m, existing, data) : null;
-    let change = data;
-    let shiftMs: number | null = null;
-    let completed: Node | null = null;
-    let cycled = false;
+    const checklist = existing ? await this.checklistSwitch(manager, existing, data) : null;
     if (existing?.type === NodeType.PROJECT && this.touchesDeadline(existing, data)) {
       await this.assertProjectDeadline(
-        m,
+        manager,
         {
           id,
           parentId: data.parentId !== undefined ? data.parentId : existing.parentId,
           dueDate: data.dueDate !== undefined ? data.dueDate : existing.dueDate,
           dueHasTime: data.dueHasTime !== undefined ? data.dueHasTime : existing.dueHasTime,
         },
-        await this.timeZoneOf(m, actorId),
+        await this.timeZoneOf(manager, actorId),
         true,
       );
     }
+
+    let before = existing;
+    let change: Partial<Node>;
+    let cycle: CompletedCycle | null = null;
     if (existing && this.completesRepeatingTask(existing, data)) {
-      completed = existing;
-      const timeZone = await this.timeZoneOf(m, actorId);
-      // The project deadline ends the series like `repeatUntil` would (nothing is stored: a later deadline lets it go on).
-      const deadline = (await this.deadlinesOf([id], timeZone, m)).get(id) ?? null;
-      const recurrence = recurrenceOnCompletion(existing, data, new Date(), timeZone, deadline);
-      if (recurrence) {
-        ({ shiftMs, ...change } = recurrence);
-        cycled = true;
-      }
-    }
-    // Moving it under a project or task, or completing it, sorts it out of the creator's Inbox.
-    if (
-      existing?.inbox &&
-      ((data.parentId != null && data.parentId !== existing.parentId) || data.status === NodeStatus.DONE)
-    ) {
-      change = { ...change, inbox: false };
-    }
-    if (checklist) {
-      await m.transaction(async (tm) => {
-        await tm.getRepository(Node).update(id, change);
-        await replaceChecklist(tm, id, checklist.items);
+      // One completion at a time: the next cycle is worked out from the row as it is once it is locked.
+      const seenDue = cycleDue !== undefined ? cycleDue : (existing.dueDate ?? null);
+      const result = await manager.transaction(async (m) => {
+        const locked = await m.getRepository(Node).findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+        if (!locked) return null;
+        if (await this.alreadyCompleted(m, locked, seenDue)) {
+          const rest = omit(data, 'status', 'bucketId', 'percentDone');
+          await this.writeUpdate(m, locked, rest, checklist);
+          return { before: locked, change: rest, cycle: null };
+        }
+        const timeZone = await this.timeZoneOf(m, actorId);
+        // The project deadline ends the series like `repeatUntil` would (nothing is stored: a later deadline lets it go on).
+        const deadline = (await this.deadlinesOf([id], timeZone, m)).get(id) ?? null;
+        const recurrence = recurrenceOnCompletion(locked, data, new Date(), timeZone, deadline);
+        const { shiftDays, ...next } = recurrence ?? { ...data, shiftDays: null };
+        const written = await this.writeUpdate(m, locked, next, checklist);
+        if (!this.completesRepeatingTask(locked, data)) return { before: locked, change: written, cycle: null };
+        const counts = await this.checklistCountsOf(m, [{ ...locked, ...written } as Node]);
+        const completionId = await this.recordCompletion(m, locked, data, timeZone, actorId, counts.get(id));
+        const done: CompletedCycle = { completionId, repeatZone: locked.repeatZone ?? null, subtasks: [], items: [] };
+        if (recurrence) {
+          await this.shiftReminders(m, id, shiftDays, recurrence.repeatZone ?? timeZone);
+          if (this.resetsSubtasks(locked, data)) {
+            done.subtasks = await this.reopenSubtasks(m, id);
+            if (locked.isChecklist) done.items = (await untickChecklists(m, [id])).get(id) ?? [];
+          }
+          // Those set relative to the due date follow it.
+          await this.realignRelativeReminders(m, [id]);
+        }
+        return { before: locked, change: written, cycle: done };
       });
+      if (!result) return null;
+      ({ before, change, cycle } = result);
+      // A repeated tick changed nothing: nothing to announce.
+      if (!Object.keys(change).length) return this.findById(id);
+    } else if (checklist) {
+      change = await manager.transaction((m) => this.writeUpdate(m, existing, data, checklist));
     } else {
-      await this.nodeRepository.update(id, change);
+      change = await this.writeUpdate(manager, existing, data, null);
     }
-    if (change.status !== undefined) await this.releaseMismatchedBuckets(m, [id]);
-    if (existing && change.parentId !== undefined && change.parentId !== existing.parentId) {
-      await this.releaseForeignSubtreeBuckets(m, [id]);
-    }
-    if (completed) {
-      const counts = await this.checklistCountsOf(m, [{ ...completed, ...change } as Node]);
-      await this.recordCompletion(m, completed, data, actorId, counts.get(id));
-    }
-    if (cycled && existing) {
-      await this.rearmReminders(m, [id], shiftMs);
-      if (this.resetsSubtasks(existing, data)) {
-        await this.reopenSubtasks(m, [id]);
-        if (existing.isChecklist) await untickChecklists(m, [id]);
-      }
-    }
-    if (change.dueDate !== undefined) await this.realignRelativeReminders(m, [id]);
+
     const node = await this.findById(id);
     if (node) {
-      const changes = existing ? diffFields(existing, change) : {};
       this.announce('updated', node, undefined, {
         actorId: actorId ?? null,
-        changes,
-        before: existing ?? undefined,
+        changes: before ? diffFields(before, change) : {},
+        before: before ?? undefined,
         fromProjectId: left?.get(id),
+        ...(cycle ? { undo: { cycle } } : {}),
       });
     }
     return node;
+  }
+
+  /** Save a change and what follows from it (Inbox, buckets, checklist, relative reminders). Returns what was saved. */
+  private async writeUpdate(
+    m: EntityManager,
+    existing: Node | null,
+    data: Partial<Node>,
+    checklist: { items: string[] } | null,
+  ): Promise<Partial<Node>> {
+    if (!Object.keys(data).length || !existing) return data;
+    const { id } = existing;
+    // Moving it under a project or task, or completing it, sorts it out of the creator's Inbox.
+    const sorted =
+      existing.inbox &&
+      ((data.parentId != null && data.parentId !== existing.parentId) ||
+        data.status === NodeStatus.DONE ||
+        data.repeatAnchor != null);
+    const change = sorted ? { ...data, inbox: false } : data;
+    const repo = m === this.nodeRepository.manager ? this.nodeRepository : m.getRepository(Node);
+    await repo.update(id, change);
+    if (checklist) await replaceChecklist(m, id, checklist.items);
+    if (change.status !== undefined) await this.releaseMismatchedBuckets(m, [id]);
+    if (change.parentId !== undefined && change.parentId !== existing.parentId) {
+      await this.releaseForeignSubtreeBuckets(m, [id]);
+    }
+    // A new cycle realigns them itself, after its fixed reminders have moved.
+    if (change.dueDate !== undefined && change.repeatAnchor == null) await this.realignRelativeReminders(m, [id]);
+    return change;
+  }
+
+  /** Has the cycle that was due on `seenDue` been completed already, so that the task has moved on since? */
+  private async alreadyCompleted(m: EntityManager, task: Node, seenDue: Date | null): Promise<boolean> {
+    const time = (d: Date | null | undefined) => (d ? Math.floor(new Date(d).getTime() / 1000) : null);
+    if (time(task.dueDate) === time(seenDue)) return false;
+    const rows: unknown[] = await m.query(
+      'SELECT id FROM task_completions WHERE nodeId = ? AND dueDate <=> ? LIMIT 1',
+      [task.id, seenDue],
+    );
+    return rows.length > 0;
   }
 
   /**
@@ -685,36 +777,62 @@ export class NodeService {
     m: EntityManager,
     task: Node,
     change: Partial<Node>,
+    timeZone: string,
     actorId?: number,
     items?: ChecklistCount,
-  ): Promise<void> {
+  ): Promise<number> {
     const due = change.dueDate !== undefined ? change.dueDate : task.dueDate;
-    await m.query(
-      'INSERT INTO task_completions (nodeId, completedAt, completedBy, dueDate, itemsDone, itemsTotal) VALUES (?, ?, ?, ?, ?, ?)',
-      [task.id, new Date(), actorId ?? null, due ?? null, items?.done ?? null, items?.total ?? null],
+    const now = new Date();
+    const onTime = isOnTime(
+      {
+        dueDate: due,
+        dueHasTime: change.dueHasTime ?? task.dueHasTime,
+        repeatZone: change.repeatZone ?? task.repeatZone,
+      },
+      now,
+      timeZone,
     );
+    const result: { insertId?: number } = await m.query(
+      'INSERT INTO task_completions (nodeId, completedAt, completedBy, dueDate, onTime, itemsDone, itemsTotal) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [task.id, now, actorId ?? null, due ?? null, onTime, items?.done ?? null, items?.total ?? null],
+    );
+    return Number(result.insertId ?? 0);
   }
 
   /** A new cycle starts with a clean slate: done subtasks (at any depth) are open again. Callers check `resetsSubtasks`. */
-  private async reopenSubtasks(m: EntityManager, parentIds: number[]): Promise<void> {
+  private async reopenSubtasks(m: EntityManager, parentId: number): Promise<number[]> {
     const q = sqlRunner(m);
-    await reopen(q, await doneTaskIdsBelow(q, parentIds));
+    const ids = await doneTaskIdsBelow(q, [parentId]);
+    await reopen(q, ids);
+    return ids;
   }
 
   /**
-   * A new cycle starts: reminders move on with the due date and fire again, unless the moved time is
-   * already past (completing a task very late must not set off a burst of reminders). Without a previous
-   * due date there is nothing to move them relative to, so they are left alone.
+   * A new cycle starts: reminders set for a fixed moment move on by as many days as the due date, at the same time of
+   * day, and fire again, unless the moved time is already past (completing a task very late must not set off a burst
+   * of reminders). Without a previous due date there is nothing to move them relative to, so they are left alone.
    */
-  private async rearmReminders(m: EntityManager, nodeIds: number[], shiftMs: number | null): Promise<void> {
-    if (!nodeIds.length || shiftMs === null) return;
-    const seconds = Math.round(shiftMs / 1000);
-    const moved = 'DATE_ADD(reminderDate, INTERVAL ? SECOND)';
-    // MariaDB applies SET left to right, so sentAt must be assigned before reminderDate changes.
+  private async shiftReminders(
+    m: EntityManager,
+    nodeId: number,
+    shiftDays: number | null,
+    timeZone: string,
+  ): Promise<void> {
+    if (shiftDays === null) return;
+    const rows: { id: number; reminderDate: Date }[] = await m.query(
+      'SELECT id, reminderDate FROM task_reminders WHERE nodeId = ? AND daysBefore IS NULL',
+      [nodeId],
+    );
+    for (const r of rows) await this.moveReminder(m, r.id, shiftByDays(new Date(r.reminderDate), shiftDays, timeZone));
+  }
+
+  /** A reminder moved to a time still ahead fires (again); one moved to the past counts as sent. */
+  private async moveReminder(m: EntityManager, id: number, at: Date): Promise<void> {
+    const now = new Date();
     await m.query(
-      `UPDATE task_reminders SET sentAt = CASE WHEN ${moved} > ? THEN NULL ELSE COALESCE(sentAt, ?) END, reminderDate = ${moved}
-        WHERE nodeId IN (${marks(nodeIds.length)})`,
-      [seconds, new Date(), new Date(), seconds, ...nodeIds],
+      `UPDATE task_reminders SET reminderDate = ?, sentAt = CASE WHEN ? > ? THEN NULL ELSE COALESCE(sentAt, ?) END
+        WHERE id = ?`,
+      [at, at, now, now, id],
     );
   }
 
@@ -725,14 +843,12 @@ export class NodeService {
    */
   private async realignRelativeReminders(m: EntityManager, nodeIds: number[]): Promise<void> {
     if (!nodeIds.length) return;
-    const now = new Date();
     for (const r of await relativeReminders(sqlRunner(m), nodeIds)) {
       if (!r.dueDate) continue;
-      const at = daysBeforeAt(new Date(r.dueDate), r.daysBefore, r.atTime, safeTimeZone(r.timezone));
-      await m.query(
-        `UPDATE task_reminders SET reminderDate = ?, sentAt = CASE WHEN ? > ? THEN NULL ELSE COALESCE(sentAt, ?) END
-          WHERE id = ?`,
-        [at, at, now, now, r.id],
+      await this.moveReminder(
+        m,
+        r.id,
+        daysBeforeAt(new Date(r.dueDate), r.daysBefore, r.atTime, safeTimeZone(r.timezone)),
       );
     }
   }
@@ -752,39 +868,83 @@ export class NodeService {
     if (data.parentId !== undefined) data.bucketId = null;
     const existing = await this.nodeRepository.find({ where: { id: In(ids) } });
     const left = data.parentId !== undefined ? await this.projectIdsOf(ids) : null;
+    const zone = await this.timeZoneOf(this.nodeRepository.manager, actorId);
+    // Setting a date sets the zone of each series; it differs per task only by whether the date is new for it.
+    const series = new Map<number, Partial<Node>>();
+    if (this.touchesSchedule(data)) {
+      for (const n of existing) {
+        this.assertDateOrder(n, data, zone);
+        const fields = seriesFields(n, data, zone);
+        if (Object.keys(fields).length) series.set(n.id, fields);
+      }
+    }
+    /** What was really saved to each node (a repeating task is not left done). */
+    const saved = new Map<number, Partial<Node>>();
+    const completed = new Map<number, CompletedCycle>();
     await this.nodeRepository.manager.transaction(async (m) => {
       const repo = m.getRepository(Node);
       // Repeating tasks that this completes each start their next cycle (or end their series); the rest get the plain change.
-      const repeating =
-        data.status === NodeStatus.DONE ? existing.filter((n) => this.completesRepeatingTask(n, data)) : [];
-      const timeZone = repeating.length ? await this.timeZoneOf(m, actorId) : 'UTC';
+      const seen = data.status === NodeStatus.DONE ? existing.filter((n) => this.completesRepeatingTask(n, data)) : [];
+      const seenDue = new Map(seen.map((n) => [n.id, n.dueDate ?? null]));
+      const locked = seen.length
+        ? await repo.find({
+            where: { id: In([...seenDue.keys()]) },
+            order: { id: 'ASC' },
+            lock: { mode: 'pessimistic_write' },
+          })
+        : [];
+      const repeating: Node[] = [];
+      for (const n of locked) {
+        // Completed by someone else a moment ago: this one gets the rest of the change only.
+        if (await this.alreadyCompleted(m, n, seenDue.get(n.id) ?? null)) {
+          saved.set(n.id, omit(data, 'status', 'percentDone'));
+        } else if (this.completesRepeatingTask(n, data)) repeating.push(n);
+      }
       const deadlines = await this.deadlinesOf(
         repeating.map((n) => n.id),
-        timeZone,
+        zone,
         m,
       );
       const cycles = new Map<number, NonNullable<ReturnType<typeof recurrenceOnCompletion>>>();
       for (const node of repeating) {
-        const r = recurrenceOnCompletion(node, data, new Date(), timeZone, deadlines.get(node.id) ?? null);
+        const change = { ...data, ...series.get(node.id) };
+        const r = recurrenceOnCompletion(node, change, new Date(), zone, deadlines.get(node.id) ?? null);
         if (r) cycles.set(node.id, r);
       }
       // Counted before anything is unticked: each completed cycle keeps the items done at that moment.
       const itemCounts = await this.checklistCountsOf(m, repeating);
-      const plain = ids.filter((id) => !cycles.has(id));
+      const plain = ids.filter((id) => !cycles.has(id) && !saved.has(id));
+      for (const id of plain) saved.set(id, data);
       if (plain.length) await repo.update(plain, data);
-      for (const [id, r] of cycles) {
-        const { shiftMs, ...change } = r;
-        await repo.update(id, change);
-        await this.rearmReminders(m, [id], shiftMs);
+      for (const [id, change] of saved) {
+        if (change !== data && Object.keys(change).length) await repo.update(id, change);
+        const fields = series.get(id);
+        if (fields) await repo.update(id, fields);
       }
-      const resetting = repeating.filter((n) => cycles.has(n.id) && this.resetsSubtasks(n, data)).map((n) => n.id);
-      if (resetting.length) {
-        await this.reopenSubtasks(m, resetting);
-        await untickChecklists(
+      for (const node of repeating) {
+        const completionId = await this.recordCompletion(
           m,
-          repeating.filter((n) => n.isChecklist && resetting.includes(n.id)).map((n) => n.id),
+          node,
+          { ...data, ...series.get(node.id) },
+          zone,
+          actorId,
+          itemCounts.get(node.id),
         );
+        const cycle: CompletedCycle = { completionId, repeatZone: node.repeatZone ?? null, subtasks: [], items: [] };
+        completed.set(node.id, cycle);
+        const r = cycles.get(node.id);
+        if (!r) continue;
+        const { shiftDays, ...change } = r;
+        await repo.update(node.id, change);
+        saved.set(node.id, change);
+        await this.shiftReminders(m, node.id, shiftDays, change.repeatZone ?? zone);
+        if (this.resetsSubtasks(node, data)) cycle.subtasks = await this.reopenSubtasks(m, node.id);
       }
+      const unticked = await untickChecklists(
+        m,
+        repeating.filter((n) => n.isChecklist && cycles.has(n.id) && this.resetsSubtasks(n, data)).map((n) => n.id),
+      );
+      for (const [id, items] of unticked) (completed.get(id) as CompletedCycle).items = items;
       if (data.status !== undefined) await this.releaseMismatchedBuckets(m, ids);
       if (data.parentId !== undefined) await this.releaseForeignSubtreeBuckets(m, ids);
       // Same as `update`: moved under a parent or completed means sorted out of the Inbox.
@@ -794,7 +954,6 @@ export class NodeService {
       if (data.dueDate !== undefined || cycles.size) {
         await this.realignRelativeReminders(m, data.dueDate !== undefined ? ids : [...cycles.keys()]);
       }
-      for (const node of repeating) await this.recordCompletion(m, node, data, actorId, itemCounts.get(node.id));
     });
     const nodes = await this.nodeRepository.find({
       where: { id: In(ids) },
@@ -804,11 +963,16 @@ export class NodeService {
     const before = new Map(existing.map((n) => [n.id, n]));
     nodes.forEach((n) => {
       const old = before.get(n.id);
+      const change = saved.get(n.id) ?? data;
+      // A tick repeated for a cycle that was already completed changed nothing.
+      if (!Object.keys(change).length) return;
+      const cycle = completed.get(n.id);
       this.announce('updated', n, undefined, {
         actorId: actorId ?? null,
-        changes: old ? diffFields(old, data) : {},
+        changes: old ? diffFields(old, change) : {},
         before: old,
         fromProjectId: left?.get(n.id),
+        ...(cycle ? { undo: { cycle } } : {}),
       });
     });
     return nodes;
@@ -824,18 +988,20 @@ export class NodeService {
   ): Promise<Node[]> {
     const ids = changes.map((c) => c.id);
     if (new Set(ids).size !== ids.length) throw new BadRequestException('Each task may appear only once');
-    for (const c of changes) {
-      if (c.startDate && c.dueDate && c.startDate.getTime() > c.dueDate.getTime()) {
-        throw new BadRequestException('A task cannot start after it is due');
-      }
-    }
     const existing = await this.nodeRepository.find({ where: { id: In(ids) } });
     if (existing.length !== ids.length) throw new NotFoundException();
     const before = new Map(existing.map((n) => [n.id, n]));
     const time = (d: Date | null | undefined) => (d ? new Date(d).getTime() : null);
+    const timeZone = await this.userTimeZone(actorId);
+    const writes = changes.map((c) => {
+      const node = before.get(c.id) as Node;
+      const data = this.applyTimeFlags(node, { startDate: c.startDate, dueDate: c.dueDate } as Partial<Node>);
+      this.assertDateOrder(node, data, timeZone);
+      return { id: c.id, data: { ...data, ...seriesFields(node, data, timeZone) } };
+    });
     await this.nodeRepository.manager.transaction(async (m) => {
       const repo = m.getRepository(Node);
-      for (const c of changes) await repo.update(c.id, { startDate: c.startDate, dueDate: c.dueDate } as Partial<Node>);
+      for (const w of writes) await repo.update(w.id, w.data);
       const dueMoved = changes.filter((c) => time(before.get(c.id)?.dueDate) !== time(c.dueDate)).map((c) => c.id);
       if (dueMoved.length) await this.realignRelativeReminders(m, dueMoved);
     });
@@ -1025,6 +1191,7 @@ export class NodeService {
         createdBy: userId,
       },
       userId,
+      true,
     );
     if (copy.type === NodeType.PROJECT) await this.copyBuckets(original.id, copy.id);
     // A checklist copy starts with the same items, all unticked.

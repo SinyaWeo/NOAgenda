@@ -9,6 +9,8 @@ const IGNORED = new Set([
   'parent',
   'children',
   'inbox',
+  'repeatZone',
+  'repeatAnchor',
 ]);
 export const MAX_TEXT = 200;
 

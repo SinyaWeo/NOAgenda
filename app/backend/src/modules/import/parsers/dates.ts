@@ -1,17 +1,14 @@
+import { isSaneYear } from '../../../common/is-sane-date';
 import { fromZoned } from '../../../common/zoned-time';
-
-/** Outside these years a date is a mistake in the file (or a marker for "none"), and nothing here could store it. */
-const MIN_YEAR = 1900;
-const MAX_YEAR = 2200;
 
 /** The date, or null when it is invalid or in an absurd year. */
 export function saneDate(d: Date): Date | null {
   const year = d.getUTCFullYear();
-  return year >= MIN_YEAR && year <= MAX_YEAR ? d : null;
+  return isSaneYear(year) ? d : null;
 }
 
 /**
- * A date from an export. A full timestamp ("2026-12-05T09:00:00Z") is taken as is; a bare day
+ * A date from an export. A full timestamp ("2026-12-05T09:00:00Z") is taken as is (without an offset it is read in the user's zone); a bare day
  * ("2026-12-05", "5.12.2026", "12/05/2026" read as month/day) becomes noon of that day in the user's zone,
  * like the app's date pickers store it. Anything else gives null.
  */
@@ -26,7 +23,13 @@ export function parseExportDate(value: unknown, timeZone: string): Date | null {
   if (m) return noon(+m[3], +m[1], +m[2], timeZone);
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) {
     // Vikunja writes "0001-01-01T00:00:00Z" for "no date".
-    return saneDate(new Date(v));
+    if (/(Z|[+-]\d{2}:?\d{2})$/i.test(v)) return saneDate(new Date(v));
+    // Without an offset it is the user's own clock, not the server's.
+    const local = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?$/.exec(v);
+    if (!local) return null;
+    const [year, month, day, hour, minute, second] = local.slice(1).map((p) => Number(p ?? 0));
+    if (hour > 23 || minute > 59 || second > 59 || !noon(year, month, day, timeZone)) return null;
+    return fromZoned({ year, month, day, hour, minute, second, ms: 0 }, timeZone);
   }
   return null;
 }

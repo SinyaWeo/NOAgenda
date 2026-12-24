@@ -1,26 +1,23 @@
+import { addDaysKey, dayBounds, dayKeyOf } from '#lib/calendar.js';
 import type { FilterCriteria } from '#lib/types.js';
 import { t } from '#lib/i18n/translate.js';
 import type { MessageKey } from '#lib/i18n/messages/index.js';
 
-/** Midnight (local time) at the start of the day that contains `d`. */
-function startOfDay(d: Date): Date {
-	return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-}
-
-/** Last millisecond of the local day that is `days` days after the day of `d`. */
-function endOfDayPlus(d: Date, days: number): Date {
-	const s = startOfDay(d);
-	return new Date(s.getFullYear(), s.getMonth(), s.getDate() + days, 23, 59, 59, 999);
-}
+/** How many days after today each due preset reaches. */
+const DAYS_AHEAD: Partial<Record<string, number>> = { today: 0, week: 7, month: 30 };
 
 /**
  * Map saved-filter criteria to GET /tasks query parameters.
  *
  * `due: 'none'` (tasks WITHOUT a due date) has no server parameter, so nothing is added for it
  * here: callers must request the list and keep only the tasks with `!dueDate` themselves
- * (see `needsClientDueFilter`). Sorting and paging are the caller's business.
+ * (see `needsClientDueFilter`). Days are those of `timeZone` (`userTimeZone()`), whatever zone the browser is in. Sorting and paging are the caller's business.
  */
-export function criteriaToQuery(criteria: FilterCriteria, now: Date = new Date()): URLSearchParams {
+export function criteriaToQuery(
+	criteria: FilterCriteria,
+	timeZone: string,
+	now: Date = new Date()
+): URLSearchParams {
 	const q = new URLSearchParams();
 	if (criteria.status) q.set('status', criteria.status);
 	if (criteria.priority !== undefined && criteria.priority !== null)
@@ -29,26 +26,16 @@ export function criteriaToQuery(criteria: FilterCriteria, now: Date = new Date()
 		q.set('projectId', String(criteria.projectId));
 	if (criteria.search && criteria.search.trim()) q.set('search', criteria.search.trim());
 	if (criteria.hideDone) q.set('excludeDone', 'true');
-	switch (criteria.due) {
-		case 'overdue':
-			// The API applies the day rule: a whole-day task is overdue only once its day has ended.
-			q.set('overdue', 'true');
-			q.set('excludeDone', 'true');
-			break;
-		case 'today':
-			q.set('dueAfter', startOfDay(now).toISOString());
-			q.set('dueBefore', endOfDayPlus(now, 0).toISOString());
-			break;
-		case 'week':
-			q.set('dueAfter', startOfDay(now).toISOString());
-			q.set('dueBefore', endOfDayPlus(now, 7).toISOString());
-			break;
-		case 'month':
-			q.set('dueAfter', startOfDay(now).toISOString());
-			q.set('dueBefore', endOfDayPlus(now, 30).toISOString());
-			break;
-		default:
-			break; // 'none' is filtered client-side; undefined means no due restriction
+	if (criteria.due === 'overdue') {
+		// The API applies the day rule: a whole-day task is overdue only once its day has ended.
+		q.set('overdue', 'true');
+		q.set('excludeDone', 'true');
+	}
+	const ahead = criteria.due ? DAYS_AHEAD[criteria.due] : undefined;
+	if (ahead !== undefined) {
+		const today = dayKeyOf(now, timeZone);
+		q.set('dueAfter', dayBounds(today, timeZone).start.toISOString());
+		q.set('dueBefore', dayBounds(addDaysKey(today, ahead), timeZone).end.toISOString());
 	}
 	return q;
 }

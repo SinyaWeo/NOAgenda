@@ -223,7 +223,7 @@ export class TaskController {
   async update(@Param('id') id: number, @Body() body: TaskUpdateDto, @Request() req: AuthRequest): Promise<Node> {
     const existing = await this.requireTask(id);
     await this.access.assertWrite(req.user.userId, existing.id);
-    const { inbox, ...fields } = body;
+    const { inbox, cycleDue, ...fields } = body;
     // The Inbox is the creator's own list: nobody else sorts a task in or out of it.
     if (inbox !== undefined) {
       if (existing.createdBy !== req.user.userId) throw new ForbiddenException('Only the creator can sort this task');
@@ -240,7 +240,12 @@ export class TaskController {
       );
     }
     const task = Object.keys(safeBody).length
-      ? await this.taskService.update(id, safeBody, req.user.userId)
+      ? await this.taskService.update(
+          id,
+          safeBody,
+          req.user.userId,
+          cycleDue === undefined ? undefined : cycleDue === null ? null : new Date(cycleDue),
+        )
       : await this.taskService.findById(existing.id);
     if (!task) throw new NotFoundException();
     const [withProject] = await this.taskService.withProject([task], req.user.userId);

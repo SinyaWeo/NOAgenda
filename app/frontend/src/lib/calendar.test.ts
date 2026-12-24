@@ -10,6 +10,7 @@ import {
 	moveToDay,
 	noonOn,
 	rescheduled,
+	timeOn,
 	weekRow,
 	sortDay
 } from './calendar';
@@ -116,5 +117,17 @@ describe('sortDay', () => {
 				(i) => i.at
 			).map((i) => i.id)
 		).toEqual(['x', 'y', 'a', 'b']);
+	});
+});
+
+describe('clock changes (the same rule as the backend)', () => {
+	it('a skipped time lands just after the gap, a repeated one is its first occurrence', () => {
+		expect(timeOn('2027-03-14', 2, 30, 'America/New_York').toISOString()).toBe('2027-03-14T07:30:00.000Z');
+		expect(timeOn('2027-03-28', 2, 30, 'Europe/Prague').toISOString()).toBe('2027-03-28T01:30:00.000Z');
+		expect(timeOn('2027-10-31', 2, 30, 'Europe/Prague').toISOString()).toBe('2027-10-31T00:30:00.000Z');
+	});
+	it('a day whose midnight is skipped starts on that day', () => {
+		const { start } = dayBounds('2027-09-05', 'America/Santiago');
+		expect(dayKeyOf(start, 'America/Santiago')).toBe('2027-09-05');
 	});
 });

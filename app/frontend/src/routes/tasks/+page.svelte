@@ -4,7 +4,7 @@
 	import { onMount } from 'svelte';
 	import { apiGetAuth, apiPostAuth, MAX_PAGE_SIZE } from '#lib/api.js';
 	import { apiWriteQueued, isQueued } from '#lib/outbox.svelte.js';
-	import { getCurrentUser } from '#lib/auth.svelte.js';
+	import { getCurrentUser, userTimeZone } from '#lib/auth.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { cleanCriteria, criteriaToQuery, describeCriteria, needsClientDueFilter } from '#lib/filters.js';
 	import { loadProjectNames } from '#lib/project-names.js';
@@ -12,7 +12,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { showToast } from '#lib/toast.svelte.js';
-	import { announceRecurrence } from '#lib/recurrence.js';
+	import { announceRecurrence, statusFields } from '#lib/recurrence.js';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import type { FilterCriteria, NodeStatus, Project, SavedFilter, Task } from '#lib/types.js';
 	import type { KanbanColumn, ProjectOption, TaskViewMode } from '#lib/types-views.js';
@@ -128,7 +128,7 @@
 		loading = true;
 		error = '';
 		try {
-			const q = criteriaToQuery(criteria);
+			const q = criteriaToQuery(criteria, userTimeZone());
 			if (showArchived) q.set('includeArchived', 'true');
 			q.set('sort', sort);
 			q.set('order', order);
@@ -325,8 +325,9 @@
 
 	async function updateTaskStatus(taskId: number, status: NodeStatus | null) {
 		try {
-			const before = tasks.find((t) => t.id === taskId)?.status;
-			const updated = await apiWriteQueued<Task>('PUT', `/tasks/${taskId}`, { status });
+			const old = tasks.find((t) => t.id === taskId);
+			const before = old?.status;
+			const updated = await apiWriteQueued<Task>('PUT', `/tasks/${taskId}`, statusFields(old, status));
 			if (isQueued(updated)) {
 				tasks = tasks.map((t) => (t.id === taskId ? { ...t, status } : t));
 				return;

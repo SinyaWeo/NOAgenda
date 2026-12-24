@@ -29,6 +29,8 @@ export interface RepeatForm {
 	until: string;
 	/** Occurrences left, this one included, for end = 'count'. */
 	count: number;
+	/** The rule ends by date as well as by count (possible through the API): kept while `end` stays 'count'. */
+	alsoUntil: boolean;
 	/** Whether each new cycle unticks the done subtasks. */
 	resetSubtasks: boolean;
 }
@@ -46,6 +48,7 @@ export const emptyRepeat = (): RepeatForm => ({
 	end: 'never',
 	until: '',
 	count: 5,
+	alsoUntil: false,
 	resetSubtasks: true
 });
 
@@ -73,6 +76,7 @@ export function formFromTask(task: RepeatFields, timeZone: string): RepeatForm {
 		end,
 		until: isoToDateInput(task.repeatUntil, timeZone),
 		count: task.repeatCount ?? 5,
+		alsoUntil: !!task.repeatCount && !!task.repeatUntil,
 		resetSubtasks: task.repeatResetSubtasks !== false
 	};
 }
@@ -99,7 +103,10 @@ export function repeatPayload(form: RepeatForm, timeZone: string) {
 			form.kind === 'weekly' && form.weekdays.length
 				? parseWeekdays(form.weekdays.join(',')).join(',')
 				: null,
-		repeatUntil: form.end === 'until' ? dateInputToIso(form.until, timeZone) : null,
+		repeatUntil:
+			form.end === 'until' || (form.end === 'count' && form.alsoUntil)
+				? dateInputToIso(form.until, timeZone)
+				: null,
 		repeatCount: form.end === 'count' ? Math.max(1, Math.floor(Number(form.count) || 1)) : null,
 		repeatResetSubtasks: form.resetSubtasks
 	};
@@ -149,7 +156,7 @@ export function describeRepeat(task: RepeatFields): string {
 			text = t('tasks.repeat.summary.daily', { count });
 	}
 	if (form.end === 'count') text += ` · ${t('tasks.repeat.summary.left', { count: form.count })}`;
-	else if (form.end === 'until' && task.repeatUntil) {
+	if ((form.end === 'until' || form.alsoUntil) && task.repeatUntil) {
 		text += ` · ${t('tasks.repeat.summary.until', { date: fmt.date(task.repeatUntil) })}`;
 	}
 	return text;

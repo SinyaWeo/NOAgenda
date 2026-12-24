@@ -60,17 +60,29 @@ export function weekdayOfKey(key: DayKey): number {
 
 type Wall = { year: number; month: number; day: number; hour: number; minute: number; second: number };
 
+const clocks = new Map<string, Intl.DateTimeFormat>();
+
+/** Building a formatter is slow, and a list reads the clock many times. */
+function clockOf(timeZone: string): Intl.DateTimeFormat {
+	let clock = clocks.get(timeZone);
+	if (!clock) {
+		clock = new Intl.DateTimeFormat('en-US', {
+			timeZone,
+			hourCycle: 'h23',
+			year: 'numeric',
+			month: 'numeric',
+			day: 'numeric',
+			hour: 'numeric',
+			minute: 'numeric',
+			second: 'numeric'
+		});
+		clocks.set(timeZone, clock);
+	}
+	return clock;
+}
+
 function wallClock(ms: number, timeZone: string): Wall {
-	const parts = new Intl.DateTimeFormat('en-US', {
-		timeZone,
-		hourCycle: 'h23',
-		year: 'numeric',
-		month: 'numeric',
-		day: 'numeric',
-		hour: 'numeric',
-		minute: 'numeric',
-		second: 'numeric'
-	}).formatToParts(new Date(ms));
+	const parts = clockOf(timeZone).formatToParts(new Date(ms));
 	const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
 	return {
 		year: get('year'),
@@ -94,13 +106,16 @@ function offsetAt(ms: number, timeZone: string): number {
 	return Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute, w.second) - Math.floor(ms / 1000) * 1000;
 }
 
-/** The instant at which the wall clock in `timeZone` reads this date and time. */
+/**
+ * The instant at which the wall clock in `timeZone` reads this date and time, by the same rule as the backend's
+ * `fromZoned`: a time skipped by a clock change lands just after the gap, a repeated one is its first occurrence.
+ */
 function instantAt(w: Wall, timeZone: string): Date {
-	const guess = Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute, w.second);
-	let result = guess - offsetAt(guess, timeZone);
-	const again = guess - offsetAt(result, timeZone);
-	if (again !== result) result = again; // the guess straddled a clock change
-	return new Date(result);
+	const wall = Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute, w.second);
+	const day = 86_400_000;
+	const offsets = new Set([wall - day, wall, wall + day].map((ms) => offsetAt(ms, timeZone)));
+	const hits = [...offsets].map((o) => wall - o).filter((ms) => ms + offsetAt(ms, timeZone) === wall);
+	return new Date(hits.length ? Math.min(...hits) : wall - Math.min(...offsets));
 }
 
 /** Noon of a calendar day in `timeZone`: the instant a date-only value is stored as. */

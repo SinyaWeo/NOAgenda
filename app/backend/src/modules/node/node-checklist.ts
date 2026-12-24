@@ -57,8 +57,13 @@ export async function checklistCounts(m: EntityManager, nodeIds: number[]): Prom
   return out;
 }
 
-/** A new cycle unticks every item of these tasks. */
-export async function untickChecklists(m: EntityManager, nodeIds: number[]): Promise<void> {
-  if (!nodeIds.length) return;
-  await m.getRepository(ChecklistItem).update({ nodeId: In(nodeIds), done: true }, { done: false, doneAt: null });
+/** A new cycle unticks every item of these tasks. Returns the ids of the items that were ticked, by task. */
+export async function untickChecklists(m: EntityManager, nodeIds: number[]): Promise<Map<number, number[]>> {
+  const out = new Map<number, number[]>();
+  if (!nodeIds.length) return out;
+  const repo = m.getRepository(ChecklistItem);
+  const ticked = await repo.find({ where: { nodeId: In(nodeIds), done: true }, select: { id: true, nodeId: true } });
+  for (const { id, nodeId } of ticked) out.set(nodeId, [...(out.get(nodeId) ?? []), id]);
+  if (ticked.length) await repo.update({ id: In(ticked.map((r) => r.id)) }, { done: false, doneAt: null });
+  return out;
 }

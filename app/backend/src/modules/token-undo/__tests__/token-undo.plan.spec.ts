@@ -33,6 +33,20 @@ describe('planUndo', () => {
     expect(p.ops).toEqual([{ method: 'PUT', path: '/tasks/10', body: { title: 'Old', description: long } }]);
   });
 
+  it('a completed cycle: dates back first, then the completion with what it opened again', () => {
+    const cycle = { completionId: 44, repeatZone: 'Europe/Prague', subtasks: [8], items: [31] };
+    const e = row({ changes: { repeatCount: { from: 5, to: 4 } }, undoData: { cycle } });
+    const [p] = planUndo([e], [], new Map([[10, live({ repeatCount: 4 })]]), new Map());
+    expect(p.ops).toEqual([
+      { method: 'PUT', path: '/tasks/10', body: { repeatCount: 5 } },
+      {
+        method: 'POST',
+        path: '/tasks/10/completions/44/undo',
+        body: { repeatZone: 'Europe/Prague', subtasks: [8], items: [31] },
+      },
+    ]);
+  });
+
   it('leaves a field someone changed since, by a later entry or a different value now', () => {
     const e = row({ changes: { title: { from: 'Old', to: 'New' } } });
     const other = row({ apiTokenId: null, changes: { title: { from: 'New', to: 'Mine' } } });

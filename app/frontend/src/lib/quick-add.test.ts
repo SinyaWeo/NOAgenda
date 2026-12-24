@@ -155,6 +155,38 @@ describe('parseQuickAdd', () => {
 		expect(parse('Úterky každé úterý').repeat?.repeatWeekdays).toBe('2');
 	});
 
+	it('takes words that every JavaScript object knows as plain words', () => {
+		for (const line of [
+			'Fix constructor bug',
+			'next constructor',
+			'in constructor',
+			'every constructor',
+			'__proto__'
+		])
+			expect(parseQuickAdd(line, ctx)).toMatchObject({ title: line, dueDate: null, repeat: null });
+	});
+
+	it('a time already past today moves on, unless today was asked for', () => {
+		// It is Wednesday 10:00.
+		const due = (line: string) => parseQuickAdd(line, ctx).dueDate;
+		expect(due('every day 8:00 pills')).toBe('2026-11-26T07:00:00.000Z');
+		expect(due('every day 11:00 pills')).toBe('2026-11-25T10:00:00.000Z');
+		expect(due('every wednesday 8:00 standup')).toBe('2026-12-02T07:00:00.000Z');
+		expect(due('8:00 wednesday standup')).toBe('2026-12-02T07:00:00.000Z');
+		expect(due('every week 8:00 report')).toBe('2026-11-26T07:00:00.000Z');
+		expect(due('today 8:00 call')).toBe('2026-11-25T07:00:00.000Z');
+		expect(due('2026-11-25 8:00 call')).toBe('2026-11-25T07:00:00.000Z');
+	});
+
+	it('týdně is weekly, 3 týdne is three weeks', () => {
+		const weekly = { repeatMode: 'weekly', repeatAfter: 1, repeatWeekdays: null };
+		expect(parseQuickAdd('úklid týdně', ctx)).toMatchObject({ title: 'úklid', repeat: weekly });
+		expect(parseQuickAdd('uklid tydne', ctx)).toMatchObject({ title: 'uklid', repeat: weekly });
+		expect(parseQuickAdd('dovolená 3 týdne', ctx)).toMatchObject({ title: 'dovolená 3 týdne', repeat: null });
+		expect(parseQuickAdd('dovolena 3 tydne', ctx)).toMatchObject({ title: 'dovolena 3 tydne', repeat: null });
+		expect(parseQuickAdd('každé 3 týdne úklid', ctx).repeat).toMatchObject({ repeatAfter: 3 });
+	});
+
 	it('matches labels and projects case-insensitively, quoted for spaces', () => {
 		const r = parse('Write #"deep work" +"garden shed"');
 		expect(r.labelIds).toEqual([8]);

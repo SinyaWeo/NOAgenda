@@ -41,7 +41,12 @@ function build(stored: Node[]) {
       query: jest.fn(async () => []),
       createQueryBuilder: jest.fn(chain),
       transaction: jest.fn(async (fn: (m: object) => unknown) =>
-        fn({ query: jest.fn(async () => []), getRepository: () => repo, createQueryBuilder: chain }),
+        // The same `query` as outside, also when a test replaces it.
+        fn({
+          query: (...a: unknown[]) => repo.manager.query(...a),
+          getRepository: () => repo,
+          createQueryBuilder: chain,
+        }),
       ),
     },
   };
@@ -167,7 +172,10 @@ describe('NodeService announces changes', () => {
     it('refuses a start after the due date, a task listed twice, or a missing task, before writing', async () => {
       const { svc, repo } = build(two());
       await expect(
-        svc.reschedule([{ id: 5, startDate: d('2026-12-09T11:00:00Z'), dueDate: d('2026-12-03T11:00:00Z') }]),
+        svc.reschedule([
+          { id: 5, startDate: d('2026-12-09T11:00:00Z'), dueDate: d('2026-12-03T11:00:00Z') },
+          { id: 6, startDate: null, dueDate: d('2026-12-03T11:00:00Z') },
+        ]),
       ).rejects.toThrow(/start after/);
       await expect(
         svc.reschedule([
@@ -195,6 +203,7 @@ describe('NodeService announces changes', () => {
       task({
         status: NodeStatus.OPEN,
         dueDate: new Date('2030-01-10T09:00:00Z'),
+        dueHasTime: true,
         repeatMode: RepeatMode.DEFAULT,
         repeatAfter: 7,
         ...over,
@@ -202,17 +211,19 @@ describe('NodeService announces changes', () => {
 
     it('completing one reopens it with the next due date, and moves its reminders', async () => {
       const { svc, repo, events } = build([repeating()]);
-      repo.manager.query = jest.fn(async () => []);
+      repo.manager.query = jest.fn(async (sql: string) =>
+        sql.includes('daysBefore IS NULL') ? [{ id: 70, reminderDate: new Date('2030-01-09T08:00:00Z') }] : [],
+      );
       await svc.update(5, { status: NodeStatus.DONE });
       expect(repo.update).toHaveBeenCalledWith(
         5,
         expect.objectContaining({ status: NodeStatus.OPEN, percentDone: 0, dueDate: new Date('2030-01-17T09:00:00Z') }),
       );
-      expect(repo.update.mock.calls[0][1]).not.toHaveProperty('shiftMs');
+      expect(repo.update.mock.calls[0][1]).not.toHaveProperty('shiftDays');
       const [sql, params] = sqlCalls(repo.manager.query, 'UPDATE task_reminders')[0];
       expect(sql).toContain('UPDATE task_reminders');
-      expect(params[0]).toBe(7 * 24 * 3600);
-      expect(params.slice(-1)).toEqual([5]);
+      expect(params[0]).toEqual(new Date('2030-01-16T08:00:00Z'));
+      expect(params.slice(-1)).toEqual([70]);
       expect(events.emit).toHaveBeenCalledWith(expect.objectContaining({ name: 'task.updated' }));
     });
 
@@ -237,7 +248,7 @@ describe('NodeService announces changes', () => {
       expect(sqlCalls(repo.manager.query, 'UPDATE task_reminders')).toHaveLength(0);
     });
 
-    it('works out the next date in the time zone of whoever completes it', async () => {
+    it('a series without a zone is counted in that of whoever completes it, which is then kept', async () => {
       // Due 09:00 in Prague on the Saturday before the clocks go forward (2030-03-31): a week later it is
       // still 09:00 in Prague, which is one hour earlier in UTC.
       const { svc, repo } = build([repeating({ dueDate: new Date('2030-03-30T08:00:00Z') })]);
@@ -247,7 +258,11 @@ describe('NodeService announces changes', () => {
       await svc.update(5, { status: NodeStatus.DONE }, 9);
       expect(repo.update).toHaveBeenCalledWith(
         5,
-        expect.objectContaining({ dueDate: new Date('2030-04-06T07:00:00Z') }),
+        expect.objectContaining({
+          dueDate: new Date('2030-04-06T07:00:00Z'),
+          repeatZone: 'Europe/Prague',
+          repeatAnchor: '2030-03-30T09:00',
+        }),
       );
     });
 
@@ -259,6 +274,72 @@ describe('NodeService announces changes', () => {
       expect(params[0]).toBe(5);
       expect(params[2]).toBe(9);
       expect(params[3]).toEqual(new Date('2030-01-10T09:00:00Z'));
+    });
+
+    describe('the same cycle completed twice', () => {
+      const next = new Date('2030-01-17T09:00:00Z');
+      const due = new Date('2030-01-10T09:00:00Z');
+      /** The history holds the first completion, for the date in `due`. */
+      const withHistory = (repo: RepoMock) =>
+        (repo.manager.query = jest.fn(async (sql: string) =>
+          sql.includes('FROM task_completions') ? [{ id: 1 }] : [],
+        ));
+
+      it('at the same moment: the second finds the task moved on once it has the lock', async () => {
+        const { svc, repo, events } = build([repeating()]);
+        withHistory(repo);
+        // Read first with the old date, then under the lock with the next one.
+        repo.findOne.mockImplementation(async (o: { lock?: object }) => repeating(o.lock ? { dueDate: next } : {}));
+        await svc.update(5, { status: NodeStatus.DONE });
+        expect(repo.findOne).toHaveBeenCalledWith(expect.objectContaining({ lock: { mode: 'pessimistic_write' } }));
+        expect(repo.update).not.toHaveBeenCalled();
+        expect(events.emit).not.toHaveBeenCalled();
+      });
+
+      it('sent again later: `cycleDue` says which cycle was meant; other fields of the change are still saved', async () => {
+        const { svc, repo } = build([repeating({ dueDate: next })]);
+        withHistory(repo);
+        await svc.update(5, { status: NodeStatus.DONE }, 9, due);
+        expect(repo.update).not.toHaveBeenCalled();
+        await svc.update(5, { status: NodeStatus.DONE, priority: 2 }, 9, due);
+        expect(repo.update.mock.calls).toEqual([[5, { priority: 2 }]]);
+      });
+
+      it('a cycle whose date was only moved since is completed', async () => {
+        const { svc, repo } = build([repeating({ dueDate: next })]);
+        await svc.update(5, { status: NodeStatus.DONE }, 9, due);
+        expect(repo.update).toHaveBeenCalledWith(5, expect.objectContaining({ status: NodeStatus.OPEN }));
+      });
+
+      it('in bulk', async () => {
+        const { svc, repo, events } = build([repeating()]);
+        withHistory(repo);
+        repo.find.mockImplementation(async (o: { lock?: object }) => [repeating(o.lock ? { dueDate: next } : {})]);
+        await svc.updateMany([5], { status: NodeStatus.DONE });
+        const written = repo.update.mock.calls.filter(([, change]) => 'status' in change || 'dueDate' in change);
+        expect(written).toEqual([]);
+        expect(events.emit).not.toHaveBeenCalled();
+      });
+    });
+
+    it('announces what really happened, one by one and in bulk, with what undoing it takes', async () => {
+      const query = async (sql: string) =>
+        sql.includes('INSERT INTO task_completions')
+          ? { insertId: 44 }
+          : sql.includes('WITH RECURSIVE tree')
+            ? [{ id: 8 }]
+            : [];
+      for (const bulk of [false, true]) {
+        const { svc, repo, events } = build([repeating({ repeatCount: 3, repeatZone: 'UTC' })]);
+        repo.manager.query = jest.fn(query);
+        if (bulk) await svc.updateMany([5], { status: NodeStatus.DONE });
+        else await svc.update(5, { status: NodeStatus.DONE });
+        const e = events.emit.mock.calls[0][0];
+        expect(Object.keys(e.changes)).toEqual(expect.arrayContaining(['dueDate', 'repeatCount']));
+        expect(e.changes).not.toHaveProperty('status');
+        expect(e.changes).not.toHaveProperty('repeatAnchor');
+        expect(e.undo).toEqual({ cycle: { completionId: 44, repeatZone: 'UTC', subtasks: [8], items: [] } });
+      }
     });
 
     it('a new cycle reopens done subtasks', async () => {
@@ -320,7 +401,7 @@ describe('NodeService announces changes', () => {
         5,
         expect.objectContaining({ status: NodeStatus.OPEN, dueDate: new Date('2030-01-17T09:00:00Z') }),
       );
-      expect(sqlCalls(query, 'UPDATE task_reminders')).toHaveLength(1);
+      expect(sqlCalls(query, 'daysBefore IS NULL')).toHaveLength(1);
       expect(sqlCalls(query, 'INSERT INTO task_completions')).toHaveLength(1); // only the repeating one
     });
 

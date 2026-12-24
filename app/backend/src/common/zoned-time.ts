@@ -119,6 +119,25 @@ export function dayDiff(a: Pick<Zoned, 'year' | 'month' | 'day'>, b: Pick<Zoned,
   return Math.round((Date.UTC(b.year, b.month - 1, b.day) - Date.UTC(a.year, a.month - 1, a.day)) / 86_400_000);
 }
 
+/** The same wall-clock time in `timeZone`, `days` calendar days later (or earlier). */
+export function shiftByDays(date: Date, days: number, timeZone: string): Date {
+  return fromZoned(addDaysZoned(toZoned(date, timeZone), days), timeZone);
+}
+
+/**
+ * Would a task start after it is due? By calendar day in `timeZone`; on the same day only when both have a time
+ * (a whole day is stored as its noon, which is not a time to compare with).
+ */
+export function startsAfterDue(
+  start: { date: Date; hasTime: boolean },
+  due: { date: Date; hasTime: boolean },
+  timeZone: string,
+): boolean {
+  const days = dayDiff(toZoned(due.date, timeZone), toZoned(start.date, timeZone));
+  if (days !== 0) return days > 0;
+  return start.hasTime && due.hasTime && start.date.getTime() > due.date.getTime();
+}
+
 /** `days` calendar days before the day `date` falls on in `timeZone`, at `time` ("HH:MM") there. */
 export function daysBeforeAt(date: Date, days: number, time: string, timeZone: string): Date {
   const [hour, minute] = time.split(':').map(Number);

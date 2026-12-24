@@ -10,7 +10,7 @@ import { MailService } from '../mail/mail.service';
 import { mfaMissingSql } from '../mfa/mfa-policy';
 import { randomToken, sha256 } from '../../common/tokens';
 import { sqlRunner } from '../../common/sql';
-import { safeTimeZone, toZoned } from '../../common/zoned-time';
+import { safeTimeZone, fromZoned, toZoned } from '../../common/zoned-time';
 import { buildCalendar, type IcalDay, type IcalEvent } from '../../common/ical';
 
 /** Prefix of the raw token in a feed URL (tells it apart from API tokens). */
@@ -172,7 +172,13 @@ export class CalendarFeedService {
     });
 
     const byId = new Map(tasks.map((t) => [t.id, t]));
-    const cycles = await this.tasks.occurrences(owner.userId, now, new Date(now.getTime() + OCCURRENCE_DAYS * DAY_MS));
+    // From the start of today: a whole-day cycle is due all day, not only until its noon.
+    const today = fromZoned({ ...toZoned(now, timeZone), hour: 0, minute: 0, second: 0, ms: 0 }, timeZone);
+    const cycles = await this.tasks.occurrences(
+      owner.userId,
+      today,
+      new Date(now.getTime() + OCCURRENCE_DAYS * DAY_MS),
+    );
     for (const o of cycles) {
       if (out.length >= MAX_EVENTS) break;
       if (scope && !scope.has(o.taskId)) continue;

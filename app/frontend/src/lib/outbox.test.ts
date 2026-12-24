@@ -14,6 +14,9 @@ describe('isQueueable', () => {
 		expect(isQueueable('PATCH', '/tasks/12/checklist/7', { done: false })).toBe(true);
 	});
 
+	it('a tick may name the cycle it completes', () => {
+		expect(isQueueable('PUT', '/tasks/3', { status: 'done', cycleDue: null })).toBe(true);
+	});
 	it('refuses other fields, paths and methods', () => {
 		expect(isQueueable('PUT', '/tasks/12', { status: 'done', title: 'x' })).toBe(false);
 		expect(isQueueable('PUT', '/tasks/12', {})).toBe(false);

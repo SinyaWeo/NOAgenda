@@ -63,6 +63,18 @@ describe('task/project DTOs', () => {
   });
 
   it.each([
+    ['due date', { dueDate: '1000-01-05T12:00:00.000Z' }],
+    ['start date', { startDate: '0202-01-05T12:00:00.000Z' }],
+    ['end of a series', { repeatUntil: '9999-01-05T12:00:00.000Z' }],
+  ])('rejects a year nobody means in a %s', (_name, value) => rejects(value, body(TaskUpdateDto)));
+
+  it('a tick may name the cycle it completes, one without a due date too', async () => {
+    for (const cycleDue of [null, '2030-01-01T11:00:00.000Z']) {
+      await expect(pipe.transform({ status: 'done', cycleDue }, body(TaskUpdateDto))).resolves.toBeDefined();
+    }
+  });
+
+  it.each([
     ['weekday 0', { repeatWeekdays: '0,1' }],
     ['weekday 8', { repeatWeekdays: '8' }],
     ['weekdays with spaces', { repeatWeekdays: '1, 3' }],

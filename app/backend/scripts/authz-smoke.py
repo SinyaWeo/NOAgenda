@@ -144,8 +144,8 @@ s, _ = call('PUT', f'/filters/{fid}', {'userId': aid, 'name': 'moved'}, Bt)
 s, chk = call('GET', f'/filters/{fid}', None, Bt); check('filter userId reassignment blocked', s, 200)
 
 # --- 3b. future cycles of repeating tasks (calendar) follow the same visibility
-s, rt = call('POST', '/tasks', {'title': 'weekly secret', 'projectId': pid, 'dueDate': '2026-01-05T09:00:00.000Z', 'repeatAfter': 7}, A); check('alice creates repeating task', s, 201)
-OCC = '/tasks/occurrences?from=2026-01-01T00:00:00.000Z&to=2026-02-01T00:00:00.000Z'
+s, rt = call('POST', '/tasks', {'title': 'weekly secret', 'projectId': pid, 'dueDate': '2035-01-01T09:00:00.000Z', 'repeatAfter': 7}, A); check('alice creates repeating task', s, 201)
+OCC = '/tasks/occurrences?from=2035-01-01T00:00:00.000Z&to=2035-01-25T00:00:00.000Z'
 s, mine = call('GET', OCC, None, A); check('alice sees future cycles', (s, len([o for o in mine if o['taskId'] == rt['id']])), (200, 3))
 s, theirs = call('GET', OCC, None, Bt); check('bob sees no cycles of alice\'s project', (s, [o for o in theirs if o['taskId'] == rt['id']]), (200, []))
 s, _ = call('GET', '/tasks/occurrences?from=2026-01-01T00:00:00.000Z&to=2027-01-01T00:00:00.000Z', None, A); check('occurrence range is capped', s, 400)

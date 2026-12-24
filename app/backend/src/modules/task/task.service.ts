@@ -12,6 +12,10 @@ import type { ChecklistCount } from '../node/node-checklist';
 // Re-export the shape consumers expect
 export type Task = Node;
 
+/** Most future cycles returned for one task, and for all of them together. */
+const MAX_PER_TASK = 400;
+const MAX_OCCURRENCES = 10_000;
+
 export interface TaskFilter {
   userId?: number;
   projectId?: number;
@@ -126,19 +130,27 @@ export class TaskService {
     const timeZone = await this.nodeService.userTimeZone(userId);
     const projects = await this.nodeService.projectIdsOf(tasks.map((t) => t.id));
     const deadlines = await this.nodeService.projectDeadlines([...new Set(projects.values())], timeZone);
-    return tasks.flatMap((t) =>
+    const out: TaskOccurrence[] = [];
+    for (const t of tasks) {
+      const room = Math.min(MAX_PER_TASK, MAX_OCCURRENCES - out.length);
+      if (room <= 0) break;
+      const projectId = projects.get(t.id) ?? null;
       // A series ends at its project's deadline (the same rule as completing the task).
-      occurrencesBetween(t, from, to, timeZone, 400, deadlines.get(projects.get(t.id) ?? -1) ?? null).map((o) => ({
-        taskId: t.id,
-        title: t.title ?? null,
-        dueDate: o.dueDate,
-        dueHasTime: !!t.dueHasTime,
-        startDate: o.startDate ?? null,
-        status: t.status ?? null,
-        priority: t.priority ?? null,
-        projectId: projects.get(t.id) ?? null,
-      })),
-    );
+      const deadline = deadlines.get(projectId ?? -1) ?? null;
+      for (const o of occurrencesBetween(t, from, to, timeZone, room, deadline)) {
+        out.push({
+          taskId: t.id,
+          title: t.title ?? null,
+          dueDate: o.dueDate,
+          dueHasTime: !!t.dueHasTime,
+          startDate: o.startDate ?? null,
+          status: t.status ?? null,
+          priority: t.priority ?? null,
+          projectId,
+        });
+      }
+    }
+    return out;
   }
 
   async findById(id: number): Promise<Node | null> {
@@ -153,8 +165,9 @@ export class TaskService {
     return this.nodeService.setInbox(id, inbox);
   }
 
-  async update(id: number, data: Partial<Node>, actorId?: number): Promise<Node | null> {
-    return this.nodeService.update(id, this.normalizeTaskPayload(data), actorId);
+  /** `cycleDue`: see NodeService.update. */
+  async update(id: number, data: Partial<Node>, actorId?: number, cycleDue?: Date | null): Promise<Node | null> {
+    return this.nodeService.update(id, this.normalizeTaskPayload(data), actorId, cycleDue);
   }
 
   /** See NodeService.reschedule; the result carries each task's project like the list does. */

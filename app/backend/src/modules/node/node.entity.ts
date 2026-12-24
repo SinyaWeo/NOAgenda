@@ -99,6 +99,20 @@ export class Node extends BaseEntity {
   @Column({ nullable: true, type: 'int' })
   repeatCount?: number | null;
 
+  /**
+   * The time zone the series is counted in: that of whoever set the date or made the task repeat, not of whoever
+   * completes it. Null: not known yet (the completing user's is used, and stored). Kept by `seriesFields`.
+   */
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  repeatZone?: string | null;
+
+  /**
+   * The wall clock the series started from ("2027-01-31T09:00"), written when a cycle is completed: February's 28th
+   * alone does not say that the task belongs to the 31st. See `anchorOf` in node-recurrence.ts.
+   */
+  @Column({ type: 'varchar', length: 16, nullable: true })
+  repeatAnchor?: string | null;
+
   /** Whether a new cycle unticks the done subtasks (at any depth). Off for subtasks that are one-off steps. */
   @Column({ default: true })
   repeatResetSubtasks!: boolean;
