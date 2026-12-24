@@ -26,7 +26,8 @@ import { UserService } from '../user/user.service';
 import type { UserSummary } from '../../common/public-user';
 import { assertPublicHttpUrl } from '../../common/url-guard';
 
-/** A project webhook as Managers see it: who set it up, and whether it stopped because they no longer manage the project. */
+/** A project webhook as Managers see it: who set it up, and whether it stopped because they no longer manage the project or
+ * their account is locked. */
 export type ProjectWebhookView = MaskedWebhook & { author: UserSummary | null; stopped: boolean };
 
 /** The signing secret is write-only: responses say whether one is set, never what it is. */
@@ -66,11 +67,12 @@ export class WebhookController {
 
   private async ofProject(hooks: Webhook[]): Promise<ProjectWebhookView[]> {
     const authors = await this.users.summaries(hooks.flatMap((h) => (h.createdBy != null ? [h.createdBy] : [])));
+    const reachable = await this.users.reachable(hooks.flatMap((h) => (h.createdBy != null ? [h.createdBy] : [])));
     return Promise.all(
       hooks.map(async (h) => ({
         ...maskSecret(h),
         author: (h.createdBy != null && authors.get(h.createdBy)) || null,
-        stopped: !(await this.dispatcher.stillManaged(h)),
+        stopped: (h.createdBy != null && !reachable.has(h.createdBy)) || !(await this.dispatcher.stillManaged(h)),
       })),
     );
   }
@@ -120,7 +122,7 @@ export class WebhookController {
     // Whoever saves a project webhook answers for it from now on (`Webhook.createdBy`).
     const updated = await this.webhookService.update(id, {
       ...body,
-      ...(body.active ? { failureCount: 0, suspendedAt: null } : {}),
+      ...(body.active ? { failureCount: 0, failingSince: null, droppedAt: null, suspendedAt: null } : {}),
       ...(webhook.projectId != null ? { createdBy: req.user.userId } : {}),
     });
     return updated ? maskSecret(updated) : null;

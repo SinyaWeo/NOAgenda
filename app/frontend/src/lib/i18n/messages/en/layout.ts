@@ -87,6 +87,8 @@ export const messages = {
 		'{actor} transferred your project "{title}" to another user; you stay its Manager',
 	'layout.notifications.task_reminder': 'Reminder: "{title}"',
 	'layout.notifications.token_paused': 'Your API token "{title}" reached its limit of changes and was paused',
+	'layout.notifications.webhook_disabled':
+		'Your webhook to {title} could not deliver for a day and was switched off',
 	'layout.notifications.approval_requested': 'Your API token "{title}" asks for your approval',
 
 	// User menu

@@ -3,7 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository, QueryFailedError } from 'typeorm';
 import { User } from './user.entity';
 import { UserRole } from './user-role.enum';
-import { sqlRunner } from '../../common/sql';
+import { marks, sqlRunner } from '../../common/sql';
+import { mfaMissingSql } from '../mfa/mfa-policy';
 import { inTransaction } from '../../common/transaction';
 import { hashPassword } from '../../common/password';
 
@@ -112,6 +113,24 @@ export class UserService {
   async assertActive(id: number): Promise<void> {
     const user = await this.userRepository.findOne({ where: { id }, select: { id: true, isLocked: true } });
     if (!user || user.isLocked) throw new NotFoundException('User not found');
+  }
+
+  /**
+   * Those of the users whose data may leave the app on its own (webhooks, notification channels): not a locked
+   * account, nor one that must set up 2FA first. The same rule as for calendar feeds and public links.
+   */
+  async reachable(ids: Iterable<number>): Promise<Set<number>> {
+    const unique = [...new Set(ids)];
+    const out = new Set<number>();
+    for (let i = 0; i < unique.length; i += 500) {
+      const part = unique.slice(i, i + 500);
+      const rows = await sqlRunner(this.userRepository.manager)<{ id: number }>(
+        `SELECT u.id FROM users u WHERE u.id IN (${marks(part.length)}) AND u.isLocked = 0 AND NOT ${mfaMissingSql('u')}`,
+        part,
+      );
+      for (const r of rows) out.add(r.id);
+    }
+    return out;
   }
 
   async findByIdSafe(id: number): Promise<Omit<User, 'password'> | null> {

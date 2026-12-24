@@ -14,7 +14,9 @@ export type NotificationType =
   /** An API token reached its change limit and was paused (about no task or project). */
   | 'token_paused'
   /** An API token asks for its owner's approval of a risky action (about no task or project). */
-  | 'approval_requested';
+  | 'approval_requested'
+  /** A webhook of theirs could not deliver for a day and was switched off. */
+  | 'webhook_disabled';
 
 @Entity('notifications')
 export class Notification extends BaseEntity {
@@ -36,7 +38,7 @@ export class Notification extends BaseEntity {
   @Column({ type: 'int', nullable: true })
   nodeId?: number | null;
 
-  /** JSON: { actor, title, kind: 'task' | 'project' | 'token' }, used to build the localized text. */
+  /** JSON: { actor, title, kind: 'task' | 'project' | 'token' | 'webhook' }, used to build the localized text. */
   @Column({ type: 'text', nullable: true })
   params?: string | null;
 }

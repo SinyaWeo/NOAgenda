@@ -20,7 +20,7 @@ afterAll(() => {
 
 const flush = () => new Promise((r) => setImmediate(r));
 
-async function build() {
+async function build(locked: number[] = []) {
   const send = jest.fn(async () => undefined);
   const def: PluginDefinition = {
     key: 'demo-channel',
@@ -46,6 +46,7 @@ async function build() {
     registry,
     asMock(mail),
     asMock(translator),
+    asMock({ reachable: async (ids: number[]) => new Set(ids.filter((id) => !locked.includes(id))) }),
   );
   svc.onModuleInit();
   return { svc, plugins, settings, send, emit: (c: CreatedNotification[]) => listener(c) };
@@ -128,6 +129,35 @@ describe('PluginChannelService', () => {
       await jest.advanceTimersByTimeAsync(2000);
       for (let i = 0; i < 6; i++) await flush();
       expect(b.send).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('sends nothing to a locked account', async () => {
+    const b = await build([7]);
+    await b.plugins.userUpdate(7, 'demo-channel', { settings: { address: 'seven' } });
+    await b.plugins.userUpdate(8, 'demo-channel', { settings: { address: 'eight' } });
+    b.emit([note(), note({ id: 2, userId: 8 })]);
+    for (let i = 0; i < 6; i++) await flush();
+    expect(b.send.mock.calls.map((c) => (c as unknown[])[1])).toEqual([{ address: 'eight' }]);
+  });
+
+  it('waits as long as the chat service asks', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      const b = await build();
+      await b.plugins.userUpdate(7, 'demo-channel', { settings: { address: 'seven' } });
+      b.send.mockRejectedValueOnce(new ChannelError('Too Many Requests', true, 30_000));
+      b.emit([note()]);
+      for (let i = 0; i < 6; i++) await flush();
+      await jest.advanceTimersByTimeAsync(29_000);
+      for (let i = 0; i < 6; i++) await flush();
+      expect(b.send).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(1000);
+      for (let i = 0; i < 6; i++) await flush();
+      expect(b.send).toHaveBeenCalledTimes(2);
+      expect(b.settings.rows[0]).toMatchObject({ lastError: null });
     } finally {
       jest.useRealTimers();
     }

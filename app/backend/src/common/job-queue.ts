@@ -1,4 +1,5 @@
 import type { Logger } from '@nestjs/common';
+import { pause, track } from './background';
 
 export interface JobQueueLimits {
   /** Jobs running at once, and those of one owner. */
@@ -21,6 +22,8 @@ export class JobQueue {
   private readonly waiting = new Map<string, Job[]>();
   private readonly running = new Map<string, number>();
   private queued = 0;
+  /** Ends the note that this queue has work (`track`), while it has. */
+  private idle?: () => void;
   private active = 0;
 
   constructor(
@@ -36,11 +39,24 @@ export class JobQueue {
       this.logger.warn(`${this.name} queue is full: dropping a job (${owner})`);
       return false;
     }
+    if (!this.idle) void track(new Promise<void>((resolve) => (this.idle = resolve)));
     own.push(job);
     this.queued++;
     this.waiting.set(owner, own);
     this.pump();
     return true;
+  }
+
+  /**
+   * Queue a job after `ms`, without keeping a slot meanwhile (a retry); at once when the server is stopping.
+   * `dropped` runs when there is no room for it then.
+   */
+  pushLater(owner: string, job: Job, ms: number, dropped: () => void): void {
+    void track(
+      pause(ms).then(() => {
+        if (!this.push(owner, job)) dropped();
+      }),
+    );
   }
 
   /** Jobs waiting or running (for tests). */
@@ -85,5 +101,9 @@ export class JobQueue {
     if (left > 0) this.running.set(owner, left);
     else this.running.delete(owner);
     this.pump();
+    if (!this.size) {
+      this.idle?.();
+      this.idle = undefined;
+    }
   }
 }

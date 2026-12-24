@@ -10,6 +10,13 @@
 	let { webhook, onChanged }: { webhook: WebhookInfo; onChanged: () => void | Promise<void> } = $props();
 
 	let busy = $state(false);
+	/** Dropped deliveries are worth showing for a while; nothing marks them as seen. */
+	const DROPPED_SHOWN_MS = 7 * 24 * 60 * 60 * 1000;
+	const droppedAt = $derived(
+		webhook.droppedAt && Date.now() - new Date(webhook.droppedAt).getTime() < DROPPED_SHOWN_MS
+			? webhook.droppedAt
+			: null
+	);
 
 	async function sendTest() {
 		busy = true;
@@ -73,6 +80,11 @@
 		<span>{fmt.dateTime(webhook.lastDeliveryAt)}</span>
 	{:else}
 		<span>{t('settings.webhooks.statusNever')}</span>
+	{/if}
+	{#if droppedAt}
+		<span class="tone-yellow" data-testid="webhook-dropped">
+			{t('settings.webhooks.dropped', { date: fmt.dateTime(droppedAt) })}
+		</span>
 	{/if}
 	<Button size="xs" color="light" disabled={busy} onclick={sendTest}>{t('settings.webhooks.test')}</Button>
 	{#if !webhook.active || webhook.stopped}

@@ -4,7 +4,7 @@ import { EntityManager, In, Not, Repository } from 'typeorm';
 import { diffFields, fullOldTexts, type FieldChanges } from '../../common/diff-fields';
 import { omit } from '../../common/omit';
 import { tokenLimitOf } from '../../common/request-context';
-import { sqlRunner, type SqlRunner } from '../../common/sql';
+import { marks, sqlRunner, type SqlRunner } from '../../common/sql';
 import { inTransaction } from '../../common/transaction';
 import { existsSync, unlink } from 'fs';
 import { resolve } from 'path';
@@ -122,7 +122,6 @@ const MAX_TREE_DEPTH = 64;
 /** Safety ceiling for lists that did not ask for a page size; the app asks for tasks page by page (`apiGetAll`). */
 const MAX_LIST = 1000;
 const MAX_PROJECTS = 10_000;
-const marks = (n: number) => Array(n).fill('?').join(',');
 
 /** The date fields of a change, as far as it has them. */
 function pickDates(data: Partial<Node>): Partial<Node> {
@@ -1292,9 +1291,7 @@ export class NodeService {
         );
         await q(`DELETE FROM webhook WHERE projectId IN (${inList})`, part);
         await q(`DELETE FROM kanban_buckets WHERE projectId IN (${inList})`, part);
-        for (const table of ['subscriptions', 'reactions']) {
-          await q(`DELETE FROM ${table} WHERE entityType IN ('project','task') AND entityId IN (${inList})`, part);
-        }
+        await q(`DELETE FROM reactions WHERE entityType IN ('project','task') AND entityId IN (${inList})`, part);
         await q(`DELETE FROM node_revisions WHERE nodeId IN (${inList})`, part);
         await deleteNodes(q, part);
       }

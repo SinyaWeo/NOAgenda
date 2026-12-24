@@ -417,7 +417,8 @@ switches it on under **Admin → Plugins**. Settings are per instance; secret se
 | Chat webhook | Each user sends their own notifications to a Slack, Discord, Microsoft Teams (Workflows) or Mattermost incoming webhook (**Settings → Notification channels**): which notification types, a test message, and the outcome of the last delivery | Optional list of allowed chat hosts (e.g. `hooks.slack.com, discord.com`); empty allows any public address |
 
 Deliveries run in the background (3 attempts for network errors, 5xx and 429) and never delay or fail the action that
-caused the notification. Chat addresses get the same protection as webhooks: internal addresses are refused when saved
+caused the notification. An account that is locked, or that still has to set up a required 2FA, gets no notifications this way
+and its webhooks stop too, until that is settled. Chat addresses get the same protection as webhooks: internal addresses are refused when saved
 and again right before each delivery, redirects are not followed, and `WEBHOOK_ALLOW_PRIVATE=true` lifts that on purpose.
 
 ## Legal pages (Terms of Service and Privacy Policy)
@@ -571,6 +572,9 @@ advice, so have them reviewed before you accept real users.
   private ranges, link-local/cloud metadata). The sender (`webhook-dispatcher.service.ts`) checks again at delivery time and
   connects through a lookup that refuses internal addresses using the same DNS answer it connects to, so DNS rebinding cannot
   slip past (`publicLookup` in `common/url-guard.ts`). Redirects are never followed; 5 s timeout, three attempts.
+  A repeated attempt has the same `X-NOAgenda-Delivery` id and the same `occurredAt`. A webhook is switched off only after it has
+  failed for a whole day, and its owner gets a notification. Waiting deliveries are kept in memory: a normal stop (`docker stop`,
+  `deploy.sh`) gives them and the running requests about 8 seconds to finish, a crash loses them.
   `WEBHOOK_ALLOW_PRIVATE=true` lifts the restriction on purpose.
 - **Assigning and sharing**: adding a task assignee or project member requires an existing, unlocked account (404 otherwise);
   a task assignee must also already have access to the task, so nobody can be notified about things they cannot see.
@@ -645,6 +649,9 @@ Copy `app/backend/.env.example` and `app/frontend/.env.example` first.
 - `app/backend/scripts/dates-smoke.py` — repeating tasks and dates: one tick completes one cycle (also when sent twice), series keep
   their day and time zone, whole days are the same day in every time zone, very old tasks stay fast, reminders keep their time of day, undoing an API token's completion. Needs
   `REGISTRATION_RATE_LIMIT=100` and a way to run SQL (see the file header).
+- `app/backend/scripts/background-smoke.py` — work done after a request: webhooks and chat channels (repeats, backlog, outages, locked
+  accounts), reminders, the notification list, and stopping the server without losing anything. Needs `TRUST_PROXY=1`,
+  `WEBHOOK_ALLOW_PRIVATE=true` (never on a real instance without need) and a way to run SQL; it stops the API at the end (see the file header).
 - `app/backend/scripts/validation-account-smoke.py` — input validation, error handling, data export, and the full
   account purge (including that other users' data is untouched). Needs `LOGIN_RATE_LIMIT=100`,
   `DELETION_REQUEST_LIMIT=100` (default 5 per hour per IP), `ACCOUNT_PURGE_INTERVAL_SECONDS=3` and a way to run SQL (see the file header).

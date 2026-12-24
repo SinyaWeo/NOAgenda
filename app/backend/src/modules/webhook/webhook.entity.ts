@@ -37,9 +37,17 @@ export class Webhook extends BaseEntity {
   @Column({ type: 'datetime', nullable: true })
   lastDeliveryAt?: Date | null;
 
-  /** Failed deliveries in a row; the webhook is switched off after too many. */
+  /** Failed deliveries in a row; the webhook is switched off after too many over too long a time. */
   @Column({ type: 'int', default: 0 })
   failureCount!: number;
+
+  /** When that row of failures began; null while deliveries arrive. */
+  @Column({ type: 'datetime', nullable: true })
+  failingSince?: Date | null;
+
+  /** When deliveries were last given up because too many were waiting. */
+  @Column({ type: 'datetime', nullable: true })
+  droppedAt?: Date | null;
 
   /** Scoping: set when this webhook belongs to a project */
   @ForeignKey(() => Node, { name: 'FK_webhook_projectId', onDelete: 'CASCADE' })

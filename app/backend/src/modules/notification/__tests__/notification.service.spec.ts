@@ -1,7 +1,7 @@
 import type { Mocks } from '../../../common/__tests__/test-utils';
 import type { TestingModule } from '@nestjs/testing';
 import { Test } from '@nestjs/testing';
-import { NotificationService } from '../notification.service';
+import { NotificationService, notificationPath } from '../notification.service';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Notification } from '../notification.entity';
 import { UserService } from '../../user/user.service';
@@ -41,6 +41,18 @@ describe('NotificationService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  it('lists only the newest', async () => {
+    const { find } = module.get(getRepositoryToken(Notification)) as Mocks;
+    await service.findAll(2);
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({ order: { createdAt: 'DESC', id: 'DESC' }, take: 100 }));
+  });
+
+  it('a webhook that was switched off leads to where it can be turned on again', () => {
+    const n = { type: 'webhook_disabled' as const, kind: 'webhook' as const };
+    expect(notificationPath({ ...n, nodeId: null })).toBe('/user/settings/webhooks');
+    expect(notificationPath({ ...n, nodeId: 10 })).toBe('/projects/10/settings/webhooks');
   });
 
   describe('notify', () => {
@@ -103,7 +115,8 @@ describe('NotificationService', () => {
 
     it('never throws when saving fails', async () => {
       repo().save.mockRejectedValueOnce(new Error('db down'));
-      await expect(service.notify({ ...event, recipients: [2] })).resolves.toBeUndefined();
+      await expect(service.notify({ ...event, recipients: [2] })).resolves.toBe(false);
+      await expect(service.notify({ ...event, recipients: [2] })).resolves.toBe(true);
     });
 
     it("tells listeners (notification channels) what was stored, in each recipient's language", async () => {

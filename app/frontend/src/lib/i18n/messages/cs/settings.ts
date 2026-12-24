@@ -281,7 +281,7 @@ export const messages: Record<keyof typeof en, Message> = {
 
 	'settings.webhooks.title': 'Webhooky',
 	'settings.webhooks.intro':
-		'Při vybraných událostech odešleme požadavek HTTP POST s tělem JSON, a to pro projekty, ke kterým máte přístup, a vaše osobní úkoly. Pokud nastavíte tajný klíč, každý požadavek bude mít hlavičku X-NOAgenda-Signature (sha256 = HMAC těla). Po 20 neúspěšných doručeních v řadě se webhook vypne.',
+		'Při vybraných událostech odešleme požadavek HTTP POST s tělem JSON, a to pro projekty, ke kterým máte přístup, a vaše osobní úkoly. Pokud nastavíte tajný klíč, každý požadavek bude mít hlavičku X-NOAgenda-Signature (sha256 = HMAC těla). Hlavička X-NOAgenda-Delivery zůstává při opakovaném doručení stejná a occurredAt v těle říká, kdy se událost stala, takže poznáte opakování a události seřadíte. Webhook, který celý den nic nedoručil, se vypne a dostanete oznámení.',
 	'settings.webhooks.allEvents': 'Všechny události',
 	'settings.webhooks.test': 'Odeslat test',
 	'settings.webhooks.enable': 'Znovu zapnout',
@@ -290,6 +290,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.webhooks.statusOff': 'Vypnuto',
 	'settings.webhooks.suspendedHint':
 		'Zastaveno obnovením hesla {date}. Než ho znovu zapnete, zkontrolujte adresu.',
+	'settings.webhooks.dropped': 'Některá doručení byla {date} zahozena: čekalo jich příliš mnoho.',
 	'settings.webhooks.statusFailed': 'Poslední doručení selhalo',
 	'settings.webhooks.statusNever': 'Zatím nic nedoručeno',
 	'settings.webhooks.addTitle': 'Přidat webhook',

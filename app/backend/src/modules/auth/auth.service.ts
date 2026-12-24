@@ -359,11 +359,14 @@ export class AuthService {
     const link = this.mail.link('/user/password-reset', { token, invite: '1' });
     const app = await this.mail.appName().catch(() => 'NOAgenda');
     const args = { app, greeting: mailGreeting(this.translator, { ...user, isEmailConfirmed: true }), link }; // an admin typed both
-    const delivered = await this.mail.send({
-      to: user.email,
-      subject: this.translator.t(user.language, 'email.invite.subject', args),
-      text: this.translator.t(user.language, 'email.invite.body', args),
-    });
+    const delivered = await this.mail.send(
+      {
+        to: user.email,
+        subject: this.translator.t(user.language, 'email.invite.subject', args),
+        text: this.translator.t(user.language, 'email.invite.body', args),
+      },
+      { retry: false }, // the admin waits for the answer, and gets the link
+    );
     return { delivered, link };
   }
 

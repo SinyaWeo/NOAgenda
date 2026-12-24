@@ -2,12 +2,14 @@ import { createHmac } from 'crypto';
 import { createServer } from 'http';
 import type { AddressInfo } from 'net';
 import { BLOCKED_ADDRESS } from '../../../common/url-guard';
-import { WebhookDispatcher, MAX_CONSECUTIVE_FAILURES } from '../webhook-dispatcher.service';
+import { WebhookDispatcher, type Delivery } from '../webhook-dispatcher.service';
 import type { NodeAccessService } from '../../node/node-access.service';
 import { Access } from '../../node/node-access.service';
 import type { Repository } from 'typeorm';
 import type { Webhook } from '../webhook.entity';
 import type { Node } from '../../node/node.entity';
+import type { UserService } from '../../user/user.service';
+import type { NotificationService } from '../../notification/notification.service';
 import type { DomainEvents } from '../../../common/domain-events';
 import { asMock, type Mocks } from '../../../common/__tests__/test-utils';
 
@@ -23,15 +25,26 @@ const hook = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-type NodeRow = { id: number; type: string; parentId: number | null };
+type NodeRow = { id: number; type: string; parentId: number | null; ownerId?: number };
 
-function build(hooks: object[], opts: { levels?: Record<number, Access>; nodes?: NodeRow[] } = {}) {
+const sending = (event: string, data: unknown = {}): Delivery => ({
+  id: 'd-1',
+  event,
+  occurredAt: new Date('2026-01-01T10:00:00Z'),
+  data,
+});
+
+function build(
+  hooks: { id: number }[],
+  opts: { levels?: Record<number, Access>; nodes?: NodeRow[]; locked?: number[] } = {},
+) {
+  const qb: Mocks = { execute: jest.fn(async () => ({ affected: 0 })) };
+  for (const k of ['update', 'set', 'where', 'andWhere']) qb[k] = jest.fn(() => qb);
   const repo: Mocks = {
     find: jest.fn(async () => hooks),
     update: jest.fn(async () => ({})),
-    increment: jest.fn(async () => ({})),
-    existsBy: jest.fn(async () => true),
-    findOne: jest.fn(async () => ({ id: 1, failureCount: 1, active: true })),
+    findOneBy: jest.fn(async ({ id }: { id: number }) => hooks.find((h) => h.id === id) ?? null),
+    createQueryBuilder: jest.fn(() => qb),
   };
   const nodes: Mocks = {
     findOne: jest.fn(
@@ -40,14 +53,23 @@ function build(hooks: object[], opts: { levels?: Record<number, Access>; nodes?:
   };
   const access: Mocks = { level: jest.fn(async (u: number) => opts.levels?.[u] ?? Access.NONE) };
   const bus: Mocks = { on: jest.fn() };
+  const users: Mocks = {
+    reachable: jest.fn(async (ids: number[]) => new Set(ids.filter((id) => !opts.locked?.includes(id)))),
+  };
+  const notifications: Mocks = { notify: jest.fn(async () => true) };
   return {
     svc: new WebhookDispatcher(
       asMock<Repository<Webhook>>(repo),
       asMock<Repository<Node>>(nodes),
       asMock<NodeAccessService>(access),
       asMock<DomainEvents>(bus),
+      asMock<UserService>(users),
+      asMock<NotificationService>(notifications),
     ),
     repo,
+    qb,
+    users,
+    notifications,
     access,
     bus,
   };
@@ -136,6 +158,53 @@ describe('WebhookDispatcher.recipientsOf', () => {
   });
 });
 
+describe('WebhookDispatcher and locked accounts', () => {
+  const event = { name: 'task.updated', data: {}, nodeId: 5, projectId: 10 };
+
+  it("leaves out a locked person's own webhooks and those they set up in projects", async () => {
+    const hooks = [
+      hook({ id: 1, userId: 7 }),
+      hook({ id: 2, projectId: 10, createdBy: 7 }),
+      hook({ id: 3, projectId: 10, createdBy: 8 }),
+      hook({ id: 4, projectId: 10 }), // author not known
+    ];
+    const { svc } = build(hooks, { levels: { 7: Access.ADMIN, 8: Access.ADMIN }, locked: [7] });
+    expect((await svc.recipientsOf(event)).map((h) => h.id)).toEqual([3, 4]);
+  });
+
+  it('sends nothing more when the account is locked while a delivery waits', async () => {
+    const { svc, users } = build([hook({ userId: 7 })], { levels: { 7: Access.READ } });
+    const deliverOnce = jest.fn();
+    svc.deliverOnce = asMock<WebhookDispatcher['deliverOnce']>(deliverOnce);
+    users.reachable.mockResolvedValueOnce(new Set([7])).mockResolvedValue(new Set());
+    await svc.dispatch(event);
+    await new Promise((r) => setImmediate(r));
+    expect(users.reachable).toHaveBeenCalledTimes(2);
+    expect(deliverOnce).not.toHaveBeenCalled();
+  });
+
+  it('tells a member that a project was deleted: their access is read with the trash', async () => {
+    const { svc, access } = build([hook({ userId: 7 })], { levels: { 7: Access.READ } });
+    expect(
+      await svc.recipientsOf({ name: 'project.deleted', data: {}, nodeId: 10, projectId: 10, owner: 3 }),
+    ).toHaveLength(1);
+    expect(access.level).toHaveBeenCalledWith(7, 10, true);
+  });
+});
+
+describe('WebhookDispatcher with too much waiting', () => {
+  it('takes a change of 500 tasks for several webhooks, and shows when even more was dropped', async () => {
+    const { svc, repo } = build([hook({ userId: 7 })], { levels: { 7: Access.READ } });
+    svc.deliverOnce = jest.fn(() => new Promise<never>(() => undefined));
+    const event = { name: 'task.updated', data: {}, nodeId: 5, projectId: 10 };
+    for (let i = 0; i < 2000; i++) await svc.dispatch(event);
+    expect(repo.update).not.toHaveBeenCalled();
+    for (let i = 0; i < 50; i++) await svc.dispatch(event);
+    expect(repo.update).toHaveBeenCalledTimes(1); // noted once a minute, not per delivery
+    expect(repo.update).toHaveBeenCalledWith(1, { droppedAt: expect.any(Date) });
+  });
+});
+
 describe('WebhookDispatcher.deliverOnce', () => {
   afterEach(() => {
     delete process.env.WEBHOOK_ALLOW_PRIVATE;
@@ -149,19 +218,28 @@ describe('WebhookDispatcher.deliverOnce', () => {
   it('POSTs JSON with an HMAC signature when there is a secret', async () => {
     const { svc } = build([]);
     const send = mockSend(svc, 200);
-    const r = await svc.deliverOnce({ url: 'https://1.1.1.1/hook', secret: 's3cret' }, 'task.created', { id: 1 });
+    const r = await svc.deliverOnce(
+      { url: 'https://1.1.1.1/hook', secret: 's3cret' },
+      sending('task.created', { id: 1 }),
+    );
     expect(r).toMatchObject({ ok: true, status: 200 });
     const [url, headers, body] = send.mock.calls[0] as unknown as [string, Record<string, string>, string];
     expect(url).toBe('https://1.1.1.1/hook');
     expect(headers['X-NOAgenda-Event']).toBe('task.created');
     expect(headers['X-NOAgenda-Signature']).toBe('sha256=' + createHmac('sha256', 's3cret').update(body).digest('hex'));
-    expect(JSON.parse(body)).toMatchObject({ event: 'task.created', data: { id: 1 } });
+    expect(headers['X-NOAgenda-Delivery']).toBe('d-1');
+    expect(JSON.parse(body)).toEqual({
+      event: 'task.created',
+      occurredAt: '2026-01-01T10:00:00.000Z',
+      deliveredAt: expect.any(String),
+      data: { id: 1 },
+    });
   });
 
   it('sends no signature without a secret', async () => {
     const { svc } = build([]);
     const send = mockSend(svc, 204);
-    await svc.deliverOnce({ url: 'https://1.1.1.1/hook', secret: undefined }, 'x', {});
+    await svc.deliverOnce({ url: 'https://1.1.1.1/hook', secret: undefined }, sending('x'));
     expect(
       (send.mock.calls[0] as unknown as [string, Record<string, string>])[1]['X-NOAgenda-Signature'],
     ).toBeUndefined();
@@ -175,7 +253,7 @@ describe('WebhookDispatcher.deliverOnce', () => {
   ])('status %i: failure, retry=%p', async (status, retry) => {
     const { svc } = build([]);
     mockSend(svc, status);
-    const r = await svc.deliverOnce({ url: 'https://1.1.1.1/hook' }, 'x', {});
+    const r = await svc.deliverOnce({ url: 'https://1.1.1.1/hook' }, sending('x'));
     expect(r).toMatchObject({ ok: false, status, retry });
   });
 
@@ -184,7 +262,7 @@ describe('WebhookDispatcher.deliverOnce', () => {
     svc.send = jest.fn(async () => {
       throw new Error('ECONNREFUSED');
     });
-    expect(await svc.deliverOnce({ url: 'https://1.1.1.1/hook' }, 'x', {})).toMatchObject({
+    expect(await svc.deliverOnce({ url: 'https://1.1.1.1/hook' }, sending('x'))).toMatchObject({
       ok: false,
       status: null,
       retry: true,
@@ -197,13 +275,16 @@ describe('WebhookDispatcher.deliverOnce', () => {
     svc.send = jest.fn(async () => {
       throw Object.assign(new Error('url must point to a public address'), { code: BLOCKED_ADDRESS });
     });
-    expect(await svc.deliverOnce({ url: 'https://1.1.1.1/hook' }, 'x', {})).toMatchObject({ ok: false, retry: false });
+    expect(await svc.deliverOnce({ url: 'https://1.1.1.1/hook' }, sending('x'))).toMatchObject({
+      ok: false,
+      retry: false,
+    });
   });
 
   it('refuses internal addresses without connecting (and does not retry)', async () => {
     const { svc } = build([]);
     const send = mockSend(svc, 200);
-    const r = await svc.deliverOnce({ url: 'http://169.254.169.254/latest' }, 'x', {});
+    const r = await svc.deliverOnce({ url: 'http://169.254.169.254/latest' }, sending('x'));
     expect(r).toMatchObject({ ok: false, retry: false });
     expect(send).not.toHaveBeenCalled();
   });
@@ -252,18 +333,40 @@ describe('WebhookDispatcher.record', () => {
     expect(repo.update).toHaveBeenCalledWith(1, expect.objectContaining({ lastStatus: 200, failureCount: 0 }));
   });
 
-  it('counts failures and switches the webhook off after too many in a row', async () => {
-    const { svc, repo } = build([]);
-    repo.findOne.mockResolvedValue({ id: 1, failureCount: MAX_CONSECUTIVE_FAILURES, active: true });
-    await svc.record(1, { ok: false, status: 500, error: 'HTTP 500' });
-    expect(repo.increment).toHaveBeenCalledWith({ id: 1 }, 'failureCount', 1);
-    expect(repo.update).toHaveBeenLastCalledWith(1, { active: false });
+  const failed = { ok: false, status: 500, error: 'HTTP 500' };
+
+  it('counts a failure and keeps the webhook on while the database finds it did not fail long enough', async () => {
+    const { svc, repo, qb, notifications } = build([hook()]);
+    await svc.record(1, failed);
+    expect(repo.update).toHaveBeenCalledWith(1, expect.objectContaining({ lastStatus: 500, lastError: 'HTTP 500' }));
+    // Both: enough failures, and over a day.
+    expect(qb.where).toHaveBeenCalledWith(expect.stringContaining('failureCount >= :failures'), {
+      id: 1,
+      failures: 20,
+    });
+    expect(qb.andWhere).toHaveBeenCalledWith('failingSince <= NOW() - INTERVAL 24 HOUR');
+    expect(notifications.notify).not.toHaveBeenCalled();
   });
 
-  it('keeps it on below the limit', async () => {
-    const { svc, repo } = build([]);
-    await svc.record(1, { ok: false, status: null, error: 'Timed out' });
-    expect(repo.update).not.toHaveBeenCalledWith(1, { active: false });
+  it.each([
+    ["a user's own", { userId: 7 }, 7, null],
+    ["a project's, to who set it up", { projectId: 10, createdBy: 8 }, 8, 10],
+    ["an older project's, to the project's owner", { projectId: 10 }, 3, 10],
+  ])('tells about one switched off: %s', async (_name, over, person, nodeId) => {
+    const project = { id: 10, type: 'project', parentId: null, ownerId: 3 };
+    const { svc, qb, notifications } = build([hook({ url: 'https://hooks.example.com/T0/secret', ...over })], {
+      nodes: [project],
+    });
+    qb.execute.mockResolvedValue({ affected: 1 });
+    await svc.record(1, failed);
+    expect(notifications.notify).toHaveBeenCalledWith({
+      type: 'webhook_disabled',
+      recipients: [person],
+      actorId: null,
+      nodeId,
+      kind: 'webhook',
+      title: 'hooks.example.com', // not the path: it is a credential
+    });
   });
 });
 
@@ -300,6 +403,8 @@ describe('WebhookDispatcher retries', () => {
     await jest.advanceTimersByTimeAsync(10000);
     await flush();
     expect(deliverOnce).toHaveBeenCalledTimes(3);
+    const ids = new Set((deliverOnce.mock.calls as unknown as [unknown, Delivery][]).map(([, d]) => d.id));
+    expect(ids.size).toBe(1); // one delivery, tried three times
     expect(repo.update).toHaveBeenCalledTimes(1);
     expect(repo.update).toHaveBeenCalledWith(1, expect.objectContaining({ lastStatus: 200, failureCount: 0 }));
   });
@@ -312,10 +417,10 @@ describe('WebhookDispatcher retries', () => {
     await svc.dispatch({ name: 'task.updated', data: {}, nodeId: 5, projectId: 10 });
     await flush();
     expect(deliverOnce).toHaveBeenCalledTimes(1);
-    repo.existsBy.mockResolvedValue(false);
+    repo.findOneBy.mockResolvedValue(null);
     await jest.advanceTimersByTimeAsync(20000);
     await flush();
-    expect(repo.existsBy).toHaveBeenLastCalledWith({ id: 1, active: true });
+    expect(repo.findOneBy).toHaveBeenLastCalledWith({ id: 1, active: true });
     expect(deliverOnce).toHaveBeenCalledTimes(1);
     expect(repo.update).not.toHaveBeenCalled();
   });
@@ -329,7 +434,8 @@ describe('WebhookDispatcher retries', () => {
     await jest.advanceTimersByTimeAsync(20000);
     await flush();
     expect(deliverOnce).toHaveBeenCalledTimes(3);
-    expect(repo.increment).toHaveBeenCalledTimes(1);
+    expect(repo.update).toHaveBeenCalledTimes(1);
+    expect(repo.update.mock.calls[0][1]).toMatchObject({ failureCount: expect.any(Function) });
   });
 
   it('does not retry a non-retryable failure', async () => {
@@ -341,7 +447,8 @@ describe('WebhookDispatcher retries', () => {
     await jest.advanceTimersByTimeAsync(20000);
     await flush();
     expect(deliverOnce).toHaveBeenCalledTimes(1);
-    expect(repo.increment).toHaveBeenCalledTimes(1);
+    expect(repo.update).toHaveBeenCalledTimes(1);
+    expect(repo.update.mock.calls[0][1]).toMatchObject({ failureCount: expect.any(Function) });
   });
 });
 

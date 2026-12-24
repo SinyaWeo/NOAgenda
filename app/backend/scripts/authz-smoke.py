@@ -116,7 +116,6 @@ for name, m, path, body in [
     ('bob assignees', 'GET', f'/tasks/{tid}/assignees', None),
     ('bob reminders', 'GET', f'/tasks/{tid}/reminders', None),
     ('bob project users add self', 'POST', f'/projects/{pid}/users', {'userId': bid, 'permission': 'admin'}),
-    ('bob subscribe', 'PUT', f'/subscriptions/project/{pid}', None),
     ('bob react', 'POST', '/reactions', {'entityType': 'task', 'entityId': tid, 'reaction': '+1'}),
     ('bob list reactions', 'GET', f'/reactions?entityType=task&entityId={tid}', None),
 ]:

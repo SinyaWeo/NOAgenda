@@ -74,8 +74,13 @@ def token_from(text):
     return m.group(1) if m else None
 
 
-def latest_token(addr, subject_part):
-    return token_from(mails_for(addr, subject_part))
+def latest_token(addr, subject_part, after=None):
+    """The token of the newest such mail; `after`: wait for one newer than the mail with that token (mail goes out in the background)."""
+    end = time.time() + 8
+    while True:
+        tok = token_from(mails_for(addr, subject_part))
+        if tok != after or time.time() > end: return tok
+        time.sleep(0.4)
 
 
 call('DELETE', '/api/v1/messages', base=M)
@@ -103,7 +108,7 @@ tok = latest_token(alice_mail, 'Confirm'); check('verification mail delivered wi
 s, _, _ = call('POST', '/auth/email/verify', {'token': 'f' * 64}); check('bogus verification token rejected', s, 400)
 call('DELETE', '/api/v1/messages', base=M)
 s, _, _ = call('POST', '/auth/email/resend', {'email': alice_mail}); check('resend is accepted', s, 204)
-tok2 = latest_token(alice_mail, 'Confirm'); check('resend sends a fresh token', bool(tok2) and tok2 != tok, True)
+tok2 = latest_token(alice_mail, 'Confirm', after=tok); check('resend sends a fresh token', bool(tok2) and tok2 != tok, True)
 s, _, _ = call('POST', '/auth/email/verify', {'token': tok}); check('the superseded token no longer works', s, 400)
 s, _, _ = call('POST', '/auth/email/verify', {'token': tok2}); check('verification succeeds', s, 204)
 s, _, _ = call('POST', '/auth/email/verify', {'token': tok2}); check('verification token is single use', s, 400)
@@ -198,7 +203,7 @@ s, pe, _ = call('GET', '/user/settings/email', token=A); check('...and is gone',
 cancelled = latest_token(new_mail, 'Confirm')
 s, _, _ = call('POST', '/auth/email/verify', {'token': cancelled}); check('a cancelled change link no longer works', s, 400)
 call('POST', '/user/settings/email', {'email': new_mail, 'password': NEW}, token=A)
-tok = latest_token(new_mail, 'Confirm'); check('confirmation mail goes to the NEW address', bool(tok) and tok != cancelled, True)
+tok = latest_token(new_mail, 'Confirm', after=cancelled); check('confirmation mail goes to the NEW address', bool(tok) and tok != cancelled, True)
 s, _, _ = call('POST', '/auth/email/verify', {'token': tok}); check('new address confirmed', s, 204)
 s, me, _ = call('GET', '/users/me', token=A); check('the address switches only after the link is opened', me['email'], new_mail)
 check('old address is told about the change', bool(mails_for(alice_mail, 'changed')), True)

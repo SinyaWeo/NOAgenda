@@ -1,4 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { track } from '../../common/background';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DeepPartial, Repository } from 'typeorm';
 import { Notification, NotificationType } from './notification.entity';
@@ -15,12 +16,12 @@ export interface NotifyEvent {
   actorName?: string;
   /** The task or project it is about; null for one about the user's account (an API token). */
   nodeId: number | null;
-  /** `token`: `title` is the token's name. */
+  /** `token`: `title` is the token's name; `webhook`: the host it sends to. */
   kind: NotificationKind;
   title: string;
 }
 
-export type NotificationKind = 'task' | 'project' | 'token';
+export type NotificationKind = 'task' | 'project' | 'token' | 'webhook';
 
 /** Where in the app a notification leads (a path for MailService.link). */
 export function notificationPath(n: {
@@ -29,6 +30,9 @@ export function notificationPath(n: {
   nodeId: number | null;
 }): string {
   if (n.type === 'approval_requested') return '/approvals';
+  if (n.type === 'webhook_disabled') {
+    return n.nodeId == null ? '/user/settings/webhooks' : `/projects/${n.nodeId}/settings/webhooks`;
+  }
   if (n.kind === 'token' || n.nodeId == null) return '/user/settings/api-tokens';
   return n.kind === 'project' ? `/projects/${n.nodeId}` : `/tasks/${n.nodeId}`;
 }
@@ -49,10 +53,17 @@ export type NotificationListener = (created: CreatedNotification[]) => void;
 
 const clip = (v: string, n: number) => (v.length > n ? v.slice(0, n - 1) + '…' : v);
 
+/** The newest ones the app shows. */
+export const MAX_LISTED = 100;
+/** Read ones are removed this long after they were read. */
+const KEEP_READ_DAYS = 90;
+const CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
 @Injectable()
-export class NotificationService {
+export class NotificationService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(NotificationService.name);
   private readonly listeners: NotificationListener[] = [];
+  private timer?: NodeJS.Timeout;
 
   constructor(
     @InjectRepository(Notification)
@@ -62,11 +73,35 @@ export class NotificationService {
     private readonly access: NodeAccessService,
   ) {}
 
-  async findAll(userId: number): Promise<Notification[]> {
+  onModuleInit() {
+    const cleanup = () =>
+      this.removeOldRead().catch((e: Error) => this.logger.warn(`Notification cleanup failed: ${e.message}`));
+    void cleanup();
+    this.timer = setInterval(cleanup, CLEANUP_INTERVAL_MS);
+    this.timer.unref();
+  }
+
+  onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  /** Delete what was read long ago (reading is the last change of a row); on the database clock. */
+  async removeOldRead(): Promise<number> {
+    const done = await this.notificationRepository
+      .createQueryBuilder()
+      .delete()
+      .where(`\`read\` = 1 AND updatedAt < NOW() - INTERVAL ${KEEP_READ_DAYS} DAY`)
+      .execute();
+    return done.affected ?? 0;
+  }
+
+  /** The newest ones. */
+  async findAll(userId: number, limit = MAX_LISTED): Promise<Notification[]> {
     return this.notificationRepository.find({
       where: { user: { id: userId } },
       relations: { user: true },
-      order: { createdAt: 'DESC' },
+      order: { createdAt: 'DESC', id: 'DESC' },
+      take: limit,
     });
   }
 
@@ -89,15 +124,19 @@ export class NotificationService {
 
   /**
    * Tell people about something that happened. Never throws and never blocks the action that
-   * caused it: a failed notification must not fail an assignment or a comment.
+   * caused it: a failed notification must not fail an assignment or a comment. False when it could not be stored.
    */
-  async notify(event: NotifyEvent): Promise<void> {
+  notify(event: NotifyEvent): Promise<boolean> {
+    return track(this.tell(event));
+  }
+
+  private async tell(event: NotifyEvent): Promise<boolean> {
     try {
       const wanted = [...new Set(event.recipients.filter((id): id is number => typeof id === 'number'))].filter(
         (id) => id !== event.actorId,
       );
       const ids = await this.whoCanRead(event, wanted);
-      if (!ids.length) return;
+      if (!ids.length) return true;
       const params = JSON.stringify({ actor: event.actorName ?? '', title: event.title, kind: event.kind });
       // The stored text is written in each recipient's own language: it is what an email, a push
       // message or a data export shows when they are not in the app. (The app itself words known
@@ -131,8 +170,10 @@ export class NotificationService {
           this.logger.warn(`A notification listener failed: ${(err as Error).message}`);
         }
       }
+      return true;
     } catch (err) {
       this.logger.warn(`Could not create a ${event.type} notification: ${(err as Error).message}`);
+      return false;
     }
   }
 

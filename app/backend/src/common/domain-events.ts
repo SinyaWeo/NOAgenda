@@ -10,6 +10,8 @@ export interface NodeTexts {
 export interface DomainEvent {
   /** 'task.created' | 'task.updated' | 'task.deleted' | 'project.created' | ... | 'comment.created' */
   name: string;
+  /** When it happened, filled in by `emit`. */
+  at?: Date;
   /** What is sent to subscribers. */
   data: Record<string, unknown>;
   /** The task or project the event is about (for a comment: the task it belongs to). */
@@ -63,6 +65,7 @@ export class DomainEvents {
     const user = currentUser();
     const event = {
       ...raised,
+      at: raised.at ?? new Date(),
       apiTokenName: raised.apiTokenName ?? user?.apiTokenName ?? null,
       apiTokenId: raised.apiTokenId ?? user?.apiTokenId ?? null,
     };

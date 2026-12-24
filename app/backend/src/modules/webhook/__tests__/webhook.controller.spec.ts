@@ -33,7 +33,10 @@ describe('WebhookController', () => {
         { provide: WebhookDispatcher, useValue: { sendTest: jest.fn(), stillManaged: jest.fn(async () => false) } },
         {
           provide: UserService,
-          useValue: { summaries: jest.fn(async () => new Map([[4, { id: 4, username: 'ben' }]])) },
+          useValue: {
+            reachable: jest.fn(async (ids: number[]) => new Set(ids)),
+            summaries: jest.fn(async () => new Map([[4, { id: 4, username: 'ben' }]])),
+          },
         },
       ],
     }).compile();
@@ -56,6 +59,8 @@ describe('WebhookController', () => {
     expect(service.update).toHaveBeenCalledWith(7, {
       active: true,
       failureCount: 0,
+      failingSince: null,
+      droppedAt: null,
       suspendedAt: null,
       createdBy: 1,
     });

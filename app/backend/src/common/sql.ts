@@ -2,6 +2,9 @@ import type { EntityManager } from 'typeorm';
 
 export type SqlParam = string | number | boolean | Date | null;
 
+/** `?, ?, ?`: placeholders for an IN list. */
+export const marks = (n: number): string => Array(n).fill('?').join(',');
+
 /** Runs raw SQL and returns the rows as `R` (name the columns you select, e.g. `q<{ id: number }>(...)`). */
 export type SqlRunner = <R extends object = Record<string, unknown>>(sql: string, params?: SqlParam[]) => Promise<R[]>;
 

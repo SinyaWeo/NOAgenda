@@ -89,6 +89,7 @@ export const messages: Record<keyof typeof en, Message> = {
 		'{actor} převedl(a) váš projekt „{title}“ na jiného uživatele; zůstáváte jeho správcem',
 	'layout.notifications.task_reminder': 'Připomínka: „{title}“',
 	'layout.notifications.token_paused': 'Váš API token „{title}“ dosáhl limitu změn a byl pozastaven',
+	'layout.notifications.webhook_disabled': 'Váš webhook na {title} den nedoručoval, a byl proto vypnut',
 	'layout.notifications.approval_requested': 'Váš API token „{title}“ žádá o vaše schválení',
 
 	'layout.user.toggleThemeTitle': 'Přepnout motiv',

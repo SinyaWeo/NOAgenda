@@ -8,13 +8,27 @@ import { Access, NodeAccessService } from '../node/node-access.service';
 import { DomainEvent, DomainEvents } from '../../common/domain-events';
 import { assertPublicHttpUrl, BLOCKED_ADDRESS } from '../../common/url-guard';
 import { JobQueue } from '../../common/job-queue';
+import { NotificationService } from '../notification/notification.service';
+import { UserService } from '../user/user.service';
 import { safePost } from '../../common/safe-post';
 
 /** Waits before the 2nd and 3rd attempt. A webhook is tried three times at most. */
 const RETRY_DELAYS_MS = [2000, 10000];
-const QUEUE_LIMITS = { concurrency: 10, perOwner: 3, maxQueued: 2000, maxQueuedPerOwner: 300 };
-/** After this many failed deliveries in a row the webhook is switched off (re-enable it to try again). */
+/** One change of many tasks (500 in a Gantt move) must fit, for several webhooks of the same person. */
+const QUEUE_LIMITS = { concurrency: 10, perOwner: 3, maxQueued: 10000, maxQueuedPerOwner: 2000 };
+/** After this many failed deliveries in a row, over at least this long, the webhook is switched off. */
 export const MAX_CONSECUTIVE_FAILURES = 20;
+export const MAX_FAILING_HOURS = 24;
+/** Note dropped deliveries of a webhook at most this often. */
+const DROP_NOTE_MS = 60_000;
+
+/** One event on its way to one webhook: the same in every attempt, so the receiver can recognise a repeat. */
+export interface Delivery {
+  id: string;
+  event: string;
+  occurredAt: Date;
+  data: unknown;
+}
 
 export interface DeliveryResult {
   ok: boolean;
@@ -22,9 +36,20 @@ export interface DeliveryResult {
   error: string | null;
 }
 
+/** The person whose webhook it is, or who set up the project's; null when that is not known (older ones). */
+const answersFor = (h: Pick<Webhook, 'userId' | 'createdBy'>): number | null => h.userId ?? h.createdBy ?? null;
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+}
+
 /** Whose share of the queue a delivery uses: the webhook's user, or who set up the project's (older: the project). */
 const ownerOf = (h: Pick<Webhook, 'userId' | 'createdBy' | 'projectId'>): string => {
-  const user = h.userId ?? h.createdBy;
+  const user = answersFor(h);
   return user != null ? `user:${user}` : `project:${h.projectId}`;
 };
 
@@ -32,7 +57,8 @@ const ownerOf = (h: Pick<Webhook, 'userId' | 'createdBy' | 'projectId'>): string
  * Sends domain events to the webhooks that asked for them.
  *
  * - A project webhook gets events of that project; a user webhook gets events of everything the user can read.
- * - Each delivery is `POST` JSON with `X-NOAgenda-Event`, `X-NOAgenda-Delivery` and, when the webhook has a
+ * - Each delivery is `POST` JSON `{ event, occurredAt, deliveredAt, data }` with `X-NOAgenda-Event`,
+ *   `X-NOAgenda-Delivery` (the same id in every attempt) and, when the webhook has a
  *   secret, `X-NOAgenda-Signature: sha256=<HMAC-SHA256 of the body>`.
  * - 5 s timeout, up to 3 attempts for network errors / 5xx / 429, no redirects followed, and the address is
  *   re-checked against internal networks right before connecting.
@@ -49,7 +75,12 @@ export class WebhookDispatcher implements OnModuleInit {
     @InjectRepository(Node) private readonly nodes: Repository<Node>,
     private readonly access: NodeAccessService,
     private readonly events: DomainEvents,
+    private readonly users: UserService,
+    private readonly notifications: NotificationService,
   ) {}
+
+  /** Webhooks whose dropped deliveries were noted a moment ago. */
+  private readonly dropNoted = new Map<number, number>();
 
   onModuleInit() {
     this.events.on((e) =>
@@ -72,13 +103,18 @@ export class WebhookDispatcher implements OnModuleInit {
 
   /** Webhooks that should receive this event. */
   async recipientsOf(e: DomainEvent): Promise<Webhook[]> {
-    const candidates = await this.hooks.find({
+    const wanted = await this.hooks.find({
       where: [
         { active: true, event: e.name },
         { active: true, event: '*' },
       ],
     });
-    if (!candidates.length) return [];
+    if (!wanted.length) return [];
+    const reachable = await this.users.reachable(wanted.flatMap((h) => answersFor(h) ?? []));
+    const candidates = wanted.filter((h) => {
+      const user = answersFor(h);
+      return user === null || reachable.has(user);
+    });
     const projectId = e.projectId !== undefined ? e.projectId : await this.projectOf(e.nodeId);
     const levels = new Map<number, boolean>();
     const mayRead = async (userId: number): Promise<boolean> => {
@@ -90,7 +126,7 @@ export class WebhookDispatcher implements OnModuleInit {
         const level =
           projectId == null
             ? await this.access.level(userId, e.nodeId, true)
-            : await this.access.level(userId, projectId);
+            : await this.access.level(userId, projectId, true); // the project may be what was just deleted
         levels.set(userId, level >= Access.READ);
       }
       return levels.get(userId)!;
@@ -115,22 +151,27 @@ export class WebhookDispatcher implements OnModuleInit {
   async dispatch(e: DomainEvent): Promise<void> {
     if (e.auditOnly) return;
     for (const hook of await this.recipientsOf(e)) {
-      this.queue.push(ownerOf(hook), () => this.attempt(hook, e.name, e.data, 0));
+      const delivery = { id: randomUUID(), event: e.name, occurredAt: e.at ?? new Date(), data: e.data };
+      if (!this.queue.push(ownerOf(hook), () => this.attempt(hook, delivery, 0))) void this.noteDropped(hook.id);
     }
   }
 
   /** One attempt: POST the payload. Never throws. */
   async deliverOnce(
     hook: Pick<Webhook, 'url' | 'secret'>,
-    event: string,
-    data: unknown,
+    { id, event, occurredAt, data }: Delivery,
   ): Promise<DeliveryResult & { retry: boolean }> {
-    const body = JSON.stringify({ event, deliveredAt: new Date().toISOString(), data });
+    const body = JSON.stringify({
+      event,
+      occurredAt: occurredAt.toISOString(),
+      deliveredAt: new Date().toISOString(),
+      data,
+    });
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'User-Agent': 'NOAgenda-Webhook',
       'X-NOAgenda-Event': event,
-      'X-NOAgenda-Delivery': randomUUID(),
+      'X-NOAgenda-Delivery': id,
     };
     if (hook.secret)
       headers['X-NOAgenda-Signature'] = 'sha256=' + createHmac('sha256', hook.secret).update(body).digest('hex');
@@ -180,16 +221,22 @@ export class WebhookDispatcher implements OnModuleInit {
    * One delivery attempt from the queue. A retryable failure is put back in the queue after its delay
    * instead of waiting here, so a slow or broken endpoint does not keep a worker slot while it waits.
    */
-  private async attempt(hook: Webhook, event: string, data: unknown, n: number): Promise<void> {
+  private async attempt(queued: Webhook, delivery: Delivery, n: number): Promise<void> {
     // It may have been switched off or deleted while this waited in the queue or for a retry.
-    if (!(await this.hooks.existsBy({ id: hook.id, active: true }))) return;
-    const result = await this.deliverOnce(hook, event, data);
+    // Read again, also for a new address or secret.
+    const hook = await this.hooks.findOneBy({ id: queued.id, active: true });
+    if (!hook) return;
+    const user = answersFor(hook);
+    if (user !== null && !(await this.users.reachable([user])).has(user)) return;
+    const result = await this.deliverOnce(hook, delivery);
     const delay = RETRY_DELAYS_MS[n];
     if (!result.ok && result.retry && delay !== undefined) {
-      setTimeout(() => {
-        if (!this.queue.push(ownerOf(hook), () => this.attempt(hook, event, data, n + 1)))
-          void this.record(hook.id, result);
-      }, delay).unref();
+      this.queue.pushLater(
+        ownerOf(hook),
+        () => this.attempt(hook, delivery, n + 1),
+        delay,
+        () => void this.noteDropped(hook.id),
+      );
       return;
     }
     await this.record(hook.id, result);
@@ -204,26 +251,67 @@ export class WebhookDispatcher implements OnModuleInit {
           lastError: null,
           lastDeliveryAt: new Date(),
           failureCount: 0,
+          failingSince: null,
         });
         return;
       }
-      await this.hooks.update(id, { lastStatus: r.status, lastError: r.error, lastDeliveryAt: new Date() });
-      await this.hooks.increment({ id }, 'failureCount', 1);
-      const hook = await this.hooks.findOne({ where: { id }, select: { id: true, failureCount: true, active: true } });
-      if (hook && hook.active && hook.failureCount >= MAX_CONSECUTIVE_FAILURES) {
-        await this.hooks.update(id, { active: false });
-        this.logger.warn(`Webhook ${id} switched off after ${hook.failureCount} failed deliveries in a row`);
-      }
+      await this.hooks.update(id, {
+        lastStatus: r.status,
+        lastError: r.error,
+        lastDeliveryAt: new Date(),
+        failureCount: () => 'failureCount + 1',
+        failingSince: () => 'COALESCE(failingSince, NOW())',
+      });
+      // One statement, on the database clock: only one of several failing deliveries switches it off and says so.
+      const off = await this.hooks
+        .createQueryBuilder()
+        .update()
+        .set({ active: false })
+        .where('id = :id AND active = 1 AND failureCount >= :failures', { id, failures: MAX_CONSECUTIVE_FAILURES })
+        .andWhere(`failingSince <= NOW() - INTERVAL ${MAX_FAILING_HOURS} HOUR`)
+        .execute();
+      if (off.affected) await this.tellSwitchedOff(id);
     } catch (err) {
       this.logger.warn(`Could not record webhook result: ${(err as Error).message}`);
     }
   }
 
+  /** Tell whoever answers for the webhook that it stopped; for one of unknown author, the project's owner. */
+  private async tellSwitchedOff(id: number): Promise<void> {
+    this.logger.warn(`Webhook ${id} switched off: nothing was delivered for ${MAX_FAILING_HOURS} hours`);
+    const hook = await this.hooks.findOneBy({ id });
+    if (!hook) return;
+    const project =
+      hook.projectId != null
+        ? await this.nodes.findOne({ where: { id: hook.projectId }, select: { id: true, ownerId: true } })
+        : null;
+    await this.notifications.notify({
+      type: 'webhook_disabled',
+      recipients: [answersFor(hook) ?? project?.ownerId],
+      actorId: null,
+      nodeId: hook.projectId ?? null,
+      kind: 'webhook',
+      title: hostOf(hook.url), // never the whole address: it may carry a credential
+    });
+  }
+
+  /** Deliveries were given up because too many were waiting: show it at the webhook. */
+  private async noteDropped(id: number): Promise<void> {
+    const now = Date.now();
+    if (now - (this.dropNoted.get(id) ?? 0) < DROP_NOTE_MS) return;
+    this.dropNoted.set(id, now);
+    await this.hooks
+      .update(id, { droppedAt: new Date() })
+      .catch((err: Error) => this.logger.warn(`Could not note dropped deliveries: ${err.message}`));
+  }
+
   /** "Send test": one synchronous `ping`, recorded like a real delivery. */
   async sendTest(hook: Webhook): Promise<DeliveryResult> {
-    const { retry: _retry, ...result } = await this.deliverOnce(hook, 'ping', {
-      message: 'Test delivery from NOAgenda',
-      webhookId: hook.id,
+    const { retry: _retry, ...result } = await this.deliverOnce(hook, {
+      id: randomUUID(),
+      event: 'ping',
+      occurredAt: new Date(),
+      data: { message: 'Test delivery from NOAgenda', webhookId: hook.id },
     });
     await this.record(hook.id, result);
     return result;

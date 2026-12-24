@@ -330,7 +330,8 @@ export type NotificationType =
 	| 'project_transferred_away'
 	| 'task_reminder'
 	| 'token_paused'
-	| 'approval_requested';
+	| 'approval_requested'
+	| 'webhook_disabled';
 
 export interface AppNotification {
 	id: number;
@@ -426,7 +427,9 @@ export interface WebhookInfo {
 	lastError?: string | null;
 	lastDeliveryAt?: string | null;
 	failureCount?: number;
-	/** Project webhooks: who set it up (null: not known), and whether it stopped as they no longer manage the project. */
+	/** When deliveries were last given up because too many were waiting. */
+	droppedAt?: string | null;
+	/** Project webhooks: who set it up (null: not known), and whether it stopped (no longer a Manager, or locked). */
 	author?: { id: number; username: string; name?: string | null } | null;
 	stopped?: boolean;
 }

@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { NumericParamPipe } from './common/numeric-param.pipe';
 import { validateJwtSecret, validateSecretsKey } from './common/env-check';
+import { RequestGate, stopGracefully } from './common/shutdown';
 import { join } from 'path';
 
 async function bootstrap() {
@@ -47,6 +48,10 @@ async function bootstrap() {
     origin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',
     credentials: true,
   });
+  // After CORS, so that a browser can read the refusal.
+  const gate = new RequestGate();
+  app.use(gate.middleware);
+  stopGracefully(app, gate);
   app.useGlobalPipes(
     new NumericParamPipe(),
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),

@@ -38,13 +38,13 @@ export class EmailVerificationService {
   }
 
   /**
-   * Issue a fresh token for `user.email` and email it. Safe to call repeatedly; delivery is not awaited by
-   * callers that must be uniform. `kind: 'change'` words it as confirming a new address (see requestChange).
+   * Issue a fresh token for `user.email` and email it. Safe to call repeatedly; delivery is not waited for (the
+   * mail server may need several tries). `kind: 'change'` words it as confirming a new address (see requestChange).
    */
   async send(
     user: Pick<User, 'id' | 'email' | 'username'> & { language?: string | null },
     kind: 'verify' | 'change' = 'verify',
-  ): Promise<boolean> {
+  ): Promise<void> {
     await this.tokens.delete({ user: { id: user.id } });
     const token = randomToken(32);
     await this.tokens.save(
@@ -63,7 +63,7 @@ export class EmailVerificationService {
       greeting: mailGreeting(this.translator, { ...user, isEmailConfirmed: false }),
       link: this.mail.link('/user/verify-email', { token }),
     };
-    return this.mail.send({
+    void this.mail.send({
       to: user.email,
       subject: this.translator.t(user.language, `email.${kind}.subject`, args),
       text: this.translator.t(user.language, `email.${kind}.body`, args),

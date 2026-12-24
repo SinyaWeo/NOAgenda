@@ -275,6 +275,60 @@ jobs:
       - if: failure()
         run: cat app/backend/api.log
 
+  # Webhooks, chat channels, reminders and stopping the server. Own API process: the receivers are on 127.0.0.1
+  # (WEBHOOK_ALLOW_PRIVATE), and the script stops it at the end.
+  background:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root-password
+          MARIADB_DATABASE: noagenda_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USERNAME: root
+      DB_PASSWORD: ci-root-password
+      DB_DATABASE: noagenda_ci
+      JWT_SECRET: ci-only-secret-ci-only-secret-ci-only-secret
+      # CI-only key (public on purpose): exercises secrets-at-rest encryption with a real SECRETS_KEY.
+      SECRETS_KEY: Y2ktb25seS1rZXktY2ktb25seS1rZXktY2ktb25seSE=
+      CORS_ORIGIN: http://localhost:5173
+      PORT: 3000
+      LOGIN_RATE_LIMIT: 100
+      REGISTRATION_RATE_LIMIT: 100
+      TRUST_PROXY: 1
+      WEBHOOK_ALLOW_PRIVATE: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: app/backend/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: app/backend
+      - name: Start API
+        working-directory: app/backend
+        run: |
+          nohup node dist/main.js > api.log 2>&1 &
+          echo $! > api.pid
+          for i in $(seq 1 30); do curl -sf localhost:3000/health && exit 0; sleep 2; done
+          cat api.log; exit 1
+      - name: Background work smoke test
+        working-directory: app/backend
+        run: |
+          SQL_CMD="mysql --protocol=TCP -h127.0.0.1 -uroot -pci-root-password noagenda_ci -N" API_PID="$(cat api.pid)" \
+          BASE_URL=http://127.0.0.1:3000 python3 scripts/background-smoke.py
+      - if: failure()
+        run: cat app/backend/api.log
+
   # Email verification, sessions, refresh rotation/theft detection, lockout, password
   # reset and API tokens, with real SMTP delivery into a Mailpit sink.
   auth-lifecycle:

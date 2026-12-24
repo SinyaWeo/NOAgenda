@@ -77,6 +77,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.server.managerRemoval': 'Manažera může odebrat jen admin',
 	'errors.server.alreadyInTeam': 'Tento uživatel už v týmu je',
 	'errors.server.teamNameTaken': 'Tým s tímto názvem už máte',
+	'errors.server.restarting': 'Server se restartuje. Zkuste to za chvíli znovu.',
 	'errors.server.onlyAdminLeft': 'Je to poslední správce. Nejdřív jmenujte správcem někoho dalšího.',
 	'errors.server.lastAdmin': 'Jste jediný správce. Nejdřív jmenujte správcem někoho dalšího.',
 	'errors.server.onlyManagerOf':

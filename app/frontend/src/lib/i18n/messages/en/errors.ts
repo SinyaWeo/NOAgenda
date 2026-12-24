@@ -74,6 +74,7 @@ export const messages = {
 	'errors.server.managerRemoval': 'Only an admin can remove a manager',
 	'errors.server.alreadyInTeam': 'That user is already in the team',
 	'errors.server.teamNameTaken': 'You already have a team with that name',
+	'errors.server.restarting': 'The server is restarting. Try again in a moment.',
 	'errors.server.onlyAdminLeft':
 		'This is the only administrator left. Make someone else an administrator first.',
 	'errors.server.lastAdmin': 'You are the only administrator. Make someone else an administrator first.',

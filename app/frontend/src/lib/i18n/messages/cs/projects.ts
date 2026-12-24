@@ -109,7 +109,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'projects.webhooks.add': 'Přidat webhook',
 	'projects.webhooks.author': 'Nastavil(a) {name}',
 	'projects.webhooks.noAuthor': 'Není zaznamenáno, kdo ho nastavil',
-	'projects.webhooks.stopped': 'Zastaveno: {name} už tento projekt nespravuje',
+	'projects.webhooks.stopped': 'Zastaveno: {name} už tento projekt nespravuje, nebo má zablokovaný účet',
 	'projects.webhooks.empty': 'Zatím nejsou nastaveny žádné webhooky.',
 
 	'projects.userPicker.label': 'Najít uživatele',

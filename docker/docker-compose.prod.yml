@@ -62,6 +62,8 @@ services:
     image: ${IMAGE_REPO:-ghcr.io/sinyaweo/noagenda}-backend:${IMAGE_TAG:-latest}
     restart: unless-stopped
     init: true
+    # A stop finishes running requests and waiting deliveries first (at most about 10 s, src/common/shutdown.ts).
+    stop_grace_period: 15s
     environment:
       NODE_ENV: production
       PORT: 3000

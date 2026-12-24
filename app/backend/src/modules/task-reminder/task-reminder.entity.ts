@@ -31,4 +31,11 @@ export class TaskReminder extends BaseEntity {
   /** When the notification went out; null while it is still pending. */
   @Column({ type: 'datetime', nullable: true })
   sentAt?: Date | null;
+
+  /**
+   * It came due while the task was in the trash or archived: marked sent, but nobody was told. It is sent after all when
+   * the task comes back soon enough (`TaskReminderService.rearm`).
+   */
+  @Column({ default: false })
+  missed!: boolean;
 }

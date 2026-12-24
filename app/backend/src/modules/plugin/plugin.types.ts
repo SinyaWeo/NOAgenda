@@ -41,6 +41,8 @@ export class ChannelError extends Error {
   constructor(
     message: string,
     readonly retry: boolean,
+    /** Do not try again sooner than this (the other side asked). */
+    readonly retryAfterMs = 0,
   ) {
     super(message);
   }
@@ -96,4 +98,5 @@ export const NOTIFICATION_TYPES: readonly NotificationType[] = [
   'project_transferred_away',
   'token_paused',
   'approval_requested',
+  'webhook_disabled',
 ];

@@ -79,6 +79,7 @@ export const messages = {
 	'plugins.type.project_transferred_away': 'My project is handed to someone else',
 	'plugins.type.token_paused': 'My API token is paused at its limit of changes',
 	'plugins.type.approval_requested': 'My API token asks for my approval',
+	'plugins.type.webhook_disabled': 'My webhook stopped working and was switched off',
 	'plugins.telegram.name': 'Telegram',
 	'plugins.telegram.description':
 		'Sends each person’s notifications and reminders to their own Telegram chat with this server’s bot.',

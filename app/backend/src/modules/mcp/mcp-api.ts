@@ -1,3 +1,5 @@
+import { INTERNAL_HEADER, INTERNAL_KEY } from '../../common/shutdown';
+
 /** A request the REST API refused. Its message is written for API users, so an agent may see it. */
 export class McpApiError extends Error {
   constructor(
@@ -118,6 +120,7 @@ export class McpApi {
       headers: {
         ...auth,
         ...(body ? { 'content-type': 'application/json' } : {}),
+        [INTERNAL_HEADER]: INTERNAL_KEY,
         ...(this.clientIp ? { 'x-forwarded-for': this.clientIp } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,

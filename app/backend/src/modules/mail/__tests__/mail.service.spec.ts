@@ -1,6 +1,7 @@
 import type { Logger } from '@nestjs/common';
 import type { Mocks } from '../../../common/__tests__/test-utils';
 import { asMock } from '../../../common/__tests__/test-utils';
+import { finishBackground, resetBackgroundForTests } from '../../../common/background';
 import { MailService } from '../mail.service';
 
 const sendMail = jest.fn();
@@ -130,6 +131,61 @@ describe('MailService', () => {
       sendMail.mockResolvedValue({});
       await new MailService(asMock(settings)).send({ to: 'a@b.c', subject: 'S', text: 'T' });
       expect(sendMail.mock.calls[0][0].from).toBe('X <x@y.z>');
+    });
+
+    describe('when the mail server cannot take it right now', () => {
+      const msg = { to: 'a@b.c', subject: 'S', text: 'T' };
+      const busy = Object.assign(new Error('421 try again later'), { responseCode: 421 });
+      const build = () => {
+        const svc = new MailService(asMock(settings));
+        const { logger } = asMock<{ logger: Logger }>(svc);
+        jest.spyOn(logger, 'warn').mockImplementation();
+        return { svc, error: jest.spyOn(logger, 'error').mockImplementation() };
+      };
+      beforeEach(() => jest.useFakeTimers());
+      afterEach(() => {
+        jest.useRealTimers();
+        resetBackgroundForTests();
+      });
+
+      it('tries again later', async () => {
+        sendMail
+          .mockRejectedValueOnce(busy)
+          .mockRejectedValueOnce({ message: 'x', code: 'ECONNECTION' })
+          .mockResolvedValue({});
+        const sent = build().svc.send(msg);
+        await jest.advanceTimersByTimeAsync(10_000);
+        expect(sendMail).toHaveBeenCalledTimes(2);
+        await jest.advanceTimersByTimeAsync(60_000);
+        await expect(sent).resolves.toBe(true);
+        expect(sendMail).toHaveBeenCalledTimes(3);
+      });
+
+      it('gives up in the end, and at once when asked not to retry or when refused for good', async () => {
+        sendMail.mockRejectedValue(busy);
+        const { svc, error } = build();
+        const sent = svc.send(msg);
+        await jest.advanceTimersByTimeAsync(700_000);
+        await expect(sent).resolves.toBe(false);
+        expect(sendMail).toHaveBeenCalledTimes(4);
+        await expect(svc.send(msg, { retry: false })).resolves.toBe(false);
+        expect(sendMail).toHaveBeenCalledTimes(5);
+        sendMail.mockRejectedValue(Object.assign(new Error('550 no such user'), { responseCode: 550 }));
+        await expect(svc.send(msg)).resolves.toBe(false);
+        expect(sendMail).toHaveBeenCalledTimes(6);
+        expect(error).toHaveBeenCalledTimes(3);
+      });
+
+      it('makes its last attempt at once when the server stops', async () => {
+        sendMail.mockRejectedValue(busy);
+        const sent = build().svc.send(msg);
+        await jest.advanceTimersByTimeAsync(0);
+        const stopped = finishBackground(Date.now() + 5000);
+        await jest.advanceTimersByTimeAsync(1000);
+        await expect(stopped).resolves.toBe(0);
+        await expect(sent).resolves.toBe(false);
+        expect(sendMail).toHaveBeenCalledTimes(2);
+      });
     });
 
     it('never throws: returns false and logs an error on delivery failure', async () => {

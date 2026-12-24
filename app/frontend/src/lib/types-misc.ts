@@ -147,7 +147,8 @@ export const NOTIFICATION_TYPES = [
 	'project_transferred',
 	'project_transferred_away',
 	'token_paused',
-	'approval_requested'
+	'approval_requested',
+	'webhook_disabled'
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

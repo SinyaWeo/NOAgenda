@@ -1,3 +1,4 @@
+import { marks } from '../../common/sql';
 import type { SqlRunner } from '../../common/sql';
 
 /**
@@ -9,7 +10,6 @@ import type { SqlRunner } from '../../common/sql';
 
 const CHUNK = 500;
 const MAX_TREE_DEPTH = 64;
-const marks = (n: number) => Array(n).fill('?').join(',');
 function chunks<T>(items: T[], size = CHUNK): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));

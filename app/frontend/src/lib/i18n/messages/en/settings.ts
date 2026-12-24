@@ -273,7 +273,7 @@ export const messages = {
 
 	'settings.webhooks.title': 'Webhooks',
 	'settings.webhooks.intro':
-		'Receive an HTTP POST with a JSON body when selected events happen, for the projects you can access and your personal tasks. If you set a secret, each request carries an X-NOAgenda-Signature header (sha256=HMAC of the body). A webhook is switched off after 20 failed deliveries in a row.',
+		'Receive an HTTP POST with a JSON body when selected events happen, for the projects you can access and your personal tasks. If you set a secret, each request carries an X-NOAgenda-Signature header (sha256=HMAC of the body). The X-NOAgenda-Delivery header stays the same when a delivery is repeated, and occurredAt in the body says when the event happened, so you can recognise repeats and put events in order. A webhook that could not deliver anything for a day is switched off, and you get a notification.',
 	'settings.webhooks.allEvents': 'All events',
 	'settings.webhooks.test': 'Send test',
 	'settings.webhooks.enable': 'Turn on again',
@@ -282,6 +282,7 @@ export const messages = {
 	'settings.webhooks.statusOff': 'Switched off',
 	'settings.webhooks.suspendedHint':
 		'Stopped by a password reset on {date}. Check the address before turning it on again.',
+	'settings.webhooks.dropped': 'Some deliveries were dropped on {date}: too many were waiting.',
 	'settings.webhooks.statusFailed': 'Last delivery failed',
 	'settings.webhooks.statusNever': 'Nothing delivered yet',
 	'settings.webhooks.addTitle': 'Add Webhook',

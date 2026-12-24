@@ -1,4 +1,4 @@
-import { SqlRunner, sqlRunner } from '../../common/sql';
+import { marks, SqlRunner, sqlRunner } from '../../common/sql';
 import { inTransaction } from '../../common/transaction';
 import { secretBox } from '../../common/secret-box';
 import {
@@ -46,7 +46,6 @@ function chunks<T>(items: T[], size = CHUNK): T[][] {
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
   return out;
 }
-const marks = (n: number) => Array(n).fill('?').join(',');
 
 export const LAST_ADMIN = 'You are the only administrator. Make someone else an administrator first.';
 
@@ -282,9 +281,7 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
         // Rows that are not removed by the nodes' ON DELETE CASCADE:
         await q(`DELETE FROM webhook WHERE projectId IN (${inList})`, part);
         await q(`DELETE FROM kanban_buckets WHERE projectId IN (${inList})`, part);
-        for (const table of ['subscriptions', 'reactions']) {
-          await q(`DELETE FROM ${table} WHERE entityType IN ('project','task') AND entityId IN (${inList})`, part);
-        }
+        await q(`DELETE FROM reactions WHERE entityType IN ('project','task') AND entityId IN (${inList})`, part);
         await q(`DELETE FROM node_revisions WHERE nodeId IN (${inList})`, part);
         await deleteNodes(q, part);
       }
@@ -311,7 +308,6 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
         'templates',
         'api_tokens',
         'user_sessions',
-        'subscriptions',
         'reactions',
         'webhook',
       ]) {
@@ -388,7 +384,6 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
       teamsOwned,
       teamMemberships: memberships,
       sharedProjectsWithMe: await q('SELECT projectId, permission FROM project_users WHERE userId = ?', [userId]),
-      subscriptions: await q('SELECT entityType, entityId, createdAt FROM subscriptions WHERE userId = ?', [userId]),
       reactions: await q('SELECT entityType, entityId, reaction, createdAt FROM reactions WHERE userId = ?', [userId]),
       notifications: await q('SELECT id, message, `read`, createdAt FROM notifications WHERE userId = ? ORDER BY id', [
         userId,

@@ -1,6 +1,8 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { NotificationService, notificationPath, type CreatedNotification } from '../notification/notification.service';
 import { MailService } from '../mail/mail.service';
+import { UserService } from '../user/user.service';
+import { track } from '../../common/background';
 import { Translator } from '../../i18n/translator.service';
 import { JobQueue } from '../../common/job-queue';
 import { PluginRegistry } from './plugin-registry.service';
@@ -10,6 +12,9 @@ import type { UserPluginSetting } from './user-plugin-setting.entity';
 
 /** Waits before the 2nd and 3rd attempt of a delivery. */
 export const CHANNEL_RETRY_DELAYS_MS = [2000, 10000];
+/** The longest wait a chat service may ask for. */
+const MAX_RETRY_AFTER_MS = 5 * 60_000;
+const TOO_MANY_WAITING = 'Too many messages were waiting: some were not sent';
 
 /**
  * Forwards new notifications to the notification channels (plugins with `channel`) of the users who
@@ -33,11 +38,12 @@ export class PluginChannelService implements OnModuleInit {
     private readonly registry: PluginRegistry,
     private readonly mail: MailService,
     private readonly translator: Translator,
+    private readonly users: UserService,
   ) {}
 
   onModuleInit() {
     this.notifications.onCreated((created) => {
-      this.dispatch(created).catch((err: unknown) =>
+      void track(this.dispatch(created)).catch((err: unknown) =>
         this.logger.warn(`Notification channel dispatch failed: ${(err as Error).message}`),
       );
     });
@@ -46,7 +52,9 @@ export class PluginChannelService implements OnModuleInit {
   async dispatch(created: CreatedNotification[]): Promise<void> {
     const keys = (await this.plugins.enabledKeys()).filter((k) => this.registry.get(k)?.channel);
     if (!keys.length || !created.length) return;
-    const settings = await this.plugins.activeUserSettings([...new Set(created.map((n) => n.userId))], keys);
+    // Nothing goes to a locked account.
+    const reachable = await this.users.reachable(created.map((n) => n.userId));
+    const settings = await this.plugins.activeUserSettings([...reachable], keys);
     if (!settings.length) return;
     const admin = new Map<string, FieldValues | null>();
     for (const k of keys) admin.set(k, await this.plugins.enabledConfig(k));
@@ -64,7 +72,8 @@ export class PluginChannelService implements OnModuleInit {
           link: this.mail.link(notificationPath(n)),
           linkLabel: this.translator.t(n.language, 'notification.open', { app }),
         };
-        this.queue.push(`user:${row.userId}`, () => this.attempt(def, row, message, config, 0));
+        if (!this.queue.push(`user:${row.userId}`, () => this.attempt(def, row, message, config, 0)))
+          void track(this.plugins.recordDelivery(row.id, TOO_MANY_WAITING)).catch(() => undefined);
       }
     }
   }
@@ -78,15 +87,16 @@ export class PluginChannelService implements OnModuleInit {
     n: number,
   ): Promise<void> {
     // It may have been switched off or disconnected while this waited in the queue or for a retry.
-    if (!(await this.plugins.isOn(row.id))) return;
+    if (!(await this.plugins.isOn(row.id)) || !(await this.users.reachable([row.userId])).has(row.userId)) return;
     const error = await this.sendOnce(def, row, message, admin);
     const delay = CHANNEL_RETRY_DELAYS_MS[n];
     if (error && error.retry && delay !== undefined) {
-      setTimeout(() => {
-        if (!this.queue.push(`user:${row.userId}`, () => this.attempt(def, row, message, admin, n + 1))) {
-          void this.plugins.recordDelivery(row.id, error.message);
-        }
-      }, delay).unref();
+      this.queue.pushLater(
+        `user:${row.userId}`,
+        () => this.attempt(def, row, message, admin, n + 1),
+        Math.max(delay, Math.min(error.retryAfterMs, MAX_RETRY_AFTER_MS)),
+        () => void this.plugins.recordDelivery(row.id, error.message).catch(() => undefined),
+      );
       return;
     }
     await this.plugins.recordDelivery(row.id, error?.message ?? null);

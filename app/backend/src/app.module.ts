@@ -42,7 +42,6 @@ import { TemplateModule } from './modules/template/template.module';
 import { CalendarFeedModule } from './modules/calendar-feed/calendar-feed.module';
 import { ShareLinkModule } from './modules/share-link/share-link.module';
 import { ImportModule } from './modules/import/import.module';
-import { SubscriptionModule } from './modules/subscription/subscription.module';
 import { ReactionModule } from './modules/reaction/reaction.module';
 import { ActivityModule } from './modules/activity/activity.module';
 import { NodeRevisionModule } from './modules/node-revision/node-revision.module';
@@ -123,7 +122,6 @@ import { MailModule } from './modules/mail/mail.module';
     CalendarFeedModule,
     ShareLinkModule,
     ImportModule,
-    SubscriptionModule,
     ReactionModule,
     ActivityModule,
     NodeRevisionModule,

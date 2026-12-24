@@ -1,6 +1,7 @@
 import { TaskReminderService } from '../task-reminder.service';
 import { NodeStatus } from '../../node/node.entity';
 import type { Repository } from 'typeorm';
+import type { DomainEvents } from '../../../common/domain-events';
 import type { TaskReminder } from '../task-reminder.entity';
 import type { NotificationService } from '../../notification/notification.service';
 import type { TaskAssigneeService } from '../../task-assignee/task-assignee.service';
@@ -17,7 +18,7 @@ const reminder = (over: Record<string, unknown> = {}, node: Record<string, unkno
 
 function build(due: object[], claimResults: number[] = [], archivedAbove: number[] = []) {
   const repo: Mocks = {
-    find: jest.fn(async () => due),
+    find: jest.fn(async ({ take }: { take: number }) => due.splice(0, take)),
     update: jest.fn(async () => ({ affected: claimResults.shift() ?? 1 })),
   };
   // archivedRootsOf: an archived project above the given tasks
@@ -26,15 +27,18 @@ function build(due: object[], claimResults: number[] = [], archivedAbove: number
       ids.filter((id) => archivedAbove.includes(id)).map((start) => ({ start, id: 1, type: 'project', title: 'P' })),
     ),
   };
-  const notifications: Mocks = { notify: jest.fn(async () => undefined) };
+  const notifications: Mocks = { notify: jest.fn(async () => true) };
+  const events: Mocks = { on: jest.fn() };
   const assignees: Mocks = { findByTask: jest.fn(async () => [{ user: { id: 9 } }, { user: { id: 10 } }]) };
   return {
     svc: new TaskReminderService(
       asMock<Repository<TaskReminder>>({ ...repo, manager }),
       asMock<NotificationService>(notifications),
       asMock<TaskAssigneeService>(assignees),
+      asMock<DomainEvents>(events),
     ),
     repo,
+    manager,
     notifications,
     assignees,
   };
@@ -53,7 +57,10 @@ describe('TaskReminderService.sendDue', () => {
   it('notifies the person who set the reminder and marks it sent', async () => {
     const { svc, repo, notifications } = build([reminder()]);
     expect(await svc.sendDue()).toBe(1);
-    expect(repo.update).toHaveBeenCalledWith({ id: 1, sentAt: expect.anything() }, { sentAt: expect.any(Date) });
+    expect(repo.update).toHaveBeenCalledWith(
+      { id: 1, sentAt: expect.anything() },
+      { sentAt: expect.any(Date), missed: false },
+    );
     expect(notifications.notify).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'task_reminder', recipients: [5], actorId: null, nodeId: 20, title: 'Pay rent' }),
     );
@@ -75,9 +82,11 @@ describe('TaskReminderService.sendDue', () => {
     const { svc, repo, notifications } = build([
       reminder({ id: 1 }, { status: NodeStatus.DONE }),
       reminder({ id: 2 }, { isArchived: true }),
+      { ...reminder({ id: 3 }), node: null }, // in the trash
     ]);
     expect(await svc.sendDue()).toBe(0);
-    expect(repo.update).toHaveBeenCalledTimes(2);
+    // Those of an archived or trashed task can still go out when it comes back.
+    expect(repo.update.mock.calls.map(([, set]) => (set as { missed: boolean }).missed)).toEqual([false, true, true]);
     expect(notifications.notify).not.toHaveBeenCalled();
   });
 
@@ -85,6 +94,32 @@ describe('TaskReminderService.sendDue', () => {
     const { svc, notifications } = build([reminder({ id: 3 }, { id: 30 })], [], [30]);
     expect(await svc.sendDue()).toBe(0);
     expect(notifications.notify).not.toHaveBeenCalled();
+  });
+
+  it('goes on until none is left: many share a popular time', async () => {
+    const { svc, notifications } = build(Array.from({ length: 250 }, (_, i) => reminder({ id: i + 1 })));
+    expect(await svc.sendDue()).toBe(250);
+    expect(notifications.notify).toHaveBeenCalledTimes(250);
+  });
+
+  it('leaves a reminder for the next check when the notification could not be stored', async () => {
+    const { svc, repo, notifications } = build([reminder({ id: 1 }), reminder({ id: 2 })]);
+    notifications.notify.mockResolvedValue(false);
+    expect(await svc.sendDue()).toBe(0);
+    expect(repo.update).toHaveBeenLastCalledWith(1, { sentAt: null });
+    expect(notifications.notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('rearm: only those missed in the last week, at and below the node', async () => {
+    const { svc, manager } = build([]);
+    manager.query.mockImplementation(async (sql: string, ids: number[]) =>
+      sql.startsWith('SELECT') && ids.includes(20) ? [{ id: 21 }] : [],
+    );
+    await svc.rearm(20);
+    const [sql, params] = manager.query.mock.calls.at(-1) as [string, [Date, ...number[]]];
+    expect(sql).toMatch(/SET sentAt = NULL, missed = 0\s+WHERE missed = 1 AND reminderDate > \?/);
+    expect(params.slice(1)).toEqual([20, 21]);
+    expect(Date.now() - params[0].getTime()).toBeCloseTo(7 * 86400000, -4);
   });
 
   it('does not run twice at the same time', async () => {

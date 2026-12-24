@@ -113,7 +113,11 @@ export class TelegramService {
         await this.plugins.accountLost(message.userId, TELEGRAM_PLUGIN_KEY, reason);
         throw new ChannelError(reason, false);
       }
-      throw new ChannelError(err.message, err.status === 0 || err.status === 429 || err.status >= 500);
+      throw new ChannelError(
+        err.message,
+        err.status === 0 || err.status === 429 || err.status >= 500,
+        (err.retryAfter ?? 0) * 1000,
+      );
     }
   }
 

@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { Injectable, type NestMiddleware } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import type { AuthUser } from './auth-user';
+import { track } from './background';
 import type { TokenLimit, TokenNeed } from './token-limit';
 
 const current = new AsyncLocalStorage<{ user?: AuthUser }>();
@@ -14,6 +15,7 @@ const background = new WeakMap<object, Promise<unknown>[]>();
  * `backgroundDone` can wait. A failure stays the business of whoever started it.
  */
 export function inBackground(work: Promise<unknown>): void {
+  void track(work).catch(() => undefined);
   const request = current.getStore();
   if (!request) return;
   const list = background.get(request);

@@ -49,7 +49,6 @@ describe('what each API token scope may change', () => {
     expect(needing('write').filter((r) => r.startsWith('DELETE'))).toEqual([
       'DELETE /projects/:projectId/relations/:kind/:relatedProjectId',
       'DELETE /reactions',
-      'DELETE /subscriptions/:entityType/:entityId',
       'DELETE /tasks/:taskId/assignees/:userId',
       'DELETE /tasks/:taskId/checklist/:itemId',
       'DELETE /tasks/:taskId/labels/:labelId',

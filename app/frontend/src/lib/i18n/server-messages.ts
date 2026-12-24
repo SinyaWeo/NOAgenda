@@ -29,6 +29,7 @@ const EXACT: Record<string, MessageKey> = {
 	'That user already owns the project': 'errors.server.alreadyOwner',
 	'The new project owner must be an active user': 'errors.server.ownerInactive',
 	'Step-up needs a signed-in session': 'errors.server.stepUpRequired',
+	'The server is restarting. Try again in a moment.': 'errors.server.restarting',
 	'This is the only administrator left. Make someone else an administrator first.':
 		'errors.server.onlyAdminLeft',
 	'You are the only administrator. Make someone else an administrator first.': 'errors.server.lastAdmin',

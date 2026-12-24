@@ -1,11 +1,23 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
+import { isStopping, pause, track } from '../../common/background';
 import { AppSettingsService } from '../app-settings/app-settings.service';
 
 export interface MailMessage {
   to: string;
   subject: string;
   text: string;
+}
+
+/** Waits before trying a message again when the mail server cannot take it right now. */
+export const MAIL_RETRY_DELAYS_MS = [10_000, 60_000, 600_000];
+
+/** Trying later may help: no connection, or a temporary (4xx) answer. Not a refusal for good (5xx) or a bad sign-in. */
+function isTemporary(err: { code?: string; responseCode?: number }): boolean {
+  if (err.responseCode) return err.responseCode >= 400 && err.responseCode < 500;
+  return ['ECONNECTION', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ESOCKET', 'EDNS', 'EPROTOCOL'].includes(
+    err.code ?? '',
+  );
 }
 
 /**
@@ -52,20 +64,36 @@ export class MailService {
     return !!this.transport;
   }
 
-  /** Never throws: callers must not leak (or fail on) delivery problems. Returns success. */
-  async send(msg: MailMessage): Promise<boolean> {
+  /**
+   * Never throws: callers must not leak (or fail on) delivery problems. Returns success. While the mail server is
+   * temporarily unavailable it tries again for some minutes, so do not hold a request for it; `retry: false`
+   * answers after one attempt.
+   */
+  send(msg: MailMessage, { retry = true } = {}): Promise<boolean> {
+    return track(this.deliver(msg, retry ? MAIL_RETRY_DELAYS_MS : []));
+  }
+
+  private async deliver(msg: MailMessage, delays: number[]): Promise<boolean> {
     if (!this.transport) {
       // The body holds single-use reset/verification links: log it only outside production.
       const body = process.env.NODE_ENV === 'production' ? '' : `\n${msg.text}`;
       this.logger.log(`[mail disabled] To: ${msg.to} | ${msg.subject}${body}`);
       return false;
     }
-    try {
-      await this.transport.sendMail({ from: this.from, ...msg });
-      return true;
-    } catch (err) {
-      this.logger.error(`Failed to send "${msg.subject}" to ${msg.to}: ${(err as Error).message}`);
-      return false;
+    for (let n = 0; ; n++) {
+      try {
+        await this.transport.sendMail({ from: this.from, ...msg });
+        return true;
+      } catch (err) {
+        const failed = `Failed to send "${msg.subject}" to ${msg.to}: ${(err as Error).message}`;
+        const delay = delays[n];
+        if (delay === undefined || isStopping() || !isTemporary(err as object)) {
+          this.logger.error(failed);
+          return false;
+        }
+        this.logger.warn(`${failed} (trying again in ${delay / 1000} s)`);
+        await pause(delay);
+      }
     }
   }
 }
