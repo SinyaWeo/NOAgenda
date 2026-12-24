@@ -11,15 +11,16 @@
 	import type { Snippet } from 'svelte';
 	import {
 		authSession,
-		clearAuthSession,
+		followOtherWindow,
 		initializeAuth,
 		logout as signOut,
 		revalidateSession
 	} from '#lib/auth.svelte.js';
 	import { finishSignOut } from '#lib/api.js';
 	import { network, watchNetwork } from '#lib/network.svelte.js';
-	import { flushOutbox, outbox, syncOutbox } from '#lib/outbox.svelte.js';
-	import { confirmDialog } from '#lib/confirm.svelte.js';
+	import { flushOutbox, outbox, syncOutbox, syncRefused } from '#lib/outbox.svelte.js';
+	import { showToast } from '#lib/toast.svelte.js';
+	import { cancelConfirm, confirmDialog } from '#lib/confirm.svelte.js';
 	import OfflineBanner from '#lib/components/layout/OfflineBanner.svelte';
 	import { isAdmin } from '#lib/roles.js';
 	import ToastContainer from '#lib/components/Toast.svelte';
@@ -29,7 +30,7 @@
 	import NotificationsMenu from '#lib/components/layout/NotificationsMenu.svelte';
 	import UserMenu from '#lib/components/layout/UserMenu.svelte';
 	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { ThemeProvider } from 'flowbite-svelte';
 	import { BarsOutline } from 'flowbite-svelte-icons';
@@ -112,17 +113,28 @@
 		const onStorage = (e: StorageEvent) => {
 			// Changes queued or sent offline in another window: show the same count here.
 			if (e.key?.startsWith('noa.outbox.')) syncOutbox();
-			if (e.key !== 'access_token') return;
-			if (!e.newValue && authSession.status === 'authenticated') clearAuthSession();
-			else if (e.newValue && authSession.status === 'unauthenticated') void initializeAuth();
+			if (e.key?.startsWith('noa.outboxRefused.')) syncRefused();
+			if (e.key === 'access_token') followOtherWindow();
 		};
 		window.addEventListener('storage', onStorage);
+		// A page the browser had put to sleep (Back button) missed those events.
+		const onPageShow = (e: PageTransitionEvent) => {
+			if (e.persisted) followOtherWindow();
+		};
+		window.addEventListener('pageshow', onPageShow);
 
 		// Back online: finish a sign-out made offline, or check the session opened offline, then send the changes made meanwhile.
-		const stopWatching = watchNetwork(async () => {
+		const stopWatching = watchNetwork(async (outdated) => {
 			await finishSignOut();
 			await revalidateSession();
-			if (authSession.status === 'authenticated') await flushOutbox();
+			if (authSession.status !== 'authenticated') return;
+			const sent = await flushOutbox();
+			// Not reloaded by itself: the user may be typing. (After sending, that toast offers it already.)
+			if (outdated && !sent)
+				showToast(t('offline.backOnline'), 'info', 10_000, {
+					label: t('offline.reload'),
+					run: () => window.location.reload()
+				});
 		});
 
 		void (async () => {
@@ -133,9 +145,13 @@
 		return () => {
 			mq.removeEventListener('change', sync);
 			window.removeEventListener('storage', onStorage);
+			window.removeEventListener('pageshow', onPageShow);
 			stopWatching();
 		};
 	});
+
+	// A question asked on the page just left ("Delete this project?") must not be answered on the next one.
+	afterNavigate(cancelConfirm);
 
 	// Close the drawer after navigating.
 	$effect(() => {

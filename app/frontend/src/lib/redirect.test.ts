@@ -12,6 +12,10 @@ describe('safeRedirect', () => {
 		'https://evil.example',
 		'//evil.example',
 		'/\\evil.example',
+		'/\t/evil.example',
+		'/\n/evil.example',
+		'/.//evil.example',
+		'/x/../user/login',
 		'/user/login',
 		'/user/login/sso'
 	])('sends %s to the dashboard', (target) => expect(safeRedirect(target)).toBe('/dashboard'));

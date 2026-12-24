@@ -31,6 +31,7 @@ import { TeamService } from '../team/team.service';
 import { UserService } from '../user/user.service';
 import { NotificationService } from '../notification/notification.service';
 import { IDEMPOTENCY_HEADER, IdempotencyService } from '../idempotency/idempotency.service';
+import { TaskLabelService } from '../task-label/task-label.service';
 import { NodeRevisionService } from '../node-revision/node-revision.service';
 import {
   TaskCreateDto,
@@ -59,6 +60,7 @@ export class TaskController {
     private readonly notifications: NotificationService,
     private readonly idempotency: IdempotencyService,
     private readonly revisions: NodeRevisionService,
+    private readonly taskLabels: TaskLabelService,
   ) {}
 
   /** Load a node and require it to be a task: /tasks/* must never act on projects. */
@@ -138,11 +140,15 @@ export class TaskController {
   }
 
   private async createTask(body: TaskCreateDto, req: AuthRequest): Promise<Node> {
-    const { assigneeId, inbox, ...rest } = body;
+    const { assigneeId, inbox, labelIds, ...rest } = body;
     const data = this.taskService.normalizeTaskPayload(this.access.sanitize(rest));
     await this.access.assertCanUseAsParent(req.user.userId, data.parentId, NodeType.TASK);
     const assignee = assigneeId ?? req.user.userId;
     if (assignee !== req.user.userId) await this.assertCanAssign(req.user.userId, assignee, data.parentId);
+    // All of them checked before anything is created: a task never appears with only some of its labels.
+    const wanted = [...new Set(labelIds)];
+    if (wanted.length) assertTokenChangeRoom(1 + wanted.length);
+    const labels = await Promise.all(wanted.map((id) => this.taskLabels.usable(id, req.user.userId)));
     // Only a task captured without a parent goes to the Inbox; one with a project is already sorted.
     const task = await this.taskService.create(
       { ...data, createdBy: req.user.userId, inbox: inbox === true && data.parentId == null },
@@ -150,6 +156,7 @@ export class TaskController {
     );
     // Every new task is assigned: to its creator unless they picked someone else.
     await this.assignees.save(this.assignees.create({ node: { id: task.id }, user: { id: assignee } }));
+    for (const label of labels) await this.taskLabels.attach(task, label, req.user.userId);
     if (assignee !== req.user.userId) {
       void this.notifications.notify({
         type: 'task_assigned',

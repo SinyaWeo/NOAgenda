@@ -35,5 +35,24 @@ export const messages: Record<keyof typeof en, Message> = {
 	},
 	'offline.logoutAnyway': 'Přesto odhlásit',
 	'offline.waiting': 'Čeká na odeslání',
+	'offline.storageFull': 'Jste offline a prohlížeč nemá místo, kam změnu uložit. Nic se neuložilo.',
+	'offline.stuck': {
+		one: 'Čeká {count} změna: server ji zatím nemohl uložit. Zkouší se to znovu samo.',
+		few: 'Čekají {count} změny: server je zatím nemohl uložit. Zkouší se to znovu samo.',
+		many: 'Čeká {count} změny: server je zatím nemohl uložit. Zkouší se to znovu samo.',
+		other: 'Čeká {count} změn: server je zatím nemohl uložit. Zkouší se to znovu samo.'
+	},
+	'offline.refusedTitle': 'Toto se nepodařilo uložit. Zkopírujte si, co ještě potřebujete:',
+	'offline.backOnline': 'Jste zase online. Tato stránka může ukazovat starší údaje.',
+	'offline.updatedElsewhere':
+		'Aplikace byla aktualizována v jiném okně. Až budete mít práci uloženou, načtěte i toto okno znovu.',
+	'offline.waitingSignIn': {
+		one: 'V tomto zařízení je ještě {count} změna provedená offline. Odešle se po přihlášení ke stejnému účtu.',
+		few: 'V tomto zařízení jsou ještě {count} změny provedené offline. Odešlou se po přihlášení ke stejnému účtu.',
+		many: 'V tomto zařízení je ještě {count} změny provedené offline. Odešlou se po přihlášení ke stejnému účtu.',
+		other:
+			'V tomto zařízení je ještě {count} změn provedených offline. Odešlou se po přihlášení ke stejnému účtu.'
+	},
+	'errors.accountChanged': 'V tomto prohlížeči se přihlásil jiný účet.',
 	'errors.offline': 'Jste offline. Tato změna vyžaduje připojení.'
 };

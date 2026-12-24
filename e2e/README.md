@@ -29,6 +29,9 @@ Ports used on the host: 8443, 8088 (Caddy), 8126 (mail sink UI/API) and 9443 (mo
   step-up, linking by verified email, matching by `sub`, refusals (no account, unverified email, cancelled, a
   forged answer), linking from settings with a different email, unlinking by the user and by an admin
 - Skip link, accessible names, page titles, 404 page, admin area hidden from non-admins, mobile drawer and no horizontal scroll
+- `state.mjs`, what the browser does by itself: typed text survives a lost connection, a theme change and an app update in
+  another window; a late answer never lands on the next task; windows follow an account change; changes made offline survive
+  an expired session (not another account), full storage and a refusal by the server; quick add keeps its labels offline
 - No Content-Security-Policy violations or uncaught script errors on any page
 
 On failure, screenshots and `stack.log` are written to `e2e/artifacts/` (CI uploads them).

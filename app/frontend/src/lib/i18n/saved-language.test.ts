@@ -5,6 +5,7 @@ vi.mock('#lib/api.js', () => ({
 	getToken: () => 'token',
 	refreshAccessToken: async () => 'ok',
 	clearToken: () => {},
+	setPageAccount: () => {},
 	endServerSession: async () => {},
 	signOutPending: () => false,
 	apiFetchAuth: async () => new Response(JSON.stringify(me), { status: 200 })

@@ -2,8 +2,12 @@ import { dev } from '$app/env';
 import { t } from './i18n/translate';
 import { showToast } from './toast.svelte';
 
-/** Ask a waiting service worker to take over; the page reloads once it has (see `registerServiceWorker`). */
+/** The user chose "Reload" in this window. */
+let asked = false;
+
+/** Ask a waiting service worker to take over; this window reloads once it has (see `registerServiceWorker`). */
 function activate(worker: ServiceWorker): void {
+	asked = true;
 	worker.postMessage({ type: 'SKIP_WAITING' });
 }
 
@@ -26,12 +30,18 @@ export async function registerServiceWorker(): Promise<void> {
 		const registration = await navigator.serviceWorker.register('/service-worker.js', { type: 'module' });
 
 		// The new worker took over after "Reload": load the page again so it runs the new files.
-		// Not on the first install, which takes over a page that already runs the current files.
+		// Not on the first install, which takes over a page that already runs the current files. The other windows
+		// only say so: they may hold text that is not saved yet.
 		let reloading = false;
 		navigator.serviceWorker.addEventListener('controllerchange', () => {
 			if (!hadController || reloading) return;
 			reloading = true;
-			window.location.reload();
+			if (asked) window.location.reload();
+			else
+				showToast(t('offline.updatedElsewhere'), 'info', 10 * 60_000, {
+					label: t('offline.reload'),
+					run: () => window.location.reload()
+				});
 		});
 
 		if (registration.waiting && hadController) offerUpdate(registration.waiting);

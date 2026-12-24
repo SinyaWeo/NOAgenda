@@ -11,10 +11,10 @@ class MemoryCache {
 		return this.entries.get(key)?.clone();
 	}
 	async keys() {
-		return [...this.entries.keys()];
+		return [...this.entries.keys()].map((url) => ({ url }));
 	}
-	async delete(key: string) {
-		return this.entries.delete(key);
+	async delete(request: { url: string }) {
+		return this.entries.delete(request.url);
 	}
 }
 const stores = new Map<string, MemoryCache>();
@@ -112,6 +112,42 @@ describe('saved copies', () => {
 		for (let i = 0; i <= MAX_ENTRIES; i++) await cachePut(`/tasks/${i}`, { id: i });
 		expect(await cacheGet('/tasks/0')).toBeNull();
 		expect((await cacheGet<{ id: number }>(`/tasks/${MAX_ENTRIES}`))?.body.id).toBe(MAX_ENTRIES);
+	});
+
+	it('keep the account itself, without which the app cannot start offline', async () => {
+		await setCacheUser(1);
+		await cachePut('/users/me', { id: 1 });
+		for (let i = 0; i <= MAX_ENTRIES; i++) await cachePut(`/tasks/${i}`, { id: i });
+		expect((await cacheGet<{ id: number }>('/users/me'))?.body.id).toBe(1);
+	});
+
+	it('are kept for the new account at once after a switch', async () => {
+		await setCacheUser(1);
+		await setCacheUser(2);
+		await cachePut('/tasks', [{ id: 2 }]);
+		expect(await cacheGet('/tasks', 2)).not.toBeNull();
+	});
+
+	it('of others are deleted also when it is not known who was here last', async () => {
+		await setCacheUser(1);
+		await cachePut('/tasks', [{ id: 1 }]);
+		storage.set('noa.outbox.1', '[]');
+		storage.set('noa.outbox.2', '[]');
+		storage.delete('noa.lastUserId');
+		await setCacheUser(2);
+		expect(await cacheGet('/tasks', 1)).toBeNull();
+		expect([...storage.keys()].filter((k) => k.startsWith('noa.outbox'))).toEqual(['noa.outbox.2']);
+	});
+
+	it('are deleted when a session ends by itself, but not the changes waiting to be sent', async () => {
+		await setCacheUser(1);
+		await cachePut('/tasks', []);
+		storage.set('noa.outbox.1', '[]');
+		await clearOfflineData({ keepQueue: true });
+		expect(await cacheGet('/tasks', 1)).toBeNull();
+		expect(storage.has('noa.outbox.1')).toBe(true);
+		await clearOfflineData();
+		expect(storage.has('noa.outbox.1')).toBe(false);
 	});
 
 	it('are deleted when another account signs in', async () => {

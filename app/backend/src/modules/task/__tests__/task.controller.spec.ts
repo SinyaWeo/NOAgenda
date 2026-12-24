@@ -15,6 +15,7 @@ import { validate } from 'class-validator';
 import { NodeType } from '../../node/node.entity';
 import { ScheduleDto } from '../../node/dto/node.dto';
 import { authReq } from '../../../common/__tests__/test-utils';
+import { TaskLabelService } from '../../task-label/task-label.service';
 import { NodeRevisionService } from '../../node-revision/node-revision.service';
 
 describe('TaskController', () => {
@@ -22,6 +23,7 @@ describe('TaskController', () => {
   let service: TaskService;
   let access: NodeAccessService;
   let idempotency: IdempotencyService;
+  let taskLabels: TaskLabelService;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -43,10 +45,17 @@ describe('TaskController', () => {
         { provide: UserService, useValue: { assertActive: jest.fn() } },
         { provide: NotificationService, useValue: { notify: jest.fn() } },
         { provide: NodeRevisionService, useValue: { descriptionBy: jest.fn(async () => null) } },
+        { provide: TaskLabelService, useValue: { usable: jest.fn(async (id: number) => ({ id })), attach: jest.fn() } },
         { provide: IdempotencyService, useValue: { once: jest.fn((_u, _s, _k, create: () => unknown) => create()) } },
         {
           provide: TaskService,
-          useValue: { findAll: jest.fn(), findById: jest.fn(), reschedule: jest.fn(async () => []) },
+          useValue: {
+            findAll: jest.fn(),
+            findById: jest.fn(),
+            reschedule: jest.fn(async () => []),
+            create: jest.fn(async () => ({ id: 50 })),
+            normalizeTaskPayload: jest.fn((x) => x),
+          },
         },
       ],
     }).compile();
@@ -54,6 +63,26 @@ describe('TaskController', () => {
     service = module.get<TaskService>(TaskService);
     access = module.get<NodeAccessService>(NodeAccessService);
     idempotency = module.get<IdempotencyService>(IdempotencyService);
+    taskLabels = module.get<TaskLabelService>(TaskLabelService);
+  });
+
+  describe('POST /tasks with labels', () => {
+    it('puts each label on the new task once', async () => {
+      await controller.create({ title: 'x', labelIds: [4, 5, 4] }, authReq(2));
+      expect(service.create).toHaveBeenCalledWith({ title: 'x', createdBy: 2, inbox: false }, 2);
+      expect(jest.mocked(taskLabels.attach).mock.calls.map(([task, label]) => [task.id, label.id])).toEqual([
+        [50, 4],
+        [50, 5],
+      ]);
+    });
+
+    it('creates nothing when one of them may not be used', async () => {
+      jest.mocked(taskLabels.usable).mockRejectedValueOnce(new NotFoundException());
+      await expect(controller.create({ title: 'x', labelIds: [99] }, authReq(2))).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(service.create).not.toHaveBeenCalled();
+    });
   });
 
   describe('POST /tasks with a repeated Idempotency-Key', () => {

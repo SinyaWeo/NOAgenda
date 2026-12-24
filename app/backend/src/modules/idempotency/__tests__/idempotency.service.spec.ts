@@ -3,7 +3,7 @@ import { QueryFailedError, type Repository } from 'typeorm';
 import { IdempotencyService } from '../idempotency.service';
 import type { IdempotencyKey } from '../idempotency-key.entity';
 
-type Row = Pick<IdempotencyKey, 'userId' | 'scope' | 'key' | 'resourceId'>;
+type Row = Pick<IdempotencyKey, 'userId' | 'scope' | 'key' | 'resourceId'> & { cutOff?: boolean };
 
 /** In-memory stand-in for the keys table, with its unique (userId, scope, key) index. */
 function memoryRepo() {
@@ -20,6 +20,26 @@ function memoryRepo() {
     update: async (w: Partial<Row>, change: Partial<Row>) => {
       const row = rows.find(match(w));
       if (row) Object.assign(row, change);
+    },
+    // The take-over statement: `cutOff` stands for "reserved more than two minutes ago".
+    createQueryBuilder: () => {
+      let key: Partial<Row> = {};
+      const qb = {
+        update: () => qb,
+        set: () => qb,
+        where: (_sql: string, params: Partial<Row>) => {
+          key = params;
+          return qb;
+        },
+        andWhere: () => qb,
+        execute: async () => {
+          const row = rows.find(match(key));
+          if (!row?.cutOff || row.resourceId !== null) return { affected: 0 };
+          row.cutOff = false;
+          return { affected: 1 };
+        },
+      };
+      return qb;
     },
     delete: async (w: Partial<Row>) => {
       const i = rows.findIndex(match(w));
@@ -71,6 +91,16 @@ describe('IdempotencyService', () => {
     await expect(service.once(1, 'task', KEY, failing, (x) => x.id, load)).rejects.toThrow('boom');
     expect(rows).toHaveLength(0);
     expect(await service.once(1, 'task', KEY, create, (x) => x.id, load)).toEqual({ id: 101 });
+  });
+
+  it('creates for a repeat when the first request was cut off, once', async () => {
+    rows.push({ userId: 1, scope: 'task', key: KEY, resourceId: null, cutOff: true });
+    const [a, b] = await Promise.all([
+      service.once(1, 'task', KEY, create, (x) => x.id, load),
+      service.once(1, 'task', KEY, create, (x) => x.id, load),
+    ]);
+    expect([a.id, b.id]).toEqual([101, 101]);
+    expect(made).toBe(101);
   });
 
   it('refuses a malformed key', async () => {

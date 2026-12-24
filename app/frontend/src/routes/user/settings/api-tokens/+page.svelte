@@ -8,6 +8,8 @@
 	import { Alert, Button, Card, Input, Label } from 'flowbite-svelte';
 	import { ApiKeyOutline } from 'flowbite-svelte-icons';
 	import { mcpServer } from '#lib/appConfig.svelte.js';
+	import { userTimeZone } from '#lib/auth.svelte.js';
+	import { expiryFromDay } from '#lib/share-links.js';
 	import { errMessage } from '#lib/errors.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import TokenAccessFields from '#lib/components/TokenAccessFields.svelte';
@@ -107,7 +109,7 @@
 			const result = await apiPostAuth<CreatedApiToken>('/tokens', {
 				name: newTokenName,
 				...tokenAccessPayload(newAccess),
-				expiresAt: newTokenExpiry ? new Date(newTokenExpiry).toISOString() : null
+				expiresAt: expiryFromDay(newTokenExpiry, userTimeZone()) ?? null
 			});
 			createdToken = result.rawToken ?? '';
 			newTokenName = '';

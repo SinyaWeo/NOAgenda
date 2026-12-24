@@ -65,6 +65,29 @@ export function replayOutcome(status: number | 'network', needsMfaSetup = false)
 	return 'dropped';
 }
 
+/** What the user wrote in a creation (to show it when the server refuses it); null for a tick. */
+export function writtenText({ method, body }: Pick<OutboxEntry, 'method' | 'body'>): string | null {
+	if (method !== 'POST' || !isRecord(body)) return null;
+	const [text, title, description] = [body.text, body.title, body.description].map((v) =>
+		typeof v === 'string' ? v : ''
+	);
+	if (text) return text;
+	// Quick add repeats the title as the first line of the description.
+	return description.startsWith(title)
+		? description || null
+		: [title, description].filter(Boolean).join('\n');
+}
+
+/** Parse a stored list of texts. */
+export function parseTexts(raw: string | null): string[] {
+	try {
+		const parsed: unknown = JSON.parse(raw ?? '[]');
+		return Array.isArray(parsed) ? parsed.filter((v) => typeof v === 'string') : [];
+	} catch {
+		return [];
+	}
+}
+
 /** Parse a stored queue, keeping only well-formed entries that are still allowed. */
 export function parseOutbox(raw: string | null): OutboxEntry[] {
 	if (!raw) return [];

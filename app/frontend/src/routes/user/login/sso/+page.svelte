@@ -12,8 +12,8 @@
 	import Logo from '#lib/components/Logo.svelte';
 	import LoginCodeForm from '#lib/components/mfa/LoginCodeForm.svelte';
 	import { errMessage } from '#lib/errors.js';
-	import { apiError, apiFetch, apiPostAuth, setToken } from '#lib/api.js';
-	import { refreshCurrentUser } from '#lib/auth.svelte.js';
+	import { apiError, apiFetch, apiPostAuth } from '#lib/api.js';
+	import { startSession } from '#lib/auth.svelte.js';
 	import { safeRedirect } from '#lib/redirect.js';
 	import { providerAnswer, takePendingSso, type PendingSso } from '#lib/sso.js';
 	import { showToast } from '#lib/toast.svelte.js';
@@ -92,8 +92,7 @@
 	}
 
 	async function openSession(accessToken: string) {
-		setToken(accessToken);
-		if (!(await refreshCurrentUser())) throw new Error(t('auth.loadAccountFailed'));
+		if (!(await startSession(accessToken))) throw new Error(t('auth.loadAccountFailed'));
 		await goto(safeRedirect(pending?.returnTo), { replace: true });
 	}
 

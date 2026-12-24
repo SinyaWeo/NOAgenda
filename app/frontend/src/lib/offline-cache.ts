@@ -4,8 +4,9 @@
  * - Per user: one Cache Storage cache `noa-data-<userId>`, so one account never sees another's copy.
  * - Only everyday reads are kept (`isCacheablePath`); account security, admin and secret-bearing endpoints
  *   never are.
- * - Everything is deleted when the session ends (`clearOfflineData`, from sign-out and session expiry) or
- *   another account signs in on this browser.
+ * - Everything is deleted at sign-out (`clearOfflineData`) and when another account signs in on this browser.
+ *   When a session ends by itself (expired, revoked) the copies go too, but the changes waiting to be sent stay
+ *   for the same account's next sign-in.
  */
 
 const PREFIX = 'noa-data-';
@@ -13,8 +14,9 @@ const PREFIX = 'noa-data-';
 export const MAX_ENTRIES = 300;
 /** Who used this browser last (to drop their data when someone else signs in). */
 const LAST_USER_KEY = 'noa.lastUserId';
-/** localStorage keys that hold a user's data and go with it (the offline queue, `outbox.svelte.ts`). */
-export const USER_STORAGE_PREFIXES = ['noa.outbox.'];
+/** localStorage keys (followed by the user id) that hold a user's data: the offline queue and what the server
+ * refused of it (`outbox.svelte.ts`). */
+export const USER_STORAGE_PREFIXES = ['noa.outbox.', 'noa.outboxRefused.'];
 const SAVED_AT = 'x-noa-saved-at';
 
 /**
@@ -66,16 +68,38 @@ const available = () => typeof caches !== 'undefined' && typeof location !== 'un
 /** The cache key for a path: a URL on our own origin that the service worker never serves. */
 const keyFor = (path: string) => `${location.origin}/__noa-data${path.startsWith('/') ? path : '/' + path}`;
 
+/** Delete the stored keys and caches that `match` (given what follows the prefix, a user id). */
+async function forget(prefixes: readonly string[], match: (id: string) => boolean): Promise<void> {
+	if (typeof localStorage !== 'undefined') {
+		const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+		for (const key of keys) {
+			const prefix = prefixes.find((p) => key?.startsWith(p));
+			if (key && prefix && match(key.slice(prefix.length))) localStorage.removeItem(key);
+		}
+	}
+	if (typeof caches === 'undefined') return;
+	try {
+		for (const name of await caches.keys())
+			if (name.startsWith(PREFIX) && match(name.slice(PREFIX.length))) await caches.delete(name);
+	} catch {
+		// nothing to delete
+	}
+}
+
 /**
- * Set whose copies are read and written. When another account than the last one on this browser signs in,
- * the earlier account's copies and queue are deleted first.
+ * Set whose copies are read and written. What any other account left on this browser is deleted first, also
+ * when an earlier clean-up was cut off.
  */
 export async function setCacheUser(userId: number | null): Promise<void> {
+	if (currentUser !== userId) currentUser = null;
+	if (userId === null) return;
+	await forget(USER_STORAGE_PREFIXES, (id) => id !== String(userId));
 	currentUser = userId;
-	if (userId === null || typeof localStorage === 'undefined') return;
-	const last = localStorage.getItem(LAST_USER_KEY);
-	if (last !== null && last !== String(userId)) await clearOfflineData();
-	localStorage.setItem(LAST_USER_KEY, String(userId));
+	try {
+		if (typeof localStorage !== 'undefined') localStorage.setItem(LAST_USER_KEY, String(userId));
+	} catch {
+		// storage full or blocked: the app works, it just cannot start offline
+	}
 }
 
 /** The account that used this browser last, if its data is still here. */
@@ -100,7 +124,9 @@ export async function cachePut(path: string, body: unknown): Promise<void> {
 			})
 		);
 		// put() replaces an entry by deleting and appending it, so keys() lists the least recently written first.
-		const keys = await cache.keys();
+		// The account itself stays: the app cannot start offline without it, and it is read only at the start.
+		const me = keyFor('/users/me');
+		const keys = (await cache.keys()).filter((request) => request.url !== me);
 		for (const old of keys.slice(0, Math.max(0, keys.length - MAX_ENTRIES))) await cache.delete(old);
 	} catch {
 		// Storage full or blocked (private mode): the app works without the copy.
@@ -123,22 +149,12 @@ export async function cacheGet<T>(
 	}
 }
 
-/** Delete every saved copy and offline queue on this browser (sign-out, session gone, another account). */
-export async function clearOfflineData(): Promise<void> {
+/**
+ * Delete every saved copy on this browser and, unless `keepQueue`, the changes waiting to be sent. Signing out
+ * deletes both; a session that ended by itself keeps the queue, which the same account sends after signing in.
+ */
+export async function clearOfflineData({ keepQueue = false } = {}): Promise<void> {
 	currentUser = null;
-	if (typeof localStorage !== 'undefined') {
-		const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter(
-			(k): k is string => k !== null
-		);
-		for (const key of keys) {
-			if (key === LAST_USER_KEY || USER_STORAGE_PREFIXES.some((p) => key.startsWith(p)))
-				localStorage.removeItem(key);
-		}
-	}
-	if (typeof caches === 'undefined') return;
-	try {
-		for (const name of await caches.keys()) if (name.startsWith(PREFIX)) await caches.delete(name);
-	} catch {
-		// nothing to delete
-	}
+	if (typeof localStorage !== 'undefined') localStorage.removeItem(LAST_USER_KEY);
+	await forget(keepQueue ? [] : USER_STORAGE_PREFIXES, () => true);
 }

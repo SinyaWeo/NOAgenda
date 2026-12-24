@@ -4,7 +4,7 @@ import { t } from './i18n/translate';
 import { localizeServerMessage } from './i18n/server-messages';
 import { needsStepUp, requestStepUp } from './stepUp.svelte';
 import { mfaGate, needsMfaEnrollment } from './mfa.svelte';
-import { isNetworkError, markOffline, markOnline, markStale } from './network.svelte';
+import { isNetworkError, markMissed, markOffline, markOnline, markStale } from './network.svelte';
 import { cacheGet, cachePut, clearOfflineData } from './offline-cache';
 
 /** Where the admin re-enters their password (see `StepUpDialog.svelte`). */
@@ -77,10 +77,13 @@ export async function apiError(res: Response, fallback?: string): Promise<ApiErr
 	return new ApiError(message, res.status);
 }
 
-/** The session is gone (refresh failed): clear it and go to the login page, remembering where we were. */
+/**
+ * The session is gone (refresh failed): clear it and go to the login page, remembering where we were. Changes
+ * waiting to be sent stay on this device for the same account's next sign-in.
+ */
 export function sessionExpired(): Error {
 	clearToken();
-	void clearOfflineData();
+	void clearOfflineData({ keepQueue: true });
 	if (typeof window !== 'undefined') {
 		const here = window.location.pathname + window.location.search;
 		const onLogin = window.location.pathname.startsWith('/user/login');
@@ -163,6 +166,7 @@ async function call<T>(
 				markStale(saved.savedAt);
 				return saved.body;
 			}
+			markMissed();
 			throw err;
 		}
 		throw method === 'GET' ? err : offlineError();
@@ -214,6 +218,38 @@ export function getToken(): string | null {
 export function clearToken() {
 	if (typeof localStorage !== 'undefined') localStorage.removeItem('access_token');
 	if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem('access_token');
+}
+
+// --- Whose session this page shows ---
+// Windows share the token, so another account may sign in in one while the others still show the previous one.
+let pageAccount: number | null = null;
+
+/** The account this page shows (null: nobody yet). Requests are then sent only with that account's token. */
+export function setPageAccount(userId: number | null): void {
+	pageAccount = userId;
+}
+
+/** The account an access token belongs to; null when it cannot be read. */
+export function tokenAccount(token: string | null): number | null {
+	try {
+		const payload = (token ?? '').split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+		const { sub } = JSON.parse(atob(payload)) as { sub?: unknown };
+		return Number.isInteger(Number(sub)) && Number(sub) > 0 ? Number(sub) : null;
+	} catch {
+		return null;
+	}
+}
+
+/** True when another account than the one this page shows has signed in on this browser. */
+export function otherAccountSignedIn(): boolean {
+	const account = tokenAccount(getToken());
+	return pageAccount !== null && account !== null && account !== pageAccount;
+}
+
+/** Start over as the account that is signed in now. */
+export function switchAccount(): ApiError {
+	if (typeof window !== 'undefined') window.location.reload();
+	return new ApiError(t('errors.accountChanged'), 409);
 }
 
 // --- Session refresh ---
@@ -324,7 +360,9 @@ export async function finishSignOut(): Promise<void> {
  */
 export async function apiFetchAuth(path: string, options: RequestInit = {}) {
 	const isAuthEndpoint = path.startsWith('/auth/');
-	const send = () => {
+	const send = async () => {
+		// Never act for another account than the one on the screen.
+		if (isApiUrl(path) && otherAccountSignedIn()) throw switchAccount();
 		const token = getToken();
 		const headers = new Headers(options.headers); // accepts plain objects, arrays and Headers
 		// The access token belongs to our API only: never send it to some other origin.

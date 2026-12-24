@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { goto } from '$app/navigation';
 import { getCurrentUser } from '#lib/auth.svelte.js';
 import { errMessage } from '#lib/errors.js';
@@ -36,7 +37,9 @@ export function loadOnParamChange(
 		let stale = false;
 		state.loading = true;
 		state.error = '';
-		void (async () => {
+		// Untracked: `getCurrentUser` reads the session, and every change of it (back online, another theme) would
+		// load the page again and unmount its forms with whatever the user is typing.
+		const run = async () => {
 			const me = await getCurrentUser();
 			if (stale) return;
 			if (!me) {
@@ -50,7 +53,8 @@ export function loadOnParamChange(
 			} finally {
 				if (!stale) state.loading = false;
 			}
-		})();
+		};
+		void untrack(run);
 		return () => {
 			stale = true;
 		};

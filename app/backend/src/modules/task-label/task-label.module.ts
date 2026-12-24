@@ -1,17 +1,13 @@
-import { LabelModule } from '../label/label.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { LabelModule } from '../label/label.module';
 import { TaskLabel } from './task-label.entity';
 import { TaskLabelService } from './task-label.service';
-import { TaskLabelController } from './task-label.controller';
-import { TaskModule } from '../task/task.module';
 
-import { NodeModule } from '../node/node.module';
-
+/** Labels on tasks. `TaskLabelController` is declared by `TaskModule`, which also labels new tasks through this service. */
 @Module({
-  imports: [NodeModule, LabelModule, TypeOrmModule.forFeature([TaskLabel]), TaskModule],
+  imports: [LabelModule, TypeOrmModule.forFeature([TaskLabel])],
   providers: [TaskLabelService],
-  controllers: [TaskLabelController],
   exports: [TaskLabelService],
 })
 export class TaskLabelModule {}

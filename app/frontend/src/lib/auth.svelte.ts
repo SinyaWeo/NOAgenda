@@ -3,8 +3,12 @@ import {
 	clearToken,
 	endServerSession,
 	getToken,
+	otherAccountSignedIn,
 	refreshAccessToken,
-	signOutPending
+	setPageAccount,
+	setToken,
+	signOutPending,
+	switchAccount
 } from './api';
 import { effectiveZone } from './calendar';
 import { isLocale } from './i18n/core';
@@ -12,7 +16,7 @@ import { setLocale } from './i18n/locale.svelte';
 import { mfaGate } from './mfa.svelte';
 import { isNetworkError, markStale, network } from './network.svelte';
 import { cacheGet, cachePut, clearOfflineData, lastCacheUser, setCacheUser } from './offline-cache';
-import { loadOutbox } from './outbox.svelte';
+import { flushOutbox, loadOutbox } from './outbox.svelte';
 import type { User } from './types';
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
@@ -31,6 +35,7 @@ export const authSession = $state<AuthSession>({
 function setSession(status: AuthStatus, user: User | null): void {
 	authSession.status = status;
 	authSession.user = user;
+	setPageAccount(user?.id ?? null);
 	mfaGate.current = user?.mfaEnrollmentRequired === true;
 	// A signed-in user's saved language wins over this browser's guess.
 	if (isLocale(user?.language)) setLocale(user.language);
@@ -97,7 +102,7 @@ export async function refreshCurrentUser(): Promise<User | null> {
 				if (res.status === 429 || res.status >= 500) return await restoreOffline();
 				if (res.status === 401) {
 					clearToken();
-					void clearOfflineData();
+					void clearOfflineData({ keepQueue: true });
 				}
 				setSession('unauthenticated', null);
 				return null;
@@ -123,7 +128,7 @@ export async function revalidateSession(): Promise<void> {
 	if (authSession.status !== 'authenticated') return;
 	try {
 		const res = await apiFetchAuth('/users/me');
-		if (res.status === 401) clearAuthSession();
+		if (res.status === 401) endSession();
 		else if (res.ok) await signedIn((await res.json()) as User);
 	} catch {
 		// still offline
@@ -135,12 +140,44 @@ export async function initializeAuth(): Promise<User | null> {
 	return refreshCurrentUser();
 }
 
+/**
+ * Open the session of an account that just signed in on this page (its access token), and send what it left
+ * waiting on this device. Null when the account could not be loaded.
+ */
+export async function startSession(accessToken: string): Promise<User | null> {
+	setPageAccount(null); // whoever was shown until now, it is the new account's page from here
+	setToken(accessToken);
+	const user = await refreshCurrentUser();
+	if (user) void flushOutbox();
+	return user;
+}
+
+/**
+ * Another window signed out or in, or this one was asleep meanwhile: follow what is true now. An event may come
+ * late, after the next sign-in, so only the stored token counts.
+ */
+export function followOtherWindow(): void {
+	if (!getToken()) {
+		if (authSession.status === 'authenticated') endSession();
+	} else if (otherAccountSignedIn()) switchAccount();
+	else if (authSession.status === 'unauthenticated') void initializeAuth();
+}
+
+/** The session ended without a sign-out here: changes waiting to be sent stay for the next sign-in. */
+function endSession(): void {
+	clearToken();
+	void clearOfflineData({ keepQueue: true });
+	loadOutbox(null);
+	setSession('unauthenticated', null);
+}
+
 /** Sign out: end the session on the server (revokes the refresh token), then clear local state. */
 export async function logout(): Promise<void> {
 	await endServerSession();
 	clearAuthSession();
 }
 
+/** Forget the session and everything the account left on this browser. */
 export function clearAuthSession() {
 	clearToken();
 	void clearOfflineData();

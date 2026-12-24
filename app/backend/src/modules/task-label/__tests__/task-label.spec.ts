@@ -12,28 +12,31 @@ import { asMock, authReq, type Mocks } from '../../../common/__tests__/test-util
 const req = authReq(2);
 
 describe('TaskLabelController', () => {
-  let service: Mocks;
+  let repo: Mocks;
+  let events: Mocks;
   let tasks: Mocks;
   let access: Mocks;
   let labels: Mocks;
+  let service: TaskLabelService;
   let controller: TaskLabelController;
 
   beforeEach(() => {
-    service = {
-      findByTask: jest.fn(async () => [{ id: 1 }]),
-      add: jest.fn(async () => ({ id: 9 })),
-      remove: jest.fn(),
+    repo = {
+      find: jest.fn(async () => [{ id: 1 }]),
+      create: jest.fn((x: object) => x),
+      save: jest.fn(async () => ({ id: 9 })),
+      delete: jest.fn(),
     };
+    events = { emit: jest.fn() };
     tasks = { findById: jest.fn(async () => ({ id: 7 })) };
     access = { assertRead: jest.fn(), assertWrite: jest.fn() };
     labels = { findById: jest.fn(async () => ({ id: 4, createdBy: 2 })) };
-    controller = new TaskLabelController(
-      asMock<TaskLabelService>(service),
-      asMock<TaskService>(tasks),
-      asMock<NodeAccessService>(access),
+    service = new TaskLabelService(
+      asMock<Repository<TaskLabel>>(repo),
       asMock<LabelService>(labels),
-      asMock<DomainEvents>({ emit: jest.fn() }),
+      asMock<DomainEvents>(events),
     );
+    controller = new TaskLabelController(service, asMock<TaskService>(tasks), asMock<NodeAccessService>(access));
   });
 
   it('findAll asserts read and returns labels', async () => {
@@ -49,19 +52,19 @@ describe('TaskLabelController', () => {
   it('add attaches the caller own label after assertWrite', async () => {
     await expect(controller.add(7, { labelId: 4 }, req)).resolves.toEqual({ id: 9 });
     expect(access.assertWrite).toHaveBeenCalledWith(2, 7);
-    expect(service.add).toHaveBeenCalledWith(7, 4);
+    expect(repo.save).toHaveBeenCalledWith({ node: { id: 7 }, label: { id: 4 } });
   });
 
   it("add returns 404 for another user's label", async () => {
     labels.findById.mockResolvedValue({ id: 4, createdBy: 99 });
     await expect(controller.add(7, { labelId: 4 }, req)).rejects.toBeInstanceOf(NotFoundException);
-    expect(service.add).not.toHaveBeenCalled();
+    expect(repo.save).not.toHaveBeenCalled();
   });
 
   it('add attaches a built-in label (no owner) for anyone with write access', async () => {
     labels.findById.mockResolvedValue({ id: 4, createdBy: null, builtinKey: 'urgent', title: 'Urgent' });
     await expect(controller.add(7, { labelId: 4 }, req)).resolves.toEqual({ id: 9 });
-    expect(service.add).toHaveBeenCalledWith(7, 4);
+    expect(repo.save).toHaveBeenCalledWith({ node: { id: 7 }, label: { id: 4 } });
   });
 
   it('add returns 404 for a nonexistent label', async () => {
@@ -84,30 +87,13 @@ describe('TaskLabelController', () => {
   it('remove asserts write and delegates', async () => {
     await controller.remove(7, 4, req);
     expect(access.assertWrite).toHaveBeenCalledWith(2, 7);
-    expect(service.remove).toHaveBeenCalledWith(7, 4);
+    expect(repo.delete).toHaveBeenCalledWith({ node: { id: 7 }, label: { id: 4 } });
+    expect(events.emit).toHaveBeenCalledWith(expect.objectContaining({ undo: { labelId: 4, added: false } }));
   });
 
   it('remove is blocked when write is denied', async () => {
     access.assertWrite.mockRejectedValue(new ForbiddenException());
     await expect(controller.remove(7, 4, req)).rejects.toBeInstanceOf(ForbiddenException);
-    expect(service.remove).not.toHaveBeenCalled();
-  });
-});
-
-describe('TaskLabelService', () => {
-  it('findByTask, add and remove use node/label ids', async () => {
-    const repo: Mocks = {
-      find: jest.fn(async () => []),
-      create: jest.fn((x: object) => x),
-      save: jest.fn(async (x: object) => ({ id: 1, ...x })),
-      delete: jest.fn(),
-    };
-    const svc = new TaskLabelService(asMock<Repository<TaskLabel>>(repo));
-    await svc.findByTask(7);
-    expect(repo.find).toHaveBeenCalledWith({ where: { node: { id: 7 } }, relations: { label: true, node: true } });
-    await svc.add(7, 4);
-    expect(repo.create).toHaveBeenCalledWith({ node: { id: 7 }, label: { id: 4 } });
-    await svc.remove(7, 4);
-    expect(repo.delete).toHaveBeenCalledWith({ node: { id: 7 }, label: { id: 4 } });
+    expect(repo.delete).not.toHaveBeenCalled();
   });
 });

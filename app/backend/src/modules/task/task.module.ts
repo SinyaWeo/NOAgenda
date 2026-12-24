@@ -8,6 +8,8 @@ import { TeamModule } from '../team/team.module';
 import { UserModule } from '../user/user.module';
 import { NotificationModule } from '../notification/notification.module';
 import { IdempotencyModule } from '../idempotency/idempotency.module';
+import { TaskLabelModule } from '../task-label/task-label.module';
+import { TaskLabelController } from '../task-label/task-label.controller';
 import { NodeRevisionModule } from '../node-revision/node-revision.module';
 
 @Module({
@@ -18,10 +20,11 @@ import { NodeRevisionModule } from '../node-revision/node-revision.module';
     NotificationModule,
     IdempotencyModule,
     NodeRevisionModule,
+    TaskLabelModule,
     TypeOrmModule.forFeature([TaskAssignee]),
   ],
   providers: [TaskService],
-  controllers: [TaskController],
+  controllers: [TaskController, TaskLabelController],
   exports: [TaskService],
 })
 export class TaskModule {}

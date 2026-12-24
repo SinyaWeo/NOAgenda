@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import { changedFields } from '#lib/changed-fields.js';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import { apiGetAuth, apiPutAuth, apiPostAuth, apiPatchAuth, apiDeleteAuth } from '#lib/api.js';
 	import { loadOnParamChange } from '#lib/param-loader.svelte.js';
@@ -19,6 +20,8 @@
 	let name = $state('');
 	let description = $state('');
 	let requireMfa = $state(false);
+	/** The form as loaded: only what the user changed is saved. */
+	let loaded = $state({ name: '', description: '', requireMfa: false });
 	let saving = $state(false);
 	const canManage = $derived(canManageTeam(authSession.user, members));
 	const admin = $derived(isAdmin(authSession.user));
@@ -40,6 +43,7 @@
 		name = t.name ?? '';
 		description = t.description ?? '';
 		requireMfa = t.requireMfa === true;
+		loaded = { name, description, requireMfa };
 		members = m;
 	}
 
@@ -49,11 +53,7 @@
 		e.preventDefault();
 		saving = true;
 		try {
-			await apiPutAuth(`/teams/${page.params.id}`, {
-				name,
-				description,
-				requireMfa
-			});
+			await apiPutAuth(`/teams/${page.params.id}`, changedFields(loaded, { name, description, requireMfa }));
 			goto(`/teams/${page.params.id}`);
 		} catch (e: unknown) {
 			showToast(errMessage(e), 'error');

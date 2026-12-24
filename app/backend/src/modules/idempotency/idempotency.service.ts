@@ -18,6 +18,11 @@ const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
 /** How long a repeat waits for the first request to finish. */
 const WAIT_MS = 5000;
 const POLL_MS = 200;
+/**
+ * A key without a result this old belongs to a request that was cut off (the server stopped while creating): no request
+ * runs that long. The next repeat then creates the item; at worst it exists twice, instead of never.
+ */
+const CUT_OFF_MINUTES = 2;
 const KEY_FORMAT = /^[A-Za-z0-9_-]{8,64}$/;
 
 const isDuplicate = (err: unknown) =>
@@ -68,7 +73,7 @@ export class IdempotencyService implements OnModuleInit, OnModuleDestroy {
       await this.keys.insert({ userId, scope, key, resourceId: null });
     } catch (err) {
       if (!isDuplicate(err)) throw err;
-      return load(await this.awaitFirst(userId, scope, key));
+      if (!(await this.takeOver(userId, scope, key))) return load(await this.awaitFirst(userId, scope, key));
     }
 
     let created: T;
@@ -80,6 +85,21 @@ export class IdempotencyService implements OnModuleInit, OnModuleDestroy {
     }
     await this.keys.update({ userId, scope, key }, { resourceId: idOf(created) });
     return created;
+  }
+
+  /**
+   * Take the key of a request that was cut off; true when this request now holds it. One statement, so only one of
+   * several repeats gets it. Compared on the database clock, which also wrote `createdAt`.
+   */
+  private async takeOver(userId: number, scope: string, key: string): Promise<boolean> {
+    const { affected } = await this.keys
+      .createQueryBuilder()
+      .update()
+      .set({ createdAt: () => 'CURRENT_TIMESTAMP(6)' })
+      .where('userId = :userId AND scope = :scope AND `key` = :key AND resourceId IS NULL', { userId, scope, key })
+      .andWhere(`createdAt < CURRENT_TIMESTAMP(6) - INTERVAL ${CUT_OFF_MINUTES} MINUTE`)
+      .execute();
+    return affected === 1;
   }
 
   /** The id the first request with this key created, once it has finished. */

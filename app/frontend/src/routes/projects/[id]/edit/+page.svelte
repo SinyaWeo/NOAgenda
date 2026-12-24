@@ -5,6 +5,7 @@
 	import ProjectDateFields from '#lib/components/ProjectDateFields.svelte';
 	import { isoToDateInput, wholeDayFields } from '#lib/dates.js';
 	import { userTimeZone } from '#lib/auth.svelte.js';
+	import { changedFields } from '#lib/changed-fields.js';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { apiGetAuth, apiPutAuth, apiDeleteAuth } from '#lib/api.js';
@@ -20,6 +21,8 @@
 
 	let name = $state('');
 	let description = $state('');
+	/** Name and description as loaded: only what the user changed is saved. */
+	let loadedTexts = $state({ name: '', description: '' });
 	/** The start and due day as loaded and as edited now ('' = none). */
 	let loadedStart = $state('');
 	let loadedDue = $state('');
@@ -66,6 +69,7 @@
 			if (isStale()) return;
 			name = p.name ?? '';
 			description = p.description ?? '';
+			loadedTexts = { name, description };
 			loadedStart = startDay = isoToDateInput(p.startDate, p.startHasTime, userTimeZone());
 			loadedDue = dueDay = isoToDateInput(p.dueDate, p.dueHasTime, userTimeZone());
 			loadedParentId = p.parentId != null ? String(p.parentId) : '';
@@ -89,8 +93,7 @@
 		pageLoad.error = '';
 		try {
 			await apiPutAuth(`/projects/${page.params.id}`, {
-				name,
-				description,
+				...changedFields(loadedTexts, { name, description }),
 				...wholeDayFields({
 					startDate: { day: startDay, loaded: loadedStart },
 					dueDate: { day: dueDay, loaded: loadedDue }

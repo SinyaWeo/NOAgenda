@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { apiPostAuth } from '#lib/api.js';
 	import { apiWriteQueued, isQueued } from '#lib/outbox.svelte.js';
 	import { userTimeZone } from '#lib/auth.svelte.js';
 	import { Button, Card, Textarea } from 'flowbite-svelte';
@@ -108,13 +107,13 @@
 		try {
 			for (const { line, description } of items) {
 				const target = line.projectId;
-				// Offline the task waits on this device; its labels need its id, so they are left out then.
 				const created = await apiWriteQueued<Task>('POST', '/tasks', {
 					title: line.title,
 					...(description ? { description } : {}),
 					...(target ? { project: { id: target } } : { inbox: true }),
 					...(line.dueDate ? { dueDate: line.dueDate, dueHasTime: line.dueHasTime } : {}),
 					...(line.priority ? { priority: line.priority } : {}),
+					...(line.labelIds.length ? { labelIds: line.labelIds } : {}),
 					...(line.repeat
 						? {
 								repeatMode: line.repeat.repeatMode,
@@ -125,11 +124,7 @@
 				});
 				done++;
 				if (!target) toInbox = true;
-				if (isQueued(created)) {
-					queued = true;
-					continue;
-				}
-				for (const labelId of line.labelIds) await apiPostAuth(`/tasks/${created.id}/labels`, { labelId });
+				if (isQueued(created)) queued = true;
 			}
 			text = '';
 			// Queued: apiWriteQueued has already said it waits for a connection.

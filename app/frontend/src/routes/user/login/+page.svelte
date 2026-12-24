@@ -3,8 +3,8 @@
 	import Logo from '#lib/components/Logo.svelte';
 	import { errMessage } from '#lib/errors.js';
 	import { onMount } from 'svelte';
-	import { apiError, apiFetch, setToken } from '#lib/api.js';
-	import { authSession, refreshCurrentUser } from '#lib/auth.svelte.js';
+	import { apiError, apiFetch } from '#lib/api.js';
+	import { authSession, startSession } from '#lib/auth.svelte.js';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Alert, Button, Card, Input, Label } from 'flowbite-svelte';
@@ -14,6 +14,7 @@
 	import { demoMode, ssoProviders } from '#lib/appConfig.svelte.js';
 	import { ISSUES_URL } from '#lib/project-links.js';
 	import { safeRedirect } from '#lib/redirect.js';
+	import { waitingOnDevice } from '#lib/outbox.svelte.js';
 	import { startSso } from '#lib/sso.js';
 	import { EyeOutline, EyeSlashOutline } from 'flowbite-svelte-icons';
 
@@ -30,6 +31,8 @@
 	/** The single sign-on provider being opened (its button shows progress). */
 	let ssoBusy = $state<string | null>(null);
 
+	/** Changes made offline that a session which ended left on this device. */
+	const waiting = waitingOnDevice();
 	const expired = page.url.searchParams.get('reason') === 'expired';
 
 	// Someone who is already signed in has no business on this page.
@@ -96,9 +99,7 @@
 	}
 
 	async function finishLogin(accessToken: string) {
-		setToken(accessToken);
-		const me = await refreshCurrentUser();
-		if (!me) throw new Error(t('auth.loadAccountFailed'));
+		if (!(await startSession(accessToken))) throw new Error(t('auth.loadAccountFailed'));
 		goto(safeRedirect(page.url.searchParams.get('redirect')), { replace: true });
 	}
 
@@ -155,6 +156,11 @@
 		{/if}
 		{#if expired && !error}
 			<Alert color="yellow" class="mb-4">{t('auth.sessionExpired')}</Alert>
+		{/if}
+		{#if waiting}
+			<Alert color="yellow" class="mb-4" data-testid="waiting-changes">
+				{t('offline.waitingSignIn', { count: waiting })}
+			</Alert>
 		{/if}
 		{#if error}
 			<Alert color="red" class="mb-4">{error}</Alert>

@@ -13,7 +13,9 @@ export const network = $state<{ online: boolean; staleSince: number | null }>({
 /** How often to check whether the API answers again while offline. */
 const PROBE_MS = 30_000;
 
-let backOnline: (() => void) | null = null;
+let backOnline: ((outdated: boolean) => void) | null = null;
+/** Something could not be loaded while offline and had no saved copy. */
+let missed = false;
 let probe: ReturnType<typeof setInterval> | null = null;
 
 /** A request to the API failed without an answer. */
@@ -29,14 +31,21 @@ export function markOnline(): void {
 		probe = null;
 	}
 	if (network.online) return;
+	const outdated = missed || network.staleSince !== null;
 	network.online = true;
 	network.staleSince = null;
-	backOnline?.();
+	missed = false;
+	backOnline?.(outdated);
 }
 
 /** A saved copy from `savedAt` (ms) is shown instead of live data. */
 export function markStale(savedAt: number): void {
 	network.staleSince = network.staleSince === null ? savedAt : Math.min(network.staleSince, savedAt);
+}
+
+/** Something to show could not be loaded and no copy of it was saved. */
+export function markMissed(): void {
+	if (!network.online) missed = true;
 }
 
 /** True for the error fetch() throws when there is no answer at all (offline, DNS, server down). */
@@ -55,9 +64,10 @@ async function ping(): Promise<void> {
 
 /**
  * Follow the browser's online/offline events. `onBackOnline` runs each time the API can be reached again
- * (send queued changes, reload the session). Returns the cleanup.
+ * (send queued changes, reload the session), and is told whether the page may show saved copies (or gaps) from the
+ * time without a connection. Returns the cleanup.
  */
-export function watchNetwork(onBackOnline: () => void): () => void {
+export function watchNetwork(onBackOnline: (outdated: boolean) => void): () => void {
 	backOnline = onBackOnline;
 	if (!navigator.onLine) markOffline();
 	const goOffline = () => markOffline();

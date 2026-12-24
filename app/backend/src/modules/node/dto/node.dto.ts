@@ -154,6 +154,14 @@ export class TaskCreateDto extends NodeCommonDto {
   @Min(1)
   assigneeId?: number;
 
+  /** Labels to put on it: the creator's own or built-in ones. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  labelIds?: number[];
+
   /** Put it in the creator's Inbox (only for a task without a parent). */
   @IsOptional()
   @IsBoolean()

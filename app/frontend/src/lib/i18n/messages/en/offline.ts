@@ -22,5 +22,22 @@ export const messages = {
 	},
 	'offline.logoutAnyway': 'Sign out anyway',
 	'offline.waiting': 'Waiting to sync',
+	'offline.storageFull':
+		'You are offline and this browser has no room to keep the change. Nothing was saved.',
+	'offline.stuck': {
+		one: '{count} change is waiting: the server could not save it yet. It is tried again by itself.',
+		other:
+			'{count} changes are waiting: the server could not save them yet. They are tried again by themselves.'
+	},
+	'offline.refusedTitle': 'These could not be saved. Copy what you still need:',
+	'offline.backOnline': 'You are back online. This page may show older data.',
+	'offline.updatedElsewhere':
+		'The app was updated in another window. Reload this one when you have saved your work.',
+	'offline.waitingSignIn': {
+		one: '{count} change made offline is still on this device. Sign in with the same account to send it.',
+		other:
+			'{count} changes made offline are still on this device. Sign in with the same account to send them.'
+	},
+	'errors.accountChanged': 'Another account has signed in on this browser.',
 	'errors.offline': 'You are offline. This change needs a connection.'
 } as const;

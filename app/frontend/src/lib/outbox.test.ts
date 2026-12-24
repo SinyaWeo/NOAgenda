@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isQueueable, parseOutbox, replayOutcome } from './outbox';
+import { isQueueable, parseOutbox, parseTexts, replayOutcome, writtenText } from './outbox';
 
 describe('isQueueable', () => {
 	it('allows creating tasks and ideas', () => {
@@ -49,5 +49,24 @@ describe('parseOutbox', () => {
 		expect(parseOutbox(JSON.stringify([ok, bad, 'junk']))).toEqual([ok]);
 		expect(parseOutbox('not json')).toEqual([]);
 		expect(parseOutbox(null)).toEqual([]);
+	});
+});
+
+describe('writtenText', () => {
+	it('is what the user typed, and nothing for a tick', () => {
+		const post = (body: unknown) => writtenText({ method: 'POST', body });
+		expect(post({ text: 'An idea', inbox: true })).toBe('An idea');
+		expect(post({ title: 'Milk' })).toBe('Milk');
+		expect(post({ title: 'Milk', description: 'two litres' })).toBe('Milk\ntwo litres');
+		expect(post({ title: 'Milk', description: 'Milk\ntwo litres' })).toBe('Milk\ntwo litres');
+		expect(writtenText({ method: 'PUT', body: { status: 'done' } })).toBeNull();
+	});
+});
+
+describe('parseTexts', () => {
+	it('survives anything in storage', () => {
+		expect(parseTexts('["a",1,null,"b"]')).toEqual(['a', 'b']);
+		expect(parseTexts('{')).toEqual([]);
+		expect(parseTexts(null)).toEqual([]);
 	});
 });
