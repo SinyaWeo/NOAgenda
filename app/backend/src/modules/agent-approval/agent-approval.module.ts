@@ -3,13 +3,15 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { Node } from '../node/node.entity';
 import { NodeModule } from '../node/node.module';
 import { NotificationModule } from '../notification/notification.module';
+import { TeamModule } from '../team/team.module';
+import { UserModule } from '../user/user.module';
 import { AgentApprovalController, TokenProposalController } from './agent-approval.controller';
 import { AgentApprovalService } from './agent-approval.service';
 import { AgentProposal } from './agent-proposal.entity';
 import { ApprovalRiskService } from './approval-risk.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([AgentProposal, Node]), NodeModule, NotificationModule],
+  imports: [TypeOrmModule.forFeature([AgentProposal, Node]), NodeModule, NotificationModule, TeamModule, UserModule],
   providers: [AgentApprovalService, ApprovalRiskService],
   controllers: [AgentApprovalController, TokenProposalController],
   exports: [AgentApprovalService, ApprovalRiskService],

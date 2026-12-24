@@ -47,7 +47,7 @@ import { ReactionModule } from './modules/reaction/reaction.module';
 import { ActivityModule } from './modules/activity/activity.module';
 import { NodeRevisionModule } from './modules/node-revision/node-revision.module';
 import { ApiTokenModule } from './modules/api-token/api-token.module';
-import { TokenChangeLimitGuard } from './modules/api-token/token-change-limit.guard';
+import { TokenChangeLimitGuard, TokenChangeTurnInterceptor } from './modules/api-token/token-change-limit.guard';
 import { TokenUndoModule } from './modules/token-undo/token-undo.module';
 import { AgentApprovalModule } from './modules/agent-approval/agent-approval.module';
 import { AgentApprovalGuard } from './modules/agent-approval/agent-approval.guard';
@@ -146,6 +146,8 @@ import { MailModule } from './modules/mail/mail.module';
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_INTERCEPTOR, useClass: PublicUsersInterceptor },
+    // An API token's changes are carried out one after another, so its change limit counts every one.
+    { provide: APP_INTERCEPTOR, useClass: TokenChangeTurnInterceptor },
     // Default-deny: every route needs a session or API token unless it is marked @Public().
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     // Who must use 2FA and has not set it up can only set it up (@AllowWithoutMfa routes).

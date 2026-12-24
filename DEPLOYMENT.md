@@ -459,9 +459,11 @@ advice, so have them reviewed before you accept real users.
 
   Every token has a **limit on changes**: 100 an hour unless its owner sets another (`changeLimit`, 0 = none; the instance default is
   `TOKEN_CHANGE_LIMIT`). Each changed task, project, idea, comment, label, assignee, checklist item, relation, file or grant counts
-  once (one per task for a bulk change; Kanban bucket and reminder edits are not counted). At the limit the token is **paused**: it can still
+  once (one per task for a bulk change, an import or a used template; Kanban bucket and reminder edits are not counted). At the limit the token is **paused**: it can still
   read, every change answers 403, and its owner is notified. Only the owner resumes it, in Settings > API tokens (`POST /tokens/:id/resume`;
-  never with a token), and the hour then starts afresh. A bulk change larger than what is left is refused whole. Scripts that make more than
+  never with a token), and the hour then starts afresh. A bulk change or import larger than what is left is refused whole. The
+  changes of one token are carried out one after another, so requests sent at once cannot slip past the limit (one waiting over 30 seconds
+  answers 429). Scripts that make more than
   100 changes an hour need a higher limit on their token.
 
   What a token did can be **undone** in the app (Settings > API tokens > *Undo changes…*, or from the agent's line in Activity, also after the
@@ -470,18 +472,21 @@ advice, so have them reviewed before you accept real users.
   announced like a change by hand): created items go to the trash, changed fields (full texts included), moves and archiving are put back,
   deleted items are restored from the trash, and comments, files, labels, assignees, checklist items, relations and project grants
   the token added or removed are taken back. A change someone else (or the user, or another token) has changed again since is left as it
-  is, and so is anything whose item is gone. Changes logged before this existed, Kanban bucket and reminder edits and reactions cannot be
+  is (for a created or restored item that includes everything now below it), so is one that would take along something the token moved in
+  while that move stays, and so is anything whose item is gone. Changes logged before this existed, Kanban bucket and reminder edits and reactions cannot be
   undone this way. Undoing cannot take back what others may already have read.
 
   Risky changes made with a token **wait for its owner's approval**: deleting a task, project or idea (to the trash); moving a task,
-  project or idea into, out of or between projects (also converting a project idea into a task there); a comment that someone besides
-  the owner can read; and changing or rescheduling more than 10 tasks at once. Such a request is not carried out: it answers
+  project or idea into, out of or between projects (also converting a project idea into a task there), or to where someone who cannot see
+  it now could read it (below a personal task or a subproject shared with them); assigning a personal task to someone who cannot see it
+  yet; a comment that someone besides the owner can read; and changing or rescheduling more than 10 tasks at once. Such a request is not carried out: it answers
   `202 { approvalRequired, proposalId, expiresAt }`, the owner is notified and sees it under **Approvals** (`/approvals`, in the menu
   while something waits), with what exactly would happen, and approves or rejects it there. Approving needs a signed-in session
   (`POST /api/approvals/:id/approve|reject`, never a token); the request is then carried out as the token, so its current permission,
-  limit and change limit apply again, and it is refused if anything it is about has changed since. Unanswered requests expire after
+  limit and change limit apply again, and it is refused if anything it is about has changed since: the items themselves, what is below them, or who could read it there. Unanswered requests expire after
   24 hours, a token has at most 20 waiting, and deleting the token rejects them. The agent reads the answer with
-  `GET /api/approvals/mine[/:id]`. **Every token asks before all four, existing tokens included**: scripts that delete, move or
+  `GET /api/approvals/mine[/:id]`. **Every token asks before all of these, existing tokens included** (one whose list its owner narrowed
+  earlier keeps that list): scripts that delete, move or
   bulk-edit will wait until their owner switches that off for the token (Settings > API tokens > *Ask me before*, or
   `approvalKinds: []` in `POST /tokens` / `PUT /tokens/:id/access`).
 - **MCP server** (`POST /api/mcp`, Streamable HTTP, no setup needed): AI agents connect with an API token and can list, read,

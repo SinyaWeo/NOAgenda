@@ -9,8 +9,8 @@ import { McpApi, McpApiError } from '../../mcp/mcp-api';
 import type { Node } from '../../node/node.entity';
 import type { NotificationService } from '../../notification/notification.service';
 import { AgentApprovalService, PROPOSAL_CHANGED, PROPOSAL_DECIDED, PROPOSAL_EXPIRED } from '../agent-approval.service';
-import type { AgentProposal } from '../agent-proposal.entity';
-import { nodeVersion } from '../approval-risk.service';
+import type { AgentProposal, ProposalBasis } from '../agent-proposal.entity';
+import { nodeVersion, type ApprovalRiskService } from '../approval-risk.service';
 
 const at = new Date('2026-12-01T10:00:00Z');
 const later = () => new Date(Date.now() + 60_000);
@@ -27,7 +27,7 @@ const proposal = (over: Partial<AgentProposal> = {}): AgentProposal =>
     path: '/tasks/10',
     body: null,
     summary: { item: { id: 10, type: 'task', title: 'A' } },
-    versions: { '10': nodeVersion(node('A')) },
+    versions: { nodes: { '10': nodeVersion(node('A')) } },
     status: 'pending',
     result: null,
     reason: null,
@@ -51,6 +51,7 @@ function build(rows: AgentProposal[] = [proposal()], title = 'A') {
   qb.where.mockReturnValue(qb);
   const repo = {
     countBy: jest.fn(async () => 0),
+    find: jest.fn(async () => rows),
     create: jest.fn((x: object) => x),
     save: jest.fn(async (x: object) => ({ id: 9, ...x })),
     findOneBy: jest.fn(
@@ -64,21 +65,30 @@ function build(rows: AgentProposal[] = [proposal()], title = 'A') {
     delete: jest.fn(async () => ({})),
     createQueryBuilder: jest.fn(() => qb),
   };
-  const nodes = { find: jest.fn(async () => [node(title)]) };
+  // Changed as soon as what it is about reads differently: `stillSo` itself is tested with ApprovalRiskService.
+  const risks = {
+    stillSo: jest.fn(async (_user: number, basis: ProposalBasis) =>
+      Object.values(basis.nodes).every((v) => v === nodeVersion(node(title))),
+    ),
+  };
   const notifications = { notify: jest.fn(async () => undefined) };
   const http = { httpAdapter: { getHttpServer: () => ({ address: () => ({ port: 3999 }) }) } };
   const svc = new AgentApprovalService(
     asMock<Repository<AgentProposal>>(repo),
-    asMock<Repository<Node>>(nodes),
+    asMock<ApprovalRiskService>(risks),
     asMock<NotificationService>(notifications),
     asMock<HttpAdapterHost>(http),
   );
-  return { svc, repo, qb, notifications, rows };
+  return { svc, repo, qb, notifications, rows, risks };
 }
 
 const agent: AuthUser = asMock<AuthUser>({ userId: 1, apiTokenId: 7, apiTokenName: 'agent', viaApiToken: true });
 const req = asMock<AuthRequest>({ method: 'delete', originalUrl: '/tasks/10', body: undefined, user: agent });
-const risk = { kind: 'delete' as const, summary: { item: { id: 10, type: 'task', title: 'A' } }, versions: {} };
+const risk = {
+  kind: 'delete' as const,
+  summary: { item: { id: 10, type: 'task', title: 'A' } },
+  versions: { nodes: {} },
+};
 
 describe('AgentApprovalService', () => {
   afterEach(() => jest.restoreAllMocks());
@@ -115,7 +125,7 @@ describe('AgentApprovalService', () => {
           path: '/comments',
           body: { taskId: 10, content: 'hi' },
           kind: 'comment',
-          versions: {},
+          versions: { nodes: {} },
         }),
       ]);
       const call = jest.spyOn(McpApi.prototype, 'call').mockResolvedValue({ status: 201, body: { id: 55 } });
@@ -164,6 +174,16 @@ describe('AgentApprovalService', () => {
       repo.update.mockResolvedValueOnce({ affected: 0 });
       await expect(svc.approve(1, 4)).rejects.toThrow(PROPOSAL_DECIDED);
     });
+  });
+
+  it('the list says which can no longer be approved, and never what that was worked out from', async () => {
+    const changed = proposal({ id: 5, versions: { nodes: { '10': 'x' }, readers: { parentId: 1, ids: [2] } } });
+    const list = await build([proposal(), changed]).svc.list(1, true);
+    expect(list.map((p) => [p.id, p.changedSince])).toEqual([
+      [4, false],
+      [5, true],
+    ]);
+    for (const p of list) expect(p).not.toHaveProperty('versions');
   });
 
   it('reject keeps the reason for the agent', async () => {

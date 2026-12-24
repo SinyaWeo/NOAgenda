@@ -94,7 +94,14 @@
 			{#if href}<a {href} class="underline">{s.item.title || '…'}</a>{:else}{s.item.title}{/if}
 		{/if}
 	</p>
-	{#if p.kind === 'delete' && s.below}
+	{#if s.person}
+		<p class="text-xs tone-red my-1" data-testid="proposal-person">
+			{t('approvals.person', {
+				person: s.person.name ? `${s.person.name} (${s.person.username})` : s.person.username
+			})}
+		</p>
+	{/if}
+	{#if s.below}
 		<p class="text-xs text-gray-700 dark:text-gray-300 my-1">{t('approvals.below', { count: s.below })}</p>
 	{/if}
 	{#if s.to !== undefined}

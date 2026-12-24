@@ -242,7 +242,12 @@ export class NodeService {
     action: 'created' | 'updated' | 'deleted' | 'restored',
     node: Node,
     projectId?: number | null,
-    audit: { actorId?: number | null; changes?: FieldChanges | Record<string, unknown>; before?: object } = {},
+    audit: {
+      actorId?: number | null;
+      changes?: FieldChanges | Record<string, unknown>;
+      before?: object;
+      undo?: Record<string, unknown>;
+    } = {},
   ) {
     const isProject = node.type === NodeType.PROJECT;
     const isIdea = node.type === NodeType.IDEA;
@@ -258,6 +263,7 @@ export class NodeService {
       owner: isProject ? (node.ownerId ?? null) : (node.createdBy ?? null),
       ...(audit.actorId !== undefined ? { actorId: audit.actorId } : {}),
       ...(audit.changes ? { changes: audit.changes } : {}),
+      ...(audit.undo ? { undo: audit.undo } : {}),
       ...(audit.before && audit.changes ? this.undoOf(audit.before, audit.changes as FieldChanges) : {}),
     });
   }
@@ -271,9 +277,10 @@ export class NodeService {
   /**
    * Announce a node created outside `create` (a subtree built from a template in one transaction):
    * one event for its root, so activity and webhooks see one new project or task, not every node below it.
+   * `count`: how many nodes were created, which is what an API token's change limit counts (TokenChangeLimitService).
    */
-  announceCreated(node: Node, actorId: number): void {
-    this.announce('created', node, undefined, { actorId });
+  announceCreated(node: Node, actorId: number, count: number): void {
+    this.announce('created', node, undefined, { actorId, undo: { count } });
   }
 
   /** The project a node belongs to (the node itself for a project), or null for a personal task. */

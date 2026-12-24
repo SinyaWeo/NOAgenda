@@ -1,4 +1,5 @@
 import { NoApiTokenGuard } from '../../auth/no-api-token.guard';
+import { IdeaController } from '../../idea/idea.controller';
 import { UserPluginController } from '../../plugin/plugin.controller';
 import { TelegramController } from '../../plugins/telegram/telegram.controller';
 import { ProjectTeamController } from '../../project-team/project-team.controller';
@@ -16,6 +17,7 @@ describe('API tokens cannot open channels that outlive them', () => {
     ["raising a person's access", ProjectUserController.prototype.update],
     ['sharing a project with a team', ProjectTeamController.prototype.add],
     ["raising a team's access", ProjectTeamController.prototype.update],
+    ['sharing an idea with teams', IdeaController.prototype.setTeams],
     ['a notification channel (user plugin settings)', UserPluginController.prototype.update],
     ['a Telegram chat link', TelegramController.prototype.link],
   ])('%s', (_what, handler) => {

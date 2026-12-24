@@ -265,6 +265,7 @@ const assignTask = defineTool({
   destructive: true,
   idempotent: true,
   multiUserOnly: true,
+  mayNeedApproval: true,
   input: z.strictObject({ taskId: id('The task'), userId: id('The person').nullable() }),
   run: async ({ taskId, userId }, { api }) => {
     if (userId !== null) {

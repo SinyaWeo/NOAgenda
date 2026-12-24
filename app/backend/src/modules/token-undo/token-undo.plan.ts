@@ -22,6 +22,8 @@ export type UndoSkipReason =
   | 'already_undone'
   /** This kind of change cannot be undone here (or was logged before undo existed). */
   | 'not_undoable'
+  /** It would take along something older the token moved in below it: undo that move too. */
+  | 'holds_moved'
   /** Not chosen. */
   | 'not_selected';
 
@@ -31,6 +33,8 @@ export interface PlannedUndo {
   reason?: UndoSkipReason;
   /** Undone together with the task, project or idea the token created (deleting that covers it). */
   withNode?: boolean;
+  /** Entries whose undoing takes something out from below what this one deletes: only once they are done. */
+  after?: number[];
   /** Fields of an update that cannot be put back (they stay as they are). */
   keptFields?: string[];
   ops: UndoOp[];
@@ -78,7 +82,7 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isIn
  * Work out how to undo a token's changes, newest first, without changing anything. `entries` are the token's
  * activity entries (newest first); `others` are entries on the same nodes made by anyone else after the oldest of
  * them; `now` is the current state of every node involved (by id); `subtrees` the live nodes below each node the
- * token created. Only `selected` entries are undone; the rest keep their effect and may block older ones.
+ * token created or restored (undoing that sends them to the trash with it). Only `selected` entries are undone; the rest keep their effect and may block older ones.
  */
 export function planUndo(
   entries: Activity[],
@@ -86,6 +90,50 @@ export function planUndo(
   now: Map<number, NodeNow>,
   subtrees: Map<number, number[]>,
   selected?: Set<number>,
+): PlannedUndo[] {
+  // Leaving one entry as it is can bring back others that would have gone with it, so plan again until it holds.
+  const holding = new Set<number>();
+  for (;;) {
+    const plan = planOnce(entries, others, now, subtrees, selected, holding);
+    const before = holding.size;
+    for (const p of plan) {
+      if (p.status !== 'undo' || !p.ops.some((op) => op.method === 'DELETE')) continue;
+      const kind = kindOf(p.entry);
+      if (kind !== 'created' && kind !== 'restored') continue;
+      const moves = movedIn(p.entry, entries, subtrees.get(p.entry.nodeId) ?? []);
+      const undone = (id: number) => plan.some((o) => o.entry.id === id && o.status === 'undo');
+      if (!moves.every(undone)) holding.add(p.entry.id);
+      else if (moves.length) p.after = moves;
+    }
+    if (holding.size === before) return plan;
+  }
+}
+
+/**
+ * The token's own moves that brought something it did not create to below `e`'s node (`tree`) after `e`: for each
+ * such task or project the first one, whose undoing takes it back out.
+ */
+function movedIn(e: Activity, entries: Activity[], tree: number[]): number[] {
+  const inside = new Set([e.nodeId, ...tree]);
+  const created = new Set(entries.filter((o) => kindOf(o) === 'created').map((o) => o.nodeId));
+  const first = new Map<number, { id: number; from: unknown }>();
+  // Newest first, so the last one seen of a node is the oldest.
+  for (const o of entries) {
+    if (o.id <= e.id || !tree.includes(o.nodeId) || created.has(o.nodeId) || kindOf(o) !== 'updated') continue;
+    const parent = o.changes?.parentId;
+    if (isChange(parent)) first.set(o.nodeId, { id: o.id, from: parent.from });
+  }
+  return [...first.values()].filter((m) => !inside.has(Number(m.from))).map((m) => m.id);
+}
+
+/** One round of `planUndo`; the entries in `holding` are left as they are (`holds_moved`). */
+function planOnce(
+  entries: Activity[],
+  others: Activity[],
+  now: Map<number, NodeNow>,
+  subtrees: Map<number, number[]>,
+  selected: Set<number> | undefined,
+  holding: Set<number>,
 ): PlannedUndo[] {
   // What the state will be once the newer entries are undone, field by field (starts as it is now).
   const sim = new Map<number, NodeNow>();
@@ -105,7 +153,7 @@ export function planUndo(
   // Nodes the token created that will be deleted again: what it did to them since goes with them.
   const removedWithNode = new Set<number>();
   for (const e of entries) {
-    if (kindOf(e) !== 'created' || !isSelected(e)) continue;
+    if (kindOf(e) !== 'created' || !isSelected(e) || holding.has(e.id)) continue;
     const tree = [e.nodeId, ...(subtrees.get(e.nodeId) ?? [])];
     if (!changedBy(e, tree)) removedWithNode.add(e.nodeId);
   }
@@ -113,6 +161,7 @@ export function planUndo(
   return entries.map((e): PlannedUndo => {
     const skip = (reason: UndoSkipReason): PlannedUndo => ({ entry: e, status: 'skip', reason, ops: [] });
     if (!isSelected(e)) return skip('not_selected');
+    if (holding.has(e.id)) return skip('holds_moved');
     const kind = kindOf(e);
     const type = e.nodeType;
     const node = stateOf(e.nodeId);
@@ -132,7 +181,9 @@ export function planUndo(
       const wanted = kind === 'deleted' ? 'trash' : 'live';
       if (node.state === 'gone') return skip('gone');
       if (node.state !== wanted) return skip('already_undone');
-      if (changedBy(e, [e.nodeId])) return skip('changed_since');
+      // Undoing a restore sends everything below to the trash too, also what others added or changed since.
+      const affected = kind === 'restored' ? [e.nodeId, ...(subtrees.get(e.nodeId) ?? [])] : [e.nodeId];
+      if (changedBy(e, affected)) return skip('changed_since');
       node.state = kind === 'deleted' ? 'live' : 'trash';
       if (kind === 'restored') {
         const path = type === 'idea' ? `/ideas/${e.nodeId}` : `/nodes/${e.nodeId}`;

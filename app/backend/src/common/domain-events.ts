@@ -1,5 +1,5 @@
 import { Global, Injectable, Module } from '@nestjs/common';
-import { currentUser } from './request-context';
+import { currentUser, inBackground } from './request-context';
 
 /** Something that happened to a task, project or comment. Subscribers (e.g. webhook delivery) react to it. */
 export interface DomainEvent {
@@ -56,7 +56,7 @@ export class DomainEvents {
     };
     for (const handler of this.handlers) {
       try {
-        void Promise.resolve(handler(event)).catch(() => undefined);
+        inBackground(Promise.resolve(handler(event)).catch(() => undefined));
       } catch {
         // ignore: see above
       }

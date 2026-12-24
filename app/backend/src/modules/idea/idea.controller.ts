@@ -88,8 +88,10 @@ export class IdeaController {
     return this.ideas.convert(req.user.userId, id, body.to);
   }
 
+  /** Opens the idea to people for good, like sharing a project, so not with an API token. */
   @MultiUserOnly()
   @Put(':id/teams')
+  @UseGuards(NoApiTokenGuard)
   setTeams(@Param('id') id: number, @Body() body: IdeaShareDto, @Request() req: AuthRequest): Promise<IdeaView> {
     return this.ideas.setTeams(req.user.userId, Number(id), body.teamIds);
   }

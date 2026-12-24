@@ -14,7 +14,7 @@ import {
   Request,
   UseGuards,
 } from '@nestjs/common';
-import { usesLimitedToken } from '../../common/request-context';
+import { inBackground, usesLimitedToken } from '../../common/request-context';
 import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
 import { NeedsApproval } from '../../common/decorators/needs-approval.decorator';
 import { NoApiTokenGuard } from '../auth/no-api-token.guard';
@@ -67,7 +67,7 @@ export class CommentController {
       node: { id: taskId },
       author: { id: req.user.userId },
     });
-    void this.notifyAboutComment(taskId, req.user, comment);
+    inBackground(this.notifyAboutComment(taskId, req.user, comment));
     return comment;
   }
 

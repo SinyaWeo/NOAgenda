@@ -1,11 +1,13 @@
 /**
  * Risky actions an API token (an agent) may only propose: its owner approves or rejects them in the app.
  *  - `delete`: a task, project or idea to the trash;
- *  - `move`: a task, project or idea that leaves its project or lands in another one (personal → project too);
+ *  - `move`: a task, project or idea that leaves its project or lands in another one (personal → project too), or
+ *    that someone new could read where it lands (below a personal task or a subproject shared with them);
  *  - `comment`: a comment someone besides the token's owner can read;
- *  - `bulk`: more than `BULK_APPROVAL_OVER` tasks changed in one request.
+ *  - `bulk`: more than `BULK_APPROVAL_OVER` tasks changed in one request;
+ *  - `share`: assigning a personal task to someone who cannot see it yet (that opens it to them).
  */
-export const APPROVAL_KINDS = ['delete', 'move', 'comment', 'bulk'] as const;
+export const APPROVAL_KINDS = ['delete', 'move', 'comment', 'bulk', 'share'] as const;
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number];
 
 /** A bulk change of more tasks than this waits for approval. */

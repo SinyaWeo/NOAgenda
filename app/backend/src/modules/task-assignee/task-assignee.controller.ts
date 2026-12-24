@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { usesLimitedToken } from '../../common/request-context';
 import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
+import { NeedsApproval } from '../../common/decorators/needs-approval.decorator';
 import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { AddAssigneeDto } from './dto/task-links.dto';
 import { Access, NodeAccessService } from '../node/node-access.service';
@@ -66,6 +67,7 @@ export class TaskAssigneeController {
   }
 
   @Post()
+  @NeedsApproval('share')
   async add(
     @Param('taskId') taskId: number,
     @Body() body: AddAssigneeDto,

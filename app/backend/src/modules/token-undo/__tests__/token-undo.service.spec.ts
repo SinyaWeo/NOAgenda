@@ -32,8 +32,8 @@ function build(rows: Activity[], ownToken: boolean, anyRow: Activity | null = nu
   };
   const tokens = { findOne: jest.fn(async () => (ownToken ? { id: 7, name: 'agent' } : null)) };
   const nodes = {
-    liveDescendantIds: jest.fn(async () => []),
-    findManyWithTrashed: jest.fn(async () => [{ id: 10, title: 'b', deletedAt: null }]),
+    liveDescendantIds: jest.fn(async (): Promise<number[]> => []),
+    findManyWithTrashed: jest.fn(async (): Promise<object[]> => [{ id: 10, title: 'b', deletedAt: null }]),
   };
   const http = { httpAdapter: { getHttpServer: () => ({ address: () => ({ port: 3999 }) }) } };
   const svc = new TokenUndoService(
@@ -42,7 +42,7 @@ function build(rows: Activity[], ownToken: boolean, anyRow: Activity | null = nu
     asMock<NodeService>(nodes),
     asMock<HttpAdapterHost>(http),
   );
-  return { svc, activities };
+  return { svc, activities, nodes };
 }
 
 describe('TokenUndoService', () => {
@@ -97,5 +97,31 @@ describe('TokenUndoService', () => {
       { entryId: 5, status: 'failed', message: 'No' },
       { entryId: 3, status: 'done' },
     ]);
+  });
+
+  it('does not delete what the token created while something older could not be moved out of it', async () => {
+    const rows = [
+      entry({ id: 5, nodeId: 11, action: 'task.updated', changes: { parentId: { from: 3, to: 10 } } }),
+      entry({ id: 4, action: 'task.created' }),
+    ];
+    const { svc, nodes } = build(rows, true);
+    nodes.liveDescendantIds.mockResolvedValue([11]);
+    nodes.findManyWithTrashed.mockResolvedValue([
+      { id: 10, title: 'b', deletedAt: null },
+      { id: 11, title: 'mine', parentId: 10, deletedAt: null },
+    ]);
+    jest.spyOn(McpApi.prototype, 'patch').mockRejectedValue(new McpApiError(409, 'Archived'));
+    const remove = jest.spyOn(McpApi.prototype, 'delete').mockResolvedValue(undefined as never);
+    expect(await svc.run(1, 7, [4, 5], 'session')).toEqual([
+      { entryId: 5, status: 'failed', message: 'Archived' },
+      { entryId: 4, status: 'skip', reason: 'holds_moved' },
+    ]);
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('looks below restored items too', async () => {
+    const { svc, nodes } = build([entry({ id: 3, action: 'task.restored' })], true);
+    await svc.preview(1, 7);
+    expect(nodes.liveDescendantIds).toHaveBeenCalledWith(10);
   });
 });

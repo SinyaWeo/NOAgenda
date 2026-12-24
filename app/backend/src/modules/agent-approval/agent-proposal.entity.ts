@@ -16,13 +16,18 @@ export type ProposalStatus = 'pending' | 'running' | 'done' | 'failed' | 'reject
 export interface ProposalSummary {
   /** The task, project or idea it is about (for `bulk`: the first one). */
   item?: { id: number; type: string; title: string };
-  /** `delete`: how many tasks and subprojects go along. */
+  /** `delete`, `share`: how many tasks and subprojects go along. */
   below?: number;
-  /** `move`: from where to where; null = personal (outside any project). */
+  /**
+   * `move`: from where to where; null = personal (outside any project). A move that stays in its place but opens the
+   * item to someone names the task or subproject it lands under.
+   */
   from?: { id: number; name: string } | null;
   to?: { id: number; name: string } | null;
   /** `comment`: the whole text. */
   text?: string;
+  /** `share`: who would be able to see it. */
+  person?: { id: number; username: string; name: string | null };
   /** How many people besides the owner can see it where it ends up (`move`, `comment`). */
   audience?: number;
   /** `bulk`: how many tasks, the first titles, and what changes. */
@@ -35,6 +40,19 @@ export interface ProposalSummary {
     from: { start: string | null; due: string | null };
     to: { start: string | null; due: string | null };
   }[];
+}
+
+/**
+ * What the summary was true for. The proposal can be approved only while it still is (`ApprovalRiskService.stillSo`),
+ * so the owner never approves more than they were shown. Never returned by the API.
+ */
+export interface ProposalBasis {
+  /** A fingerprint of each task, project or idea it is about (`nodeVersion`), by id. */
+  nodes: Record<string, string>;
+  /** A fingerprint of which live tasks and subprojects are at or below them (`delete`, `move`, `share`). */
+  tree?: string;
+  /** Who besides the owner could read it under `parentId` (null: at the top level): nobody may have been added. */
+  readers?: { parentId: number | null; ids: number[] };
 }
 
 /** What came of carrying it out. */
@@ -84,9 +102,9 @@ export class AgentProposal extends BaseEntity {
   @Column({ type: 'json' })
   summary!: ProposalSummary;
 
-  /** `updatedAt` (ISO) of each task, project or idea it touches, by id: approving is refused once one has changed. */
+  /** Approving is refused once this no longer holds. */
   @Column({ type: 'json' })
-  versions!: Record<string, string>;
+  versions!: ProposalBasis;
 
   @Column({ type: 'varchar', length: 10, default: 'pending' })
   status!: ProposalStatus;

@@ -74,7 +74,7 @@ export interface CreatedApiToken {
 
 /** Why a change of an API token is left as it is when undoing (`GET /tokens/:id/undo`). */
 export type UndoSkipReason =
-	'changed_since' | 'gone' | 'in_trash' | 'already_undone' | 'not_undoable' | 'not_selected';
+	'changed_since' | 'gone' | 'in_trash' | 'already_undone' | 'not_undoable' | 'holds_moved' | 'not_selected';
 
 /** One change of the token, and whether undoing it is possible. */
 export interface UndoPreviewItem {
@@ -303,13 +303,15 @@ export interface ProposalPlace {
 /** What the user is shown before deciding, made when the agent asked. */
 export interface ProposalSummary {
 	item?: { id: number; type: string; title: string };
-	/** `delete`: how many tasks and subprojects go along. */
+	/** `delete`, `share`: how many tasks and subprojects go along. */
 	below?: number;
 	/** `move`: null = personal (outside any project). */
 	from?: ProposalPlace | null;
 	to?: ProposalPlace | null;
 	/** `comment`: the whole text. */
 	text?: string;
+	/** `share`: who would be able to see it. */
+	person?: { id: number; username: string; name: string | null };
 	/** How many other people can see it where it ends up. */
 	audience?: number;
 	/** `bulk`: how many tasks, the first titles, what changes. */

@@ -12,6 +12,7 @@ import { TaskAssignee } from '../task-assignee/task-assignee.entity';
 import { Comment } from '../comment/comment.entity';
 import { ChecklistItem, MAX_CHECKLIST_ITEMS, MAX_CHECKLIST_TITLE } from '../checklist-item/checklist-item.entity';
 import { SUPPORTED_LANGUAGES, Translator } from '../../i18n/translator.service';
+import { assertTokenChangeRoom } from '../../common/token-change-limit';
 import { daysBeforeAt, safeTimeZone, toZoned } from '../../common/zoned-time';
 import { Template } from './template.entity';
 import { BUILTIN_TEMPLATES, builtinTemplate } from './template.builtins';
@@ -225,6 +226,7 @@ export class TemplateService {
     const { language, timeZone } = await this.userSettings(userId);
     const startDay = opts.startDate ? parseDay(opts.startDate) : toZoned(new Date(), timeZone);
     const planned = plan(tree, startDay, timeZone);
+    assertTokenChangeRoom(planned.length);
     const name = opts.name?.trim();
 
     const root = await this.ds.transaction(async (m) => {
@@ -339,7 +341,7 @@ export class TemplateService {
       return created[0];
     });
 
-    this.nodes.announceCreated(root, userId);
+    this.nodes.announceCreated(root, userId, planned.length);
     return root;
   }
 

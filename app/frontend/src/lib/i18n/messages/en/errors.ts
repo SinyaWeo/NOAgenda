@@ -34,6 +34,7 @@ export const messages = {
 	'errors.server.proposalExpired': 'This proposal has expired.',
 	'errors.server.proposalChanged':
 		'Something it is about has changed since it was asked. Reject it; the agent can ask again.',
+	'errors.server.tokenBusy': 'The API token is still busy with its earlier changes. Try again in a moment.',
 	'errors.server.tokenPaused':
 		'The API token is paused at its limit of changes. Resume it in Settings > API tokens, then try again.',
 	'errors.server.chatHostNotAllowed': 'This chat host is not allowed on this server.',

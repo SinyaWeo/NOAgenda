@@ -33,12 +33,12 @@ describe('tokenAccessPayload', () => {
 			limited: false,
 			scope: 'add',
 			changeLimit: null,
-			approvalKinds: ['delete', 'move', 'comment', 'bulk']
+			approvalKinds: ['delete', 'move', 'comment', 'bulk', 'share']
 		});
 		expect(tokenAccessPayload(limited({ projects: [grant(1, 'write', true)], ideas: 'read' }))).toEqual({
 			limited: true,
 			changeLimit: null,
-			approvalKinds: ['delete', 'move', 'comment', 'bulk'],
+			approvalKinds: ['delete', 'move', 'comment', 'bulk', 'share'],
 			projects: [{ projectId: 1, scope: 'write', comment: true }],
 			personal: null,
 			ideas: 'read'

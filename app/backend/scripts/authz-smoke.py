@@ -608,7 +608,7 @@ call('POST', f'/projects/{ash}/users', {'userId': bid, 'permission': 'read'}, A)
 tp = [call('POST', '/tasks', {'title': f'ap {i}', 'projectId': apr}, A)[1]['id'] for i in range(12)]
 s, ts = call('POST', '/tasks', {'title': 'ap shared', 'projectId': ash}, A); ts = ts['id']
 s, ct = call('POST', '/tokens', {'name': 'careful agent', 'scope': 'delete'}, A); CT = ct['rawToken']
-check('a new token asks before all four kinds', (s, ct.get('approvalKinds')), (201, ['delete', 'move', 'comment', 'bulk']))
+check('a new token asks before all kinds', (s, ct.get('approvalKinds')), (201, ['delete', 'move', 'comment', 'bulk', 'share']))
 s, r = call('DELETE', f'/tasks/{tp[0]}', None, CT)
 check('a token deleting a task gets 202 and a proposal', (s, r.get('approvalRequired'), isinstance(r.get('proposalId'), int)), (202, True, True))
 p1 = r['proposalId']
@@ -672,6 +672,83 @@ call('DELETE', f'/tokens/{ct["id"]}', None, A)
 s, r = call('GET', '/approvals?show=decided', None, A); check('deleting the token rejects what it asked', next(x['status'] for x in r if x['id'] == pr), 'rejected')
 call('DELETE', f'/tokens/{ro["id"]}', None, A)
 for p in (apr, ash): call('DELETE', f'/projects/{p}', None, A)
+
+# What the owner is shown must be all that happens: nothing opened to others unasked, nothing added after asking.
+s, atm = call('POST', '/teams', {'name': 'Approval team'}, A); atm = atm['id']
+call('POST', '/team-members', {'teamId': atm, 'userId': bid}, A)
+s, ct = call('POST', '/tokens', {'name': 'opening agent', 'scope': 'delete'}, A); CT = ct['rawToken']
+def atask(title, **more): return call('POST', '/tasks', {'title': title, **more}, A)[1]['id']
+def proposal(pid): return next((x for x in call('GET', '/approvals', None, A)[1] if x['id'] == pid), {})
+def bob_sees(t): return call('GET', f'/tasks/{t}', None, Bt)[0]
+with_bob = atask('ap with bob', assigneeId=bid); secret = atask('ap secret'); plain = atask('ap plain')
+check('a move between personal tasks nobody else sees is not asked about', call('PATCH', f'/nodes/{atask("ap child")}/move', {'parentId': plain}, CT)[0], 200)
+for how, m, path, body in [
+    ('move', 'PATCH', f'/nodes/{secret}/move', {'parentId': with_bob}),
+    ('update', 'PUT', f'/tasks/{secret}', {'parentId': with_bob}),
+    ('bulk change', 'POST', '/tasks/bulk', {'ids': [secret], 'data': {'parentId': with_bob}}),
+]:
+    s, r = call(m, path, body, CT); check(f'under a personal task bob is assigned to: a {how} waits', s, 202)
+sm = proposal(r['proposalId'])['summary']; check('...naming where it goes and that one other person reads it', (sm['to']['name'], sm['audience']), ('ap with bob', 1))
+check('...and bob cannot see it', bob_sees(secret), 404)
+s, r = call('POST', f'/tasks/{secret}/assignees', {'userId': bid}, CT); check('assigning a personal task to someone who cannot see it waits', (s, r.get('kind')), (202, 'share'))
+sm = proposal(r['proposalId'])['summary']; check('...naming the person', sm['person']['id'], bid)
+check('...and bob still cannot see it', bob_sees(secret), 404)
+s, r = call('POST', f'/approvals/{r["proposalId"]}/approve', {}, A); check('approved, it is assigned', (s, r.get('status'), bob_sees(secret)), (200, 'done', 200))
+check('assigning someone who can see it is not asked about', call('POST', f'/tasks/{with_bob}/assignees', {'userId': bid}, CT)[0], 201)
+check('someone the user may not assign is refused, not proposed', call('POST', f'/tasks/{plain}/assignees', {'userId': cid}, CT)[0], 400)
+s, idea = call('POST', '/ideas', {'text': 'ap idea'}, A)
+check('a token cannot share an idea with a team', call('PUT', f'/ideas/{idea["id"]}/teams', {'teamIds': [atm]}, CT)[0], 403)
+check('...the user can', call('PUT', f'/ideas/{idea["id"]}/teams', {'teamIds': [atm]}, A)[0], 200)
+
+junk = atask('ap junk'); wanted = atask('ap wanted')
+s, r = call('DELETE', f'/tasks/{junk}', None, CT); pj = r['proposalId']
+check('something moved below what waits to be deleted', call('PATCH', f'/nodes/{wanted}/move', {'parentId': junk}, CT)[0], 200)
+check('...shows as changed', proposal(pj).get('changedSince'), True)
+check('...and the deletion can no longer be approved', call('POST', f'/approvals/{pj}/approve', {}, A)[0], 409)
+check('...so it is still there', call('GET', f'/tasks/{wanted}', None, A)[0], 200)
+s, quiet = call('POST', '/projects', {'name': 'approve quiet'}, A); quiet = quiet['id']
+s, r = call('PATCH', f'/nodes/{plain}/move', {'parentId': quiet}, CT); pq = r['proposalId']
+check('a move to where nobody else reads', (s, proposal(pq)['summary']['audience'], proposal(pq)['changedSince']), (202, 0, False))
+call('POST', f'/projects/{quiet}/users', {'userId': bid, 'permission': 'read'}, A)
+check('...cannot be approved once the project was shared', (proposal(pq).get('changedSince'), call('POST', f'/approvals/{pq}/approve', {}, A)[0]), (True, 409))
+check('...what it was worked out from is not returned', 'versions' in proposal(pq), False)
+call('DELETE', f'/tokens/{ct["id"]}', None, A)
+
+# The change limit counts every change: requests sent at once, and everything an import creates.
+import concurrent.futures
+s, lt = call('POST', '/tokens', {'name': 'racing agent', 'scope': 'write', 'changeLimit': 5}, A); LT = lt['rawToken']
+with concurrent.futures.ThreadPoolExecutor(20) as pool:
+    raced = list(pool.map(lambda i: call('POST', '/tasks', {'title': f'race {i}', 'projectId': quiet}, LT)[0], range(20)))
+check('twenty creates sent at once with a limit of five: five get through', (raced.count(201), raced.count(403)), (5, 15))
+s, lt2 = call('POST', '/tokens', {'name': 'importing agent', 'scope': 'write', 'changeLimit': 5}, A); LT2 = lt2['rawToken']
+def rows(n): return 'title\n' + '\n'.join(f'row {i}' for i in range(n))
+s, r = upload('/import/csv', 'Big.csv', rows(20), LT2); check('an import larger than what is left is refused whole', (s, 'more changes' in str(r)), (403, True))
+s, r = upload('/import/csv', 'Small.csv', rows(3), LT2); check('a smaller one passes', s, 201)
+s, r = upload('/import/csv', 'Small.csv', rows(3), LT2); check('...and counts as all it created', s, 403)
+for t in (lt, lt2): call('DELETE', f'/tokens/{t["id"]}', None, A)
+
+# Undo never takes along what is not the token's.
+def undo_items(tid): return call('GET', f'/tokens/{tid}/undo', None, A)[1]['items']
+s, ut = call('POST', '/tokens', {'name': 'undone agent', 'scope': 'delete', 'approvalKinds': []}, A); UT = ut['rawToken']
+s, garden = call('POST', '/projects', {'name': 'approve garden'}, A); garden = garden['id']
+call('POST', f'/projects/{garden}/users', {'userId': bid, 'permission': 'write'}, A)
+call('DELETE', f'/projects/{garden}', None, A)
+check('the token restores a project', call('POST', f'/trash/{garden}/restore', {}, UT)[0], [200, 201])
+s, bt = call('POST', '/tasks', {'title': 'work of bob', 'projectId': garden}, Bt); time.sleep(0.5)
+it = undo_items(ut['id']); check('undoing the restore is refused after bob worked there', [(i['status'], i.get('reason')) for i in it if i['entry']['action'] == 'project.restored'], [('skip', 'changed_since')])
+call('POST', f'/tokens/{ut["id"]}/undo', {'entryIds': [i['entry']['id'] for i in it]}, A)
+check('...and his task stays', call('GET', f'/tasks/{bt["id"]}', None, Bt)[0], 200)
+old = atask('ap older'); s, box = call('POST', '/tasks', {'title': 'box of the agent'}, UT); box = box['id']
+check('the token moves an older task into its own', call('PATCH', f'/nodes/{old}/move', {'parentId': box}, UT)[0], 200); time.sleep(0.5)
+it = undo_items(ut['id']); made = [i['entry']['id'] for i in it if i['entry']['action'] == 'task.created' and i['entry']['nodeId'] == box]
+s, r = call('POST', f'/tokens/{ut["id"]}/undo', {'entryIds': made}, A); check('undoing only the creation is refused', [(x['status'], x.get('reason')) for x in r], [('skip', 'holds_moved')])
+check('...the older task stays', call('GET', f'/tasks/{old}', None, A)[0], 200)
+moved = [i['entry']['id'] for i in it if i['entry']['nodeId'] == old]
+s, r = call('POST', f'/tokens/{ut["id"]}/undo', {'entryIds': made + moved}, A); check('undoing both works', [x['status'] for x in r], ['done', 'done'])
+check('...it is back where it was, and the agent\'s task is gone', (call('GET', f'/tasks/{old}', None, A)[1].get('parentId'), call('GET', f'/tasks/{box}', None, A)[0]), (None, 404))
+call('DELETE', f'/tokens/{ut["id"]}', None, A)
+for p in (quiet, garden): call('DELETE', f'/projects/{p}', None, A)
+call('DELETE', f'/teams/{atm}', None, A)
 
 # --- 4. sharing works & respects permission levels
 s, _ = call('POST', f'/projects/{pid}/users', {'userId': bid, 'permission': 'read'}, A); check('alice shares read with bob', s, [200, 201])

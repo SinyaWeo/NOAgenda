@@ -1,5 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { asMock, authReq } from '../../../common/__tests__/test-utils';
+import { runInRequest } from '../../../common/request-context';
 import { Node, NodeStatus, NodeType, RepeatMode } from '../../node/node.entity';
 import { KanbanBucket } from '../../kanban-bucket/kanban-bucket.entity';
 import { TaskLabel } from '../../task-label/task-label.entity';
@@ -183,8 +184,20 @@ describe('TemplateService.instantiate', () => {
     expect((reminder.reminderDate as Date).toISOString()).toBe('2027-01-06T07:00:00.000Z');
 
     expect(nodes.announceCreated).toHaveBeenCalledTimes(1);
-    expect(nodes.announceCreated).toHaveBeenCalledWith(root, 5);
+    expect(nodes.announceCreated).toHaveBeenCalledWith(root, 5, 4);
     expect(root).toBe(project);
+  });
+
+  it('refuses an API token that has fewer changes left than there is to create, and creates nothing', async () => {
+    const { svc, db, nodes } = build();
+    const user = { ...authReq(5).user, viaApiToken: true, apiTokenChangesLeft: 3 };
+    await runInRequest({ user }, () =>
+      expect(svc.instantiate(projectTree, 5, { imported: true })).rejects.toThrow('only 3 more changes'),
+    );
+    expect(db.ds.transaction).not.toHaveBeenCalled();
+    expect(nodes.announceCreated).not.toHaveBeenCalled();
+    await runInRequest({ user: { ...user, apiTokenChangesLeft: 4 } }, () => svc.instantiate(projectTree, 5, {}));
+    expect(nodes.announceCreated).toHaveBeenCalledTimes(1);
   });
 
   it('a project without the template columns gets the default ones, in the user’s language', async () => {

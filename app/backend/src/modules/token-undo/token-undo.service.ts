@@ -90,6 +90,11 @@ export class TokenUndoService {
         results.push({ entryId: step.entry.id, status: 'stopped' });
         continue;
       }
+      // What had to leave first is still below it (that step failed): deleting would take it along.
+      if (step.after?.some((id) => !results.some((r) => r.entryId === id && r.status === 'done'))) {
+        results.push({ entryId: step.entry.id, status: 'skip', reason: 'holds_moved' });
+        continue;
+      }
       try {
         await this.apply(api, step);
         results.push({ entryId: step.entry.id, status: 'done' });
@@ -150,7 +155,8 @@ export class TokenUndoService {
     if (!entries.length) return [];
     const subtrees = new Map<number, number[]>();
     for (const e of entries) {
-      if (e.action === `${e.nodeType}.created` && !subtrees.has(e.nodeId)) {
+      const kind = e.action.startsWith(`${e.nodeType}.`) ? e.action.slice(e.nodeType.length + 1) : '';
+      if ((kind === 'created' || kind === 'restored') && !subtrees.has(e.nodeId)) {
         subtrees.set(e.nodeId, await this.nodes.liveDescendantIds(e.nodeId));
       }
     }

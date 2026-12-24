@@ -182,13 +182,16 @@ export const messages = {
 	'settings.tokens.approvalsHint':
 		'These wait under Approvals until you approve them in the app; the agent cannot approve them itself.',
 	'settings.tokens.approval.delete': 'deleting a task, project or idea',
-	'settings.tokens.approval.move': 'moving something into or out of a project',
+	'settings.tokens.approval.move':
+		'moving something into or out of a project, or to where more people can read it',
 	'settings.tokens.approval.comment': 'commenting where other people can read it',
 	'settings.tokens.approval.bulk': 'changing more than 10 tasks at once',
+	'settings.tokens.approval.share': 'assigning a personal task to someone who cannot see it yet',
 	'settings.tokens.approvalShort.delete': 'deleting',
 	'settings.tokens.approvalShort.move': 'moving between projects',
 	'settings.tokens.approvalShort.comment': 'comments others read',
 	'settings.tokens.approvalShort.bulk': 'many changes at once',
+	'settings.tokens.approvalShort.share': 'showing tasks to someone new',
 	'settings.tokens.asksBefore': 'Asks before: {kinds}',
 	'settings.tokens.asksNothing': 'Asks before nothing',
 	'settings.tokens.paused': 'Paused',
@@ -219,6 +222,8 @@ export const messages = {
 	'settings.undo.reason.in_trash': 'Left as it is: it is in the trash',
 	'settings.undo.reason.already_undone': 'Already as it was',
 	'settings.undo.reason.not_undoable': 'Cannot be undone here',
+	'settings.undo.reason.holds_moved':
+		'Left as it is: something of yours was moved into it; undo that move too',
 	'settings.undo.reason.not_selected': 'Not chosen',
 	'settings.undo.result.done': 'Undone',
 	'settings.undo.result.skip': 'Left as it is',

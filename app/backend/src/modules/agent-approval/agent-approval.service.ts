@@ -23,10 +23,9 @@ import {
 import { canonicalBody, sealTicket } from '../../common/approval-ticket';
 import type { AuthRequest, AuthUser } from '../../common/auth-user';
 import { McpApi, McpApiError } from '../mcp/mcp-api';
-import { Node } from '../node/node.entity';
 import { NotificationService } from '../notification/notification.service';
 import { AgentProposal, type ProposalResult, type ProposalStatus, type ProposalSummary } from './agent-proposal.entity';
-import { nodeVersion, type Risk } from './approval-risk.service';
+import { ApprovalRiskService, type Risk } from './approval-risk.service';
 
 /** A proposal as its owner sees it: what was asked, and what came of it. Never the stored request. */
 export interface ProposalView {
@@ -81,7 +80,7 @@ export class AgentApprovalService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     @InjectRepository(AgentProposal) private readonly repo: Repository<AgentProposal>,
-    @InjectRepository(Node) private readonly nodes: Repository<Node>,
+    private readonly risks: ApprovalRiskService,
     private readonly notifications: NotificationService,
     private readonly http: HttpAdapterHost,
   ) {}
@@ -254,16 +253,11 @@ export class AgentApprovalService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Which of the proposals touch something that has changed (or gone) since they were made. */
+  /** Which of the proposals no longer are what their owner was shown. */
   private async changed(proposals: AgentProposal[]): Promise<Set<number>> {
-    const ids = [...new Set(proposals.flatMap((p) => Object.keys(p.versions ?? {}).map(Number)))];
-    if (!ids.length) return new Set();
-    // Trashed ones too: their fingerprint differs, so they count as changed rather than as gone unnoticed.
-    const nodes = await this.nodes.find({ where: { id: In(ids) }, withDeleted: true });
-    const now = new Map(nodes.map((n) => [String(n.id), nodeVersion(n)]));
-    return new Set(
-      proposals.filter((p) => Object.entries(p.versions ?? {}).some(([id, at]) => now.get(id) !== at)).map((p) => p.id),
-    );
+    const out = new Set<number>();
+    for (const p of proposals) if (!(await this.risks.stillSo(p.userId, p.versions))) out.add(p.id);
+    return out;
   }
 
   private view(p: AgentProposal, changedSince?: boolean): ProposalView {

@@ -613,6 +613,25 @@ ok('...and both are listed as answered', (await decided.locator('[data-proposal-
 const agentView = await (await fetch(`${BASE}/api/approvals/mine/${asked[1].body.proposalId}`, { headers: { authorization: `Bearer ${askingToken}` } })).json();
 ok('the agent can read the answer and the reason', agentView.status === 'rejected' && agentView.reason === 'keep it', JSON.stringify(agentView));
 
+// Assigning a personal task to someone who cannot see it waits too, and the owner is told who that is.
+const user2Id = (await reg2.json()).id;
+const askTeam = (await api(page, '/teams', 'POST', { name: 'Approval team' })).body;
+await api(page, '/team-members', 'POST', { teamId: askTeam.id, userId: user2Id });
+const opened = (await api(page, '/tasks', 'POST', { title: 'Agent wants to show this' })).body.id;
+const askShare = await fetch(`${BASE}/api/tasks/${opened}/assignees`, { method: 'POST', headers: { authorization: `Bearer ${askingToken}`, 'content-type': 'application/json' }, body: JSON.stringify({ userId: user2Id }) });
+await page.goto(BASE + '/approvals');
+const shareRow = page.getByTestId('approvals-pending').getByTestId('proposal').filter({ hasText: 'Agent wants to show this' });
+await shareRow.waitFor();
+ok('assigning a personal task to someone new waits, naming them', askShare.status === 202 && (await shareRow.getByTestId('proposal-person').innerText()).includes(USER2), await shareRow.innerText());
+// Something put below it after asking would be shown to them too: it can no longer be approved.
+await api(page, '/tasks', 'POST', { title: 'Added after asking', parentId: opened });
+await page.reload();
+await shareRow.getByTestId('proposal-changed').waitFor();
+ok('...and cannot be approved once something was added below it', await shareRow.getByRole('button', { name: 'Approve' }).isDisabled());
+await shareRow.getByRole('button', { name: 'Reject' }).click();
+await toast(page, 'Rejected');
+await api(page, `/teams/${askTeam.id}`, 'DELETE');
+
 // A token limited to chosen projects: made, used and changed in the settings page.
 await page.goto(BASE + '/user/settings/api-tokens');
 await page.getByLabel('Token Name').fill('limited agent');

@@ -10,6 +10,7 @@ export const messages = {
 	'approvals.kind.move': 'Move',
 	'approvals.kind.comment': 'Comment on',
 	'approvals.kind.bulk': { one: 'Change {count} task', other: 'Change {count} tasks' },
+	'approvals.kind.share': 'Assign',
 	'approvals.type.task': 'task',
 	'approvals.type.project': 'project',
 	'approvals.type.idea': 'idea',
@@ -17,6 +18,7 @@ export const messages = {
 		one: 'Together with {count} task or subproject below it',
 		other: 'Together with {count} tasks and subprojects below it'
 	},
+	'approvals.person': 'To {person}, who cannot see it yet and will be able to read and change it',
 	'approvals.fromTo': 'From {from} to {to}',
 	'approvals.to': 'To {to}',
 	'approvals.personal': 'your personal tasks (outside any project)',

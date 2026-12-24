@@ -1,13 +1,14 @@
 import { ForbiddenException, type ExecutionContext } from '@nestjs/common';
 import type { Reflector } from '@nestjs/core';
+import { lastValueFrom, of } from 'rxjs';
 import type { Repository } from 'typeorm';
 import type { AuthUser } from '../../../common/auth-user';
 import { asMock } from '../../../common/__tests__/test-utils';
-import { runInRequest } from '../../../common/request-context';
+import { inBackground, runInRequest } from '../../../common/request-context';
 import { assertTokenChangeRoom, defaultChangeLimit, TOKEN_PAUSED } from '../../../common/token-change-limit';
 import type { NotificationService } from '../../notification/notification.service';
 import type { ApiToken } from '../api-token.entity';
-import { TokenChangeLimitGuard } from '../token-change-limit.guard';
+import { TokenChangeLimitGuard, TokenChangeTurnInterceptor } from '../token-change-limit.guard';
 import { TokenChangeLimitService } from '../token-change-limit.service';
 
 function build(used = 0, affected = 1) {
@@ -53,6 +54,8 @@ describe('TokenChangeLimitService.admit', () => {
     const { svc, repo } = build(40);
     await expect(svc.admit(token())).resolves.toBe(60);
     expect(repo.manager.query.mock.calls[0]).toEqual([expect.stringContaining('NOW(6) - INTERVAL 1 HOUR'), [8]]);
+    // An import or a used template is one entry that says how many it created.
+    expect(repo.manager.query.mock.calls[0]).toEqual([expect.stringContaining("'$.count'), 1)"), [8]]);
   });
 
   it('pauses it at the limit, tells the owner once, and refuses', async () => {
@@ -112,6 +115,94 @@ describe('TokenChangeLimitGuard', () => {
       await expect(guard.canActivate(ctx)).resolves.toBe(true);
       expect(limits.admit).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe('TokenChangeLimitService.inTurn', () => {
+  /** A token at `limit` whose changes land in the log only some time after they were made, as in the app. */
+  function agent(limit: number) {
+    const { svc, repo } = build();
+    let logged = 0;
+    repo.manager.query.mockImplementation(async () => [{ n: String(logged) }]);
+    const handle = jest.fn(async () => {
+      inBackground(new Promise<void>((r) => setTimeout(r, 2)).then(() => void logged++));
+      return 'made';
+    });
+    const send = (work: () => Promise<unknown> = handle) => {
+      const user = token({ limit });
+      return runInRequest({ user }, () => svc.inTurn(user, work));
+    };
+    return { send, handle };
+  }
+
+  it('lets through no more than the limit of many requests sent at once', async () => {
+    const { send, handle } = agent(5);
+    const results = await Promise.allSettled(Array.from({ length: 20 }, () => send()));
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(5);
+    expect(handle).toHaveBeenCalledTimes(5);
+  });
+
+  it('answers without waiting for the log, and goes on after a request that failed', async () => {
+    const { send } = agent(5);
+    let written!: () => void;
+    const first = send(async () => {
+      inBackground(new Promise<void>((r) => (written = r)));
+      return 'answered';
+    });
+    let second = false;
+    const next = send().then(() => (second = true));
+    await expect(first).resolves.toBe('answered');
+    await new Promise((r) => setTimeout(r, 10));
+    expect(second).toBe(false);
+    written();
+    await next;
+    await expect(send(() => Promise.reject(new Error('no')))).rejects.toThrow('no');
+    await expect(send()).resolves.toBe('made');
+  });
+
+  it('gives up waiting (429) behind a request that hangs, without letting the next one overtake it', async () => {
+    jest.useFakeTimers();
+    try {
+      const { send, handle } = agent(5);
+      void send(() => new Promise(() => undefined));
+      const waiting = expect(send()).rejects.toMatchObject({ status: 429 });
+      await jest.advanceTimersByTimeAsync(30_000);
+      await waiting;
+      const later = expect(send()).rejects.toMatchObject({ status: 429 });
+      await jest.advanceTimersByTimeAsync(30_000);
+      await later;
+      expect(handle).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('puts nothing in line without a limit, and other tokens do not wait', async () => {
+    const { svc } = build();
+    void svc.inTurn(token(), () => new Promise(() => undefined));
+    await expect(svc.inTurn(token({ limit: 0 }), async () => 1)).resolves.toBe(1);
+    await expect(svc.inTurn({ ...token(), apiTokenId: 9 }, async () => 2)).resolves.toBe(2);
+  });
+});
+
+describe('TokenChangeTurnInterceptor', () => {
+  const run = async (user: AuthUser | undefined, method: string) => {
+    const limits = { inTurn: jest.fn(async (_u: AuthUser, handle: () => Promise<unknown>) => handle()) };
+    const reflector = asMock<Reflector>({ getAllAndOverride: jest.fn(() => undefined) });
+    const interceptor = new TokenChangeTurnInterceptor(reflector, asMock<TokenChangeLimitService>(limits));
+    const ctx = asMock<ExecutionContext>({
+      switchToHttp: () => ({ getRequest: () => ({ user, method }) }),
+      getHandler: () => undefined,
+      getClass: () => undefined,
+    });
+    const answer = await lastValueFrom(interceptor.intercept(ctx, { handle: () => of('x') }));
+    return { answer, turns: limits.inTurn.mock.calls.length };
+  };
+
+  it('takes a turn for a changing request of a token, and for nothing else', async () => {
+    expect(await run(token(), 'POST')).toEqual({ answer: 'x', turns: 1 });
+    expect(await run(token(), 'GET')).toEqual({ answer: 'x', turns: 0 });
+    expect(await run({ ...token(), viaApiToken: false }, 'POST')).toEqual({ answer: 'x', turns: 0 });
   });
 });
 

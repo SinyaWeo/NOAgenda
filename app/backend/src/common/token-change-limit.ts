@@ -7,6 +7,7 @@ export const DEFAULT_CHANGE_LIMIT = 100;
 export const TOKEN_PAUSED =
   'This API token reached its limit of changes and is paused: it can still read, but its owner must resume it ' +
   'in the app (Settings > API tokens) before it can change anything';
+export const TOKEN_BUSY = 'This API token is still busy with its earlier changes: try again in a moment';
 export const TOKEN_CHANGES_LEFT = 'This API token may make only {left} more changes this hour: ask for fewer at once';
 
 /** What limits a token's changes, as the token lookup reads it. */

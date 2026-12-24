@@ -3,23 +3,28 @@ import type { Repository } from 'typeorm';
 import { asMock } from '../../../common/__tests__/test-utils';
 import { APPROVAL_KINDS, type ApprovalKind } from '../../../common/agent-approval';
 import type { AuthRequest } from '../../../common/auth-user';
-import type { NodeAccessService } from '../../node/node-access.service';
+import { Access, type NodeAccessService } from '../../node/node-access.service';
 import type { Node } from '../../node/node.entity';
+import type { TeamService } from '../../team/team.service';
+import type { UserService } from '../../user/user.service';
 import { ApprovalRiskService, nodeVersion } from '../approval-risk.service';
 
 type Row = Omit<Partial<Node>, 'type'> & { id: number; type: string };
 
 /**
- * A small world: projects 1 (ann's, shared with bob) > 2 (subproject), 3 (ann's own, not shared); task 10 in 1,
- * task 11 in 2, task 12 in 3, personal tasks 20 (ann's) and 21 (ann's, assigned to bob) with subtask 22; idea 30 (ann's).
+ * A small world: projects 1 (ann's, shared with bob) > 2 (subproject), 3 (ann's own, not shared) > 4 (shared with bob);
+ * task 10 in 1, task 11 in 2, task 12 in 3, personal tasks 20 (ann's) and 21 (ann's, assigned to bob) with subtask 22; idea 30 (ann's).
  */
 const ANN = 1;
 const BOB = 2;
+/** In no team of ann's. */
+const EVE = 3;
 const at = new Date('2026-12-01T10:00:00Z');
 const world: Row[] = [
   { id: 1, type: 'project', name: 'Shared', parentId: null, ownerId: ANN },
   { id: 2, type: 'project', name: 'Sub', parentId: 1, ownerId: ANN },
   { id: 3, type: 'project', name: 'Own', parentId: null, ownerId: ANN },
+  { id: 4, type: 'project', name: 'Opened sub', parentId: 3, ownerId: ANN },
   { id: 10, type: 'task', title: 'In shared', parentId: 1, createdBy: ANN },
   { id: 11, type: 'task', title: 'In sub', parentId: 2, createdBy: ANN },
   { id: 12, type: 'task', title: 'In own', parentId: 3, createdBy: ANN },
@@ -30,7 +35,10 @@ const world: Row[] = [
   ...Array.from({ length: 12 }, (_, i) => ({ id: 100 + i, type: 'task', title: `T${i}`, parentId: 3, createdBy: ANN })),
 ].map((n) => ({ updatedAt: at, ...n }));
 const byId = new Map(world.map((n) => [n.id, n]));
-const projectUsers = [{ projectId: 1, userId: BOB }];
+const projectUsers = [
+  { projectId: 1, userId: BOB },
+  { projectId: 4, userId: BOB },
+];
 const assignees = [{ nodeId: 21, userId: BOB }];
 
 function nearestProject(id: number): number | undefined {
@@ -62,7 +70,7 @@ async function query(sql: string, params: unknown[] = []): Promise<object[]> {
   if (sql.includes('FROM project_users')) {
     return projectUsers.filter((r) => ids.includes(r.projectId)).map((r) => ({ userId: r.userId }));
   }
-  if (sql.includes('FROM task_assignees')) return assignees.filter((r) => r.nodeId === ids[0]);
+  if (sql.includes('FROM task_assignees')) return assignees.filter((r) => ids.includes(r.nodeId));
   throw new Error(`unexpected SQL: ${sql}`);
 }
 
@@ -72,6 +80,9 @@ function build() {
   const nodes = {
     findOneBy: jest.fn(async (where: Partial<Row>) => find(where)),
     findBy: jest.fn(async (where: { id: { value: number[] } }) => world.filter((n) => where.id.value.includes(n.id))),
+    find: jest.fn(async ({ where }: { where: { id: { value: number[] } } }) =>
+      world.filter((n) => where.id.value.includes(n.id)),
+    ),
     manager: { query: jest.fn(query) },
   };
   const visible = (id: number) => byId.has(id) && byId.get(id)!.type !== 'idea';
@@ -86,11 +97,28 @@ function build() {
       parentId === null ? undefined : seen(u, parentId),
     ),
     assertCanUseAsParent: jest.fn(async () => undefined),
+    level: jest.fn(async (user: number, id: number) => {
+      if (user === ANN) return Access.ADMIN;
+      let top = byId.get(id)!;
+      while (top.parentId != null) top = byId.get(top.parentId)!;
+      const sees = assignees.some((a) => a.nodeId === top.id && a.userId === user);
+      return sees ? Access.WRITE : Access.NONE;
+    }),
     assertProject: jest.fn(async (_u: number, id: number) => {
       if (byId.get(id)?.type !== 'project') throw new NotFoundException();
     }),
   };
-  const svc = new ApprovalRiskService(asMock<Repository<Node>>(nodes), asMock<NodeAccessService>(access));
+  const teams = { isSelfOrManagedTeamMember: jest.fn(async (_u: number, person: number) => person === BOB) };
+  const users = {
+    assertActive: jest.fn(async () => undefined),
+    findByIdSafe: jest.fn(async (id: number) => ({ id, username: 'bob', name: 'Bob', avatarUrl: null })),
+  };
+  const svc = new ApprovalRiskService(
+    asMock<Repository<Node>>(nodes),
+    asMock<NodeAccessService>(access),
+    asMock<TeamService>(teams),
+    asMock<UserService>(users),
+  );
   return { svc, access };
 }
 
@@ -104,7 +132,10 @@ describe('ApprovalRiskService', () => {
     expect(risk).toMatchObject({
       kind: 'delete',
       summary: { item: { id: 1, type: 'project', title: 'Shared' }, below: 3 },
-      versions: { '1': expect.stringMatching(/^[0-9a-f]{64}$/) },
+      versions: {
+        nodes: { '1': expect.stringMatching(/^[0-9a-f]{64}$/) },
+        tree: expect.stringMatching(/^[0-9a-f]{64}$/),
+      },
     });
     expect(await assess(request('DELETE', '/ideas/:id', { id: '30' }))).toMatchObject({ kind: 'delete' });
   });
@@ -151,6 +182,52 @@ describe('ApprovalRiskService', () => {
     });
     // Between personal tasks: still personal.
     expect(await assess(request('PATCH', '/nodes/:id/move', { id: '22' }, { parentId: 20 }))).toBeNull();
+  });
+
+  it('a move that stays in its place is risky when it opens the item to someone', async () => {
+    // Personal, under a personal task bob is assigned to.
+    const under = await assess(request('PATCH', '/nodes/:id/move', { id: '20' }, { parentId: 21 }));
+    expect(under).toMatchObject({
+      kind: 'move',
+      summary: { from: null, to: { id: 21, name: 'Assigned' }, audience: 1 },
+      versions: { readers: { parentId: 21, ids: [BOB] } },
+    });
+    expect(await assess(request('PUT', '/tasks/:id', { id: '20' }, { parentId: 21 }))).toMatchObject({ kind: 'move' });
+    // The same in bulk, however few.
+    expect(await assess(request('POST', '/tasks/bulk', {}, { ids: [20], data: { parentId: 21 } }))).toMatchObject({
+      kind: 'move',
+      summary: { to: { id: 21 }, audience: 1 },
+    });
+    // Within one project tree, into a subproject shared with bob; back out of it nobody is added.
+    expect(await assess(request('PATCH', '/nodes/:id/move', { id: '12' }, { parentId: 4 }))).toMatchObject({
+      kind: 'move',
+      summary: { from: { id: 3 }, to: { id: 4, name: 'Opened sub' }, audience: 1 },
+    });
+    // Bob reads both sides already.
+    expect(await assess(request('PATCH', '/nodes/:id/move', { id: '10' }, { parentId: 2 }))).toBeNull();
+    // Only when the token asks about moves.
+    expect(
+      await assess(request('PATCH', '/nodes/:id/move', { id: '20' }, { parentId: 21 }), ['delete', 'share']),
+    ).toBeNull();
+  });
+
+  it('assigning is risky only when it opens a personal task to someone', async () => {
+    const assign = (taskId: number, userId: number) =>
+      request('POST', '/tasks/:taskId/assignees', { taskId: String(taskId) }, { userId });
+    expect(await assess(assign(20, BOB))).toMatchObject({
+      kind: 'share',
+      summary: { item: { id: 20 }, below: 0, person: { id: BOB, username: 'bob', name: 'Bob' } },
+      versions: { nodes: { '20': expect.any(String) }, tree: expect.any(String) },
+    });
+    // Bob sees it already; ann herself does too.
+    expect(await assess(assign(21, BOB))).toBeNull();
+    expect(await assess(assign(20, ANN))).toBeNull();
+    // What the route refuses (in a project, not in ann's teams, no such value) is left to it.
+    expect(await assess(assign(12, BOB))).toBeNull();
+    expect(await assess(assign(20, EVE))).toBeNull();
+    expect(await assess(request('POST', '/tasks/:taskId/assignees', { taskId: '20' }, { userId: 'x' }))).toBeNull();
+    await expect(assess(assign(999, BOB))).rejects.toThrow(NotFoundException);
+    expect(await assess(assign(20, BOB), ['move'])).toBeNull();
   });
 
   it('a subproject taken to the top leaves its project; a top-level project moved to the top stays', async () => {
@@ -209,6 +286,72 @@ describe('ApprovalRiskService', () => {
 
   it('fails loudly for a marked route it has no rule for', async () => {
     await expect(assess(request('DELETE', '/labels/:id', { id: '1' }))).rejects.toThrow(InternalServerErrorException);
+  });
+});
+
+describe('ApprovalRiskService.stillSo', () => {
+  /** Put a row in for the time of `check`. */
+  async function during<T>(list: T[], row: T, check: () => Promise<void>) {
+    list.push(row);
+    const n = row as unknown as Row;
+    if (n.type) byId.set(n.id, n);
+    try {
+      await check();
+    } finally {
+      list.pop();
+      if (n.type) byId.delete(n.id);
+    }
+  }
+  const basisOf = async (req: AuthRequest) => (await assess(req))!.versions;
+  const holds = (basis: Parameters<ApprovalRiskService['stillSo']>[1]) => build().svc.stillSo(ANN, basis);
+
+  it('holds while nothing changed', async () => {
+    for (const req of [
+      request('DELETE', '/projects/:id', { id: '1' }),
+      request('PUT', '/tasks/:id', { id: '20' }, { projectId: 1 }),
+      request('PATCH', '/nodes/:id/move', { id: '10' }, {}),
+      request('POST', '/comments', {}, { taskId: 11, content: 'x' }),
+      request('POST', '/tasks/:taskId/assignees', { taskId: '20' }, { userId: BOB }),
+      request('PUT', '/ideas/:id', { id: '30' }, { projectId: 1 }),
+      request('POST', '/tasks/bulk', {}, { ids: [100, 101], data: { parentId: 1 } }),
+    ]) {
+      expect(await holds(await basisOf(req))).toBe(true);
+    }
+  });
+
+  it('a deletion no longer holds once something was put below it, at any depth', async () => {
+    const basis = await basisOf(request('DELETE', '/projects/:id', { id: '1' }));
+    const added = { id: 50, type: 'task', title: 'Important', parentId: 2, createdBy: ANN, updatedAt: at };
+    await during(world, added, async () => expect(await holds(basis)).toBe(false));
+    expect(await holds(basis)).toBe(true);
+  });
+
+  it('a move, comment or assignment does not once more would be opened, or to someone new', async () => {
+    const move = await basisOf(request('PUT', '/tasks/:id', { id: '20' }, { projectId: 3 }));
+    const comment = await basisOf(request('POST', '/comments', {}, { taskId: 11, content: 'x' }));
+    await during(projectUsers, { projectId: 3, userId: EVE }, async () => {
+      expect(await holds(move)).toBe(false);
+      expect(await holds(comment)).toBe(true); // another project
+    });
+    await during(projectUsers, { projectId: 1, userId: EVE }, async () => expect(await holds(comment)).toBe(false));
+    const share = await basisOf(request('POST', '/tasks/:taskId/assignees', { taskId: '20' }, { userId: BOB }));
+    const below = { id: 51, type: 'task', title: 'Private', parentId: 20, createdBy: ANN, updatedAt: at };
+    await during(world, below, async () => {
+      expect(await holds(share)).toBe(false);
+      expect(await holds(move)).toBe(false);
+    });
+  });
+
+  it('someone who can no longer read it does not matter', async () => {
+    const basis = await basisOf(request('PUT', '/tasks/:id', { id: '20' }, { projectId: 1 }));
+    expect(await holds({ ...basis, readers: { parentId: 1, ids: [BOB, EVE] } })).toBe(true);
+  });
+
+  it('nor does one whose target is gone, or that was stored before any of this was checked', async () => {
+    const basis = await basisOf(request('PUT', '/tasks/:id', { id: '20' }, { parentId: 21 }));
+    expect(await holds({ ...basis, readers: { parentId: 999, ids: [BOB] } })).toBe(false);
+    expect(await holds({ '20': 'abc' } as never)).toBe(false);
+    expect(await holds(null)).toBe(false);
   });
 });
 

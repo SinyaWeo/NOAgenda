@@ -22,6 +22,7 @@ describe('what an API token must have approved', () => {
       'PATCH /nodes/:id/move': ['move'],
       'POST /comments': ['comment'],
       'POST /ideas/:id/convert': ['move'],
+      'POST /tasks/:taskId/assignees': ['share'],
       'POST /tasks/bulk': ['bulk', 'move'],
       'POST /tasks/schedule': ['bulk'],
       'PUT /ideas/:id': ['move'],

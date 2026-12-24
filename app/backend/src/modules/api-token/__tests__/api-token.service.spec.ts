@@ -176,7 +176,7 @@ describe('ApiTokenService', () => {
         scope: 'write',
         mfaMissing: false,
         changes: { limit: 100, pausedAt: null },
-        approvals: ['delete', 'move', 'comment', 'bulk'],
+        approvals: ['delete', 'move', 'comment', 'bulk', 'share'],
       });
       expect(repo.update).toHaveBeenCalledWith(8, { lastUsedAt: expect.any(Date) });
     });

@@ -37,6 +37,7 @@ const EXACT: Record<string, MessageKey> = {
 		'errors.server.proposalChanged',
 	'This API token reached its limit of changes and is paused: it can still read, but its owner must resume it in the app (Settings > API tokens) before it can change anything':
 		'errors.server.tokenPaused',
+	'This API token is still busy with its earlier changes: try again in a moment': 'errors.server.tokenBusy',
 	'Public share links are turned off by the administrator': 'errors.server.shareLinksDisabled',
 	'The expiry must be in the future': 'errors.server.shareLinkExpiryPast',
 	'This plugin is not available': 'errors.server.pluginUnavailable',

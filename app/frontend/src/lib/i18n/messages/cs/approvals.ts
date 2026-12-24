@@ -15,6 +15,7 @@ export const messages = {
 		many: 'Změnit {count} úkolu',
 		other: 'Změnit {count} úkolů'
 	},
+	'approvals.kind.share': 'Přiřadit',
 	'approvals.type.task': 'úkol',
 	'approvals.type.project': 'projekt',
 	'approvals.type.idea': 'nápad',
@@ -24,6 +25,7 @@ export const messages = {
 		many: 'Spolu s {count} úkolu a podprojektu pod ním',
 		other: 'Spolu s {count} úkoly a podprojekty pod ním'
 	},
+	'approvals.person': 'Komu: {person}. Zatím to nevidí, potom to bude moci číst i měnit',
 	'approvals.fromTo': 'Z: {from}, do: {to}',
 	'approvals.to': 'Do: {to}',
 	'approvals.personal': 'vaše osobní úkoly (mimo projekty)',

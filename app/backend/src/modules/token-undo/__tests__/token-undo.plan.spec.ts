@@ -258,4 +258,64 @@ describe('planUndo', () => {
       keptFields: ['position'],
     });
   });
+
+  it('leaves a restored item alone once someone else worked below it since', () => {
+    const e = row({ nodeType: 'project', action: 'project.restored' });
+    const now = new Map([[10, live()]]);
+    const mine = planUndo([e], [], now, new Map([[10, [11, 12]]]));
+    expect(mine[0].ops).toEqual([{ method: 'DELETE', path: '/nodes/10' }]);
+    const added = row({ nodeId: 12, action: 'task.created', apiTokenId: null, actorId: 2 });
+    expect(planUndo([e], [added], now, new Map([[10, [11, 12]]]))[0]).toMatchObject({
+      status: 'skip',
+      reason: 'changed_since',
+    });
+    // Something elsewhere does not stand in the way.
+    expect(planUndo([e], [added], now, new Map([[10, [11]]]))[0].status).toBe('undo');
+  });
+
+  describe('a created or restored item with something older moved into it by the token', () => {
+    const setup = (action: 'task.created' | 'task.restored') => {
+      const made = row({ action });
+      const edited = row({ changes: { title: { from: 'a', to: 'b' } } });
+      const moved = row({ nodeId: 11, changes: { parentId: { from: 3, to: 10 } } });
+      const now = new Map([
+        [10, live({ title: 'b' })],
+        [11, live({ parentId: 10 })],
+      ]);
+      const entries = newestFirst([made, edited, moved]);
+      const plan = (selected?: Activity[]) =>
+        planUndo(entries, [], now, new Map([[10, [11]]]), selected && new Set(selected.map((e) => e.id)));
+      return { made, edited, moved, plan };
+    };
+
+    it.each(['task.created', 'task.restored'] as const)('%s: moves it back out first', (action) => {
+      const { moved, plan } = setup(action);
+      const [first, , last] = plan();
+      expect(first.ops).toEqual([{ method: 'PATCH', path: '/nodes/11/move', body: { parentId: 3 } }]);
+      expect(last).toMatchObject({ status: 'undo', after: [moved.id], ops: [{ method: 'DELETE', path: '/nodes/10' }] });
+    });
+
+    it.each(['task.created', 'task.restored'] as const)('%s: stays when the move was not chosen', (action) => {
+      const { made, edited, plan } = setup(action);
+      const [, second, last] = plan([made, edited]);
+      expect(last).toMatchObject({ status: 'skip', reason: 'holds_moved', ops: [] });
+      // The other change to it no longer goes with it, so it is undone by itself.
+      expect(second.ops).toEqual([{ method: 'PUT', path: '/tasks/10', body: { title: 'a' } }]);
+    });
+
+    it('is not held by what the token created itself, nor by moves within it', () => {
+      const made = row({ action: 'task.created' });
+      const child = row({ nodeId: 11, action: 'task.created' });
+      const into = row({ nodeId: 11, changes: { parentId: { from: null, to: 10 } } });
+      // 12 came with 10 (an import logs only its root) and was only moved around in it.
+      const within = row({ nodeId: 12, changes: { parentId: { from: 10, to: 11 } } });
+      const now = new Map([10, 11, 12].map((id) => [id, live({ parentId: id === 12 ? 11 : 10 })]));
+      const subtrees = new Map([
+        [10, [11, 12]],
+        [11, [12]],
+      ]);
+      const plan = planUndo(newestFirst([made, child, into, within]), [], now, subtrees, new Set([made.id]));
+      expect(plan.at(-1)).toMatchObject({ status: 'undo', ops: [{ method: 'DELETE', path: '/nodes/10' }] });
+    });
+  });
 });

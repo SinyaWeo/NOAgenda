@@ -6,6 +6,31 @@ import type { TokenLimit, TokenNeed } from './token-limit';
 
 const current = new AsyncLocalStorage<{ user?: AuthUser }>();
 
+/** What each request being handled started without waiting for it. */
+const background = new WeakMap<object, Promise<unknown>[]>();
+
+/**
+ * Note work the current request started without waiting for it (writing the activity log, for one), so
+ * `backgroundDone` can wait. A failure stays the business of whoever started it.
+ */
+export function inBackground(work: Promise<unknown>): void {
+  const request = current.getStore();
+  if (!request) return;
+  const list = background.get(request);
+  if (list) list.push(work);
+  else background.set(request, [work]);
+}
+
+/** Resolves once everything noted for the current request, and whatever that noted in turn, has settled. */
+export async function backgroundDone(): Promise<void> {
+  const request = current.getStore();
+  if (!request) return;
+  for (let work = background.get(request); work?.length; work = background.get(request)) {
+    background.delete(request);
+    await Promise.allSettled(work);
+  }
+}
+
 /** Run `fn`, and everything it starts, as part of `req`. */
 export function runInRequest<T>(req: { user?: AuthUser }, fn: () => T): T {
   return current.run(req, fn);

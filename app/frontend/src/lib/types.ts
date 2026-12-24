@@ -384,7 +384,7 @@ export interface ApiTokenInfo {
 }
 
 /** Risky things an API token may only propose; the user approves or rejects them (`/approvals`). */
-export const APPROVAL_KINDS = ['delete', 'move', 'comment', 'bulk'] as const;
+export const APPROVAL_KINDS = ['delete', 'move', 'comment', 'bulk', 'share'] as const;
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number];
 
 /** GET /tokens/projects: a project a token can be limited to. */
