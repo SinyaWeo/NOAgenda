@@ -19,35 +19,39 @@
   },
   "invite": {
     "subject": "You have been invited to {app}",
-    "body": "{greeting}\n\nan administrator created a {app} account for you. Open this link within 72 hours to choose your password and activate the account:\n\n{link}\n\nIf you were not expecting this, you can ignore this message."
+    "body": "{greeting}\n\nAn administrator created a {app} account for you. Open this link within 72 hours to choose your password and activate the account:\n\n{link}\n\nIf you were not expecting this, you can ignore this message."
   },
   "mfa": {
     "enabled": {
       "subject": "Two-factor authentication is on for your {app} account",
-      "body": "{greeting}\n\ntwo-factor authentication was just switched on for your {app} account. Signing in now also needs a code from your authenticator app, and your other sessions were signed out.\n\nIf you did not do this, reset your password right away and contact your administrator."
+      "body": "{greeting}\n\nTwo-factor authentication was just switched on for your {app} account. Signing in now also needs a code from your authenticator app, and your other sessions were signed out.\n\nIf you did not do this, reset your password right away and contact your administrator."
     },
     "disabled": {
       "subject": "Two-factor authentication is off for your {app} account",
-      "body": "{greeting}\n\ntwo-factor authentication was just switched off for your {app} account. Signing in needs only your password again, and your other sessions were signed out.\n\nIf you did not do this, reset your password right away and contact your administrator."
+      "body": "{greeting}\n\nTwo-factor authentication was just switched off for your {app} account. Signing in needs only your password again, and your other sessions were signed out.\n\nIf you did not do this, reset your password right away and contact your administrator."
+    },
+    "replaced": {
+      "subject": "The authenticator app for your {app} account was changed",
+      "body": "{greeting}\n\nTwo-factor authentication for your {app} account now uses another authenticator app. Codes from the old app and the old recovery codes no longer work, and your other sessions were signed out.\n\nIf you did not do this, reset your password right away and contact your administrator."
     },
     "reset": {
       "subject": "An administrator switched off two-factor authentication for your {app} account",
-      "body": "{greeting}\n\nan administrator switched off two-factor authentication for your {app} account, for example because you lost your phone. You can set it up again in your account settings.\n\nIf you did not ask for this, contact your administrator right away."
+      "body": "{greeting}\n\nAn administrator switched off two-factor authentication for your {app} account, for example because you lost your phone. You can set it up again in your account settings.\n\nIf you did not ask for this, contact your administrator right away."
     }
   },
   "sso": {
     "linked": {
       "subject": "A sign-in method was added to your {app} account",
-      "body": "{greeting}\n\nyour {app} account can now be signed in to with {provider}.\n\nIf you did not do this, remove the linked account in your account settings, change your password and contact your administrator right away."
+      "body": "{greeting}\n\nYour {app} account can now be signed in to with {provider}.\n\nIf you did not do this, remove the linked account in your account settings, change your password and contact your administrator right away."
     },
     "unlinked": {
       "subject": "Linked sign-in accounts were removed from your {app} account",
-      "body": "{greeting}\n\nthe password of your {app} account was just reset. To be safe, the accounts linked to it for signing in were removed: {providers}. All sessions were signed out too.\n\nSign in with your new password. If you want to use a linked account again, link it in your account settings.\n\nIf you did not reset the password, contact your administrator right away."
+      "body": "{greeting}\n\nThe password of your {app} account was just reset. To be safe, the accounts linked to it for signing in were removed: {providers}. All sessions were signed out too.\n\nSign in with your new password. If you want to use a linked account again, link it in your account settings.\n\nIf you did not reset the password, contact your administrator right away."
     }
   },
   "stopped": {
-    "subject": "Access to your {app} account was stopped",
-    "body": "{greeting}\n\nthe password of your {app} account was just reset. To be safe, everything that could reach your data without signing in was stopped:\n\n{list}\n\nWhat was switched off stays off until you switch it on again. Check each list first and delete everything you do not recognise. If you are not sure where a webhook or a channel sends, enter its address again.\n\nIf you did not reset the password, contact your administrator right away.",
+    "subject": "API tokens and links of your {app} account were stopped",
+    "body": "{greeting}\n\nThe password of your {app} account was just reset. To be safe, everything that could reach your data without signing in was stopped:\n\n{list}\n\nWhat was switched off stays off until you switch it on again. Check each list first and delete everything you do not recognise. If you are not sure where a webhook or a channel sends, enter its address again.\n\nIf you did not reset the password, contact your administrator right away.",
     "tokens": "API tokens (scripts and AI agents)",
     "calendar": "Calendar subscriptions",
     "webhooks": "Webhooks (those you set up in projects are in the settings of each project)",
@@ -56,24 +60,24 @@
   },
   "changeRequested": {
     "subject": "Someone asked to change the email address of your {app} account",
-    "body": "{greeting}\n\nsomeone asked to use {newEmail} instead of this address for your {app} account. The change waits until the link sent to the new address is opened.\n\nIf this was you, there is nothing to do here.\n\nIf it was not you, someone knows your password: reset it right away. That also cancels this change. Then contact your administrator."
+    "body": "{greeting}\n\nSomeone asked to use {newEmail} instead of this address for your {app} account. The change waits until the link sent to the new address is opened.\n\nIf this was you, there is nothing to do here.\n\nIf it was not you, someone knows your password: reset it right away. That also cancels this change. Then contact your administrator."
   },
   "passwordChanged": {
     "subject": "Your {app} password was changed",
-    "body": "{greeting}\n\nthe password of your {app} account was just changed in the account settings, and your other sessions were signed out. A change of email address that was waiting for confirmation and password reset links sent earlier no longer work.\n\nIf you did not do this, reset your password right away and contact your administrator."
+    "body": "{greeting}\n\nThe password of your {app} account was just changed in the account settings, and your other sessions were signed out. A change of email address that was waiting for confirmation and password reset links sent earlier no longer work.\n\nIf you did not do this, reset your password right away and contact your administrator."
   },
   "deletion": {
     "scheduled": {
       "subject": "Your {app} account will be deleted",
-      "body": "{greeting}\n\nsomeone asked to delete your {app} account. It will be deleted for good on {date}, with all your projects, tasks and files.\n\nIf you want to keep it, sign in and cancel the deletion here:\n\n{link}\n\nIf you did not ask for this, reset your password right away: that also cancels the deletion. Then contact your administrator."
+      "body": "{greeting}\n\nSomeone asked to delete your {app} account. It will be deleted for good on {date}, with all your projects, tasks and files.\n\nIf you want to keep it, sign in and cancel the deletion here:\n\n{link}\n\nIf you did not ask for this, reset your password right away: that also cancels the deletion. Then contact your administrator."
     },
     "cancelled": {
       "subject": "The deletion of your {app} account was cancelled",
-      "body": "{greeting}\n\nthe password of your {app} account was just reset. To be safe, the scheduled deletion of the account was cancelled, and the account stays as it is.\n\nIf you do want to delete it, ask for it again here:\n\n{link}\n\nIf you did not reset the password, contact your administrator right away."
+      "body": "{greeting}\n\nThe password of your {app} account was just reset. To be safe, the scheduled deletion of the account was cancelled, and the account stays as it is.\n\nIf you do want to delete it, ask for it again here:\n\n{link}\n\nIf you did not reset the password, contact your administrator right away."
     },
     "stopped": {
       "subject": "Your {app} account was not deleted",
-      "body": "{greeting}\n\nyour {app} account was due to be deleted, but it could not be: you are the only manager of a team, or the only administrator. The deletion was cancelled and the account stays as it is.\n\nIf you still want to delete it, hand that over to somebody else first, and then ask for it again here:\n\n{link}"
+      "body": "{greeting}\n\nYour {app} account was due to be deleted, but it could not be: you are the only manager of a team, or the only administrator. The deletion was cancelled and the account stays as it is.\n\nIf you still want to delete it, hand that over to somebody else first, and then ask for it again here:\n\n{link}"
     }
   }
 }

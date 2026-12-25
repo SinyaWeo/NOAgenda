@@ -35,8 +35,7 @@ export const messages = {
 	'templates.use.topLevel': '(top level)',
 	'templates.use.personal': '(my personal tasks)',
 	'templates.use.startDate': 'Start on',
-	'templates.use.startHint':
-		'The template’s first date lands on this day; the others keep their distance from it.',
+	'templates.use.startHint': 'The dates in the template are counted from this day.',
 	'templates.use.submit': 'Create',
 	'templates.use.submitting': 'Creating…',
 	'templates.use.created': 'Created from the template.',
@@ -46,7 +45,7 @@ export const messages = {
 	'templates.save.name': 'Template name',
 	'templates.save.description': 'Description',
 	'templates.save.included':
-		'Saved: everything below it with titles, descriptions, priorities, labels, Kanban columns, dependencies, repeat rules, reminders before the due date, and dates relative to the first one.',
+		'Saved: everything below it except what is archived, with titles, descriptions, priorities, labels, Kanban columns, dependencies, repeat rules, reminders before the due date, and dates relative to the first one.',
 	'templates.save.notIncluded': 'Not saved: status, progress, assignees, comments, attachments and sharing.',
 	'templates.save.submit': 'Save',
 	'templates.save.submitting': 'Saving…',

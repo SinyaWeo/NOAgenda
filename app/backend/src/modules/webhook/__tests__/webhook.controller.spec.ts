@@ -66,6 +66,8 @@ describe('WebhookController', () => {
       createdBy: 1,
     });
     // Any other change leaves one stopped by a password reset as it is.
+    await controller.update(7, { secret: '' }, authReq(1));
+    expect(service.update).toHaveBeenLastCalledWith(7, { secret: null, createdBy: 1 });
     await controller.update(7, { event: 'task.created' }, authReq(1));
     expect(service.update).toHaveBeenLastCalledWith(7, { event: 'task.created', createdBy: 1 });
   });

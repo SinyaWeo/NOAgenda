@@ -13,7 +13,14 @@
 		TaskRelation,
 		UserSummary
 	} from '#lib/types.js';
-	import { describeRepeat, emptyRepeat, formFromTask, repeatPayload, type RepeatForm } from '#lib/repeat.js';
+	import {
+		describeRepeat,
+		emptyRepeat,
+		formFromTask,
+		repeatPayload,
+		repeatProblem,
+		type RepeatForm
+	} from '#lib/repeat.js';
 	import {
 		dateTimeToIso,
 		isSaneDay,
@@ -150,14 +157,20 @@
 	let repeatOpen = $state(false);
 	let repeatForm = $state<RepeatForm>(emptyRepeat());
 	let savingRepeat = $state(false);
+	/** Shown once saving was tried, and gone as soon as it is put right. */
+	let repeatTried = $state(false);
+	const repeatError = $derived(repeatTried ? repeatProblem(repeatForm) : null);
 
 	function openRepeat() {
 		editing = null;
 		repeatForm = formFromTask(task);
+		repeatTried = false;
 		repeatOpen = true;
 	}
 
 	async function saveRepeat() {
+		repeatTried = true;
+		if (savingRepeat || repeatProblem(repeatForm)) return;
 		savingRepeat = true;
 		try {
 			if (await onUpdate(repeatPayload(repeatForm))) repeatOpen = false;
@@ -830,6 +843,7 @@
 
 <Modal title={t('tasks.details.editRepeat')} bind:open={repeatOpen} size="md">
 	<RepeatFields bind:form={repeatForm} />
+	{#if repeatError}<p class="text-sm text-red-700 dark:text-red-400 m-0" role="alert">{repeatError}</p>{/if}
 	{#snippet footer()}
 		<Button onclick={saveRepeat} disabled={savingRepeat}>
 			{savingRepeat ? t('common.saving') : t('common.save')}

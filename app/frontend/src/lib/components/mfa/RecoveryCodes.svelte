@@ -2,11 +2,15 @@
 	import { Button } from 'flowbite-svelte';
 	import { appName } from '#lib/appName.svelte.js';
 	import { authSession } from '#lib/auth.svelte.js';
+	import { askBeforeLeaving } from '#lib/leave-guard.svelte.js';
 	import { t } from '#lib/i18n/index.js';
 	import { recoveryCodesFile } from '#lib/mfa.svelte.js';
 	import { showToast } from '#lib/toast.svelte.js';
 
 	let { codes, ondone }: { codes: string[]; ondone: () => void } = $props();
+
+	// Shown this once: only "I have saved them" lets them go without a question.
+	askBeforeLeaving(() => t('settings.security.codesUnsaved'));
 
 	const heading = $derived(
 		t('settings.security.fileHeading', {
@@ -20,7 +24,7 @@
 			await navigator.clipboard.writeText(codes.join('\n'));
 			showToast(t('settings.security.copied'));
 		} catch {
-			// no clipboard access: the codes stay on screen to copy by hand
+			showToast(t('common.copyFailed'), 'error'); // they stay on screen to copy by hand
 		}
 	}
 

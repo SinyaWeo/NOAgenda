@@ -28,7 +28,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	},
 	'views.calendar.repeats': 'Nadcházející opakování úkolu',
 	'views.calendar.legend':
-		'Zeslabené položky jsou nadcházející opakování opakovaných úkolů. Přetažením úkolu na jiný den změníte jeho termín.',
+		'Zeslabené položky jsou další termíny opakovaných úkolů. Přetažením úkolu na jiný den změníte jeho termín.',
 	'views.calendar.legendAgenda':
 		'Zeslabené položky jsou nadcházející opakování opakovaných úkolů. Termín změníte v detailu úkolu.',
 	'views.calendar.agendaEmpty': 'V tomto období nic nemá termín.',
@@ -72,7 +72,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'views.project.adding': 'Přidávám…',
 	'views.project.allStatuses': 'Všechny stavy',
 	'views.project.allPriorities': 'Všechny priority',
-	'views.project.count': '{shown} / {total} úkolů',
+	'views.project.count': 'Úkoly: {shown} / {total}',
 	'views.project.emptyLead': 'Zatím tu nejsou žádné úkoly. Přidejte první výše nebo',
 	'views.project.emptyLink': 'vytvořte úkol s dalšími možnostmi',
 	'views.project.emptyArchived': 'Tento projekt nemá žádné úkoly.',
@@ -146,7 +146,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'views.kanban.newBucketPlaceholder': 'Název nového sloupce',
 	'views.kanban.bucketName': 'Název sloupce',
 	'views.kanban.limit': 'Limit úkolů',
-	'views.kanban.limitPlaceholder': 'Limit úkolů (volitelné)',
+	'views.kanban.limitPlaceholder': 'Limit úkolů (nepovinný)',
 	'views.kanban.overLimit': 'Limit překročen',
 	'views.kanban.filtered': {
 		one: 'filtru odpovídá {count}',
@@ -164,12 +164,12 @@ export const messages: Record<keyof typeof en, Message> = {
 	'views.mindmap.pageTitle': 'Myšlenková mapa | {app}',
 	'views.mindmap.title': 'Myšlenková mapa',
 	'views.mindmap.subtitle':
-		'Všechny projekty a nápady · Kliknutím na počet úkolů je zobrazíte · Dvojklikem otevřete · Přetažením na jiný uzel změníte nadřazenou položku · Tažením z tečky pod úkolem na jiný úkol jej necháte čekat',
+		'Všechny projekty a nápady · Kliknutím na počet úkolů je zobrazíte · Dvojklikem otevřete · Přetažením na jiný uzel změníte nadřazenou položku · Tažením z tečky pod úkolem na jiný úkol nastavíte, že druhý úkol čeká na první',
 	'views.mindmap.noProjects': 'Zatím žádné projekty.',
 	'views.mindmap.createProject': 'Začněte vytvořením projektu',
 	'views.mindmap.nodeFallback': 'Uzel {id}',
 	'views.mindmap.hint':
-		'Uzel přesunete pod jiný tak, že jej na něj přetáhnete. Tažením z tečky pod úkolem na jiný úkol necháte tento úkol na ten první čekat; přerušovanou šipku odeberete kliknutím. Projekt, úkol nebo nápad otevřete dvojklikem.',
+		'Uzel přesunete pod jiný tak, že jej na něj přetáhnete. Tažením z tečky pod úkolem na jiný úkol nastavíte, že druhý úkol čeká na první; přerušovanou šipku odeberete kliknutím. Projekt, úkol nebo nápad otevřete dvojklikem.',
 	'views.mindmap.linkReadOnly': 'Úkol „{title}“ nemůžete upravovat, takže na něj nemůže žádný úkol čekat.',
 	'views.mindmap.linkTasksOnly': 'Čekat na sebe mohou jen úkoly.',
 	'views.mindmap.noTasks': 'V tomto projektu nejsou žádné úkoly k zobrazení v myšlenkové mapě.',

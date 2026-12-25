@@ -13,7 +13,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'inbox.kind.idea': 'Nápad',
 	'inbox.moveTo': 'Přesunout do projektu',
 	'inbox.moveHint': 'Opustí Příchozí a přesune se do vybraného projektu',
-	'inbox.moved': 'Přesunuto do {project}',
+	'inbox.moved': 'Přesunuto do projektu {project}',
 	'inbox.searchProjects': 'Hledat projekty',
 	'inbox.noProjects': 'Žádný projekt, kam přesunout',
 	'inbox.noMatch': 'Žádný odpovídající projekt',
@@ -28,7 +28,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'inbox.doneHint': 'Opustí Příchozí jako dokončené',
 	'inbox.markedDone': 'Označeno jako hotové',
 	'inbox.convertHint.task': 'Stane se úkolem, který zůstane v Příchozích',
-	'inbox.convertHint.project': 'Stane se novým samostatným projektem',
+	'inbox.convertHint.project': 'Stane se vaším novým samostatným projektem',
 	'inbox.open': 'Otevřít úkol',
 	'inbox.undone': 'Vráceno do Příchozích',
 	'inbox.showAll': 'Zobrazit vše ({count})'

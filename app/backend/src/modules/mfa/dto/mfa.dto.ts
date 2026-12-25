@@ -15,7 +15,16 @@ export class MfaCodeDto {
   code!: string;
 }
 
-export class MfaDisableDto {
+export class MfaReplaceConfirmDto extends MfaCodeDto {
+  /** What `POST /user/mfa/replace` handed out: the sealed new secret. */
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2000)
+  change!: string;
+}
+
+/** Switching 2FA off, or moving it to another app. */
+export class MfaPasswordCodeDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(255)

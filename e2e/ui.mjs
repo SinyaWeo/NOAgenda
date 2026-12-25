@@ -619,7 +619,7 @@ await page.getByRole('button', { name: 'Create', exact: true }).click();
 await page.locator('#step-up-password').waitFor();
 ok('making an API token asks for the password again', true);
 await stepUpIfAsked(page);
-const agentToken = await page.locator('code.token-value').innerText();
+const agentToken = await page.locator('code.token-value').first().innerText();
 const mcpRes = await fetch(mcpUrl, {
   method: 'POST',
   headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${agentToken}` },
@@ -636,7 +636,7 @@ await page.getByLabel('Access', { exact: true }).selectOption('add');
 ok('...and the chosen one is explained', (await page.getByTestId('token-scope-hint').innerText()).includes('not change or complete anything'));
 await page.getByRole('button', { name: 'Create', exact: true }).click();
 await page.waitForFunction((old) => { const c = document.querySelector('code.token-value'); return c && c.textContent !== old; }, agentToken);
-const writeToken = await page.locator('code.token-value').innerText();
+const writeToken = await page.locator('code.token-value').first().innerText();
 ok('the list shows the permission of each token', (await page.getByTestId('token-scope').allInnerTexts()).map((x) => x.trim()).sort().join() === 'Add,Read');
 await fetch(mcpUrl, {
   method: 'POST',
@@ -669,7 +669,7 @@ await page.getByLabel('Access', { exact: true }).selectOption('write');
 await page.getByLabel('Changes per hour').fill('1');
 await page.getByRole('button', { name: 'Create', exact: true }).click();
 await page.waitForFunction((old) => { const c = document.querySelector('code.token-value'); return c && c.textContent !== old; }, writeToken);
-const carefulToken = await page.locator('code.token-value').innerText();
+const carefulToken = await page.locator('code.token-value').first().innerText();
 const tokenPost = (title) =>
   fetch(`${BASE}/api/tasks`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${carefulToken}` }, body: JSON.stringify({ title }) });
 const firstChange = await tokenPost('Within the limit');
@@ -691,7 +691,7 @@ await page.getByLabel('Access', { exact: true }).selectOption('delete');
 ok('a new token asks before deleting by default', await page.getByLabel('deleting a task, project or idea').isChecked());
 await page.getByRole('button', { name: 'Create', exact: true }).click();
 await page.waitForFunction((old) => { const c = document.querySelector('code.token-value'); return c && c.textContent !== old; }, carefulToken);
-const askingToken = await page.locator('code.token-value').innerText();
+const askingToken = await page.locator('code.token-value').first().innerText();
 const asking = page.locator('div', { has: page.getByRole('button', { name: 'Edit access of asking agent' }) }).last();
 ok('...and the list says so', (await asking.getByTestId('token-approvals').innerText()).includes('deleting'), await asking.getByTestId('token-approvals').innerText());
 const doomed = [];
@@ -754,7 +754,7 @@ ok('a token limited to nothing cannot be made', await createToken.isDisabled());
 await page.getByLabel('Add a project').selectOption({ label: 'UI Project (shared)' });
 await page.getByLabel('Access to UI Project').selectOption('write');
 await createToken.click();
-const limitedToken = await page.locator('code.token-value').innerText();
+const limitedToken = await page.locator('code.token-value').first().innerText();
 const limitedGet = async (path) => {
   const res = await fetch(`${BASE}/api${path}`, { headers: { authorization: `Bearer ${limitedToken}` } });
   return { status: res.status, body: await res.json() };
@@ -808,7 +808,7 @@ await page.getByRole('button', { name: `Remove ${privateName}` }).click();
 ok('with nothing chosen it cannot be made', await createToken.isDisabled());
 await picker.selectOption({ label: privateName });
 await createToken.click();
-const pickerToken = await page.locator('code.token-value').innerText();
+const pickerToken = await page.locator('code.token-value').first().innerText();
 await api(page, `/projects/${privateProject.id}`, 'DELETE');
 await page.reload();
 const pickerGrants = page.locator('p', { hasText: 'picker agent' }).locator('xpath=following-sibling::ul[@data-testid="token-grants"]');
@@ -1027,6 +1027,19 @@ await page.click('[data-testid=confirm-accept]');
 await page.waitForFunction(() => document.querySelector('[data-testid=linked-accounts]')?.textContent.includes('No account is linked yet'));
 const afterUnlink = await ssoSignIn({ sub: adminSub, email: otherMail, verified: false });
 ok('SSO: after unlinking, that provider account no longer signs in', afterUnlink.path === '/user/login/sso', afterUnlink.said.slice(0, 200));
+// A link that fails is explained on the same page, also to somebody who is signed in, and leads back to the settings.
+for (const [what, answer, says] of [
+  ['of an account somebody else has linked', { sub: u2Sub, email: EMAIL2 }, 'already linked to another user'],
+  ['that was cancelled at the provider', { cancel: true }, 'The account was not linked'],
+]) {
+  await page.goto(BASE + '/user/settings/security');
+  await linked.locator(`button:has-text("Link ${IDP_NAME}")`).click();
+  await stepUpIfAsked(page);
+  await atIdp(page, answer);
+  const alert = page.locator('[data-testid=sso-callback] [role=alert]');
+  const said = await alert.waitFor().then(() => alert.innerText(), () => 'nothing');
+  ok(`SSO: a link ${what} says so`, said.includes(says), said);
+}
 
 // The admin sees and removes another user's linked account.
 await page.goto(BASE + '/admin/users');
@@ -1192,7 +1205,7 @@ await rp.goto(resetLink);
 await rp.fill('#new-password', PW3);
 await rp.fill('#confirm-password', PW3);
 await rp.click('button[type=submit]:has-text("Set"), form button[type=submit]');
-const stoppedMail = await mailText(EMAIL2, 'was stopped');
+const stoppedMail = await mailText(EMAIL2, 'were stopped');
 ok('one email lists what the reset stopped', ['/user/settings/calendar', '/user/settings/webhooks', '/user/settings/channels'].every((x) => stoppedMail?.includes(BASE + x)), String(stoppedMail).slice(0, 300));
 await resetCtx.clearCookies();
 await rp.evaluate(() => localStorage.clear());

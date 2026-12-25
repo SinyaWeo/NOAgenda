@@ -58,7 +58,7 @@ class Receiver:
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-                with lock: n = len(me.got); me.got.append({'id': self.headers.get('X-NOAgenda-Delivery'), **body})
+                with lock: n = len(me.got); me.got.append({'id': self.headers.get('X-NOAgenda-Delivery'), 'signed': bool(self.headers.get('X-NOAgenda-Signature')), **body})
                 status, wait = answer(n); time.sleep(wait)
                 try: self.send_response(status); self.send_header('Content-Length', '0'); self.end_headers()
                 except OSError: pass
@@ -120,6 +120,12 @@ def outage():
     h = until(lambda: ok('GET', f'/webhooks/{w}', None, A), lambda h: not h['active']); n = until(lambda: notes(A), len)
     check('a whole day does, and its owner is told once', (h['active'], [(x['type'], json.loads(x['params'])['title']) for x in n]), (False, [('webhook_disabled', '127.0.0.1')]))
     h = ok('PUT', f'/webhooks/{w}', {'active': True}, A); check('turned on again it starts afresh', (h['active'], h['failureCount'], h['failingSince']), (True, 0, None))
+    e = Receiver(lambda n: (200, 0)); w = hook(A, e.url, secret='first')
+    task(A, 'signed'); check('a webhook with a secret signs', [g['signed'] for g in e.wait(1, 5)], [True])
+    h = ok('PUT', f'/webhooks/{w}', {'event': 'project.created'}, A); check('changing the event keeps the secret, which is not returned', (h['event'], h['hasSecret'], 'secret' in h), ('project.created', True, False))
+    h = ok('PUT', f'/webhooks/{w}', {'event': '*', 'secret': None}, A); check('the secret can be taken away', h['hasSecret'], False)
+    task(A, 'unsigned'); check('...then nothing is signed', [g['signed'] for g in e.wait(2, 5)], [True, False])
+    ok('PUT', f'/webhooks/{w}', {'active': False}, A); task(A, 'paused'); time.sleep(1); check('a paused one gets nothing', len(e.got), 2)
 
 def reminders():
     a, A = user('rem'); kept, back, arch, late = (task(A, x) for x in ('live', 'trashed', 'archived', 'long ago'))

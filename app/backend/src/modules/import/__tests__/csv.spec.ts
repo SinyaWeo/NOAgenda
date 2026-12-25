@@ -52,3 +52,23 @@ describe('a quote inside a field', () => {
     expect(parseCsv('a, "b, c"\n')).toEqual([['a', 'b, c']]);
   });
 });
+
+describe('what Excel saves', () => {
+  it('reads tabs, and commas inside a tab-separated file are text', () => {
+    expect(parseCsv('title\tnotes\nA, b\tc')).toEqual([
+      ['title', 'notes'],
+      ['A, b', 'c'],
+    ]);
+  });
+
+  it('a first line "sep=;" names the delimiter and is no row', () => {
+    expect(parseCsv('sep=;\r\ntitle, or name;due\r\nA;b')).toEqual([
+      ['title, or name', 'due'],
+      ['A', 'b'],
+    ]);
+  });
+
+  it('stops after the rows asked for', () => {
+    expect(parseCsv('title,due\nA,b\nC,d', 1)).toEqual([['title', 'due']]);
+  });
+});

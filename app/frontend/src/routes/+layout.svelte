@@ -64,8 +64,10 @@
 	const isPublicRoute = $derived(
 		isSharedView || PUBLIC_ROUTES.includes(currentPath.replace(/\/+$/, '') || '/')
 	);
-	// These are about an account that is perhaps not the one signed in here, so they too stand on their own.
+	// These are about an account that is perhaps not the one signed in here, so they too stand on their own. The page
+	// single sign-on returns to must not be rebuilt either: its answer is good once.
 	const ACCOUNT_LINKS = [
+		'/user/login/sso',
 		'/user/register',
 		'/user/get-password-reset',
 		'/user/password-reset',
@@ -239,7 +241,7 @@
 <ThemeProvider theme={{ card: { base: 'p-5' } }}>
 	{#if standsAlone}
 		{@render children?.()}
-	{:else if user !== null && mfaGate.current}
+	{:else if user !== null && (mfaGate.current || mfaGate.holding)}
 		<!-- 2FA is required for this account and not set up yet: nothing else works until it is. -->
 		<MfaEnrollGate onlogout={logout} />
 	{:else if user !== null}

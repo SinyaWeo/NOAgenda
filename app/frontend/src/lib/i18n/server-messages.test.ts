@@ -15,6 +15,18 @@ describe('localizeServerMessage', () => {
 		expect(localizeServerMessage('This API token is read-only')).toBe('Tento API token je jen pro čtení');
 	});
 
+	it('says which proof is wanted, and that a started change of the authenticator app has ended', () => {
+		expect(
+			localizeServerMessage('Two-factor authentication is on: enter a code from your authenticator app')
+		).toBe('Dvoufázové ověření je zapnuté: zadejte kód z ověřovací aplikace.');
+		expect(localizeServerMessage('Two-factor authentication is off: enter your password')).toBe(
+			'Dvoufázové ověření je vypnuté: zadejte heslo.'
+		);
+		expect(localizeServerMessage('The change of the authenticator app has expired, please start again')).toBe(
+			'Změna ověřovací aplikace vypršela, začněte prosím znovu.'
+		);
+	});
+
 	it('translates the single sign-on messages, also the ones with a comma or a value', () => {
 		expect(localizeServerMessage('The sign-in has expired, please start again')).toBe(
 			'Přihlášení vypršelo. Začněte prosím znovu.'
@@ -39,7 +51,7 @@ describe('localizeServerMessage', () => {
 
 	it('translates the project deadline refusal with its counts (not split at the comma)', () => {
 		expect(localizeServerMessage('Due after the project deadline: 2 tasks, 1 subprojects')).toBe(
-			'Po tomto termínu jsou splatné další položky: úkoly 2, podprojekty 1. Nejdřív je přesuňte.'
+			'Některé položky mají termín až po tomto datu: úkoly 2, podprojekty 1. Nejdřív je přesuňte.'
 		);
 	});
 

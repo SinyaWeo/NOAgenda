@@ -304,6 +304,41 @@ describe('parseGenericCsv', () => {
     expect(root.children[0].due?.toISOString()).toBe('2026-12-05T13:00:00.000Z');
   });
 
+  it('joins two columns for the description or labels and names what it leaves out', () => {
+    const { root, skipped } = withSkips(
+      parseGenericCsv,
+      [
+        'Task,Name,Description,Notes,Labels,Labels,Priority,Assignee,Empty',
+        'A,B,one,two,x,y,Critical,Bob,',
+        'C,C,same,same,x,,Whenever,,',
+        'D,,,,,,none,,',
+      ].join('\n'),
+    );
+    expect(root.children.map((c) => [c.title, c.description, c.labels?.map((l) => l.title), c.priority])).toEqual([
+      ['A', 'one\n\ntwo', ['x', 'y'], 4],
+      ['C', 'same', ['x'], null],
+      ['D', null, [], null],
+    ]);
+    expect(skipped).toEqual({ secondColumn: 1, priority: 1, unknownColumn: 1 });
+  });
+
+  it('knows the priority words the Czech app shows', () => {
+    const csv =
+      'název;priorita\n' + ['Nízká', 'Střední', 'Vysoká', 'Naléhavá', 'Ihned'].map((p) => `x;${p}`).join('\n');
+    expect(parseGenericCsv(csv, TZ, noSkip).children.map((c) => c.priority)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('a "Completed" column may hold the day it was done', () => {
+    const csv = 'title,status,completed\nA,in progress,2026-12-01\nB,in progress,\nC,,no\nD,,yes\nE,,5. 12. 2026';
+    expect(parseGenericCsv(csv, TZ, noSkip).children.map((c) => c.status)).toEqual([
+      NodeStatus.DONE,
+      NodeStatus.IN_PROGRESS,
+      NodeStatus.OPEN,
+      NodeStatus.DONE,
+      NodeStatus.DONE,
+    ]);
+  });
+
   it('needs a title column', () => {
     expect(() => parseGenericCsv('foo,bar\n1,2', TZ, noSkip)).toThrow(BadRequestException);
   });

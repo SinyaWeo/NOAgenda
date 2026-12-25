@@ -42,6 +42,13 @@ describe('ApiTokenController', () => {
     expect(service.create).toHaveBeenLastCalledWith(7, 'b', { scope: 'write' }, new Date('2030-01-01T00:00:00.000Z'));
   });
 
+  it('an expiry in the past is refused before the password is asked for', async () => {
+    const { ctrl, service } = build(false);
+    const past = { name: 'a', expiresAt: '2020-01-01T00:00:00.000Z' } as CreateApiTokenDto;
+    await expect(ctrl.create(past, req)).rejects.toThrow('The expiry must be in the future');
+    expect(service.create).not.toHaveBeenCalled();
+  });
+
   it('making, widening and resuming a stopped token need the password again', async () => {
     const { ctrl, service } = build(false);
     const denied = { response: { code: 'STEP_UP_REQUIRED' } };

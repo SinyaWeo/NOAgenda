@@ -27,10 +27,10 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.users.loadFailed': 'Uživatele se nepodařilo načíst.',
 	'admin.users.roleFailed': 'Roli uživatele {username} se nepodařilo změnit: {reason}',
 	'admin.users.makeAdmin':
-		'Udělat z uživatele {username} administrátora? Bude moct spravovat všechny účty, týmy a nastavení této instance.',
-	'admin.users.makeUser': 'Odebrat uživateli {username} roli administrátora?',
+		'Udělat z uživatele {username} správce? Bude moct spravovat všechny účty, týmy a nastavení této instance.',
+	'admin.users.makeUser': 'Odebrat uživateli {username} roli správce?',
 	'admin.users.changeRole': 'Změnit roli',
-	'admin.users.search': 'Hledat podle jména nebo e-mailu',
+	'admin.users.search': 'Hledat podle jména nebo e‑mailu',
 	'admin.users.noMatch': 'Hledání neodpovídá žádný uživatel.',
 	'admin.users.unknownError': 'neznámá chyba',
 	'admin.users.col.role': 'Role',
@@ -53,7 +53,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.users.projects.toMe': 'Já ({username}), převezmu ho',
 	'admin.users.projects.reason': 'Důvod (uloží se do auditního záznamu)',
 	'admin.users.projects.reasonPlaceholder': 'např. vlastník odešel z firmy',
-	'admin.users.projects.note': 'Současný vlastník zůstane správcem projektu. Oba dostanou upozornění.',
+	'admin.users.projects.note': 'Současný vlastník zůstane manažerem projektu. Oba dostanou upozornění.',
 	'admin.users.projects.confirm': 'Převést',
 	'admin.users.projects.transferred': '„{project}“ teď patří uživateli {username}',
 	'admin.users.projects.noCandidates': 'Není žádný jiný aktivní uživatel, na kterého by šel převést.',
@@ -62,13 +62,13 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.users.add.button': 'Přidat uživatele',
 	'admin.users.add.title': 'Přidat uživatele',
 	'admin.users.add.intro':
-		'Nový uživatel dostane e-mail s odkazem (platným 72 hodin), přes který si zvolí heslo a aktivuje účet.',
+		'Nový uživatel dostane e‑mail s odkazem (platným 72 hodin), přes který si zvolí heslo a aktivuje účet.',
 	'admin.users.add.fullName': 'Celé jméno (nepovinné)',
 	'admin.users.add.submit': 'Přidat a poslat pozvánku',
 	'admin.users.add.submitting': 'Přidávání…',
 	'admin.users.add.failed': 'Uživatele se nepodařilo přidat.',
 	'admin.users.add.mailOff':
-		'Na tomto serveru není nastavený e-mail, takže pozvánka nebyla odeslána. Předejte uživateli {username} tento aktivační odkaz sami:',
+		'Na tomto serveru není nastavený e‑mail, takže pozvánka nebyla odeslána. Předejte uživateli {username} tento aktivační odkaz sami:',
 	'admin.users.add.copy': 'Kopírovat odkaz',
 	'admin.users.add.copied': 'Odkaz zkopírován',
 	'admin.users.invited': 'Uživatel {username} byl přidán a pozván ({email})',
@@ -76,8 +76,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.users.resendTip': 'Poslat pozvánku znovu',
 	'admin.users.resent': 'Pozvánka byla znovu odeslána na {email}',
 	'admin.users.resentCopied':
-		'E-mail není nastavený: aktivační odkaz pro {username} byl zkopírován do schránky',
-	'admin.users.resentLink': 'E-mail není nastavený. Aktivační odkaz pro {username}: {link}',
+		'E‑mail není nastavený: aktivační odkaz pro {username} byl zkopírován do schránky',
+	'admin.users.resentLink': 'E‑mail není nastavený. Aktivační odkaz pro {username}: {link}',
 	'admin.users.resendFailed': 'Pozvánku pro {username} se nepodařilo znovu odeslat: {reason}',
 	'admin.users.locked': 'Uživatel {username} byl zamknut',
 	'admin.users.unlocked': 'Uživatel {username} byl odemknut',
@@ -106,7 +106,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.users.delete.transferToMe': 'Převést na mě ({username})',
 	'admin.users.delete.deleteProjects': 'Smazat je také',
 	'admin.users.delete.transferNote':
-		'Projekty si ponechají všechny úkoly i sdílení; nový vlastník se stane jejich správcem a dostane upozornění. Soubory, které tam uživatel nahrál, přejdou na nového vlastníka a jeho komentáře zůstanou jako „Smazaný uživatel“.',
+		'Projekty si ponechají všechny úkoly i sdílení; nový vlastník se stane jejich manažerem a dostane upozornění. Soubory, které tam uživatel nahrál, přejdou na nového vlastníka a jeho komentáře zůstanou jako „Smazaný uživatel“.',
 	'admin.users.delete.sharedWarning': {
 		one: '{count} z nich je sdílený: zmizí všem, se kterými je sdílený.',
 		few: '{count} z nich jsou sdílené: zmizí všem, se kterými jsou sdílené.',
@@ -121,7 +121,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.teams.hint': 'Každý tým má vždy alespoň jednoho manažera. Manažeři řídí jen svůj tým.',
 	'admin.teams.roleFailed': 'Roli uživatele {username} se nepodařilo změnit: {reason}',
 	'admin.teams.makeManager':
-		'Udělat z uživatele {username} správce týmu „{team}“? Bude moct přidávat a odebírat jeho členy a sdílet s ním projekty.',
+		'Udělat z uživatele {username} manažera týmu „{team}“? Bude moct přidávat a odebírat jeho členy a sdílet s ním projekty.',
 	'admin.teams.makeMember':
 		'Udělat z uživatele {username} běžného člena týmu „{team}“? Tým už nebude spravovat.',
 	'admin.teams.noMembers': 'Žádní členové.',
@@ -133,8 +133,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.quotes.loadFailed': 'Citáty se nepodařilo načíst. Zkuste stránku obnovit.',
 	'admin.quotes.saveFailed': 'Citát se nepodařilo uložit.',
 	'admin.quotes.deleteFailed': 'Citát se nepodařilo smazat.',
-	'admin.quotes.confirmDelete': 'Smazat citát od autora {author}?',
-	'admin.quotes.unknownAuthor': 'neznámého',
+	'admin.quotes.confirmDelete': 'Smazat citát „{text}“?',
 	'admin.quotes.empty': 'Zatím žádné citáty.',
 	'admin.quotes.createOne': 'Vytvořit první.',
 	'admin.quotes.col.quote': 'Citát',
@@ -151,7 +150,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.settings.pageTitle': 'Správa — Nastavení',
 	'admin.settings.title': 'Nastavení aplikace',
 	'admin.settings.notice':
-		'Přepínač registrace se projeví okamžitě. Proměnná prostředí serveru {enabled}=false uzavře registraci bez ohledu na tento přepínač a {inviteCode} vyžaduje pozvánkový kód. Název aplikace se zobrazuje v postranním panelu, titulcích stránek, přihlašovacích stránkách a e‑mailech.',
+		'Přepínač registrace se projeví okamžitě. Proměnná prostředí serveru {enabled}=false uzavře registraci bez ohledu na tento přepínač a {inviteCode} vyžaduje kód pozvánky. Název aplikace se zobrazuje v postranním panelu, titulcích stránek, na přihlašovacích stránkách a v e‑mailech.',
 	'admin.settings.loadFailed': 'Nastavení se nepodařilo načíst.',
 	'admin.settings.saved': 'Nastavení bylo uloženo.',
 	'admin.settings.saveFailed': 'Nastavení se nepodařilo uložit.',
@@ -160,8 +159,7 @@ export const messages: Record<keyof typeof en, Message> = {
 		'Aplikaci používá jen jeden člověk: žádné týmy, sdílení, řešitelé, výběr uživatelů ani registrace.',
 	'admin.singleUser.loadFailed': 'Nastavení režimu jednoho uživatele se nepodařilo načíst.',
 	'admin.singleUser.soleUser': 'Jediný uživatel',
-	'admin.singleUser.soleUserHint':
-		'Vybrat lze jen aktivní administrátory, aby šlo režim později přepnout zpět.',
+	'admin.singleUser.soleUserHint': 'Vybrat lze jen aktivní správce, aby šlo režim později přepnout zpět.',
 	'admin.singleUser.me': '{username} (já)',
 	'admin.singleUser.enable': 'Přepnout na režim jednoho uživatele…',
 	'admin.singleUser.isOn': 'Režim jednoho uživatele je zapnutý pro {username} (od {date}).',
@@ -182,11 +180,11 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.singleUser.preview.assignments': 'Úkoly přeřazené na {username}: {count}',
 	'admin.singleUser.preview.sharing': 'Smazáno: týmy {teams}, sdílení projektů a nápadů {shares}',
 	'admin.singleUser.preview.personal':
-		'Smazáno s ostatními účty: nadcházející připomenutí {reminders}, šablony {templates}, uložené filtry {filters}',
+		'Smazáno s ostatními účty: nadcházející připomínky {reminders}, šablony {templates}, uložené filtry {filters}',
 	'admin.singleUser.preview.history': 'Jména smazaných lidí zmizí z historie',
 	'admin.singleUser.preview.webhooks': 'Tyto webhooky, které {username} nepřidal(a), budou smazány:',
 	'admin.singleUser.selfDeleted':
-		'Vybrali jste jiného administrátora: váš vlastní účet bude také smazán a budete odhlášeni.',
+		'Vybrali jste jiného správce: váš vlastní účet bude také smazán a budete odhlášeni.',
 	'admin.singleUser.backupConfirmed': 'Záloha databáze byla provedena a ověřena',
 	'admin.singleUser.privateDataConfirmed': 'Soukromé nápady ostatních uživatelů přejdou na {username}',
 	'admin.singleUser.typeUsername': 'Pro potvrzení napište {username}',
@@ -196,7 +194,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.settings.save': 'Uložit nastavení',
 	'admin.settings.requireAdminMfa': 'Správci musí používat dvoufázové ověření',
 	'admin.settings.requireAdminMfaHint':
-		'Nejdřív si ho zapněte na svém účtu. Správci bez něj budou muset dvoufázové ověření nastavit, než budou moci pokračovat.',
+		'Nejdřív si ho zapněte na svém účtu. Správci bez něj budou muset dvoufázové ověření nastavit, než budou moct pokračovat.',
 	'admin.settings.publicShareLinks': 'Povolit veřejné odkazy',
 	'admin.settings.publicShareLinksHint':
 		'Vlastníci mohou zveřejnit projekt nebo úkol tajným odkazem jen pro čtení, který funguje bez účtu. Vypnutím přestanou fungovat všechny stávající odkazy najednou; po opětovném zapnutí zase fungují.',
@@ -206,7 +204,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.users.badge.mfa': '2FA',
 	'admin.users.mfaResetTip': 'Vypnout dvoufázové ověření',
 	'admin.users.mfaResetConfirm':
-		'Vypnout dvoufázové ověření uživateli {username}? Udělejte to jen tehdy, když ztratil telefon i záložní kódy. Dostane o tom e-mail.',
+		'Vypnout dvoufázové ověření uživateli {username}? Udělejte to jen tehdy, když ztratil telefon i záložní kódy. Dostane o tom e‑mail.',
 	'admin.users.mfaReset': 'Dvoufázové ověření uživatele {username} je vypnuté',
 	'admin.users.mfaResetFailed': 'Dvoufázové ověření uživatele {username} se nepodařilo vypnout: {reason}',
 	'admin.dashboard.sso': 'Jednotné přihlášení',
@@ -277,7 +275,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.sso.preset.help.auth0':
 		'Auth0 Dashboard → Applications → Create Application → „Regular Web Application“; adresu pro přesměrování výše přidejte do Allowed Callback URLs. Lomítko na konci adresy vydavatele ponechte.',
 	'admin.sso.preset.help.keycloak':
-		'Ve vaší realm: Clients → Create client (OpenID Connect, Client authentication zapnuto) s adresou pro přesměrování výše mezi platnými. Tajný klíč najdete na kartě Credentials klienta.',
+		'Ve svém realmu: Clients → Create client (OpenID Connect, Client authentication zapnuto) a výše uvedenou adresu pro přesměrování přidejte mezi platné. Tajný klíč najdete na kartě Credentials klienta.',
 	'admin.sso.preset.help.authentik':
 		'Applications → Providers → vytvořte poskytovatele OAuth2/OpenID (důvěrný klient, adresa pro přesměrování výše) a pak aplikaci, která ho používá. Adresa vydavatele končí identifikátorem (slug) aplikace.',
 	'admin.sso.preset.help.zitadel':

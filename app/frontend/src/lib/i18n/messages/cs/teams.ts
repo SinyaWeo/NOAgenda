@@ -44,22 +44,22 @@ export const messages: Record<keyof typeof en, Message> = {
 	'teams.edit.saveChanges': 'Uložit změny',
 	'teams.edit.addMemberLabel': 'Přidat člena',
 	'teams.edit.managerOnly': 'Tento tým může upravovat jen jeho manažer.',
-	'teams.edit.managerHint': 'Manažeři přidávají a odebírají členy. Manažery jmenuje a odebírá jen admin.',
+	'teams.edit.managerHint': 'Manažeři přidávají a odebírají členy. Manažery jmenuje a odebírá jen správce.',
 	'teams.edit.dangerZone': 'Nebezpečná zóna',
 	'teams.edit.deleteTitle': 'Smazat tým',
 	'teams.edit.deleteDesc':
-		'Trvale odstraní tento tým i všechny jeho členy. Projekty sdílené s týmem přestanou být sdílené.',
+		'Trvale odstraní tento tým i všechny jeho členy. Projekty sdílené s týmem už s jeho členy sdílené nebudou.',
 	'teams.edit.confirmDelete': 'Smazat tento tým?',
 	'teams.edit.requireMfa': 'Členové musí používat dvoufázové ověření',
 	'teams.edit.requireMfaHint':
-		'Nejdřív si ho zapněte na svém účtu. Členové bez něj ho budou muset nastavit, než budou moci pokračovat.',
+		'Nejdřív si ho zapněte na svém účtu. Členové bez něj ho budou muset nastavit, než budou moct pokračovat.',
 	'teams.detail.mfaRequired': 'Členové tohoto týmu musí používat dvoufázové ověření.',
 	'teams.leave.action': 'Opustit tým',
 	'teams.leave.confirm':
 		'Opustit tým „{name}“? Ztratíte přístup k projektům, které jsou s ním sdílené, pokud ho nemáte i jinak, a vaše nápady s ním přestanou být sdílené.',
 	'teams.leave.done': 'Opustili jste tým',
 	'teams.leave.lastManager':
-		'Jste jeho poslední správce, takže odejít nemůžete: administrátor musí nejdřív určit jiného.',
+		'Jste jeho poslední manažer, takže odejít nemůžete: správce musí nejdřív určit jiného.',
 	'teams.edit.confirmRemove':
 		'Odebrat z týmu: {name}? Ztratí přístup k projektům, které jsou s týmem sdílené, pokud ho nemá i jinak.'
 };

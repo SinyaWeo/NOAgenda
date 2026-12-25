@@ -33,13 +33,13 @@ export const messages: Record<keyof typeof en, Message> = {
 		many: '{count} změny provedené offline ještě nebyly odeslány. Odhlášením se smažou.',
 		other: '{count} změn provedených offline ještě nebylo odesláno. Odhlášením se smažou.'
 	},
-	'offline.logoutAnyway': 'Přesto odhlásit',
+	'offline.logoutAnyway': 'Přesto se odhlásit',
 	'offline.storageFull': 'Jste offline a prohlížeč nemá místo, kam změnu uložit. Nic se neuložilo.',
 	'offline.stuck': {
-		one: 'Čeká {count} změna: server ji zatím nemohl uložit. Zkouší se to znovu samo.',
-		few: 'Čekají {count} změny: server je zatím nemohl uložit. Zkouší se to znovu samo.',
-		many: 'Čeká {count} změny: server je zatím nemohl uložit. Zkouší se to znovu samo.',
-		other: 'Čeká {count} změn: server je zatím nemohl uložit. Zkouší se to znovu samo.'
+		one: 'Čeká {count} změna: server ji zatím nemohl uložit. Automaticky se to zkouší znovu.',
+		few: 'Čekají {count} změny: server je zatím nemohl uložit. Automaticky se to zkouší znovu.',
+		many: 'Čeká {count} změny: server je zatím nemohl uložit. Automaticky se to zkouší znovu.',
+		other: 'Čeká {count} změn: server je zatím nemohl uložit. Automaticky se to zkouší znovu.'
 	},
 	'offline.refusedTitle': 'Toto se nepodařilo uložit. Zkopírujte si, co ještě potřebujete:',
 	'offline.backOnline': 'Jste zase online. Tato stránka může ukazovat starší údaje.',

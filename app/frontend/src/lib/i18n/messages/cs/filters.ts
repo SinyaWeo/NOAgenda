@@ -5,10 +5,10 @@ import type { messages as en } from '../en/filters';
 export const messages: Record<keyof typeof en, Message> = {
 	'filters.title': 'Uložené filtry',
 	'filters.name': 'Název filtru',
-	'filters.descriptionOptional': 'Popis (volitelný)',
+	'filters.descriptionOptional': 'Popis (nepovinný)',
 	'filters.save': '+ Uložit filtr',
 	'filters.empty': 'Zatím žádné uložené filtry. Vytvořte první výše.',
-	'filters.confirmDelete': 'Smazat tento filtr?',
+	'filters.confirmDelete': 'Smazat filtr „{name}“?',
 
 	'filters.editor.anyStatus': 'Jakýkoli stav',
 	'filters.editor.anyPriority': 'Jakákoli priorita',
@@ -35,5 +35,6 @@ export const messages: Record<keyof typeof en, Message> = {
 	'filters.due.today': 'dnes',
 	'filters.due.week': 'příštích 7 dní',
 	'filters.due.month': 'příštích 30 dní',
-	'filters.due.none': 'bez termínu'
+	'filters.due.none': 'bez termínu',
+	'filters.unknownProject': 'Projekt, který už nemůžete otevřít'
 };

@@ -185,7 +185,12 @@
 				/>
 				{#if provider?.hasClientSecret}
 					<label class="flex items-center gap-2 mt-1 text-xs text-gray-600 dark:text-gray-300">
-						<input type="checkbox" bind:checked={form.clearSecret} disabled={busy} />
+						<input
+							type="checkbox"
+							bind:checked={form.clearSecret}
+							onchange={() => (form.clientSecret = '')}
+							disabled={busy}
+						/>
 						{t('admin.sso.help.clearSecret')}
 					</label>
 				{:else}

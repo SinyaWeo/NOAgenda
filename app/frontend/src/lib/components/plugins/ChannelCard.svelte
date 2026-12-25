@@ -10,6 +10,7 @@
 		ACCOUNT_POLL_MS,
 		accountLinkPath,
 		fieldChanges,
+		missingFields,
 		pluginDescription,
 		pluginName
 	} from '#lib/plugins.js';
@@ -40,6 +41,14 @@
 		// A channel that was never set up is meant to be used once its address is saved.
 		return plugin.configured ? plugin.enabled : true;
 	}
+
+	/** Typed or ticked and not saved yet: a test would go to the old address. */
+	const dirty = $derived(
+		Object.keys(fieldChanges(plugin.fields, draft, cleared)).length > 0 ||
+			enabled !== initialEnabled() ||
+			types.size !== plugin.types.length ||
+			plugin.types.some((ty) => !types.has(ty))
+	);
 
 	const name = $derived(pluginName(plugin));
 	/** Can deliver: either it has no linked account, or the account is connected. */
@@ -93,6 +102,11 @@
 
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
+		const missing = missingFields(plugin.key, plugin.fields, draft, cleared);
+		if (enabled && missing.length) {
+			showToast(t('errors.server.pluginFillIn', { fields: missing.join(', ') }), 'error');
+			return;
+		}
 		busy = true;
 		try {
 			const changes = fieldChanges(plugin.fields, draft, cleared);
@@ -120,11 +134,9 @@
 			if (r.ok) showToast(t('plugins.channels.testOk'));
 			else
 				showToast(t('plugins.channels.testFailed', { error: localizeServerMessage(r.error ?? '') }), 'error');
-			onupdated({
-				...plugin,
-				lastDeliveryAt: new Date().toISOString(),
-				lastError: r.ok ? null : r.error
-			});
+			// The test may have found the account gone (a blocked bot): show what the server has now.
+			const fresh = (await apiGetAuth<UserPlugin[]>('/user/plugins')).find((p) => p.key === plugin.key);
+			if (fresh) onupdated(fresh);
 		} catch (err: unknown) {
 			showToast(errMessage(err, t('plugins.saveFailed')), 'error');
 		} finally {
@@ -270,6 +282,12 @@
 				</p>
 			{/if}
 
+			{#if dirty && plugin.configured && plugin.isChannel && linked}
+				<p id="channel-{plugin.key}-unsaved" class="text-xs m-0 text-gray-500 dark:text-gray-400">
+					{t('plugins.channels.testUnsaved')}
+				</p>
+			{/if}
+
 			<div class="flex flex-wrap gap-2 pt-3 border-t border-gray-100 dark:border-gray-700">
 				{#if linked}
 					<Button type="submit" size="sm" disabled={busy}>
@@ -277,7 +295,14 @@
 					</Button>
 				{/if}
 				{#if plugin.configured && plugin.isChannel && linked}
-					<Button type="button" size="sm" color="light" disabled={busy} onclick={test}>
+					<Button
+						type="button"
+						size="sm"
+						color="light"
+						disabled={busy || dirty}
+						aria-describedby={dirty ? `channel-${plugin.key}-unsaved` : undefined}
+						onclick={test}
+					>
 						{t('plugins.channels.test')}
 					</Button>
 				{/if}

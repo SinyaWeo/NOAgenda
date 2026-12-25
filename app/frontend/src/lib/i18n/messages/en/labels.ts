@@ -6,7 +6,7 @@ export const messages = {
 	'labels.add': '+ Add Label',
 	'labels.adding': 'Adding…',
 	'labels.empty': 'You have no labels of your own yet. Create one above.',
-	'labels.confirmDelete': 'Delete this label?',
+	'labels.confirmDelete': 'Delete the label “{name}”? It disappears from all tasks that have it.',
 	'labels.builtinHeading': 'Built-in labels',
 	'labels.builtinHint': 'Available to everyone and shown in each person’s language. They cannot be changed.',
 	'labels.mineHeading': 'My labels',

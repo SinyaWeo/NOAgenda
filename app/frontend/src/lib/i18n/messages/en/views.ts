@@ -2,7 +2,7 @@
 export const messages = {
 	'views.tasks.title': 'Tasks',
 	'views.tasks.create': 'Create Task',
-	'views.tasks.loading': 'Loading tasks...',
+	'views.tasks.loading': 'Loading tasks…',
 	'views.tasks.empty': 'No tasks found.',
 	'views.tasks.emptyCreate': 'Create a task.',
 	'views.tasks.noProject': 'Personal',
@@ -67,7 +67,7 @@ export const messages = {
 	'views.project.adding': 'Adding…',
 	'views.project.allStatuses': 'All statuses',
 	'views.project.allPriorities': 'All priorities',
-	'views.project.count': '{shown} / {total} tasks',
+	'views.project.count': 'Tasks: {shown} / {total}',
 	'views.project.emptyLead': 'No tasks yet. Add one above or',
 	'views.project.emptyLink': 'create with more options',
 	'views.project.emptyArchived': 'This project has no tasks.',

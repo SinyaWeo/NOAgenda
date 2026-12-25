@@ -105,7 +105,7 @@ describe('describeActivity', () => {
 			changes: { owner: { from: 'bob', to: 'carol' } }
 		});
 		expect(describeActivity(e, en)).toBe('alice transferred project “Home” from bob to carol');
-		expect(describeActivity(e, cs)).toBe('alice: projekt „Home“ předán z bob na carol');
+		expect(describeActivity(e, cs)).toBe('alice: vlastník projektu „Home“ změněn: bob → carol');
 		expect(changeLines(e, en, date)).toEqual([]);
 		const withReason = { ...e, changes: { ...e.changes, reason: 'Bob left' } };
 		expect(changeLines(withReason, en, date)).toEqual(['Reason: Bob left']);

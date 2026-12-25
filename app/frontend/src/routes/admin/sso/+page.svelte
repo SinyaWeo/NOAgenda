@@ -58,7 +58,7 @@
 			showToast(t('admin.sso.deleted', { name: p.name }));
 			void loadAppConfig();
 		} catch (e) {
-			error = errMessage(e);
+			showToast(errMessage(e), 'error');
 		}
 	}
 

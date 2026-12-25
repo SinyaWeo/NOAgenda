@@ -20,7 +20,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'common.open': 'Otevřít',
 	'common.clear': 'Vymazat',
 	'common.none': 'Žádné',
-	'common.optional': 'volitelné',
+	'common.optional': 'nepovinné',
 	'common.you': 'Vy',
 	'common.unknown': 'Neznámé',
 	'common.deletedUser': 'Smazaný uživatel',
@@ -78,6 +78,12 @@ export const messages: Record<keyof typeof en, Message> = {
 	'common.textConflict.theirs': 'Text, který je teď uložený',
 	'common.textConflict.empty': '(prázdný)',
 	'common.textConflict.keepMine': 'Uložit můj',
-	'common.textConflict.keepTheirs': 'Nechat jejich',
-	'common.textConflict.edit': 'Pokračovat v úpravách'
+	'common.textConflict.keepTheirs': 'Nechat uložený',
+	'common.textConflict.edit': 'Pokračovat v úpravách',
+	'common.leave.confirm': 'Přesto odejít',
+	'common.leave.notCopied':
+		'Co je tu zobrazeno, jste si nezkopírovali, a znovu se to nezobrazí. Odejít z této stránky?',
+	'common.copyFailed': 'Nepodařilo se to zkopírovat. Označte text a zkopírujte ho ručně.',
+	'common.tryAgain': 'Zkusit znovu',
+	'common.moveToTrash': 'Přesunout do koše'
 };

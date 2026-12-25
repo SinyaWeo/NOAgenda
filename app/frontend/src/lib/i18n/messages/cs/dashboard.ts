@@ -12,7 +12,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'dashboard.first.title': 'Vítejte! Čím chcete začít?',
 	'dashboard.first.intro': 'Napište něco níže do Rychlého přidání, nebo:',
 	'dashboard.first.task': 'Vytvořte úkol',
-	'dashboard.first.taskText': 'S termínem, připomínkami a kontrolním seznamem.',
+	'dashboard.first.taskText': 'S termínem, připomínkami a checklistem.',
 	'dashboard.first.project': 'Založte projekt',
 	'dashboard.first.projectText': 'Úkoly pohromadě jako seznam, nástěnka nebo časová osa.',
 	'dashboard.first.template': 'Použijte šablonu',

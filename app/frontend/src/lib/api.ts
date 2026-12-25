@@ -31,14 +31,17 @@ function extractApiErrorMessage(rawText: string, fallback = 'Request failed'): s
 interface ErrorDetails {
 	code?: string;
 	current?: string;
+	/** `STEP_UP_PROOF`: what the server wants instead. */
+	proof?: string;
 }
 
 function errorDetails(rawText: string): ErrorDetails {
 	try {
-		const { code, current } = JSON.parse(rawText) as Record<string, unknown>;
+		const { code, current, proof } = JSON.parse(rawText) as Record<string, unknown>;
 		return {
 			code: typeof code === 'string' ? code : undefined,
-			current: typeof current === 'string' ? current : undefined
+			current: typeof current === 'string' ? current : undefined,
+			proof: typeof proof === 'string' ? proof : undefined
 		};
 	} catch {
 		return {};
@@ -50,12 +53,14 @@ export class ApiError extends Error {
 	status: number;
 	code?: string;
 	current?: string;
+	proof?: string;
 	constructor(message: string, status: number, details: ErrorDetails = {}) {
 		super(message);
 		this.name = 'ApiError';
 		this.status = status;
 		this.code = details.code;
 		this.current = details.current;
+		this.proof = details.proof;
 	}
 }
 

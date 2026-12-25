@@ -460,6 +460,20 @@ describe('AuthService with two-factor authentication', () => {
     expect(sessions.elevate).toHaveBeenCalled();
   });
 
+  it('step-up says which proof it wants, and the other one is no failed attempt', async () => {
+    const on = build({ user: { ...MFA_USER } });
+    for (let i = 0; i <= MAX_FAILED_LOGINS; i++)
+      await expect(on.svc.stepUp(WHO, { password: 'pw' }, '1.2.3.4')).rejects.toMatchObject({
+        response: { code: 'STEP_UP_PROOF', proof: 'code' },
+      });
+    await expect(on.svc.stepUp(WHO, { code: '123456' }, '1.2.3.4')).resolves.toBeDefined();
+    const off = build();
+    await expect(off.svc.stepUp(WHO, { code: '123456' }, '1.2.3.4')).rejects.toMatchObject({
+      response: { code: 'STEP_UP_PROOF', proof: 'password' },
+    });
+    await expect(off.svc.stepUp(WHO, { password: 'pw' }, '1.2.3.4')).resolves.toBeDefined();
+  });
+
   it('step-up with a wrong code is refused', async () => {
     const { svc, sessions, mfa } = build({ user: { ...MFA_USER } });
     mfa.verify.mockResolvedValue(null);

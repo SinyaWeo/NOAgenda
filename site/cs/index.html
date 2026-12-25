@@ -3,14 +3,14 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<title>NOAgenda: vlastní správa úkolů a projektů</title>
+		<title>NOAgenda: správa úkolů a projektů na vlastním serveru</title>
 		<meta
 			name="description"
 			content="NOAgenda je svobodná open-source aplikace pro správu úkolů a projektů na vlastním serveru: projekty, úkoly, kanban, týmy, připomínky a další. Vyzkoušejte veřejné demo."
 		/>
 		<meta name="color-scheme" content="light dark" />
 		<meta name="theme-color" content="#0284c7" />
-		<meta property="og:title" content="NOAgenda: vlastní správa úkolů a projektů" />
+		<meta property="og:title" content="NOAgenda: správa úkolů a projektů na vlastním serveru" />
 		<meta
 			property="og:description"
 			content="NOAgenda je svobodná open-source aplikace pro správu úkolů a projektů na vlastním serveru: projekty, úkoly, kanban, týmy, připomínky a další. Vyzkoušejte veřejné demo."
@@ -35,7 +35,7 @@
 					/></picture>
 					NOAgenda</a
 				>
-				<nav class="nav" aria-label="Main">
+				<nav class="nav" aria-label="Hlavní">
 					<a href="#features">Funkce</a><a href="#ai-agents">AI agenti</a><a href="#self-hosting">Vlastní hosting</a
 					><a href="#open-source">Open source</a>
 					<a class="lang" href="../index.html" hreflang="en" lang="en">EN</a>
@@ -142,7 +142,7 @@
 								<span class="material-symbols-outlined">flag</span>
 							</div>
 							<h3>Termíny projektů</h3>
-							<p>Termín projektu platí pro vše uvnitř: opožděné úkoly dostanou upozornění a opakované úkoly se u něj zastaví.</p>
+							<p>Termín projektu platí pro vše uvnitř: opožděné úkoly se označí a opakované úkoly se u něj zastaví.</p>
 						</div>
 						<div class="tile">
 							<div class="icon" aria-hidden="true">
@@ -162,7 +162,7 @@
 							<div class="icon" aria-hidden="true">
 								<span class="material-symbols-outlined">sticky_note_2</span>
 							</div>
-							<h3>Rychlé zadání a Příchozí</h3>
+							<h3>Rychlé přidání a Příchozí</h3>
 							<p>Napište to, jak byste to řekli: „Zavolat Janovi zítra 14:00 !3 #telefon“. Co nemá projekt, čeká v Příchozích.</p>
 						</div>
 						<div class="tile">
@@ -177,21 +177,21 @@
 								<span class="material-symbols-outlined">upload_file</span>
 							</div>
 							<h3>Šablony, import a export</h3>
-							<p>Začněte ze šablony, přeneste práci z Trella, Todoistu, Vikunji nebo CSV a kdykoli exportujte svá data (přiložené soubory jsou v exportu jen vypsané).</p>
+							<p>Začněte ze šablony, přeneste práci z Trella, Todoistu, Vikunje nebo CSV a kdykoli exportujte svá data (přiložené soubory jsou v exportu jen vypsané).</p>
 						</div>
 						<div class="tile">
 							<div class="icon" aria-hidden="true">
 								<span class="material-symbols-outlined">lightbulb</span>
 							</div>
-							<h3>Nápady a protokol aktivity</h3>
-							<p>Zapisujte nápady, sdílejte je a udělejte z nich úkol či projekt. Auditní stopa ukáže, kdo co změnil.</p>
+							<h3>Nápady a historie změn</h3>
+							<p>Zapisujte nápady, sdílejte je a udělejte z nich úkol či projekt. Historie změn ukáže, kdo co změnil.</p>
 						</div>
 						<div class="tile">
 							<div class="icon" aria-hidden="true">
 								<span class="material-symbols-outlined">download</span>
 							</div>
 							<h3>Instalace a práce offline</h3>
-							<p>Nainstalujte si ji do telefonu nebo počítače. Nedávná data otevřete i offline, nové úkoly a odškrtnutí se odešlou po připojení.</p>
+							<p>Nainstalujte si ji do telefonu nebo počítače. Nedávná data otevřete i offline, nové úkoly a zaškrtnutí se odešlou po připojení.</p>
 						</div>
 						<div class="tile">
 							<div class="icon" aria-hidden="true">
@@ -220,7 +220,7 @@
 							<li>Agent může plánovat, upravovat úkoly, komentovat, nastavovat připomínky, uspořádat kanban a uklidit hotovou práci</li>
 							<li>Pět oprávnění: čtení, přidávání, čtení a zápis, archivace nebo mazání, pro všechno nebo jen pro vybrané projekty</li>
 							<li>Projekty, úkoly a nápady, které agent smaže, čekají v koši; vysypat ho nemůže</li>
-							<li>Protokol aktivity ukáže, který agent změnil projekt, úkol nebo nápad</li>
+							<li>Historie změn ukáže, který agent změnil projekt, úkol nebo nápad</li>
 							<li>Správce může přístup agentů vypnout pro celý server</li>
 						</ul>
 						<pre tabindex="0" role="group" aria-label="Příkazy"><code># například v Claude Code
@@ -240,10 +240,10 @@ claude mcp add --transport http noagenda \
 					<div>
 						<ul class="checks">
 							<li>Krátkodobé JWT přístupové tokeny a rotující refresh cookies</li>
-							<li>Zakázané trasy ve výchozím stavu, omezení počtu požadavků a zamykání účtů</li>
+							<li>Přístup ke každé adrese API je ve výchozím stavu zakázaný; omezení počtu požadavků a zamykání účtů</li>
 							<li>
-								Položky, ke kterým nemáte přístup, vypadají stejně jako neexistující, takže ID nejde
-								osahávat
+								Položky, ke kterým nemáte přístup, vypadají stejně jako neexistující, takže ID nelze
+								zjišťovat zkoušením
 							</li>
 							<li>
 								Dvoufázové ověření přes ověřovací aplikaci a jednorázové záložní kódy; správci i týmy ho mohou
@@ -263,7 +263,7 @@ claude mcp add --transport http noagenda \
 							</li>
 							<li>
 								Veřejné odkazy smí vytvořit jen vlastník položky, a to po upozornění; mohou vypršet nebo se
-								zrušit, zapisují se do historie aktivit a správce je může vypnout. Tajná část odkazu se
+								zrušit, zapisují se do historie změn a správce je může vypnout. Tajná část odkazu se
 								nedostane do logů serveru
 							</li>
 							<li>
@@ -307,8 +307,8 @@ docker/deploy.sh</code></pre>
 					<div>
 						<h2>Svobodný software, AGPL-3.0</h2>
 						<p class="lead">
-							NOAgenda je licencována pod GNU Affero General Public License v3.0 nebo novější. Můžete si ji
-							přečíst, spustit i upravit. Pokud upravenou verzi provozujete jako síťovou službu, musíte
+							NOAgenda je šířena pod licencí GNU Affero General Public License verze 3.0 nebo novější. Můžete si
+							přečíst její kód, spustit ji i upravit. Pokud upravenou verzi provozujete jako síťovou službu, musíte
 							uživatelům nabídnout její zdrojový kód.
 						</p>
 					</div>
@@ -333,9 +333,9 @@ docker/deploy.sh</code></pre>
 		<footer class="site-footer">
 			<div class="wrap">
 				<span>© NOAgenda. Svobodný software pod licencí AGPL-3.0-or-later.</span>
-				<nav aria-label="Footer">
-					<a href="privacy.html">Ochrana soukromí</a>
-					<a href="terms.html">Podmínky</a>
+				<nav aria-label="Zápatí">
+					<a href="privacy.html">Ochrana osobních údajů</a>
+					<a href="terms.html">Podmínky používání</a>
 					<a href="https://github.com/SinyaWeo/NOAgenda">Zdrojový kód</a>
 				</nav>
 			</div>

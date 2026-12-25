@@ -93,6 +93,33 @@ const tests = {
     await scanAll('guest', PHONE, 'phone in Czech');
   },
 
+  /** What opens only after a click: forms inside a page, and secrets shown once. */
+  async openedForms() {
+    const { ctx, page, token } = await start('boss', { reducedMotion: 'reduce', ...PHONE });
+    const check = async (what) => {
+      await sleep(500); // dialogs fade in
+      const found = await violations(page), over = await widerThanScreen(page);
+      ok(`opened: ${what} has no accessibility error and fits`, !found.length && over <= 0, `${found.length} found, ${over}px too wide: ${found.slice(0, 3).join(' | ')}`);
+    };
+    const hook = await api('POST', '/webhooks', { url: `https://example.com/${'long'.repeat(20)}`, event: '*', secret: 'x' }, token);
+    if (hook.status >= 300) throw new Error(JSON.stringify(hook));
+    await open(page, '/user/settings/webhooks');
+    await page.getByRole('button', { name: 'Edit webhook' }).first().click(); await check('the form of a webhook');
+    await open(page, '/user/settings/calendar');
+    await page.fill('#feed-name', 'Phone'); await page.getByRole('button', { name: 'Create', exact: true }).click();
+    await page.getByTestId('feed-url').waitFor(); await check('a new calendar address');
+    await page.locator('a[href="/user/settings"]').first().click(); await page.getByTestId('confirm-accept').waitFor(); await check('the question before leaving');
+    await page.getByTestId('confirm-accept').click(); await page.waitForURL(/\/user\/settings$/);
+    const task = await api('POST', '/tasks', { title: `Repeats ${TAG}`, dueDate: '2030-01-01' }, token);
+    await open(page, `/tasks/${task.body.id}`);
+    await page.getByRole('button', { name: /repeat/i }).first().click();
+    await page.getByRole('combobox', { name: 'Repeat', exact: true }).selectOption('weekly');
+    await page.getByRole('combobox', { name: 'Ends' }).selectOption('until');
+    await page.getByRole('button', { name: 'Save', exact: true }).last().click();
+    await page.getByText('Choose the date on which').waitFor(); await check('a repeat rule with an error');
+    await ctx.close();
+  },
+
   async signedOut() {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'en-US', reducedMotion: 'reduce', ...PHONE });
     const page = await ctx.newPage();

@@ -65,11 +65,15 @@ export interface AppInfo {
 
 /** POST /tokens: the raw token is only returned once. */
 export interface CreatedCalendarFeed {
+	id: number;
+	name: string;
 	rawToken: string;
 }
 
 export interface CreatedApiToken {
-	rawToken?: string;
+	id: number;
+	name: string;
+	rawToken: string;
 }
 
 /** Why a change of an API token is left as it is when undoing (`GET /tokens/:id/undo`). */

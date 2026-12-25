@@ -3,7 +3,11 @@
  * or one of its teams requires it). Set from `/users/me` and whenever the API answers
  * `MFA_ENROLLMENT_REQUIRED`; the root layout then shows only the setup. `mfaGate.current`.
  */
-export const mfaGate = $state<{ current: boolean }>({ current: false });
+export const mfaGate = $state<{ current: boolean; holding: boolean }>({
+	current: false,
+	/** 2FA is being switched on in the gate, or on already with the recovery codes still shown: keep it open. */
+	holding: false
+});
 
 /** The server's answer when the account has to set up 2FA first. */
 export async function needsMfaEnrollment(res: Response): Promise<boolean> {

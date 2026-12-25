@@ -24,7 +24,12 @@
 	);
 
 	async function handleDelete() {
-		if (!project || !(await confirmDialog(t('projects.delete.confirm', { name: project.name ?? '' }))))
+		if (
+			!project ||
+			!(await confirmDialog(t('projects.delete.confirm', { name: project.name ?? '' }), {
+				confirmLabel: t('common.moveToTrash')
+			}))
+		)
 			return;
 		loading = true;
 		error = '';

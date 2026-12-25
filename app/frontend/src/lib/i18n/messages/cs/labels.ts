@@ -9,7 +9,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'labels.add': '+ Přidat štítek',
 	'labels.adding': 'Přidávám…',
 	'labels.empty': 'Zatím nemáte žádné vlastní štítky. Vytvořte si je výše.',
-	'labels.confirmDelete': 'Smazat tento štítek?',
+	'labels.confirmDelete': 'Smazat štítek „{name}“? Zmizí ze všech úkolů, které ho mají.',
 	'labels.builtinHeading': 'Vestavěné štítky',
 	'labels.builtinHint': 'Má je k dispozici každý a zobrazují se v jazyce každého uživatele. Nelze je měnit.',
 	'labels.mineHeading': 'Moje štítky',

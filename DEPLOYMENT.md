@@ -119,6 +119,9 @@ Every user can switch on two-factor authentication (an authenticator app, plus 1
 *Settings → Two-factor authentication*. The secret is encrypted at rest with `SECRETS_KEY`. An admin can require it
 from all admins (*Admin → Settings*), and a team manager from their team's members (team settings); both need 2FA on
 their own account first. Anyone it is required from and who has not set it up can only set it up until they do.
+Moving to a new phone does not need 2FA to be switched off: *Change authenticator app* asks for the password and a code from the
+old app (or a recovery code), keeps the old app working until the new one is confirmed, gives new recovery codes and signs out the
+other sessions.
 An admin switches off a user's 2FA (lost phone and recovery codes) in *Admin → Users*. If the only admin is locked
 out, do it from the server:
 ```bash
@@ -616,6 +619,8 @@ advice, so have them reviewed before you accept real users.
   private ranges, link-local/cloud metadata). The sender (`webhook-dispatcher.service.ts`) checks again at delivery time and
   connects through a lookup that refuses internal addresses using the same DNS answer it connects to, so DNS rebinding cannot
   slip past (`publicLookup` in `common/url-guard.ts`). Redirects are never followed; 5 s timeout, three attempts.
+  A webhook can be changed, paused and given or freed of a signing secret in the settings (`PUT /webhooks/:id`; a `secret` left out stays,
+  `null` removes it; it is never returned).
   A repeated attempt has the same `X-NOAgenda-Delivery` id and the same `occurredAt`. A webhook is switched off only after it has
   failed for a whole day, and its owner gets a notification. Waiting deliveries are kept in memory: a normal stop (`docker stop`,
   `deploy.sh`) gives them and the running requests about 8 seconds to finish, a crash loses them.

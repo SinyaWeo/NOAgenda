@@ -50,7 +50,7 @@ describe('AccessStopService', () => {
     expect(mail.send).toHaveBeenCalledTimes(1);
     const { to, subject, text } = mail.send.mock.calls[0][0];
     expect(to).toBe('ann@example.com');
-    expect(subject).toBe('Access to your Acme account was stopped');
+    expect(subject).toBe('API tokens and links of your Acme account were stopped');
     expect(text).toContain('- Calendar subscriptions\n  https://app/user/settings/calendar');
     expect(text).toContain('https://app/user/settings/channels');
     expect(text).not.toContain('/user/settings/api-tokens');
@@ -71,7 +71,7 @@ describe('AccessStopService', () => {
     const { svc, mail } = build({ tokens: 1, webhooks: 1 });
     await svc.stopAll({ ...ANN, language: 'cs' });
     await settle();
-    expect(mail.send.mock.calls[0][0].subject).toBe('Přístup k vašemu účtu Acme byl zastaven');
+    expect(mail.send.mock.calls[0][0].subject).toBe('API tokeny a odkazy vašeho účtu Acme byly zastaveny');
     expect(mail.send.mock.calls[0][0].text).toContain('https://app/user/settings/webhooks');
   });
 });

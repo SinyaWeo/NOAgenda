@@ -21,14 +21,15 @@ export type RepeatEnd = 'never' | 'until' | 'count';
 /** What the repeat fields of the task form edit. */
 export interface RepeatForm {
 	kind: RepeatKind;
-	every: number;
+	/** Null while the field is empty. */
+	every: number | null;
 	/** ISO weekdays, 1 = Monday ... 7 = Sunday (weekly rule). */
 	weekdays: number[];
 	end: RepeatEnd;
 	/** yyyy-mm-dd, for end = 'until'. */
 	until: string;
 	/** Occurrences left, this one included, for end = 'count'. */
-	count: number;
+	count: number | null;
 	/** The rule ends by date as well as by count (possible through the API): kept while `end` stays 'count'. */
 	alsoUntil: boolean;
 	/** Whether each new cycle unticks the done subtasks. */
@@ -81,7 +82,23 @@ export function formFromTask(task: RepeatFields): RepeatForm {
 	};
 }
 
-/** The API fields for a form; every one of them is sent so that clearing a rule really clears it. */
+export const MAX_REPEAT_EVERY = 1000;
+export const MAX_REPEAT_COUNT = 100_000;
+
+const wholeIn = (value: unknown, max: number): boolean =>
+	Number.isInteger(value) && Number(value) >= 1 && Number(value) <= max;
+
+/** What is missing or wrong in the form, in words; null when it can be saved. Nothing is guessed for the user. */
+export function repeatProblem(form: RepeatForm): string | null {
+	if (form.kind === 'none') return null;
+	if (!wholeIn(form.every, MAX_REPEAT_EVERY)) return t('tasks.repeat.badEvery', { max: MAX_REPEAT_EVERY });
+	if (form.end === 'until' && !form.until) return t('tasks.repeat.noUntil');
+	if (form.end === 'count' && !wholeIn(form.count, MAX_REPEAT_COUNT))
+		return t('tasks.repeat.badCount', { max: fmt.number(MAX_REPEAT_COUNT) });
+	return null;
+}
+
+/** The API fields for a form without a `repeatProblem`; every one of them is sent so that clearing a rule really clears it. */
 export function repeatPayload(form: RepeatForm) {
 	if (form.kind === 'none') {
 		return {
@@ -124,7 +141,7 @@ export function weekdayName(day: number, style: 'short' | 'long' = 'short'): str
 export function describeRepeat(task: RepeatFields): string {
 	const form = formFromTask(task);
 	if (form.kind === 'none') return '';
-	const count = form.every;
+	const count = form.every ?? 1;
 	let text: string;
 	switch (form.kind) {
 		case 'weekly': {
@@ -149,7 +166,7 @@ export function describeRepeat(task: RepeatFields): string {
 		default:
 			text = t('tasks.repeat.summary.daily', { count });
 	}
-	if (form.end === 'count') text += ` · ${t('tasks.repeat.summary.left', { count: form.count })}`;
+	if (form.end === 'count') text += ` · ${t('tasks.repeat.summary.left', { count: form.count ?? 1 })}`;
 	if ((form.end === 'until' || form.alsoUntil) && task.repeatUntil) {
 		text += ` · ${t('tasks.repeat.summary.until', { date: fmt.day(task.repeatUntil) })}`;
 	}

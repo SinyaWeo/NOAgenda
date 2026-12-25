@@ -215,6 +215,80 @@ describe('MfaService disable, regenerate, admin reset', () => {
     expect(row.totpEnabledAt).toBeNull();
   });
 
+  describe('moving to another authenticator app', () => {
+    const on = (opts: { required?: boolean } = {}) => {
+      const old = generateTotpSecret();
+      const b = build(
+        { totpSecret: old, totpEnabledAt: new Date(), totpRecoveryCodes: JSON.stringify([mac('aaaaabbbbb')]) },
+        opts,
+      );
+      return { ...b, old, codeOf: (secret: string, ago = 0) => totpCode(secret, totpStep() - ago) };
+    };
+
+    it('works where 2FA is required, and the old app counts until the new one is confirmed', async () => {
+      const { svc, row, old, codeOf, sessions, mail } = on({ required: true });
+      const { secret, uri, change } = await svc.startReplace(7, 'pw', codeOf(old, 1), 55);
+      expect(uri).toContain(secret);
+      expect(change).not.toContain(secret);
+      expect(row.totpSecret).toBe(old);
+      await expect(svc.confirmReplace(7, change, codeOf(old), 55)).rejects.toThrow('Invalid code');
+      expect(row.totpSecret).toBe(old);
+      expect(sessions.revokeAllForUser).not.toHaveBeenCalled();
+
+      const { recoveryCodes } = await svc.confirmReplace(7, change, codeOf(secret, 1), 55);
+      expect(row.totpSecret).toBe(secret);
+      expect(row.totpEnabledAt).toBeInstanceOf(Date);
+      expect(await svc.verify(7, codeOf(old))).toBeNull();
+      expect(await svc.verify(7, 'aaaaa-bbbbb')).toBeNull();
+      expect(await svc.verify(7, recoveryCodes[0])).toBe('recovery');
+      expect(await svc.verify(7, codeOf(secret))).toBe('totp');
+      expect(sessions.revokeAllForUser).toHaveBeenCalledWith(7, 55);
+      await flush();
+      expect(mail.send).toHaveBeenCalledWith(
+        expect.objectContaining({ subject: expect.stringContaining('authenticator app') }),
+      );
+    });
+
+    it('a recovery code starts it when the old phone is lost', async () => {
+      const { svc, row, codeOf } = on();
+      const { secret, change } = await svc.startReplace(7, 'pw', 'aaaaa-bbbbb');
+      expect(row.totpRecoveryCodes).toBe('[]');
+      await svc.confirmReplace(7, change, codeOf(secret));
+      expect(row.totpSecret).toBe(secret);
+    });
+
+    it('needs the right password and code, and 2FA that is on', async () => {
+      const { svc, old, codeOf } = on();
+      await expect(svc.startReplace(7, 'pw', '000000')).rejects.toThrow('Invalid code');
+      pw.verifyPassword.mockResolvedValue(false);
+      await expect(svc.startReplace(7, 'bad', codeOf(old))).rejects.toThrow('Incorrect password');
+      await expect(build().svc.startReplace(7, 'pw', '000000')).rejects.toThrow('not on');
+    });
+
+    it('a change is good once, for one session, for a while, and cannot be made up', async () => {
+      const { svc, row, old, codeOf } = on();
+      const { secret, change } = await svc.startReplace(7, 'pw', codeOf(old), 55);
+      const expired = 'has expired, please start again';
+      const forged = JSON.stringify({
+        userId: 7,
+        sessionId: 55,
+        secret,
+        replaces: 'x',
+        expiresAt: Date.now() + 60_000,
+      });
+      await expect(svc.confirmReplace(7, change, codeOf(secret), 56)).rejects.toThrow(expired);
+      await expect(svc.confirmReplace(8, change, codeOf(secret), 55)).rejects.toThrow(expired);
+      await expect(svc.confirmReplace(7, forged, codeOf(secret), 55)).rejects.toThrow(expired);
+      const now = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 16 * 60_000);
+      await expect(svc.confirmReplace(7, change, codeOf(secret), 55)).rejects.toThrow(expired);
+      now.mockRestore();
+      await svc.confirmReplace(7, change, codeOf(secret), 55);
+      await expect(svc.confirmReplace(7, change, codeOf(secret), 55)).rejects.toThrow(expired);
+      row.totpEnabledAt = null;
+      await expect(svc.confirmReplace(7, change, codeOf(secret), 55)).rejects.toThrow(expired);
+    });
+  });
+
   it('admin reset clears 2FA and tells the user', async () => {
     const { svc, row, mail } = build({ totpSecret: generateTotpSecret(), totpEnabledAt: new Date() });
     await svc.adminReset(7);

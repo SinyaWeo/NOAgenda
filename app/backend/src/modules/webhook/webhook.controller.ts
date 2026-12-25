@@ -123,6 +123,7 @@ export class WebhookController {
     // Whoever saves a project webhook answers for it from now on (`Webhook.createdBy`).
     const updated = await this.webhookService.update(id, {
       ...body,
+      ...(body.secret !== undefined ? { secret: body.secret || null } : {}),
       ...(body.active ? { failureCount: 0, failingSince: null, droppedAt: null, suspendedAt: null } : {}),
       ...(webhook.projectId != null ? { createdBy: req.user.userId } : {}),
     });

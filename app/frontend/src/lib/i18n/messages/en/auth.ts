@@ -160,5 +160,7 @@ export const messages = {
 		'Sign in with your password once, then link this account in your account settings. Or ask your administrator.',
 	'auth.sso.backToLogin': 'Back to sign-in',
 	'auth.sso.backToSettings': 'Back to settings',
+	'auth.sso.linkCancelled':
+		'The account was not linked: signing in with the provider was cancelled or refused.',
 	'auth.showPassword': 'Show password'
 } as const;

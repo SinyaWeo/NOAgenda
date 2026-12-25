@@ -3,13 +3,14 @@
 	import { Alert, Button, Input, Label } from 'flowbite-svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import { apiDeleteAuth, apiGetAuth, apiPostAuth } from '#lib/api.js';
-	import { singleUserMode } from '#lib/appConfig.svelte.js';
+	import { demoMode, singleUserMode } from '#lib/appConfig.svelte.js';
 	import { userTimeZone } from '#lib/auth.svelte.js';
-	import { dayKeyOf } from '#lib/calendar.js';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { fmt, t } from '#lib/i18n/index.js';
-	import { expiryFromDay, shareUrl } from '#lib/share-links.js';
+	import ShownOnce from '#lib/components/ShownOnce.svelte';
+	import { onceShown } from '#lib/once-shown.svelte.js';
+	import { expiryFromDay, expiryRange, shareUrl } from '#lib/share-links.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import type { ShareLinkInfo, ShareLinksOfNode } from '#lib/types-misc.js';
 
@@ -26,17 +27,20 @@
 	let loading = $state(true);
 	let error = $state('');
 	let expiryDay = $state('');
-	let createdUrl = $state('');
+	/** New links, shown once. */
+	const created = onceShown();
 	let busy = $state(false);
 
 	const item = $derived(t(source.type === 'project' ? 'share.item.project' : 'share.item.task'));
-	const today = $derived(dayKeyOf(new Date(), userTimeZone()));
+	const expiry = $derived(expiryRange(userTimeZone()));
 
 	async function load() {
 		try {
 			info = await apiGetAuth<ShareLinksOfNode>(`/share-links/node/${source.id}`);
 		} catch (e: unknown) {
-			error = errMessage(e);
+			// Never in place of a new link that is shown only now.
+			if (info) showToast(errMessage(e), 'error');
+			else error = errMessage(e);
 		} finally {
 			loading = false;
 		}
@@ -44,13 +48,23 @@
 
 	onMount(load);
 
-	function close() {
+	async function close() {
 		if (busy) return;
+		const question = created.question();
+		if (question && !(await confirmDialog(question, { confirmLabel: t('common.close') }))) return;
 		onclose();
 	}
 
 	async function create(event: SubmitEvent) {
 		event.preventDefault();
+		if (busy) return;
+		let expiresAt: string | undefined;
+		try {
+			expiresAt = expiryFromDay(expiryDay, userTimeZone());
+		} catch (e: unknown) {
+			showToast(errMessage(e), 'error');
+			return;
+		}
 		const ok = await confirmDialog(
 			t(singleUserMode.current ? 'share.confirm.singleUser' : 'share.confirm.multiUser', { item }),
 			{ confirmLabel: t('share.confirm.accept') }
@@ -58,13 +72,16 @@
 		if (!ok) return;
 		busy = true;
 		try {
-			const expiresAt = expiryFromDay(expiryDay, userTimeZone());
 			const res = await apiPostAuth<ShareLinkInfo & { rawToken: string }>('/share-links', {
 				nodeId: source.id,
 				acknowledged: true,
 				...(expiresAt ? { expiresAt } : {})
 			});
-			createdUrl = shareUrl(res.rawToken, window.location.origin);
+			created.add({
+				id: res.id,
+				title: t('share.created'),
+				value: shareUrl(res.rawToken, window.location.origin)
+			});
 			expiryDay = '';
 			await load();
 		} catch (e: unknown) {
@@ -74,19 +91,11 @@
 		}
 	}
 
-	async function copy() {
-		try {
-			await navigator.clipboard.writeText(createdUrl);
-			showToast(t('share.copied'));
-		} catch {
-			// Clipboard blocked: the address stays visible and selectable.
-		}
-	}
-
 	async function revoke(link: ShareLinkInfo) {
 		if (!(await confirmDialog(t('share.revokeConfirm'), { confirmLabel: t('share.revoke') }))) return;
 		try {
 			await apiDeleteAuth(`/share-links/${link.id}`);
+			created.remove(link.id);
 			showToast(t('share.revoked'));
 			await load();
 		} catch (e: unknown) {
@@ -102,7 +111,7 @@
 	open
 	oncancel={(ev: Event) => {
 		ev.preventDefault(); // the parent closes it through `onclose`
-		close();
+		void close();
 	}}
 	size="md"
 	outsideclose
@@ -122,22 +131,25 @@
 			<Alert color="yellow">{t('share.disabled')}</Alert>
 		{/if}
 
-		{#if createdUrl}
-			<Alert color="green">
-				<p class="font-bold mb-2">{t('share.created')}</p>
-				<code class="break-all font-mono text-sm" data-testid="share-url">{createdUrl}</code>
-				<div class="mt-3">
-					<Button size="sm" color="light" onclick={copy}>{t('share.copy')}</Button>
-				</div>
-			</Alert>
-		{/if}
+		{#each created.items as item (item.id)}
+			<ShownOnce
+				title={item.title}
+				value={item.value}
+				copyLabel={t('share.copy')}
+				copiedText={t('share.copied')}
+				testid="share-url"
+				oncopied={() => created.copied(item.id)}
+			/>
+		{/each}
 
 		{#if info.enabled}
-			{#if canCreate}
+			{#if demoMode.current}
+				<Alert color="yellow">{t('share.demo')}</Alert>
+			{:else if canCreate}
 				<form onsubmit={create} class="flex flex-wrap gap-3 items-end">
 					<div class="flex-1 min-w-40">
 						<Label for="share-expiry" class="mb-1">{t('share.expiry')}</Label>
-						<Input id="share-expiry" type="date" min={today} bind:value={expiryDay} />
+						<Input id="share-expiry" type="date" min={expiry.min} max={expiry.max} bind:value={expiryDay} />
 					</div>
 					<Button type="submit" disabled={busy} data-testid="share-create">{t('share.create')}</Button>
 				</form>

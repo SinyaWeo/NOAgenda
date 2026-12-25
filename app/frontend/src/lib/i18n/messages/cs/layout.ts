@@ -81,23 +81,24 @@ export const messages: Record<keyof typeof en, Message> = {
 	'layout.quickAdd.project': 'Nový projekt',
 	'layout.quickAdd.template': 'Ze šablony…',
 
-	'layout.notifications.title': 'Oznámení',
-	'layout.notifications.withUnread': 'Oznámení, nepřečtených: {count}',
+	'layout.notifications.title': 'Upozornění',
+	'layout.notifications.withUnread': 'Upozornění, nepřečtených: {count}',
 	'layout.notifications.markAllRead': 'Označit vše jako přečtené',
-	'layout.notifications.empty': 'Žádná oznámení.',
+	'layout.notifications.empty': 'Žádná upozornění.',
 	'layout.notifications.dismiss': 'Odstranit',
-	'layout.notifications.fallback': 'Oznámení č. {id}',
+	'layout.notifications.fallback': 'Upozornění č. {id}',
 	'layout.notifications.task_assigned': '{actor} vás přiřadil(a) k úkolu „{title}“',
 	'layout.notifications.task_comment': '{actor} okomentoval(a) úkol „{title}“',
 	'layout.notifications.project_added': '{actor} vás přidal(a) do projektu „{title}“',
 	'layout.notifications.project_transferred': '{actor} vás nastavil(a) jako vlastníka projektu „{title}“',
 	'layout.notifications.project_transferred_away':
-		'{actor} převedl(a) váš projekt „{title}“ na jiného uživatele; zůstáváte jeho správcem',
+		'{actor} převedl(a) váš projekt „{title}“ na jiného uživatele; zůstáváte jeho manažerem',
 	'layout.notifications.task_reminder': 'Připomínka: „{title}“',
 	'layout.notifications.token_paused': 'Váš API token „{title}“ dosáhl limitu změn a byl pozastaven',
 	'layout.notifications.deletion_stopped':
-		'Váš účet nebyl smazán: jste jediný správce některého týmu, nebo jediný administrátor',
-	'layout.notifications.webhook_disabled': 'Váš webhook na {title} den nedoručoval, a byl proto vypnut',
+		'Váš účet nebyl smazán: jste jediný manažer některého týmu, nebo jediný správce',
+	'layout.notifications.webhook_disabled':
+		'Webhooku na {title} se celý den nepodařilo nic doručit, a byl proto vypnut',
 	'layout.notifications.approval_requested': 'Váš API token „{title}“ žádá o vaše schválení',
 
 	'layout.user.toggleThemeTitle': 'Přepnout motiv',

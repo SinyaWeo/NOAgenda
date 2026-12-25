@@ -171,6 +171,8 @@ s, _, _ = call('POST', '/filters', {'name': 'f', 'filters': 'not-an-object'}, A)
 call('POST', '/user/step-up', {'password': PW}, A)  # making a token needs the password again
 s, _, _ = call('POST', '/tokens', {'name': 'tok', 'expiresAt': 'tomorrow'}, A); check('api token expiry must be a date', s, 400)
 s, _, _ = call('POST', '/tokens', {'name': 'tok', 'expiresAt': '2031-01-01'}, A); check('api token date-only expiry accepted', s, 201)
+for when in ('2020-01-01', '202666-01-01', '2201-01-01'):
+    s, _, _ = call('POST', '/tokens', {'name': 'tok', 'expiresAt': when}, A); check(f'api token expiring on {when} rejected', s, 400)
 s, body, _ = call('POST', '/tasks', raw=b'{"title":"x","x":"' + b'a' * 2_000_000 + b'"}', token=A); check('oversized body rejected (413)', s, 413)
 
 # ======================= data export =======================

@@ -4,25 +4,33 @@ import { assertJsonSize } from './parsers/common';
 import { hasTitleColumn } from './parsers/csv-generic';
 import { IMPORT_UNREADABLE, type ImportSource } from './import.types';
 
-export type ImportEncoding = 'utf-8' | 'windows-1250';
+export type ImportEncoding = 'utf-8' | 'utf-16' | 'windows-1250';
 
 /**
- * The uploaded bytes as text. UTF-8 is tried strictly first; a file that is not valid UTF-8 is read as
+ * The uploaded bytes as text. A byte order mark says UTF-16 (Excel's "Unicode text"). Otherwise UTF-8 is tried strictly first; a file that is not valid UTF-8 is read as
  * Windows-1250, which is what Excel on Czech (and other Central European) Windows saves CSV in. Binary
  * files (with NUL bytes) and empty ones are refused.
  */
 export function decodeImport(file: Buffer): { content: string; encoding: ImportEncoding } {
   let content: string;
   let encoding: ImportEncoding = 'utf-8';
+  const utf16 = utf16Of(file);
   try {
-    content = new TextDecoder('utf-8', { fatal: true }).decode(file);
+    content = new TextDecoder(utf16 ?? 'utf-8', { fatal: true }).decode(file);
   } catch {
     content = new TextDecoder('windows-1250').decode(file);
     encoding = 'windows-1250';
   }
+  if (utf16 && encoding === 'utf-8') encoding = 'utf-16';
   content = content.replace(/^\uFEFF/, '');
   if (!content.trim() || content.includes('\u0000')) throw new BadRequestException(IMPORT_UNREADABLE);
   return { content, encoding };
+}
+
+/** Told only by the byte order mark: without one, the NUL bytes make it a binary file. */
+function utf16Of(file: Buffer): 'utf-16le' | 'utf-16be' | null {
+  if (file[0] === 0xff && file[1] === 0xfe) return 'utf-16le';
+  return file[0] === 0xfe && file[1] === 0xff ? 'utf-16be' : null;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -51,7 +59,7 @@ export function detectSource(content: string): ImportSource | null {
       return 'vikunja';
     return null;
   }
-  const header = (parseCsv(text.split(/\r?\n/, 1)[0] ?? '')[0] ?? []).map(normalizeKey);
+  const header = (parseCsv(text, 1)[0] ?? []).map(normalizeKey);
   if (['type', 'content', 'indent'].every((k) => header.includes(k))) return 'todoist';
   return hasTitleColumn(header) ? 'csv' : null;
 }

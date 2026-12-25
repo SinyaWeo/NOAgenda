@@ -1,15 +1,18 @@
 <script lang="ts">
 	import { Alert, Button, Input, Label } from 'flowbite-svelte';
 	import Modal from '#lib/components/Modal.svelte';
-	import { apiPostAuth, STEP_UP_PATH } from '#lib/api.js';
+	import { ApiError, apiPostAuth, STEP_UP_PATH } from '#lib/api.js';
 	import { authSession } from '#lib/auth.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t } from '#lib/i18n/index.js';
 	import { pendingStepUp } from '#lib/stepUp.svelte.js';
 
 	let password = $state('');
-	/** With 2FA on, the server wants a code from the authenticator app instead of the password. */
-	const useCode = $derived(!!authSession.user?.totpEnabledAt);
+	/**
+	 * With 2FA on, the server wants a code from the authenticator app instead of the password. What this page knows
+	 * may be old (2FA switched on or off in another tab), so the server's answer wins.
+	 */
+	let useCode = $derived(!!authSession.user?.totpEnabledAt);
 	let error = $state('');
 	let busy = $state(false);
 
@@ -39,6 +42,10 @@
 			finish(true);
 		} catch (err: unknown) {
 			error = errMessage(err, t('errors.requestFailed'));
+			if (err instanceof ApiError && err.code === 'STEP_UP_PROOF') {
+				useCode = err.proof === 'code';
+				password = '';
+			}
 		} finally {
 			busy = false;
 		}

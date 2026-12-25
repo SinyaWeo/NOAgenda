@@ -9,7 +9,7 @@ import { MailService } from '../mail/mail.service';
 import { Translator } from '../../i18n/translator.service';
 import { mailGreeting } from '../../i18n/mail-greeting';
 import { verifyPassword } from '../../common/password';
-import { secretBox } from '../../common/secret-box';
+import { isEncrypted, secretBox } from '../../common/secret-box';
 import { generateTotpSecret, matchTotp, totpUri } from '../../common/totp';
 import { isDemoMode } from '../../common/demo-users';
 import { mfaRequiredSql } from './mfa-policy';
@@ -45,6 +45,36 @@ type MfaUser = Pick<
 
 /** Domain separation for the keyed hash of recovery codes. */
 const RECOVERY_MAC_CONTEXT = 'users.totpRecoveryCodes';
+
+/**
+ * Moving to another authenticator app. The new secret waits sealed in the browser, not in the account: until a code
+ * from the new app confirms it, the old app keeps working, and an abandoned change leaves nothing behind.
+ */
+const REPLACE_CONTEXT = 'mfa.replace';
+export const REPLACE_EXPIRED = 'The change of the authenticator app has expired, please start again';
+const REPLACE_TTL_MS = 15 * 60 * 1000;
+
+interface PendingReplacement {
+  userId: number;
+  sessionId: number | null;
+  secret: string;
+  /** Marks the secret it replaces: once that one is gone (changed or switched off), this change is void. */
+  replaces: string;
+  expiresAt: number;
+}
+
+const markOf = (secret: string) => secretBox().mac(secret, REPLACE_CONTEXT);
+
+function openReplacement(token: string): PendingReplacement | null {
+  // decrypt() passes plain text through (legacy column values): a forged, unencrypted change must not.
+  if (!isEncrypted(token)) return null;
+  try {
+    const change = JSON.parse(secretBox().decrypt(token, REPLACE_CONTEXT)) as PendingReplacement;
+    return change.expiresAt > Date.now() ? change : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Lower case, no spaces or dashes: how recovery codes are compared. */
 function normalizeRecoveryCode(code: string): string {
@@ -158,8 +188,81 @@ export class MfaService {
     if (user.totpEnabledAt) throw new ConflictException('Two-factor authentication is already on');
     const secret = generateTotpSecret();
     await this.users.update(userId, { totpSecret: secret, totpLastStep: null });
+    return { secret, uri: await this.uriFor(user, secret) };
+  }
+
+  private async uriFor(user: MfaUser, secret: string): Promise<string> {
     const issuer = await this.mail.appName().catch(() => 'NOAgenda');
-    return { secret, uri: totpUri(secret, user.username, issuer) };
+    return totpUri(secret, user.username, issuer);
+  }
+
+  /**
+   * Move 2FA to another authenticator app (a new phone), step 1: the password and a code from the current app, or
+   * a recovery code (used up by this). Works also where 2FA is required, since it is never off meanwhile. The new
+   * secret comes back with `change`, which `confirmReplace` needs; the old app works until then.
+   */
+  async startReplace(
+    userId: number,
+    password: string,
+    code: string,
+    sessionId?: number,
+  ): Promise<{ secret: string; uri: string; change: string }> {
+    const user = await this.loadOrFail(userId);
+    if (!user.totpEnabledAt || !user.totpSecret) throw new BadRequestException('Two-factor authentication is not on');
+    await this.assertPassword(user, password, sessionId);
+    await this.assertCode({ userId, sessionId }, code);
+    const secret = generateTotpSecret();
+    const pending: PendingReplacement = {
+      userId,
+      sessionId: sessionId ?? null,
+      secret,
+      replaces: markOf(user.totpSecret),
+      expiresAt: Date.now() + REPLACE_TTL_MS,
+    };
+    const change = secretBox().encrypt(JSON.stringify(pending), REPLACE_CONTEXT);
+    return { secret, uri: await this.uriFor(user, secret), change };
+  }
+
+  /**
+   * Step 2: a code from the new app. From now on only that one counts; the recovery codes are new as well (the old
+   * ones may have been lost with the phone) and other sessions are signed out.
+   */
+  async confirmReplace(
+    userId: number,
+    change: string,
+    code: string,
+    sessionId?: number,
+  ): Promise<{ recoveryCodes: string[] }> {
+    const user = await this.loadOrFail(userId);
+    const pending = openReplacement(change);
+    if (
+      !pending ||
+      pending.userId !== userId ||
+      pending.sessionId !== (sessionId ?? null) ||
+      !user.totpEnabledAt ||
+      !user.totpSecret ||
+      !secretBox().macMatches(pending.replaces, user.totpSecret, REPLACE_CONTEXT)
+    ) {
+      throw new BadRequestException(REPLACE_EXPIRED);
+    }
+    const step = matchTotp(pending.secret, code);
+    if (step === null) throw new BadRequestException('Invalid code');
+    const recoveryCodes = newRecoveryCodes();
+    // Compare-and-set: of two confirmations at once only one wins, so the codes shown are the codes that work.
+    const res = await this.users
+      .createQueryBuilder()
+      .update(User)
+      .set({
+        totpSecret: pending.secret,
+        totpLastStep: step,
+        totpRecoveryCodes: JSON.stringify(recoveryCodes.map(hashRecoveryCode)),
+      })
+      .where('id = :id AND totpRecoveryCodes = :old', { id: userId, old: user.totpRecoveryCodes })
+      .execute();
+    if (!res.affected) throw new BadRequestException(REPLACE_EXPIRED);
+    await this.sessions.revokeAllForUser(userId, sessionId);
+    this.notify(user, 'replaced');
+    return { recoveryCodes };
   }
 
   /**
@@ -262,7 +365,7 @@ export class MfaService {
   }
 
   /** Security notice to the owner, in their saved language. Not awaited: mail trouble must not block the change. */
-  private notify(user: MfaUser, what: 'enabled' | 'disabled' | 'reset'): void {
+  private notify(user: MfaUser, what: 'enabled' | 'disabled' | 'replaced' | 'reset'): void {
     void (async () => {
       const app = await this.mail.appName().catch(() => 'NOAgenda');
       const args = { app, greeting: mailGreeting(this.translator, user) };

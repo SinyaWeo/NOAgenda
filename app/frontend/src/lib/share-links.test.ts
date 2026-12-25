@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expiryFromDay, sharedTree, shareUrl, taskCounts, tokenFromHash } from './share-links';
+import { expiryFromDay, expiryRange, sharedTree, shareUrl, taskCounts, tokenFromHash } from './share-links';
 import type { SharedNode, SharedView } from './types-misc';
 
 const n = (id: number, parentId: number | null, over: Partial<SharedNode> = {}): SharedNode => ({
@@ -33,8 +33,20 @@ describe('shareUrl', () => {
 
 describe('expiryFromDay', () => {
 	it('is the last moment of the day in the given zone', () => {
-		expect(expiryFromDay('2026-12-31', 'Europe/Prague')).toBe('2026-12-31T22:59:59.999Z');
-		expect(expiryFromDay('2026-07-01', 'UTC')).toBe('2026-07-01T23:59:59.999Z');
+		const now = new Date('2026-06-30T12:00:00Z');
+		expect(expiryFromDay('2026-12-31', 'Europe/Prague', now)).toBe('2026-12-31T22:59:59.999Z');
+		expect(expiryFromDay('2026-07-01', 'UTC', now)).toBe('2026-07-01T23:59:59.999Z');
+	});
+	it('takes today, as it is in the given zone, but no day before it', () => {
+		const now = new Date('2026-06-30T23:30:00Z'); // already 1 July in Prague
+		expect(expiryFromDay('2026-06-30', 'UTC', now)).toBe('2026-06-30T23:59:59.999Z');
+		expect(() => expiryFromDay('2026-06-30', 'Europe/Prague', now)).toThrow('must be in the future');
+		expect(expiryRange('Europe/Prague', now).min).toBe('2026-07-01');
+	});
+	it('refuses a year with too many digits instead of making something that never expires', () => {
+		const now = new Date('2026-06-30T12:00:00Z');
+		for (const day of ['202666-01-01', '+202666-01-01', '2201-01-01', 'soon'])
+			expect(() => expiryFromDay(day, 'UTC', now), day).toThrow('must be in the future');
 	});
 	it('no day means no expiry', () => {
 		expect(expiryFromDay('', 'UTC')).toBeUndefined();

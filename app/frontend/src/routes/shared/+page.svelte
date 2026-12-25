@@ -1,10 +1,10 @@
 <script lang="ts">
 	import PageTitle from '#lib/components/PageTitle.svelte';
 	import { onMount } from 'svelte';
-	import { Card } from 'flowbite-svelte';
+	import { Button, Card } from 'flowbite-svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import LanguageSwitcher from '#lib/components/LanguageSwitcher.svelte';
-	import { apiPost } from '#lib/api.js';
+	import { ApiError, apiPost } from '#lib/api.js';
 	import { appName } from '#lib/appName.svelte.js';
 	import { formatTaskDate, isOverdue } from '#lib/dates.js';
 	import { fmt, t, type MessageKey } from '#lib/i18n/index.js';
@@ -16,7 +16,10 @@
 
 	let view = $state<SharedView | null>(null);
 	let loading = $state(true);
-	let failed = $state(false);
+	/** `gone`: the server does not know the link (expired, revoked, mistyped). `error`: no answer to tell by. */
+	let failed = $state<false | 'gone' | 'error'>(false);
+	/** Only the latest request counts: another link may be pasted while one is loading. */
+	let run = 0;
 
 	/**
 	 * The token is the URL fragment (`/shared#nos_...`): browsers never send it to the server, so it stays out
@@ -24,15 +27,19 @@
 	 * (it sends visitors to sign in).
 	 */
 	async function load() {
+		const mine = ++run;
 		loading = true;
 		failed = false;
+		view = null;
 		try {
-			view = await apiPost<SharedView>('/shared', { token: tokenFromHash(window.location.hash) });
-		} catch {
-			view = null;
-			failed = true;
+			const answer = await apiPost<SharedView>('/shared', { token: tokenFromHash(window.location.hash) });
+			if (mine === run) view = answer;
+		} catch (e: unknown) {
+			if (mine !== run) return;
+			// 400: a text that cannot be a token at all.
+			failed = e instanceof ApiError && (e.status === 404 || e.status === 400) ? 'gone' : 'error';
 		} finally {
-			loading = false;
+			if (mine === run) loading = false;
 		}
 	}
 
@@ -132,6 +139,15 @@
 
 		{#if loading}
 			<p class="text-gray-500 dark:text-gray-400">{t('common.loading')}</p>
+		{:else if failed === 'error'}
+			<Card class="max-w-none text-center" data-testid="shared-unavailable">
+				<h1 class="m-0 text-base font-normal text-gray-600 dark:text-gray-300">
+					{t('share.page.unavailable')}
+				</h1>
+				<div class="mt-4">
+					<Button size="sm" onclick={() => void load()}>{t('common.tryAgain')}</Button>
+				</div>
+			</Card>
 		{:else if failed || !root || !view}
 			<Card class="max-w-none text-center" data-testid="shared-not-found">
 				<h1 class="m-0 text-base font-normal text-gray-600 dark:text-gray-300">{t('share.page.notFound')}</h1>

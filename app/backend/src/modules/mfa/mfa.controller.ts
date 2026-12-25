@@ -5,7 +5,7 @@ import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { NotInDemoGuard } from '../../common/guards/not-in-demo.guard';
 import { AllowWithoutMfa } from '../../common/decorators/allow-without-mfa.decorator';
 import { MfaService, MfaStatus } from './mfa.service';
-import { MfaCodeDto, MfaDisableDto, MfaSetupDto } from './dto/mfa.dto';
+import { MfaCodeDto, MfaPasswordCodeDto, MfaReplaceConfirmDto, MfaSetupDto } from './dto/mfa.dto';
 
 /**
  * The signed-in user's own two-factor authentication. Interactive sessions only (no API tokens), off on the
@@ -43,8 +43,30 @@ export class MfaController {
   @Post('disable')
   @UseGuards(NotInDemoGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
-  disable(@Body() body: MfaDisableDto, @Request() req: AuthRequest): Promise<void> {
+  disable(@Body() body: MfaPasswordCodeDto, @Request() req: AuthRequest): Promise<void> {
     return this.mfa.disable(req.user.userId, body.password, body.code, req.user.sessionId);
+  }
+
+  /** A new phone, step 1: password and a code from the old app, or a recovery code. The old app works until step 2. */
+  @Post('replace')
+  @UseGuards(NotInDemoGuard)
+  @HttpCode(HttpStatus.OK)
+  replace(
+    @Body() body: MfaPasswordCodeDto,
+    @Request() req: AuthRequest,
+  ): Promise<{ secret: string; uri: string; change: string }> {
+    return this.mfa.startReplace(req.user.userId, body.password, body.code, req.user.sessionId);
+  }
+
+  /** Step 2: a code from the new app; returns new recovery codes (shown once). */
+  @Post('replace/confirm')
+  @UseGuards(NotInDemoGuard)
+  @HttpCode(HttpStatus.OK)
+  confirmReplace(
+    @Body() body: MfaReplaceConfirmDto,
+    @Request() req: AuthRequest,
+  ): Promise<{ recoveryCodes: string[] }> {
+    return this.mfa.confirmReplace(req.user.userId, body.change, body.code, req.user.sessionId);
   }
 
   @Post('recovery-codes')

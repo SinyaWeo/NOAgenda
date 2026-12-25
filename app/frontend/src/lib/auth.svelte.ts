@@ -37,6 +37,7 @@ function setSession(status: AuthStatus, user: User | null): void {
 	authSession.user = user;
 	setPageAccount(user?.id ?? null);
 	mfaGate.current = user?.mfaEnrollmentRequired === true;
+	if (!user) mfaGate.holding = false;
 	// A signed-in user's saved language wins over this browser's guess.
 	if (isLocale(user?.language)) setLocale(user.language);
 }

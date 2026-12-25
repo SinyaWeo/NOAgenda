@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { localizeServerMessage } from '#lib/i18n/server-messages.js';
 	import { apiPostAuth, apiPutAuth } from '#lib/api.js';
+	import { demoMode } from '#lib/appConfig.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { t, fmt } from '#lib/i18n/index.js';
 	import type { WebhookInfo } from '#lib/types.js';
 	import { Button } from 'flowbite-svelte';
 
-	/** What a webhook did last, plus "send test" and (for a switched-off one) "turn on again". */
+	/** What a webhook did last, plus "send test" and (for a switched-off one) "turn on again" or "pause". */
 	let { webhook, onChanged }: { webhook: WebhookInfo; onChanged: () => void | Promise<void> } = $props();
 
 	let busy = $state(false);
@@ -40,10 +41,10 @@
 		}
 	}
 
-	async function enable() {
+	async function setActive(active: boolean) {
 		busy = true;
 		try {
-			await apiPutAuth(`/webhooks/${webhook.id}`, { active: true });
+			await apiPutAuth(`/webhooks/${webhook.id}`, { active });
 			await onChanged();
 		} catch (e: unknown) {
 			showToast(errMessage(e), 'error');
@@ -89,6 +90,12 @@
 	{/if}
 	<Button size="xs" color="light" disabled={busy} onclick={sendTest}>{t('settings.webhooks.test')}</Button>
 	{#if !webhook.active || webhook.stopped}
-		<Button size="xs" color="light" disabled={busy} onclick={enable}>{t('settings.webhooks.enable')}</Button>
+		<Button size="xs" color="light" disabled={busy} onclick={() => setActive(true)}>
+			{t('settings.webhooks.enable')}
+		</Button>
+	{:else if !demoMode.current}
+		<Button size="xs" color="light" disabled={busy} onclick={() => setActive(false)}>
+			{t('settings.webhooks.pause')}
+		</Button>
 	{/if}
 </div>

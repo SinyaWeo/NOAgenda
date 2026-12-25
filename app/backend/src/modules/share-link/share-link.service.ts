@@ -14,12 +14,12 @@ import { NodeAccessService } from '../node/node-access.service';
 import { subtreeIds } from '../node/node-sql';
 import { AppSettingsService } from '../app-settings/app-settings.service';
 import { mfaMissingSql } from '../mfa/mfa-policy';
+import { EXPIRY_PAST } from '../../common/expiry';
 import { DomainEvents } from '../../common/domain-events';
 import { randomToken, sha256 } from '../../common/tokens';
 import { chunks, sqlRunner } from '../../common/sql';
 import {
   PUBLIC_SHARE_LINKS_KEY,
-  SHARE_LINK_EXPIRY_PAST,
   SHARE_LINKS_DISABLED,
   SHARE_TOKEN_PATTERN,
   SHARE_TOKEN_PREFIX,
@@ -197,7 +197,7 @@ export class ShareLinkService implements OnModuleInit {
     // Nothing new is published from an archived subtree (existing links keep working until revoked).
     await this.access.assertNotArchived(nodeId);
     const expiry = expiresAt ? new Date(expiresAt) : null;
-    if (expiry && !(expiry.getTime() > now.getTime())) throw new BadRequestException(SHARE_LINK_EXPIRY_PAST);
+    if (expiry && !(expiry.getTime() > now.getTime())) throw new BadRequestException(EXPIRY_PAST);
 
     const rawToken = SHARE_TOKEN_PREFIX + randomToken(24);
     const saved = await this.repo.save(

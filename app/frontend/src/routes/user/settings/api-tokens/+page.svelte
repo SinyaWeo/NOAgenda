@@ -9,7 +9,9 @@
 	import { ApiKeyOutline } from 'flowbite-svelte-icons';
 	import { mcpServer } from '#lib/appConfig.svelte.js';
 	import { userTimeZone } from '#lib/auth.svelte.js';
-	import { expiryFromDay } from '#lib/share-links.js';
+	import ShownOnce from '#lib/components/ShownOnce.svelte';
+	import { onceShown } from '#lib/once-shown.svelte.js';
+	import { expiryFromDay, expiryRange } from '#lib/share-links.js';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { showToast } from '#lib/toast.svelte.js';
@@ -43,7 +45,11 @@
 	let projectOptions = $state<TokenProjectOption[]>([]);
 	/** The token whose access is being changed, with the form's values. */
 	let editing = $state<{ id: number; access: TokenAccessForm; saving: boolean } | null>(null);
-	let createdToken = $state('');
+	/** New tokens, shown once. */
+	const created = onceShown();
+	let creating = $state(false);
+	const expiry = $derived(expiryRange(userTimeZone()));
+	const expired = (token: ApiTokenInfo) => !!token.expiresAt && new Date(token.expiresAt) <= new Date();
 	/** The token whose changes are being undone (its dialog is open). */
 	let undoing = $state<{ id: number; name: string } | null>(null);
 
@@ -105,20 +111,27 @@
 
 	async function createToken(e: Event) {
 		e.preventDefault();
-		createdToken = '';
+		if (creating) return;
+		creating = true;
 		try {
 			const result = await apiPostAuth<CreatedApiToken>('/tokens', {
 				name: newTokenName,
 				...tokenAccessPayload(newAccess),
-				expiresAt: expiryFromDay(newTokenExpiry, userTimeZone()) ?? null
+				expiresAt: expiryFromDay(newTokenExpiry, userTimeZone())
 			});
-			createdToken = result.rawToken ?? '';
+			created.add({
+				id: result.id,
+				title: t('settings.tokens.created', { name: result.name }),
+				value: result.rawToken
+			});
 			newTokenName = '';
 			newTokenExpiry = '';
 			newAccess = newTokenAccess();
 			await loadTokens();
 		} catch (e: unknown) {
 			showToast(errMessage(e), 'error');
+		} finally {
+			creating = false;
 		}
 	}
 
@@ -151,6 +164,7 @@
 		if (!(await confirmDialog(t('settings.tokens.confirmDelete', { name: token.name })))) return;
 		try {
 			await apiDeleteAuth(`/tokens/${token.id}`);
+			created.remove(token.id);
 			await loadTokens();
 		} catch (e: unknown) {
 			showToast(errMessage(e), 'error');
@@ -164,14 +178,16 @@
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
 	<div class="min-w-0">
 		{#if error}<Alert color="red" class="mb-4">{error}</Alert>{/if}
-		{#if createdToken}
-			<Alert color="green" class="mb-4">
-				<p class="font-bold mb-2">
-					{t('settings.tokens.created')}
-				</p>
-				<code class="token-value break-all font-mono text-sm">{createdToken}</code>
-			</Alert>
-		{/if}
+		{#each created.items as item (item.id)}
+			<ShownOnce
+				title={item.title}
+				value={item.value}
+				copyLabel={t('settings.tokens.copy')}
+				copiedText={t('settings.tokens.copied')}
+				testid="token-value"
+				oncopied={() => created.copied(item.id)}
+			/>
+		{/each}
 
 		<Card class="max-w-none mb-4">
 			<h2 class="text-base font-semibold text-gray-900 dark:text-white mb-3">
@@ -194,12 +210,18 @@
 						{t('settings.tokens.expiry')}
 						<span class="text-xs text-gray-500 dark:text-gray-400">({t('common.optional')})</span>
 					</Label>
-					<Input id="token-expiry" type="date" bind:value={newTokenExpiry} />
+					<Input
+						id="token-expiry"
+						type="date"
+						min={expiry.min}
+						max={expiry.max}
+						bind:value={newTokenExpiry}
+					/>
 				</div>
 				<div class="basis-full">
 					<TokenAccessFields bind:access={newAccess} options={projectOptions} />
 				</div>
-				<Button type="submit" disabled={cannotSave(newAccess)}>{t('common.create')}</Button>
+				<Button type="submit" disabled={creating || cannotSave(newAccess)}>{t('common.create')}</Button>
 			</form>
 			<p class="text-xs text-gray-500 dark:text-gray-400 mt-3 mb-0">{t('settings.tokens.nameHint')}</p>
 			<p class="text-xs text-gray-500 dark:text-gray-400 mt-2 mb-0">
@@ -230,6 +252,11 @@
 										? t(`settings.tokens.scope.${token.scope}`)
 										: t('settings.tokens.badge.limited')}
 								</span>
+								{#if expired(token)}
+									<span class="ml-2 align-middle text-xs font-medium tone-red" data-testid="token-expired">
+										{t('settings.tokens.expired')}
+									</span>
+								{/if}
 								{#if token.suspendedAt}
 									<span class="ml-2 align-middle text-xs font-medium tone-red" data-testid="token-suspended">
 										{t('settings.tokens.suspended')}

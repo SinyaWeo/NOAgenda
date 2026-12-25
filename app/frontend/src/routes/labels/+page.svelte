@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import { showToast } from '#lib/toast.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { onMount } from 'svelte';
 	import { apiGetAuth, apiPostAuth, apiPutAuth, apiDeleteAuth } from '#lib/api.js';
@@ -27,39 +28,36 @@
 	}
 
 	async function createLabel() {
-		if (!newTitle.trim()) return;
+		if (creating || !newTitle.trim()) return;
 		creating = true;
-		error = '';
 		try {
 			await apiPostAuth('/labels', { title: newTitle, color: newColor });
 			newTitle = '';
 			await loadLabels();
 		} catch (e: unknown) {
-			error = errMessage(e);
+			showToast(errMessage(e), 'error');
 		} finally {
 			creating = false;
 		}
 	}
 
 	async function saveEdit(id: number) {
-		error = '';
 		try {
 			await apiPutAuth(`/labels/${id}`, { title: editTitle, color: editColor });
 			editId = null;
 			await loadLabels();
 		} catch (e: unknown) {
-			error = errMessage(e);
+			showToast(errMessage(e), 'error');
 		}
 	}
 
-	async function deleteLabel(id: number) {
-		if (!(await confirmDialog(t('labels.confirmDelete')))) return;
-		error = '';
+	async function deleteLabel(label: Label) {
+		if (!(await confirmDialog(t('labels.confirmDelete', { name: labelTitle(label) })))) return;
 		try {
-			await apiDeleteAuth(`/labels/${id}`);
+			await apiDeleteAuth(`/labels/${label.id}`);
 			await loadLabels();
 		} catch (e: unknown) {
-			error = errMessage(e);
+			showToast(errMessage(e), 'error');
 		}
 	}
 
@@ -163,7 +161,7 @@
 						<span class="flex-1 font-medium text-gray-900 dark:text-white">{label.title}</span>
 						<div class="flex gap-2 shrink-0">
 							<Button size="sm" color="light" onclick={() => startEdit(label)}>{t('common.edit')}</Button>
-							<Button size="sm" color="red" outline onclick={() => deleteLabel(label.id)}>
+							<Button size="sm" color="red" outline onclick={() => deleteLabel(label)}>
 								{t('common.delete')}
 							</Button>
 						</div>

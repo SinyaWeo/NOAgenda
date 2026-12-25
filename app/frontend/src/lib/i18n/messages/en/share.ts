@@ -37,12 +37,14 @@ export const messages = {
 	'share.page.notFound': 'This link does not work. It may have expired or been revoked.',
 	'share.page.expires': 'This link works until {date}.',
 	'share.page.truncated': 'Only part of it is shown: it is too large.',
-	'share.page.progress': '{done} of {total} tasks done',
+	'share.page.progress': 'Tasks done: {done} of {total}',
 	'share.page.start': 'Start',
 	'share.page.due': 'Due',
 	'share.page.archived': 'Archived',
 	'share.page.empty': 'Nothing in it yet.',
 	'share.page.description': 'Description',
 	'share.page.priority': 'Priority: {priority}',
-	'share.page.footer': 'Shared from {app}'
+	'share.page.footer': 'Shared from {app}',
+	'share.page.unavailable': 'The page could not be loaded right now. The link may still be fine.',
+	'share.demo': 'Public links are switched off on the demo.'
 } as const;

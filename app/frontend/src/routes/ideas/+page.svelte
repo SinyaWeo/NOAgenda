@@ -144,7 +144,7 @@
 	}
 
 	async function deleteIdea(id: number) {
-		if (!(await confirmDialog(t('ideas.confirmDelete')))) return;
+		if (!(await confirmDialog(t('ideas.confirmDelete'), { confirmLabel: t('common.moveToTrash') }))) return;
 		try {
 			await apiDeleteAuth(`/ideas/${id}`);
 			ideas = ideas.filter((i) => i.id !== id);

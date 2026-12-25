@@ -94,7 +94,7 @@
 	async function remove(q: Quote) {
 		if (
 			!(await confirmDialog(
-				t('admin.quotes.confirmDelete', { author: q.author ?? t('admin.quotes.unknownAuthor') })
+				t('admin.quotes.confirmDelete', { text: q.text.length > 80 ? `${q.text.slice(0, 80)}…` : q.text })
 			))
 		)
 			return;
@@ -193,6 +193,7 @@
 			<Textarea
 				id="q-text"
 				rows={4}
+				maxlength={5000}
 				bind:value={formText}
 				placeholder={t('admin.quotes.form.textPlaceholder')}
 				required
@@ -200,7 +201,12 @@
 		</div>
 		<div>
 			<Label for="q-author" class="mb-1">{t('admin.quotes.form.author')}</Label>
-			<Input id="q-author" bind:value={formAuthor} placeholder={t('admin.quotes.form.authorPlaceholder')} />
+			<Input
+				id="q-author"
+				bind:value={formAuthor}
+				maxlength={255}
+				placeholder={t('admin.quotes.form.authorPlaceholder')}
+			/>
 		</div>
 		<Checkbox bind:checked={formActive}>{t('admin.quotes.form.active')}</Checkbox>
 	</div>

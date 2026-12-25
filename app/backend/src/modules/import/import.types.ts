@@ -75,6 +75,12 @@ export const SKIP_REASONS = [
   'repeat',
   /** An end date next to a different due date: a task has only the one. */
   'endDate',
+  /** A priority written in a word (or number) that is none of ours: the task has none. */
+  'priority',
+  /** Two columns for one field ("Task" and "Name"), both filled in: only the first one counts. */
+  'secondColumn',
+  /** Columns with something in them that this app has no field for. */
+  'unknownColumn',
 ] as const;
 export type SkipReason = (typeof SKIP_REASONS)[number];
 /** Count `count` items (default 1) left out for `reason`. */

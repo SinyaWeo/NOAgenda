@@ -2,7 +2,7 @@
 export const messages = {
 	'projects.title': 'Projects',
 	'projects.new': 'New Project',
-	'projects.loading': 'Loading projects...',
+	'projects.loading': 'Loading projects…',
 	'projects.ownedBy': 'Owner: {name}',
 	'projects.archived': 'Archived',
 	'projects.taskStats': { one: '{done} / {count} tasks', other: '{done} / {count} tasks' },
@@ -103,7 +103,6 @@ export const messages = {
 	'projects.share.noTeams': 'No teams added yet.',
 
 	'projects.webhooks.title': 'Webhooks',
-	'projects.webhooks.add': 'Add Webhook',
 	'projects.webhooks.author': 'Set up by {name}',
 	'projects.webhooks.noAuthor': 'Not recorded who set it up',
 	'projects.webhooks.stopped': 'Stopped: {name} no longer manages this project, or their account is blocked',

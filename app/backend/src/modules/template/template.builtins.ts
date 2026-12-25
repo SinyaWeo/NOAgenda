@@ -27,9 +27,11 @@ const project = (title: string, children: TemplateNode[]): TemplateNode => ({
   children,
 });
 
-const due = (day: number, time = '17:00') => ({ due: { day, time } });
+/** A whole day (no `dueTimed`): its time of day is never used. */
+const due = (day: number) => ({ due: { day, time: '12:00' } });
 const daily = (time: string): Partial<TemplateNode> => ({
   due: { day: 0, time },
+  dueTimed: true,
   repeatMode: RepeatMode.DEFAULT,
   repeatAfter: 1,
 });

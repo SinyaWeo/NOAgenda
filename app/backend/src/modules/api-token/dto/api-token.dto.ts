@@ -4,7 +4,6 @@ import {
   ArrayUnique,
   IsArray,
   IsBoolean,
-  IsDateString,
   IsIn,
   IsInt,
   IsOptional,
@@ -13,6 +12,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { IsSaneDate } from '../../../common/is-sane-date';
 import { VisibleName } from '../../../common/visible-name';
 import { APPROVAL_KINDS, type ApprovalKind } from '../../../common/agent-approval';
 import { IDEA_SCOPES, TOKEN_SCOPES, type TokenScope } from '../../../common/token-scope';
@@ -92,7 +92,8 @@ export class CreateApiTokenDto extends TokenAccessDto {
   @Matches(TOKEN_NAME, { message: BAD_TOKEN_NAME })
   name!: string;
 
+  /** In the future; left out or null: it never expires. */
   @IsOptional()
-  @IsDateString()
+  @IsSaneDate()
   expiresAt?: string;
 }

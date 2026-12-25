@@ -30,8 +30,8 @@ def user(n):
     name = f'{n}{run}'; u = ok('POST', '/users', {'username': name, 'email': name + '@example.com', 'password': PW, 'timezone': 'Europe/Prague'})
     return u['id'], ok('POST', '/auth/login', {'username': name, 'password': PW})['access_token']
 def imp(source, name, content, tok):
-    b = 'XX'; part = f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: text/plain\r\n\r\n{content}\r\n--{b}--\r\n'
-    return raw('POST', f'/import/{source}', part.encode(), tok, f'multipart/form-data; boundary={b}')
+    b = 'XX'; part = f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: text/plain\r\n\r\n'.encode() + (content if isinstance(content, bytes) else content.encode()) + f'\r\n--{b}--\r\n'.encode()
+    return raw('POST', f'/import/{source}', part, tok, f'multipart/form-data; boundary={b}')
 def tasks(pid, tok): return {t['title']: t for t in ok('GET', f'/tasks?projectId={pid}&limit=200', None, tok)}
 
 aid, A = user('copyann'); bid, Bt = user('copyben'); cid, C = user('copycid')
@@ -57,6 +57,12 @@ s, r = imp('csv', 'c.csv', 'Title,Labels\nAgain,gARDEN\n', A); check('...and is 
 s, r = imp('csv', 'c.csv', 'Title,Status,Due\nA,Not done,2027-12-05 14:00\nB,,05/12/2027\n' + 'T' * 300 + ',,\n', A)
 t = tasks(r['id'], A); check('"Not done" is open; a date with a time', (t['A']['status'], t['A']['dueDate'], t['A']['dueHasTime']), ('open', '2027-12-05T13:00:00.000Z', True))
 check('...what was cut or guessed is reported', r['skipped'], {'shortened': 1, 'ambiguousDate': 1})
+s, r = imp('csv', 'excel.txt', 'Název\tPriorita\tDokončeno\tPopis\nPráce\tNaléhavá\t2027-01-02\tžluťoučký\nDalší\tVysoká\t\t\n'.encode('utf-16'), A)
+t = tasks(r['id'], A) if s == 201 else {}
+check('a text file from Excel: UTF-16, tabs, Czech names, "completed" with a date', (s, {k: (x['priority'], x['status'], x['description']) for k, x in t.items()}, r.get('skipped')), (201, {'Práce': (4, 'done', 'žluťoučký'), 'Další': (3, 'open', None)}, {}))
+s, r = imp('csv', 'c.csv', 'title,priority,notes,description,due,end,Cost\nA,Whatever,kept,d,2027-01-02,2027-01-03,5\n', A)
+check('what a table loses is said: priority, a second due date, an unknown column', (s, r.get('skipped')), (201, {'priority': 1, 'secondColumn': 1, 'unknownColumn': 1}))
+check('...notes and description are both kept', tasks(r['id'], A)['A']['description'], 'd\n\nkept')
 v = [{'id': 1, 'title': 'Root', 'tasks': [{'id': 1, 'title': 'T', 'description': '<p>Hello <strong>you</strong></p>'}, {'title': 'x1'}, {'title': 'x2'}],
       'views': [{'id': 9, 'view_kind': 'kanban'}], 'buckets': [{'id': 5, 'title': 'Review', 'project_view_id': 9}], 'task_buckets': [{'task_id': 1, 'bucket_id': 5}]}]
 v += [{'id': i, 'title': f'Sub {i}', 'parent_project_id': 1, 'tasks': []} for i in (2, 3, 4)]
@@ -81,6 +87,10 @@ p = ok('POST', '/projects', {'name': 'Src', 'dueDate': '2027-12-31'}, A)['id']; 
 m = ok('POST', '/tasks', {'title': 'Month end', 'projectId': p, 'dueDate': '2027-01-31', 'repeatMode': 'monthly', 'repeatAfter': 1}, A)['id']
 ok('PUT', f'/tasks/{m}', {'status': 'done'}, A)
 for tok, days in ((A, 2), (Bt, 1)): ok('POST', f'/tasks/{m}/reminders', {'daysBefore': days, 'atTime': '08:00'}, tok)
+b = next(x for x in ok('GET', '/templates', None, A) if 'daily' in str(x.get('key')).lower())
+daily = ok('GET', f"/tasks?projectId={ok('POST', f'/templates/builtin/{b["key"]}/use', {'startDate': '2027-06-01'}, A)['id']}", None, A)
+timed = sorted(x['dueDate'][11:16] for x in daily if x['dueHasTime'])
+check('the daily schedule keeps its times, in the zone of the user', timed[:3], ['05:00', '06:00', '07:00'])
 tpl = ok('POST', '/templates', {'nodeId': p, 'name': 'T'}, A)['id']
 new = tasks(ok('POST', f'/templates/{tpl}/use', {'startDate': '2028-02-29'}, A)['id'], A)['Month end']
 check('a template has only your own reminders', sql(f"SELECT GROUP_CONCAT(daysBefore) FROM task_reminders WHERE nodeId = {new['id']}"), '2')

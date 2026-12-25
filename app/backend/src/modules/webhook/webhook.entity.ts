@@ -15,7 +15,7 @@ export class Webhook extends BaseEntity {
 
   /** HMAC signing secret. Encrypted at rest (it must be readable to sign deliveries, so it cannot be hashed). */
   @Column({ type: 'text', nullable: true, transformer: encryptedColumn('webhook.secret') })
-  secret?: string;
+  secret?: string | null;
 
   @Column({ default: true })
   active!: boolean;

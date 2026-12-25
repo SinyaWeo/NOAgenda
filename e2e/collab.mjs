@@ -258,7 +258,8 @@ const tests = {
     await edit.click(); await page.locator('#q-author').fill('');
     await dialog(page).getByRole('button', { name: 'Save', exact: true }).click(); await dialog(page).waitFor({ state: 'detached' });
     ok('an author can be cleared', (await read(boss.token, '/quotes')).find((q) => q.text === quote)?.author == null);
-    await edit.click(); await page.locator('#q-text').fill('x'.repeat(5001));
+    await page.route(/\/quotes\/\d+$/, (r) => (r.request().method() === 'PUT' ? r.fulfill({ status: 500, body: '{}' }) : r.continue()));
+    await edit.click(); await page.locator('#q-text').fill('refused');
     await dialog(page).getByRole('button', { name: 'Save', exact: true }).click(); await page.getByRole('alert').first().waitFor();
     await dialog(page).getByRole('button', { name: 'Cancel' }).click();
     ok('a refused save keeps the list', await seen(edit));

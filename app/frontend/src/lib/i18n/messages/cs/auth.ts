@@ -27,8 +27,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'auth.signingIn': 'Přihlašování…',
 	'auth.demo.title': 'Demo účty',
 	'auth.demo.hint':
-		'Kliknutím na účet vyplníte přihlašovací formulář. Demo se každou noc o půlnoci obnoví. Nahrávání souborů (příloh, avatarů) je vypnuto.',
-	'auth.demo.role.admin': 'Admin aplikace',
+		'Kliknutím na účet vyplníte přihlašovací formulář. Demo se každou noc o půlnoci vrátí do výchozího stavu. Nahrávání souborů (příloh, avatarů) je vypnuto.',
+	'auth.demo.role.admin': 'Správce aplikace',
 	'auth.demo.role.manager': 'Manažer týmu',
 	'auth.demo.role.member': 'Člen týmu',
 	'auth.demo.wipTitle': 'Ve vývoji',
@@ -55,9 +55,9 @@ export const messages: Record<keyof typeof en, Message> = {
 	'auth.register.inviteHelp': 'Registrace je pouze na pozvání. Zadejte kód, který jste obdrželi.',
 	'auth.register.passwordHint': 'Minimálně 8 znaků',
 	'auth.register.agreePrefix': 'Přečetl(a) jsem a souhlasím s',
-	'auth.register.termsLink': 'Podmínkami použití',
+	'auth.register.termsLink': 'Podmínkami používání',
 	'auth.register.agreeAnd': 'a se',
-	'auth.register.privacyLink': 'Zásadami ochrany soukromí',
+	'auth.register.privacyLink': 'Zásadami ochrany osobních údajů',
 	'auth.register.submit': 'Vytvořit účet',
 	'auth.register.submitting': 'Registrace…',
 	'auth.register.haveAccount': 'Už máte účet?',
@@ -132,7 +132,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'auth.about.timeline.heading': 'Časová osa projektu',
 	'auth.about.timeline.v1.title': 'Verze 1.0.0',
 	'auth.about.timeline.v1.body':
-		'První stabilní vydání: zobrazení seznam, tabulka, Kanban, Gantt, kalendář a myšlenková mapa; týmy s rolemi a oprávněními k projektům; koš, archiv a historie změn; dvoufázové přihlášení a jednotné přihlašování (SSO); import z Trella, Todoistu a Vikunji; práce offline; a bezpečný přístup AI agentů přes MCP.',
+		'První stabilní vydání: pohledy seznam, tabulka, Kanban, Gantt, kalendář a myšlenková mapa; týmy s rolemi a oprávněními k projektům; koš, archiv a historie změn; dvoufázové přihlášení a jednotné přihlašování (SSO); import z Trella, Todoistu a Vikunje; práce offline; a bezpečný přístup AI agentů přes MCP.',
 	'auth.stepUp.codeTitle': 'Potvrďte, že jste to vy',
 	'auth.stepUp.codeText':
 		'Tato změna vyžaduje kód z ověřovací aplikace. Na tomto zařízení se na něj chvíli nebudeme ptát znovu.',
@@ -163,5 +163,6 @@ export const messages: Record<keyof typeof en, Message> = {
 		'Přihlaste se jednou heslem a pak tento účet propojte v nastavení účtu. Nebo se obraťte na správce.',
 	'auth.sso.backToLogin': 'Zpět na přihlášení',
 	'auth.sso.backToSettings': 'Zpět do nastavení',
+	'auth.sso.linkCancelled': 'Účet se nepropojil: přihlášení u poskytovatele bylo zrušeno nebo odmítnuto.',
 	'auth.showPassword': 'Zobrazit heslo'
 };

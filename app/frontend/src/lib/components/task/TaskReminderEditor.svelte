@@ -30,9 +30,10 @@
 
 	let kind = $state<'date' | 'before'>('date');
 	let reminderDate = $state('');
-	let daysBefore = $state(1);
+	let daysBefore = $state<number | null>(1);
 	let atTime = $state('09:00');
 	let saving = $state(false);
+	let problem = $state('');
 
 	/** Only whoever set a reminder gets it and may remove it; an old one without a name anybody may. */
 	const isMine = (rem: Reminder) => !rem.owner || rem.owner.id === authSession.user?.id;
@@ -40,12 +41,26 @@
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		if (saving) return;
+		problem = '';
 		let reminder: NewReminder;
 		if (kind === 'before') {
-			if (!hasDueDate || !atTime || !Number.isInteger(daysBefore) || daysBefore < 0) return;
+			if (!hasDueDate) return;
+			if (
+				!atTime ||
+				daysBefore === null ||
+				!Number.isInteger(daysBefore) ||
+				daysBefore < 0 ||
+				daysBefore > 365
+			) {
+				problem = t('tasks.reminders.badDays');
+				return;
+			}
 			reminder = { daysBefore, atTime };
 		} else {
-			if (!reminderDate) return;
+			if (!reminderDate) {
+				problem = t('tasks.reminders.noDate');
+				return;
+			}
 			// The typed time is one on the user's profile clock, as reminders are shown, not the browser's.
 			const [day, time] = reminderDate.split('T');
 			const { iso, hasTime } = dateTimeToIso(day, time?.slice(0, 5), userTimeZone());
@@ -96,7 +111,15 @@
 		<div class="flex gap-2">
 			<div class="w-20">
 				<label for="reminder-days" class={LABEL}>{t('tasks.reminders.daysBefore')}</label>
-				<Input id="reminder-days" type="number" size="sm" min="0" max="365" bind:value={daysBefore} />
+				<Input
+					id="reminder-days"
+					type="number"
+					size="sm"
+					min="0"
+					max="365"
+					bind:value={() => daysBefore ?? undefined, (v) => (daysBefore = typeof v === 'number' ? v : null)}
+					required
+				/>
 			</div>
 			<div class="flex-1">
 				<label for="reminder-time" class={LABEL}>{t('tasks.reminders.atTime')}</label>
@@ -106,9 +129,10 @@
 	{:else}
 		<div>
 			<label for="reminder-date" class={LABEL}>{t('tasks.reminders.date')}</label>
-			<Input id="reminder-date" type="datetime-local" size="sm" bind:value={reminderDate} />
+			<Input id="reminder-date" type="datetime-local" size="sm" bind:value={reminderDate} required />
 		</div>
 	{/if}
+	{#if problem}<p class="text-xs text-red-700 dark:text-red-400 m-0" role="alert">{problem}</p>{/if}
 	{#if !hasDueDate}
 		<p class="text-xs text-gray-500 dark:text-gray-400 m-0">{t('tasks.reminders.needsDueDate')}</p>
 	{/if}

@@ -41,8 +41,8 @@
 	}
 
 	async function unlink(identity: LinkedIdentity) {
-		if (!(await confirmDialog(t('settings.identities.confirmUnlink', { provider: identity.providerName }))))
-			return;
+		const question = t('settings.identities.confirmUnlink', { provider: identity.providerName });
+		if (!(await confirmDialog(question, { confirmLabel: t('settings.identities.unlink') }))) return;
 		busy = `unlink-${identity.id}`;
 		error = '';
 		try {
@@ -50,7 +50,7 @@
 			identities = identities.filter((i) => i.id !== identity.id);
 			showToast(t('settings.identities.unlinked', { provider: identity.providerName }));
 		} catch (e) {
-			error = errMessage(e);
+			showToast(errMessage(e), 'error');
 		} finally {
 			busy = null;
 		}

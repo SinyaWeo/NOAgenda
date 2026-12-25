@@ -102,6 +102,7 @@
 	<div class="mb-4">
 		<Label for="del-password" class="mb-1">{t('settings.deletion.confirmPassword')}</Label>
 		<Input id="del-password" type="password" autocomplete="current-password" bind:value={password} />
+		<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-0">{t('settings.deletion.passwordHint')}</p>
 	</div>
 	<div class="flex gap-3 flex-wrap">
 		{#if scheduledAt}

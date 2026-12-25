@@ -1,4 +1,5 @@
-import { Equals, IsBoolean, IsDateString, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { Equals, IsBoolean, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsSaneDate } from '../../../common/is-sane-date';
 
 export class CreateShareLinkDto {
   @IsInt()
@@ -7,7 +8,7 @@ export class CreateShareLinkDto {
 
   /** When the link stops working (ISO date-time, in the future); omitted = until revoked. */
   @IsOptional()
-  @IsDateString()
+  @IsSaneDate()
   expiresAt?: string;
 
   /** The creator confirmed the warning about publishing outside the app. */

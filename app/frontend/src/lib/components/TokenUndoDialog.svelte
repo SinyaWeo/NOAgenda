@@ -36,19 +36,25 @@
 	const name = $derived(token.name ?? preview?.tokenName ?? t('settings.undo.unnamed'));
 	const undoable = $derived(preview?.items.filter((i) => i.status === 'undo') ?? []);
 
+	/** Only the answer for the period chosen last is shown. */
+	let latest = 0;
 	async function load() {
+		const mine = ++latest;
 		loading = true;
 		error = '';
 		results.clear();
 		try {
-			preview = await apiGetAuth<UndoPreview>(`/tokens/${token.id}/undo${undoQuery(period)}`);
+			const answer = await apiGetAuth<UndoPreview>(`/tokens/${token.id}/undo${undoQuery(period)}`);
+			if (mine !== latest) return;
+			preview = answer;
 			selected.clear();
 			for (const item of preview.items) if (item.status === 'undo') selected.add(item.entry.id);
 		} catch (e: unknown) {
+			if (mine !== latest) return;
 			error = errMessage(e);
 			preview = null;
 		} finally {
-			loading = false;
+			if (mine === latest) loading = false;
 		}
 	}
 
@@ -105,6 +111,7 @@
 				class="w-56"
 				bind:value={period}
 				items={periods}
+				disabled={busy}
 				onchange={load}
 			/>
 		</div>
@@ -140,6 +147,7 @@
 					{#if item.status === 'undo' && !result}
 						<Checkbox
 							checked={selected.has(item.entry.id)}
+							disabled={busy || loading}
 							onchange={(ev: Event) => toggle(item.entry.id, (ev.currentTarget as HTMLInputElement).checked)}
 							aria-label={t('settings.undo.choose', { change: describeActivity(item.entry, t) })}
 							class="mt-0.5"

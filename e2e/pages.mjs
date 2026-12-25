@@ -139,9 +139,9 @@ const tests = {
       await r.continue();
     });
     await page.goto(`${BASE}/projects/${project.id}/settings/webhooks`);
-    await page.locator('input[type=url]').fill('https://example.com/hook');
-    await page.getByRole('button', { name: 'Add', exact: true }).dblclick();
-    const hook = page.locator('main').getByRole('button', { name: 'Delete' });
+    await page.locator('#wh-url').fill('https://example.com/hook');
+    await page.getByRole('button', { name: 'Create Webhook' }).dblclick();
+    const hook = page.locator('main').getByRole('button', { name: 'Delete webhook' });
     ok('a double click adds one webhook', await seen(hook) && sent === 1 && (await read(token, `/webhooks?projectId=${project.id}`)).length === 1, String(sent));
     await hook.click();
     ok('deleting it asks', (await decline(page)).includes('webhook'));

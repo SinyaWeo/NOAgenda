@@ -1,5 +1,6 @@
 import type { AuthRequest } from '../../common/auth-user';
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -13,6 +14,7 @@ import {
   Request,
   UseGuards,
 } from '@nestjs/common';
+import { EXPIRY_PAST } from '../../common/expiry';
 import { assertSteppedUp } from '../../common/step-up';
 import { SessionService } from '../session/session.service';
 import { NoApiTokenGuard } from '../auth/no-api-token.guard';
@@ -48,9 +50,12 @@ export class ApiTokenController {
     @Body() body: CreateApiTokenDto,
     @Request() req: AuthRequest,
   ): Promise<ApiTokenView & { rawToken: string }> {
-    await assertSteppedUp(this.sessions, req.user);
     const { name, expiresAt, ...access } = body;
-    return this.service.create(req.user.userId, name, access, expiresAt ? new Date(expiresAt) : undefined);
+    const expiry = expiresAt ? new Date(expiresAt) : undefined;
+    // Checked before the password is asked for.
+    if (expiry && !(expiry.getTime() > Date.now())) throw new BadRequestException(EXPIRY_PAST);
+    await assertSteppedUp(this.sessions, req.user);
+    return this.service.create(req.user.userId, name, access, expiry);
   }
 
   /** Replace what the token may do; the token itself stays the same. */

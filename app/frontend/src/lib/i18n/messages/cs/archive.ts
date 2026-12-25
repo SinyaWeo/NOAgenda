@@ -5,7 +5,7 @@ import type { messages as en } from '../en/archive';
 export const messages: Record<keyof typeof en, Message> = {
 	'archive.title': 'Archiv',
 	'archive.hint':
-		'Archivované úkoly a projekty jsou skryté ze seznamů a jen pro čtení, včetně všeho, co obsahují. Obnovením s nimi můžete znovu pracovat.',
+		'Archivované úkoly a projekty jsou skryté ze seznamů a jen pro čtení, včetně všeho, co obsahují. Po obnovení s nimi můžete znovu pracovat.',
 	'archive.empty': 'Nic není archivováno.',
 	'archive.loadFailed': 'Archiv se nepodařilo načíst.',
 	'archive.type.task': 'Úkol',

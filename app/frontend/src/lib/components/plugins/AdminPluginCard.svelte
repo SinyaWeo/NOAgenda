@@ -4,7 +4,7 @@
 	import { apiPatchAuth } from '#lib/api.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t } from '#lib/i18n/index.js';
-	import { fieldChanges, pluginDescription, pluginName } from '#lib/plugins.js';
+	import { fieldChanges, missingFields, pluginDescription, pluginName } from '#lib/plugins.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import type { AdminPlugin } from '#lib/types-misc.js';
 	import PluginFields from './PluginFields.svelte';
@@ -27,6 +27,11 @@
 	const dirty = $derived(Object.keys(changes).length > 0);
 
 	async function save(enabled?: boolean) {
+		const missing = missingFields(plugin.key, plugin.fields, draft, cleared);
+		if ((enabled ?? plugin.enabled) && missing.length) {
+			showToast(t('errors.server.pluginFillIn', { fields: missing.join(', ') }), 'error');
+			return;
+		}
 		busy = true;
 		try {
 			const updated = await apiPatchAuth<AdminPlugin>(`/admin/plugins/${plugin.key}`, {

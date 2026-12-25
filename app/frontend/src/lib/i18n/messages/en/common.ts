@@ -76,5 +76,11 @@ export const messages = {
 	'common.textConflict.empty': '(empty)',
 	'common.textConflict.keepMine': 'Save mine',
 	'common.textConflict.keepTheirs': 'Keep theirs',
-	'common.textConflict.edit': 'Go on editing'
+	'common.textConflict.edit': 'Go on editing',
+	'common.leave.confirm': 'Leave anyway',
+	'common.leave.notCopied':
+		'You have not copied what is shown here, and it will not be shown again. Leave this page?',
+	'common.copyFailed': 'Could not copy it. Select the text and copy it by hand.',
+	'common.tryAgain': 'Try again',
+	'common.moveToTrash': 'Move to trash'
 } as const;

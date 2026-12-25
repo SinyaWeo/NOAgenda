@@ -7,12 +7,28 @@
 	import QrCode from './QrCode.svelte';
 	import RecoveryCodes from './RecoveryCodes.svelte';
 
-	/** `onfinished` runs once 2FA is on and the user has acknowledged the recovery codes. */
-	let { onfinished }: { onfinished: () => void } = $props();
+	let {
+		onfinished,
+		onhold,
+		replace = false,
+		oncancel
+	}: {
+		/** 2FA is on (with the new app) and the user has acknowledged the recovery codes. */
+		onfinished: () => void;
+		/** True from the last step on: the recovery codes must not disappear before `onfinished`. */
+		onhold?: (hold: boolean) => void;
+		/** 2FA is on already: move it to another app. The old one works until the new one is confirmed. */
+		replace?: boolean;
+		oncancel?: () => void;
+	} = $props();
 
 	let step = $state<'password' | 'scan' | 'codes'>('password');
 	let password = $state('');
 	let code = $state('');
+	/** What proves it is the owner, when `replace`: a code from the old app, or a recovery code. */
+	let oldCode = $state('');
+	/** The sealed new secret the last step hands back (`replace`). */
+	let change = $state('');
 	let secret = $state('');
 	let uri = $state('');
 	let recoveryCodes = $state<string[]>([]);
@@ -24,11 +40,16 @@
 
 	async function start(e: Event) {
 		e.preventDefault();
-		if (busy || !password) return;
+		if (busy || !password || (replace && !oldCode)) return;
 		busy = true;
 		error = '';
 		try {
-			const res = await apiPostAuth<{ secret: string; uri: string }>('/user/mfa/setup', { password });
+			const res = await apiPostAuth<{ secret: string; uri: string; change?: string }>(
+				replace ? '/user/mfa/replace' : '/user/mfa/setup',
+				replace ? { password, code: oldCode } : { password }
+			);
+			change = res.change ?? '';
+			oldCode = '';
 			secret = res.secret;
 			uri = res.uri;
 			password = '';
@@ -45,13 +66,18 @@
 		if (busy || !code) return;
 		busy = true;
 		error = '';
+		onhold?.(true);
 		try {
-			const res = await apiPostAuth<{ recoveryCodes: string[] }>('/user/mfa/enable', { code });
+			const res = await apiPostAuth<{ recoveryCodes: string[] }>(
+				replace ? '/user/mfa/replace/confirm' : '/user/mfa/enable',
+				replace ? { change, code } : { code }
+			);
 			recoveryCodes = res.recoveryCodes;
 			secret = '';
 			uri = '';
 			step = 'codes';
 		} catch (err: unknown) {
+			onhold?.(false);
 			error = errMessage(err);
 			code = '';
 		} finally {
@@ -60,12 +86,20 @@
 	}
 </script>
 
+{#snippet cancel()}
+	{#if oncancel}
+		<Button color="light" onclick={oncancel} disabled={busy}>{t('common.cancel')}</Button>
+	{/if}
+{/snippet}
+
 <div class="space-y-4">
 	{#if error}<Alert color="red">{error}</Alert>{/if}
 
 	{#if step === 'password'}
 		<form onsubmit={start} class="space-y-3">
-			<p class="text-sm text-gray-600 dark:text-gray-300 m-0">{t('settings.security.passwordStep')}</p>
+			<p class="text-sm text-gray-600 dark:text-gray-300 m-0">
+				{replace ? t('settings.security.replaceText') : t('settings.security.passwordStep')}
+			</p>
 			<!-- Lets password managers know which account the password is for. -->
 			<input
 				type="text"
@@ -87,9 +121,29 @@
 					required
 				/>
 			</div>
-			<Button type="submit" disabled={busy || !password} data-testid="mfa-setup-start">
-				{t('settings.security.continue')}
-			</Button>
+			{#if replace}
+				<div>
+					<Label for="mfa-replace-code" class="mb-1">{t('settings.security.oldCode')}</Label>
+					<Input
+						id="mfa-replace-code"
+						autocomplete="one-time-code"
+						maxlength={32}
+						bind:value={oldCode}
+						disabled={busy}
+						required
+					/>
+				</div>
+			{/if}
+			<div class="flex gap-2">
+				<Button
+					type="submit"
+					disabled={busy || !password || (replace && !oldCode)}
+					data-testid="mfa-setup-start"
+				>
+					{t('settings.security.continue')}
+				</Button>
+				{@render cancel()}
+			</div>
 		</form>
 	{:else if step === 'scan'}
 		<form onsubmit={enable} class="space-y-3">
@@ -109,12 +163,17 @@
 					required
 				/>
 			</div>
-			<Button type="submit" disabled={busy || !code} data-testid="mfa-setup-enable">
-				{t('settings.security.enable')}
-			</Button>
+			<div class="flex gap-2">
+				<Button type="submit" disabled={busy || !code} data-testid="mfa-setup-enable">
+					{replace ? t('settings.security.replaceConfirm') : t('settings.security.enable')}
+				</Button>
+				{@render cancel()}
+			</div>
 		</form>
 	{:else}
-		<Alert color="green">{t('settings.security.enabled')}</Alert>
+		<Alert color="green">
+			{replace ? t('settings.security.replaced') : t('settings.security.enabled')}
+		</Alert>
 		<RecoveryCodes codes={recoveryCodes} ondone={onfinished} />
 	{/if}
 </div>

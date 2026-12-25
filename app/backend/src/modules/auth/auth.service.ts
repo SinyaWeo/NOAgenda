@@ -22,6 +22,7 @@ import { Translator } from '../../i18n/translator.service';
 import { mailGreeting } from '../../i18n/mail-greeting';
 import { hashPassword, needsRehash, verifyPassword } from '../../common/password';
 import { secretBox } from '../../common/secret-box';
+import { STEP_UP_PROOF } from '../../common/step-up';
 import { randomToken, sha256 } from '../../common/tokens';
 import { LOCKOUT_MINUTES, LoginThrottle, MAX_FAILED_LOGINS } from '../../common/login-throttle';
 import { OidcService } from '../oidc/oidc.service';
@@ -284,6 +285,9 @@ export class AuthService {
     const user = await this.userService.findById(who.userId);
     if (!user) throw new BadRequestException('Incorrect password');
     const { password, code } = proof;
+    // The page may not know that 2FA was switched on or off elsewhere: say what is wanted, it is no wrong answer.
+    const wanted = user.totpEnabledAt ? 'code' : 'password';
+    if (!proof[wanted]) throw new BadRequestException({ ...STEP_UP_PROOF[wanted], proof: wanted });
     // A wrong answer also counts for this address, like one at sign-in.
     const counted = (ok: boolean) => {
       if (!ok) this.throttle.recordFailure(accountKey(who.userId), ip);

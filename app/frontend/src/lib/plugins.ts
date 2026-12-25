@@ -47,6 +47,21 @@ export function fieldChanges(
 	return out;
 }
 
+/** The names of required fields that would be empty after saving: it cannot be switched on without them. */
+export function missingFields(
+	plugin: string,
+	fields: PluginFieldView[],
+	draft: Record<string, string>,
+	cleared: ReadonlySet<string>
+): string[] {
+	return fields
+		.filter(
+			(f) =>
+				f.required && !(draft[f.key] ?? '').trim() && (f.kind !== 'secret' || !f.isSet || cleared.has(f.key))
+		)
+		.map((f) => fieldLabel(plugin, f));
+}
+
 /** Where a plugin that links the destination itself (`account`, e.g. Telegram) hands out a one-time connect link. */
 export const accountLinkPath = (pluginKey: string) => `/user/plugins/${encodeURIComponent(pluginKey)}/link`;
 

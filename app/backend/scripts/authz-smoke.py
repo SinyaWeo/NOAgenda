@@ -1249,8 +1249,24 @@ s, _ = call('POST', '/auth/login/code', {'mfaToken': l['mfaToken'], 'code': grec
 s, st = call('GET', '/user/mfa', None, G2); check('one recovery code is used up', st.get('recoveryCodesLeft'), 9)
 s, me = call('GET', '/users/me', None, G2); check('/users/me shows 2FA on', (s, bool(me.get('totpEnabledAt'))), (200, True))
 s, _ = call('GET', '/user/mfa', None, tok['rawToken']); check('an API token cannot reach the 2FA settings', s, 403)
+s, r = call('POST', '/user/step-up', {'password': 'password123'}, G2); check('with 2FA on, a password for a confirmation says that a code is needed (a page from before)', (s, r.get('code'), r.get('proof')), (400, 'STEP_UP_PROOF', 'code'))
+# a new phone: the old app works until the new one is confirmed
+s, _ = call('POST', '/user/mfa/replace', {'password': 'password123', 'code': '000000'}, G2); check('changing the authenticator app needs a right code', s, 400)
+s, _ = call('POST', '/user/mfa/replace', {'password': 'password123', 'code': grec[2]}, tok['rawToken']); check('...and no API token starts it', s, 403)
+s, ch = call('POST', '/user/mfa/replace', {'password': 'password123', 'code': grec[2]}, G2); check('...a recovery code will do', (s, sorted(ch)), (200, ['change', 'secret', 'uri']))
+s, _ = call('POST', '/user/mfa/replace/confirm', {'change': ch['change'], 'code': '000000'}, G2); check('a wrong code from the new app changes nothing', s, 400)
+s, _ = call('POST', '/user/mfa/replace/confirm', {'change': ch['change'], 'code': totp(ch['secret'])}, G); check('another session cannot finish the change', s, 400)
+s, r = call('POST', '/user/mfa/replace/confirm', {'change': ch['change'], 'code': totp(ch['secret'])}, G2); check('the new app is confirmed, with new recovery codes', (s, len(r.get('recoveryCodes', []))), (200, 10))
+s, l = call('POST', '/auth/login', {'username': 'gina', 'password': 'password123'})
+s, _ = call('POST', '/auth/login/code', {'mfaToken': l['mfaToken'], 'code': totp(gsecret, 1)}); check('the old app no longer signs in', s, 401)
+s, _ = call('POST', '/auth/login/code', {'mfaToken': l['mfaToken'], 'code': grec[3]}); check('...nor do the old recovery codes', s, 401)
+s, _ = call('POST', '/auth/login/code', {'mfaToken': l['mfaToken'], 'code': totp(ch['secret'], 1)}); check('the new app does', s, 200)
+s, _ = call('GET', '/users/me', None, G); check('the other sessions were signed out', s, 401)
+s, _ = call('POST', '/user/mfa/replace/confirm', {'change': ch['change'], 'code': totp(ch['secret'], 1)}, G2); check('a change is used once', s, 400)
+grec = r['recoveryCodes']
 s, _ = call('POST', '/user/mfa/disable', {'password': 'password123', 'code': '000000'}, G2); check('switching off needs a right code', s, 400)
 s, _ = call('POST', '/user/mfa/disable', {'password': 'password123', 'code': grec[1]}, G2); check('gina switches 2FA off (recovery code)', s, 204)
+s, r = call('POST', '/user/step-up', {'code': '123456'}, G2); check('with 2FA off, a code for a confirmation says that the password is needed', (s, r.get('code'), r.get('proof')), (400, 'STEP_UP_PROOF', 'password'))
 s, l = call('POST', '/auth/login', {'username': 'gina', 'password': 'password123'}); check('sign-in is one step again', (s, 'access_token' in l), (200, True))
 
 # --- 7b. single sign-on (OIDC): nothing usable while off, forged flows refused, identities stay private

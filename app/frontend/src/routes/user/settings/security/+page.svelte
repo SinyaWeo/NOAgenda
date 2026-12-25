@@ -25,7 +25,7 @@
 	let busy = $state(false);
 
 	/** Which form is open. */
-	let mode = $state<'idle' | 'setup' | 'regenerate' | 'disable'>('idle');
+	let mode = $state<'idle' | 'setup' | 'replace' | 'regenerate' | 'disable'>('idle');
 	let code = $state('');
 	let password = $state('');
 	/** Fresh recovery codes to show once (after making new ones). */
@@ -127,7 +127,7 @@
 				<Alert color="yellow">{t('settings.security.demo')}</Alert>
 			{:else if !status.enabled}
 				{#if mode === 'setup'}
-					<TotpSetup onfinished={setupFinished} />
+					<TotpSetup onfinished={setupFinished} oncancel={() => open('idle')} />
 				{:else}
 					<Button onclick={() => open('setup')} data-testid="mfa-start">
 						{t('settings.security.start')}
@@ -141,7 +141,9 @@
 					<p class="text-xs tone-yellow m-0">{t('settings.security.recoveryLow')}</p>
 				{/if}
 
-				{#if mode === 'regenerate'}
+				{#if mode === 'replace'}
+					<TotpSetup replace onfinished={setupFinished} oncancel={() => open('idle')} />
+				{:else if mode === 'regenerate'}
 					<form onsubmit={regenerate} class="space-y-3">
 						<p class="text-sm text-gray-600 dark:text-gray-300 m-0">
 							{t('settings.security.regenerateText')}
@@ -209,6 +211,9 @@
 					<div class="flex flex-wrap gap-2">
 						<Button color="light" onclick={() => open('regenerate')}>
 							{t('settings.security.regenerate')}
+						</Button>
+						<Button color="light" onclick={() => open('replace')} data-testid="mfa-replace">
+							{t('settings.security.replace')}
 						</Button>
 						{#if !status.required}
 							<Button color="red" outline onclick={() => open('disable')}>

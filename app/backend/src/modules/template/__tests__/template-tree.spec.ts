@@ -254,3 +254,22 @@ describe('a monthly task on the 31st', () => {
     expect(monthly('2027-02-15T12:00:00Z', null).root.repeatDay).toBeUndefined();
   });
 });
+
+describe('the built-in templates of a day', () => {
+  const times = (key: string) => {
+    const root = BUILTIN_TEMPLATES.find((b) => b.key === key)?.tree.root;
+    if (!root) throw new Error(key);
+    return [root, ...root.children].filter((n) => n.due).map((n) => [n.due?.time, n.dueTimed]);
+  };
+
+  it('keep their times of day', () => {
+    const daily = [...times('daily-schedule'), ...times('daily-checklist')];
+    expect(daily.length).toBeGreaterThan(6);
+    expect(daily.every(([, timed]) => timed === true)).toBe(true);
+    expect(daily).toContainEqual(['07:00', true]);
+  });
+
+  it('the book has whole days only', () => {
+    expect(times('book').every(([, timed]) => !timed)).toBe(true);
+  });
+});

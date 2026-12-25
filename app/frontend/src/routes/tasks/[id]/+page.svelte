@@ -219,7 +219,12 @@
 
 	/** Soft delete: the task and its subtasks go to the trash and can be restored from there. */
 	async function deleteTask() {
-		if (!task || acting || !(await confirmDialog(t('tasks.detail.confirmDelete')))) return;
+		if (
+			!task ||
+			acting ||
+			!(await confirmDialog(t('tasks.detail.confirmDelete'), { confirmLabel: t('common.moveToTrash') }))
+		)
+			return;
 		acting = true;
 		try {
 			const parent = task.parent;

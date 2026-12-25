@@ -73,6 +73,7 @@ export const messages = {
 	'plugins.channels.openLink': 'Open the link',
 	'plugins.channels.linkExpired': 'The link has expired. Press Connect to get a new one.',
 	'plugins.channels.nowConnected': '{name} connected',
+	'plugins.channels.testUnsaved': 'Save your changes first; the test uses the saved settings.',
 	'plugins.type.task_assigned': 'I am assigned to a task',
 	'plugins.type.task_comment': 'Someone comments on a task of mine',
 	'plugins.type.task_reminder': 'Reminders',

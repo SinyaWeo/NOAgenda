@@ -22,7 +22,10 @@
 		| 'ambiguousDate'
 		| 'newLabels'
 		| 'repeat'
-		| 'endDate';
+		| 'endDate'
+		| 'priority'
+		| 'secondColumn'
+		| 'unknownColumn';
 	interface ImportResult {
 		id: number;
 		name: string;
@@ -31,7 +34,7 @@
 		/** The importer that read the file (the file's structure wins over the choice). */
 		source: Source;
 		detected: boolean;
-		encoding: 'utf-8' | 'windows-1250';
+		encoding: 'utf-8' | 'utf-16' | 'windows-1250';
 		skipped: Partial<Record<SkipReason, number>>;
 	}
 
@@ -48,7 +51,10 @@
 		ambiguousDate: 'settings.import.skipped.ambiguousDate',
 		newLabels: 'settings.import.skipped.newLabels',
 		repeat: 'settings.import.skipped.repeat',
-		endDate: 'settings.import.skipped.endDate'
+		endDate: 'settings.import.skipped.endDate',
+		priority: 'settings.import.skipped.priority',
+		secondColumn: 'settings.import.skipped.secondColumn',
+		unknownColumn: 'settings.import.skipped.unknownColumn'
 	};
 
 	const SOURCES: { value: Source; label: MessageKey; help: MessageKey; accept: string }[] = [
@@ -74,12 +80,14 @@
 			value: 'csv',
 			label: 'settings.import.source.csv',
 			help: 'settings.import.help.csv',
-			accept: '.csv,.txt'
+			accept: '.csv,.tsv,.txt'
 		}
 	];
 
 	let source = $state<Source>('trello');
 	let files = $state<FileList | undefined>();
+	/** A file field cannot be emptied by its binding: a new one takes its place after an import. */
+	let fileField = $state(0);
 	let name = $state('');
 	let parentId = $state('');
 	let projects = $state<Project[]>([]);
@@ -114,7 +122,7 @@
 	async function submit(e: Event) {
 		e.preventDefault();
 		const file = files?.[0];
-		if (!file) return;
+		if (!file || busy) return;
 		busy = true;
 		error = '';
 		result = null;
@@ -128,6 +136,7 @@
 			result = (await res.json()) as ImportResult;
 			name = '';
 			files = undefined;
+			fileField++;
 		} catch (e: unknown) {
 			error = errMessage(e, t('settings.import.failed'));
 		} finally {
@@ -152,7 +161,7 @@
 						{t('settings.import.detected', { source: sourceLabel(result.source) })}
 					</p>
 				{/if}
-				{#if result.encoding !== 'utf-8'}
+				{#if result.encoding === 'windows-1250'}
 					<p class="mt-2 mb-0 text-sm">{t('settings.import.encoding')}</p>
 				{/if}
 				{#if skippedList.length}
@@ -179,7 +188,9 @@
 				</div>
 				<div>
 					<Label for="import-file" class="mb-1">{t('settings.import.file')}</Label>
-					<Fileupload id="import-file" bind:files accept={current.accept} required />
+					{#key fileField}
+						<Fileupload id="import-file" bind:files accept={current.accept} required />
+					{/key}
 				</div>
 				<div>
 					<Label for="import-name" class="mb-1">

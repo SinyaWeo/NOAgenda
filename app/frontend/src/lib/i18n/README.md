@@ -66,7 +66,7 @@ Natural, neutral, polite (formal "vy" only where a sentence needs a pronoun; mos
 | profile                     | profil                     | session     | přihlášení (relace) |
 | API token                   | API token                  | webhook     | webhook             |
 | administration              | Správa                     | member      | člen                |
-| permission read/write/admin | čtení / zápis / správce    | in progress | probíhá             |
+| permission read/write/admin | čtení / zápis / manažer    | in progress | probíhá             |
 
 ## What is not translated
 

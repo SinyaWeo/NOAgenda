@@ -5,7 +5,7 @@ export const messages = {
 	'filters.descriptionOptional': 'Description (optional)',
 	'filters.save': '+ Save Filter',
 	'filters.empty': 'No saved filters yet. Create one above.',
-	'filters.confirmDelete': 'Delete this filter?',
+	'filters.confirmDelete': 'Delete the filter “{name}”?',
 
 	'filters.editor.anyStatus': 'Any status',
 	'filters.editor.anyPriority': 'Any priority',
@@ -32,5 +32,6 @@ export const messages = {
 	'filters.due.today': 'today',
 	'filters.due.week': 'next 7 days',
 	'filters.due.month': 'next 30 days',
-	'filters.due.none': 'no due date'
+	'filters.due.none': 'no due date',
+	'filters.unknownProject': 'A project you can no longer open'
 } as const;

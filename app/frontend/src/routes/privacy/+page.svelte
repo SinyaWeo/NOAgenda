@@ -33,9 +33,9 @@
 		</li>
 		<li>
 			<strong>Security and technical data:</strong> for each signed-in device the browser/app name and IP address,
-			and the time it was last used (shown to you under Settings → Sessions); standard server logs, which can contain
-			IP addresses, the username and IP address of failed sign-in attempts and, when an email could not be delivered,
-			its address. This is used only to keep accounts secure and the service running.
+			and the time it was last used (shown to you under Settings → Active Sessions); standard server logs, which
+			can contain IP addresses, the username and IP address of failed sign-in attempts and, when an email could
+			not be delivered, its address. This is used only to keep accounts secure and the service running.
 		</li>
 		<li>
 			<strong>Two-factor authentication</strong> (only if you turn it on): the secret shared with your authenticator
@@ -215,7 +215,7 @@
 			us.
 		</li>
 		<li><strong>Correction:</strong> edit your profile and settings at any time.</li>
-		<li><strong>Deletion:</strong> Settings → Delete account.</li>
+		<li><strong>Deletion:</strong> Settings → Account Deletion.</li>
 		<li>
 			<strong>Objection, restriction, complaint:</strong> contact us at
 			<a href="mailto:{contact}">{contact}</a>. You may also complain to your data protection authority.

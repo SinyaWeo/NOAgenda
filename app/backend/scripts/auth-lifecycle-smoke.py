@@ -253,7 +253,7 @@ call('POST', '/auth/password/reset', {'token': rt, 'password': 'bob new password
 s, _, _ = call('GET', '/users/me', token=BOB); check('a password reset signs out every session', s, 401)
 s, _, _ = call('GET', '/users/me', token=BOB2); check('...including the most recent one', s, 401)
 s, r, _ = call('GET', '/users/me', token=BRAW); check('...and stops the API tokens, reading included', s == 403 and 'password reset' in r['message'], True)
-mail = mails_for(bob_mail, 'was stopped') or ''; check('the owner is told by email what was stopped', [x in mail for x in ('/api-tokens', '/calendar', '/webhooks', '/share-links', '/channels')] == [True, True, True, True, False], True)
+mail = mails_for(bob_mail, 'were stopped') or ''; check('the owner is told by email what was stopped', [x in mail for x in ('/api-tokens', '/calendar', '/webhooks', '/share-links', '/channels')] == [True, True, True, True, False], True)
 s, b5, _ = login(bob, 'bob new password 8'); BOB3 = b5['access_token']
 s, lst, _ = call('GET', '/tokens', token=BOB3); check('the list shows the token stopped', bool(lst[0]['suspendedAt']), True)
 s, r, _ = call('POST', f'/tokens/{bt["id"]}/resume', {}, token=BOB3); check('resuming it needs the password again', f"{s} {r.get('code')}", '403 STEP_UP_REQUIRED')

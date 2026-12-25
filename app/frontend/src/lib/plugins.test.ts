@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountLinkPath, fieldChanges, pluginName, pluginText, textKey } from './plugins';
+import { accountLinkPath, fieldChanges, missingFields, pluginName, pluginText, textKey } from './plugins';
 import type { PluginFieldView } from './types-misc';
 
 const fields: PluginFieldView[] = [
@@ -19,6 +19,26 @@ describe('fieldChanges', () => {
 			note: null
 		});
 		expect(fieldChanges(fields, { url: '' }, new Set(['url']))).toMatchObject({ url: null });
+	});
+});
+
+describe('missingFields', () => {
+	const required = fields.map((f) => ({ ...f, required: true }));
+	it('knows a saved secret, and names what would be empty after saving', () => {
+		expect(missingFields('someday', required, { url: '', format: 'auto', note: 'hi' }, new Set())).toEqual(
+			[]
+		);
+		const removed = missingFields(
+			'someday',
+			required,
+			{ url: '', format: 'auto', note: ' ' },
+			new Set(['url'])
+		);
+		expect(removed).toHaveLength(2);
+	});
+	it('a new secret typed after removing the old one counts', () => {
+		const draft = { url: 'https://x', format: 'auto', note: 'hi' };
+		expect(missingFields('someday', required, draft, new Set(['url']))).toEqual([]);
 	});
 });
 

@@ -2,6 +2,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { t, fmt } from '#lib/i18n/index.js';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
+	import { showToast } from '#lib/toast.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { onMount } from 'svelte';
 	import { apiGetAuth, apiDeleteAuth } from '#lib/api.js';
@@ -42,7 +43,7 @@
 			await apiDeleteAuth(`/user/sessions/${session.id}`);
 			await loadSessions();
 		} catch (e: unknown) {
-			error = errMessage(e);
+			showToast(errMessage(e), 'error');
 		}
 	}
 </script>

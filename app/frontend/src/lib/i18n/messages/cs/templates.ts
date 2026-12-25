@@ -40,7 +40,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'templates.use.topLevel': '(nejvyšší úroveň)',
 	'templates.use.personal': '(moje osobní úkoly)',
 	'templates.use.startDate': 'Začít dne',
-	'templates.use.startHint': 'První datum šablony připadne na tento den, ostatní si od něj zachovají odstup.',
+	'templates.use.startHint': 'Data v šabloně se počítají od tohoto dne.',
 	'templates.use.submit': 'Vytvořit',
 	'templates.use.submitting': 'Vytvářím…',
 	'templates.use.created': 'Vytvořeno ze šablony.',
@@ -50,7 +50,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'templates.save.name': 'Název šablony',
 	'templates.save.description': 'Popis',
 	'templates.save.included':
-		'Uloží se: vše pod ním s názvy, popisy, prioritami, štítky, sloupci Kanbanu, závislostmi, pravidly opakování, připomínkami před termínem a daty vztaženými k prvnímu z nich.',
+		'Uloží se: vše pod ním kromě archivovaných položek, s názvy, popisy, prioritami, štítky, sloupci Kanbanu, závislostmi, pravidly opakování, připomínkami před termínem a daty vztaženými k prvnímu z nich.',
 	'templates.save.notIncluded': 'Neuloží se: stav, průběh, řešitelé, komentáře, přílohy a sdílení.',
 	'templates.save.submit': 'Uložit',
 	'templates.save.submitting': 'Ukládám…',

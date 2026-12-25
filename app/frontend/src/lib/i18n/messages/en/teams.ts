@@ -2,7 +2,7 @@
 export const messages = {
 	'teams.title': 'Teams',
 	'teams.new': 'New Team',
-	'teams.loading': 'Loading teams...',
+	'teams.loading': 'Loading teams…',
 	'teams.role.manager': 'Manager',
 	'teams.role.member': 'Member',
 	'teams.role.change': 'Role of {name}',
@@ -28,7 +28,7 @@ export const messages = {
 	'teams.create.submitting': 'Creating…',
 	'teams.create.failed': 'Failed to create team',
 
-	'teams.detail.loading': 'Loading...',
+	'teams.detail.loading': 'Loading…',
 	'teams.detail.edit': 'Edit Team',
 	'teams.detail.notFound': 'Team not found.',
 

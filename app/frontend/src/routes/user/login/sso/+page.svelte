@@ -1,12 +1,3 @@
-<script module lang="ts">
-	/**
-	 * Answers (query strings) this tab is already handing to the server. Signing in makes the root layout
-	 * render this page inside the app frame, which creates a new instance of it; that instance must wait for
-	 * the first one to finish instead of finding the flow used up and reporting it as expired.
-	 */
-	const handling = new Set<string>();
-</script>
-
 <script lang="ts">
 	import { appName } from '#lib/appName.svelte.js';
 	import Logo from '#lib/components/Logo.svelte';
@@ -26,7 +17,8 @@
 
 	/**
 	 * Where the identity provider sends the browser back to (register this address at the provider). Hands its
-	 * answer and the flow this tab started to the server: to sign in, or to link the account in settings.
+	 * answer and the flow this tab started to the server: to sign in, or to link the account in settings. Both are good
+	 * once, so the root layout never rebuilds this page (`standsAlone`), also when the session opens meanwhile.
 	 */
 	let phase = $state<'working' | 'code' | 'failed'>('working');
 	let error = $state('');
@@ -36,10 +28,7 @@
 	let pending = $state<PendingSso | null>(null);
 
 	onMount(() => {
-		const key = page.url.search;
-		if (key && handling.has(key)) return; // another instance of this page is finishing it
-		if (key) handling.add(key);
-		const answer = providerAnswer(key);
+		const answer = providerAnswer(page.url.search);
 		pending = takePendingSso();
 		void finish(answer);
 	});
@@ -59,7 +48,13 @@
 		if (!pending) return fail(t('auth.sso.expired'));
 		if (!answer) return fail(t('auth.sso.noAnswer'));
 		if (answer.error)
-			return fail(answer.error === 'access_denied' ? t('auth.sso.cancelled') : t('auth.sso.providerError'));
+			return fail(
+				answer.error !== 'access_denied'
+					? t('auth.sso.providerError')
+					: pending.purpose === 'link'
+						? t('auth.sso.linkCancelled')
+						: t('auth.sso.cancelled')
+			);
 		try {
 			if (pending.purpose === 'link') await link(pending, answer.query);
 			else await signIn(pending, answer.query);

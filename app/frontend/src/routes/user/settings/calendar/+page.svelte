@@ -8,6 +8,8 @@
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { showToast } from '#lib/toast.svelte.js';
+	import ShownOnce from '#lib/components/ShownOnce.svelte';
+	import { onceShown } from '#lib/once-shown.svelte.js';
 	import { feedUrl, webcalUrl } from '#lib/calendar-feed.js';
 	import type { CalendarFeedInfo, Project } from '#lib/types.js';
 	import type { CreatedCalendarFeed } from '#lib/types-misc.js';
@@ -18,7 +20,9 @@
 	let error = $state('');
 	let name = $state('');
 	let projectId = $state('');
-	let createdUrl = $state('');
+	/** New links, shown once. */
+	const created = onceShown();
+	let creating = $state(false);
 
 	function scopeOf({ projectId, project }: CalendarFeedInfo): string {
 		if (projectId === null) return t('settings.calendar.allTasks');
@@ -43,27 +47,25 @@
 
 	async function create(e: Event) {
 		e.preventDefault();
-		createdUrl = '';
+		if (creating) return;
+		creating = true;
 		try {
 			const result = await apiPostAuth<CreatedCalendarFeed>('/calendar-feeds', {
 				name,
 				...(projectId ? { projectId: Number(projectId) } : {})
 			});
-			createdUrl = feedUrl(result.rawToken, window.location.origin);
+			created.add({
+				id: result.id,
+				title: t('settings.calendar.created', { name: result.name }),
+				value: feedUrl(result.rawToken, window.location.origin)
+			});
 			name = '';
 			projectId = '';
 			await loadFeeds();
 		} catch (e: unknown) {
 			showToast(errMessage(e), 'error');
-		}
-	}
-
-	async function copy() {
-		try {
-			await navigator.clipboard.writeText(createdUrl);
-			showToast(t('settings.calendar.copied'));
-		} catch {
-			// Clipboard blocked: the address stays visible and selectable.
+		} finally {
+			creating = false;
 		}
 	}
 
@@ -81,6 +83,7 @@
 		if (!(await confirmDialog(question, { confirmLabel: t('settings.calendar.revoke') }))) return;
 		try {
 			await apiDeleteAuth(`/calendar-feeds/${feed.id}`);
+			created.remove(feed.id);
 			await loadFeeds();
 		} catch (e: unknown) {
 			showToast(errMessage(e), 'error');
@@ -97,16 +100,27 @@
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
 	<div class="min-w-0">
 		{#if error}<Alert color="red" class="mb-4">{error}</Alert>{/if}
-		{#if createdUrl}
-			<Alert color="green" class="mb-4">
-				<p class="font-bold mb-2">{t('settings.calendar.created')}</p>
-				<code class="break-all font-mono text-sm" data-testid="feed-url">{createdUrl}</code>
-				<div class="flex gap-2 flex-wrap mt-3">
-					<Button size="sm" color="light" onclick={copy}>{t('settings.calendar.copy')}</Button>
-					<Button size="sm" color="light" href={webcalUrl(createdUrl)}>{t('settings.calendar.open')}</Button>
-				</div>
-			</Alert>
-		{/if}
+		{#each created.items as item (item.id)}
+			<ShownOnce
+				title={item.title}
+				value={item.value}
+				copyLabel={t('settings.calendar.copy')}
+				copiedText={t('settings.calendar.copied')}
+				testid="feed-url"
+				oncopied={() => created.copied(item.id)}
+			>
+				{#snippet actions()}
+					<Button
+						size="sm"
+						color="light"
+						href={webcalUrl(item.value)}
+						onclick={() => created.copied(item.id)}
+					>
+						{t('settings.calendar.open')}
+					</Button>
+				{/snippet}
+			</ShownOnce>
+		{/each}
 
 		<Card class="max-w-none mb-4">
 			<h2 class="text-base font-semibold text-gray-900 dark:text-white mb-3">
@@ -131,7 +145,7 @@
 						{#each projects as p (p.id)}<option value={String(p.id)}>{p.name}</option>{/each}
 					</Select>
 				</div>
-				<Button type="submit">{t('common.create')}</Button>
+				<Button type="submit" disabled={creating}>{t('common.create')}</Button>
 			</form>
 			<p class="text-xs text-gray-500 dark:text-gray-400 mt-3 mb-0">{t('settings.calendar.help')}</p>
 		</Card>

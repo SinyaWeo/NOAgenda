@@ -52,7 +52,7 @@ export const messages = {
 	'settings.section.calendar.desc': 'See your tasks in Google Calendar, Outlook or Apple Calendar',
 	'settings.calendar.title': 'Calendar subscriptions',
 	'settings.calendar.created':
-		"Subscription created. Add this address to your calendar app now, it won't be shown again:",
+		"Subscription “{name}” created. Add this address to your calendar app now, it won't be shown again:",
 	'settings.calendar.copy': 'Copy address',
 	'settings.calendar.copied': 'Address copied',
 	'settings.calendar.open': 'Open in calendar app',
@@ -66,7 +66,7 @@ export const messages = {
 	'settings.calendar.confirmRevoke':
 		'Revoke the calendar subscription “{name}”? Its address stops working for good.',
 	'settings.calendar.help':
-		'Open tasks with a due date appear as all-day events (overdue ones for 30 days, repeating ones with their next cycles). The calendar is read-only and calendar apps refresh it on their own schedule, often only every few hours. Anyone with the address can read these tasks: revoke it if it leaks.',
+		'Open tasks with a due date appear as events: all-day ones, or at their time if they have one (overdue ones for 30 days, repeating ones with their next cycles). The calendar is read-only and calendar apps refresh it on their own schedule, often only every few hours. Anyone with the address can read these tasks: revoke it if it leaks.',
 	'settings.calendar.meta': '{prefix}… · Created {created}',
 	'settings.calendar.metaUsed': '{prefix}… · Created {created} · Last read {used}',
 	'settings.calendar.revoke': 'Revoke',
@@ -98,7 +98,7 @@ export const messages = {
 	'settings.import.help.vikunja':
 		'In Vikunja go to Settings → Export your data, unzip the downloaded file and pick data.json from it. Projects keep their nesting and board columns; attachments are not imported.',
 	'settings.import.help.csv':
-		'A CSV with a header row, one task per row (comma or semicolon separated). Recognized columns: title, description, due, start, priority (1-5 or low/medium/high/urgent), status (open / in progress / done), labels (separated by , ; or |) and column.',
+		'A CSV with a header row, one task per row (separated by commas, semicolons or tabs; a text file saved from Excel works too). Recognized columns: title, description, due, start, priority (1-5 or low/medium/high/urgent), status (open / in progress / done) or completed, labels (separated by , ; or |) and column.',
 	'settings.import.file': 'File',
 	'settings.import.name': 'Project name',
 	'settings.import.namePlaceholder': 'Default: the name in the export or the file name',
@@ -135,9 +135,14 @@ export const messages = {
 		'labels left out, because one import adds at most 100 new ones: {count}',
 	'settings.import.skipped.repeat': 'repeats left out, because they are not counted in whole days: {count}',
 	'settings.import.skipped.endDate': 'end dates left out, because the task has a due date too: {count}',
+	'settings.import.skipped.priority':
+		'priorities that were not recognized (the tasks were kept without them): {count}',
+	'settings.import.skipped.secondColumn':
+		'values left out, because another column was used for the same thing: {count}',
+	'settings.import.skipped.unknownColumn': 'columns that were not recognized: {count}',
 
 	'settings.tokens.title': 'API Tokens',
-	'settings.tokens.created': "Token created — copy it now, it won't be shown again:",
+	'settings.tokens.created': "Token “{name}” created — copy it now, it won't be shown again:",
 	'settings.tokens.createTitle': 'Create New Token',
 	'settings.tokens.name': 'Token Name',
 	'settings.tokens.namePlaceholder': 'e.g. OpenClaw',
@@ -154,9 +159,8 @@ export const messages = {
 	'settings.tokens.scopeHint.add':
 		'Can also create tasks, projects, ideas and labels, but not change or complete anything, comment, archive or delete.',
 	'settings.tokens.scopeHint.write':
-		'Can also change, move and complete things, comment and share, but not archive or delete.',
-	'settings.tokens.scopeHint.archive':
-		'Can also change, comment, share, archive and unarchive, but not delete.',
+		'Can also change, move and complete things, and comment, but not archive or delete.',
+	'settings.tokens.scopeHint.archive': 'Can also change, comment, archive and unarchive, but not delete.',
 	'settings.tokens.scopeHint.delete':
 		'Can do all of the above, and also move things to the trash and restore them. Choose this only if it is really needed.',
 	'settings.tokens.scope.none': 'No access',
@@ -229,6 +233,9 @@ export const messages = {
 		'Delete the token “{name}”? Whatever uses it stops working at once, and its changes can no longer be undone here.',
 	'settings.tokens.undo': 'Undo changes…',
 	'settings.tokens.undoOf': 'Undo changes made with {name}',
+	'settings.tokens.copy': 'Copy token',
+	'settings.tokens.copied': 'Token copied',
+	'settings.tokens.expired': 'Expired',
 	'settings.undo.title': 'Undo changes made with {name}',
 	'settings.undo.unnamed': 'a deleted token',
 	'settings.undo.intro':
@@ -318,10 +325,8 @@ export const messages = {
 	'settings.webhooks.creating': 'Creating…',
 	'settings.webhooks.create': 'Create Webhook',
 	'settings.webhooks.created': 'Webhook created.',
-	'settings.webhooks.confirmDelete': 'Delete this webhook?',
-	'settings.webhooks.eventLine': 'Event: {event} · {state}',
-	'settings.webhooks.active': 'Active',
-	'settings.webhooks.inactive': 'Inactive',
+	'settings.webhooks.confirmDelete': 'Delete the webhook to {url}?',
+	'settings.webhooks.eventLine': 'Event: {event}',
 	'settings.webhooks.empty': 'No webhooks configured yet.',
 
 	'settings.deletion.title': 'Account Deletion',
@@ -346,6 +351,8 @@ export const messages = {
 	'settings.deletion.cancelRequest': 'Cancel Deletion Request',
 	'settings.deletion.processing': 'Processing…',
 	'settings.deletion.request': 'Request Account Deletion',
+	'settings.deletion.passwordHint':
+		'If you only ever signed in through a linked account and have no password, set one first with “Forgot password” on the sign-in page.',
 	'settings.section.security': 'Two-factor authentication',
 	'settings.section.security.desc': 'Protect sign-in with a code from your phone',
 	'settings.security.title': 'Two-factor authentication',
@@ -356,6 +363,13 @@ export const messages = {
 	'settings.security.required':
 		'Two-factor authentication is required for your account by an administrator or one of your teams, so it cannot be switched off.',
 	'settings.webhooks.demo': 'Webhooks are switched off on the demo.',
+	'settings.webhooks.saved': 'Webhook saved.',
+	'settings.webhooks.secretKept': 'Saved. Type a new one to replace it.',
+	'settings.webhooks.secretRemove': 'Remove the saved secret',
+	'settings.webhooks.signed': 'signed',
+	'settings.webhooks.editOne': 'Edit webhook {url}',
+	'settings.webhooks.deleteOne': 'Delete webhook {url}',
+	'settings.webhooks.pause': 'Pause',
 	'settings.security.demo':
 		'Two-factor authentication cannot be set up on the demo: its accounts are shared.',
 	'settings.security.recoveryLeft': 'Unused recovery codes: {count}',
@@ -388,6 +402,15 @@ export const messages = {
 		'Your account must use two-factor authentication (required by an administrator or one of your teams). Set it up to continue.',
 	'settings.security.signOut': 'Sign out',
 	'settings.security.fileHeading': '{app} recovery codes for {username}',
+	'settings.security.codesUnsaved':
+		'You have not confirmed that you saved your recovery codes, and they will not be shown again. Leave this page?',
+	'settings.security.replace': 'Change authenticator app',
+	'settings.security.replaceText':
+		'To move to a new phone or another app, enter your password and a code from the app you use now (or a recovery code). The old app keeps working until you confirm the new one.',
+	'settings.security.oldCode': 'Code from the current app, or a recovery code',
+	'settings.security.replaceConfirm': 'Use the new app',
+	'settings.security.replaced':
+		'The new authenticator app is in use. The old app and the old recovery codes no longer work, and your other sessions were signed out.',
 	'settings.identities.title': 'Linked sign-in accounts',
 	'settings.identities.intro':
 		'Sign in with an account at one of these providers instead of your password. Its email address does not have to match yours.',

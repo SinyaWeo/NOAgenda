@@ -5,7 +5,7 @@ import type { messages as en } from '../en/ideas';
 export const messages: Record<keyof typeof en, Message> = {
 	'ideas.title': 'Nápady',
 	'ideas.subtitle':
-		'Soukromé poznámky a nápady. Vidíte je jen vy, dokud některou nenasdílíte týmu. Hotovou si odškrtněte.',
+		'Soukromé poznámky a nápady. Vidíte je jen vy, dokud některý nenasdílíte týmu. Hotový nápad si zaškrtněte.',
 	'ideas.newPlaceholder': 'Zapište si nápad…',
 	'ideas.project': 'Projekt',
 	'ideas.noProject': 'Bez projektu',
@@ -24,9 +24,9 @@ export const messages: Record<keyof typeof en, Message> = {
 	'ideas.converted.task': 'Nápad byl převeden na úkol',
 	'ideas.converted.project': 'Nápad byl převeden na projekt',
 	'ideas.convertHint.task': 'Stane se úkolem, v projektu nápadu, pokud nějaký má',
-	'ideas.convertHint.project': 'Stane se novým samostatným projektem, ne součástí projektu nápadu',
+	'ideas.convertHint.project': 'Stane se vaším novým samostatným projektem, ne součástí projektu nápadu',
 	'ideas.moveHint': 'Zařadí nápad do projektu, který vyberete',
-	'ideas.moved': 'Nápad přesunut do {project}',
+	'ideas.moved': 'Nápad přesunut do projektu {project}',
 	'ideas.unfiled': 'Nápad vyřazen z projektu',
 	'ideas.removeFromProject': 'Odebrat z projektu',
 	'ideas.removeFromProjectHint': 'Zůstane na stránce Nápady bez projektu',

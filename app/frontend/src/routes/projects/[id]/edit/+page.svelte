@@ -134,7 +134,12 @@
 	}
 
 	async function handleDelete() {
-		if (!(await confirmDialog(t('projects.edit.confirmDelete', { name: loadedTexts.name })))) return;
+		if (
+			!(await confirmDialog(t('projects.edit.confirmDelete', { name: loadedTexts.name }), {
+				confirmLabel: t('common.moveToTrash')
+			}))
+		)
+			return;
 		try {
 			await apiDeleteAuth(`/projects/${page.params.id}`);
 			goto('/projects');

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('#lib/i18n/index.js', () => ({
 	locale: { current: 'en' },
-	fmt: { day: (d: string) => `D(${d})` },
+	fmt: { day: (d: string) => `D(${d})`, number: String },
 	t: (key: string, params?: Record<string, unknown>) => (params ? `${key}:${JSON.stringify(params)}` : key)
 }));
 
@@ -12,6 +12,7 @@ import {
 	formFromTask,
 	parseWeekdays,
 	repeatPayload,
+	repeatProblem,
 	toggleWeekday,
 	weekdayName
 } from './repeat';
@@ -108,6 +109,21 @@ describe('repeat form', () => {
 			repeatWeekdays: '1,2'
 		});
 		expect(repeatPayload({ ...form, end: 'count', count: 0 }).repeatCount).toBe(1);
+	});
+
+	it('says what is missing instead of guessing it', () => {
+		const form = { ...emptyRepeat(), kind: 'weekly' as const, every: 1 };
+		expect(repeatProblem(form)).toBeNull();
+		for (const every of [null, 0, 2.5, 1001])
+			expect(repeatProblem({ ...form, every }), String(every)).toMatch(/^tasks\.repeat\.badEvery/);
+		expect(repeatProblem({ ...form, end: 'until', until: '' })).toBe('tasks.repeat.noUntil');
+		expect(repeatProblem({ ...form, end: 'until', until: '2030-01-01' })).toBeNull();
+		for (const count of [null, 0, 1.5, 100_001])
+			expect(repeatProblem({ ...form, end: 'count', count }), String(count)).toMatch(
+				/^tasks\.repeat\.badCount/
+			);
+		expect(repeatProblem({ ...form, end: 'count', count: 1 })).toBeNull();
+		expect(repeatProblem({ ...form, kind: 'none', every: null, end: 'until', until: '' })).toBeNull();
 	});
 
 	it('weekday helpers', () => {

@@ -235,5 +235,8 @@ export const messages = {
 	'errors.field.repeatCount': 'Number of repeats',
 	'errors.server.textChanged': 'Somebody else changed this text in the meantime.',
 	'errors.server.notYourReminder': 'Only the person who set a reminder can remove it.',
-	'errors.server.blocksInside': 'An item cannot block something inside it.'
+	'errors.server.blocksInside': 'An item cannot block something inside it.',
+	'errors.server.stepUpCode': 'Two-factor authentication is on: enter a code from your authenticator app.',
+	'errors.server.stepUpPassword': 'Two-factor authentication is off: enter your password.',
+	'errors.server.mfaReplaceExpired': 'The change of the authenticator app has expired, please start again.'
 } as const;

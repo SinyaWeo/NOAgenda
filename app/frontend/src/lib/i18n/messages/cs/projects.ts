@@ -38,7 +38,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'projects.create.teamHint': 'Členové týmu projekt uvidí. Sdílení můžete později změnit v části Sdílet.',
 
 	'projects.edit.title': 'Upravit projekt',
-	'projects.edit.managersOnly': 'Název, popis a data tohoto projektu mohou měnit jen jeho správci.',
+	'projects.edit.managersOnly': 'Název, popis a data tohoto projektu mohou měnit jen jeho manažeři.',
 	'projects.edit.saveChanges': 'Uložit změny',
 	'projects.edit.saved': 'Projekt byl uložen',
 	'projects.edit.confirmDelete':
@@ -107,7 +107,6 @@ export const messages: Record<keyof typeof en, Message> = {
 	'projects.share.noTeams': 'Zatím nejsou přidány žádné týmy.',
 
 	'projects.webhooks.title': 'Webhooky',
-	'projects.webhooks.add': 'Přidat webhook',
 	'projects.webhooks.author': 'Nastavil(a) {name}',
 	'projects.webhooks.noAuthor': 'Není zaznamenáno, kdo ho nastavil',
 	'projects.webhooks.stopped': 'Zastaveno: {name} už tento projekt nespravuje, nebo má zablokovaný účet',
@@ -122,13 +121,13 @@ export const messages: Record<keyof typeof en, Message> = {
 	'projects.userPicker.noMatches': 'Nic nenalezeno.',
 	'projects.userPicker.pick': 'Vyberte uživatele ze seznamu.',
 	'projects.userPicker.results': 'Výsledky: {label}',
-	'projects.field.startDate': 'Datum zahájení',
+	'projects.field.startDate': 'Začátek',
 	'projects.field.dueDate': 'Termín',
 	'projects.dates.dueHint':
-		'Úkoly s pozdějším termínem dostanou upozornění a opakované úkoly se u něj zastaví.',
+		'U úkolů s pozdějším termínem se zobrazí varování a opakované úkoly se u něj zastaví.',
 	'projects.dates.start': 'Začíná {date}',
 	'projects.dates.due': 'Termín {date}',
-	'projects.dates.startAfterDue': 'Datum zahájení nemůže být po termínu.',
+	'projects.dates.startAfterDue': 'Začátek nemůže být po termínu.',
 	'projects.relations.title': 'Související projekty',
 	'projects.relations.empty': 'Žádné související projekty.',
 	'projects.relations.remove': 'Odebrat vazbu',

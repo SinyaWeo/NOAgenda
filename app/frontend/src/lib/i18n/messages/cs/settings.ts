@@ -54,7 +54,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.section.calendar.desc': 'Úkoly v Google Kalendáři, Outlooku nebo kalendáři Apple',
 	'settings.calendar.title': 'Odběr kalendáře',
 	'settings.calendar.created':
-		'Odběr byl vytvořen. Přidejte si adresu do kalendáře hned, už se znovu nezobrazí:',
+		'Odběr „{name}“ byl vytvořen. Přidejte si adresu do kalendáře hned, už se znovu nezobrazí:',
 	'settings.calendar.copy': 'Kopírovat adresu',
 	'settings.calendar.copied': 'Adresa zkopírována',
 	'settings.calendar.open': 'Otevřít v kalendáři',
@@ -68,10 +68,10 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.calendar.confirmRevoke':
 		'Zrušit odběr kalendáře „{name}“? Jeho adresa přestane natrvalo fungovat.',
 	'settings.calendar.help':
-		'Otevřené úkoly s termínem se zobrazí jako celodenní události (úkoly po termínu ještě 30 dní, opakované i s dalšími termíny). Kalendář je jen pro čtení a aplikace ho obnovují podle sebe, často jen jednou za několik hodin. Kdo zná adresu, úkoly přečte: pokud unikne, odběr zrušte.',
+		'Otevřené úkoly s termínem se zobrazí jako události: celodenní, nebo v čas termínu, pokud ho mají (úkoly po termínu ještě 30 dní, opakované i s dalšími termíny). Kalendář je jen pro čtení a aplikace ho obnovují podle sebe, často jen jednou za několik hodin. Kdo zná adresu, úkoly přečte: pokud unikne, odběr zrušte.',
 	'settings.calendar.meta': '{prefix}… · Vytvořeno {created}',
 	'settings.calendar.metaUsed': '{prefix}… · Vytvořeno {created} · Naposledy načteno {used}',
-	'settings.calendar.revoke': 'Zrušit',
+	'settings.calendar.revoke': 'Zrušit odběr',
 	'settings.calendar.suspended': 'Zastaveno',
 	'settings.calendar.suspendedHint':
 		'Zastaveno obnovením hesla {date}: adresa nefunguje. Obnovte ji, jen pokud ji poznáváte, jinak ji zrušte.',
@@ -86,7 +86,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.shareLinks.empty': 'Zatím jste nic nesdíleli veřejným odkazem.',
 
 	'settings.section.import': 'Import',
-	'settings.section.import.desc': 'Přeneste si projekty z Trella, Todoistu, Vikunji nebo tabulky',
+	'settings.section.import.desc': 'Přeneste si projekty z Trella, Todoistu, Vikunje nebo tabulky',
 	'settings.import.title': 'Import',
 	'settings.import.source': 'Importovat z',
 	'settings.import.source.trello': 'Trello (JSON nástěnky)',
@@ -100,7 +100,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.import.help.vikunja':
 		'Ve Vikunji zvolte Nastavení → Exportovat data, stažený soubor rozbalte a vyberte z něj data.json. Projekty si zachovají vnoření i sloupce nástěnky; přílohy se neimportují.',
 	'settings.import.help.csv':
-		'CSV se záhlavím, jeden úkol na řádek (oddělené čárkou nebo středníkem). Rozpoznané sloupce: název, popis, termín, začátek, priorita (1–5 nebo nízká/střední/vysoká/urgentní), stav (otevřeno / rozpracováno / hotovo), štítky (oddělené , ; nebo |) a sloupec.',
+		'CSV se záhlavím, jeden úkol na řádek (oddělené čárkou, středníkem nebo tabulátorem; funguje i textový soubor uložený z Excelu). Rozpoznané sloupce: název, popis, termín, začátek, priorita (1–5 nebo nízká/střední/vysoká/naléhavá), stav (otevřeno / rozpracováno / hotovo) nebo dokončeno, štítky (oddělené , ; nebo |) a sloupec.',
 	'settings.import.file': 'Soubor',
 	'settings.import.name': 'Název projektu',
 	'settings.import.namePlaceholder': 'Výchozí: název z exportu nebo název souboru',
@@ -138,14 +138,18 @@ export const messages: Record<keyof typeof en, Message> = {
 		'štítky vynechané, protože jeden import přidá nejvýše 100 nových: {count}',
 	'settings.import.skipped.repeat': 'opakování vynechaná, protože nejsou po celých dnech: {count}',
 	'settings.import.skipped.endDate': 'data konce vynechaná, protože úkol má i termín: {count}',
+	'settings.import.skipped.priority': 'nerozpoznané priority (úkoly se uložily bez nich): {count}',
+	'settings.import.skipped.secondColumn':
+		'vynechané hodnoty, protože pro totéž byl použit jiný sloupec: {count}',
+	'settings.import.skipped.unknownColumn': 'nerozpoznané sloupce: {count}',
 
 	'settings.tokens.title': 'API tokeny',
-	'settings.tokens.created': 'Token byl vytvořen. Zkopírujte si ho hned, už se znovu nezobrazí:',
+	'settings.tokens.created': 'Token „{name}“ byl vytvořen. Zkopírujte si ho hned, už se znovu nezobrazí:',
 	'settings.tokens.createTitle': 'Vytvořit nový token',
 	'settings.tokens.name': 'Název tokenu',
 	'settings.tokens.namePlaceholder': 'např. OpenClaw',
 	'settings.tokens.nameHint':
-		'Pojmenujte ho podle agenta nebo nástroje, který ho bude používat: záznam aktivity ukazuje tento název u změn, které provede v projektech, úkolech a nápadech, i ostatním, kdo položku vidí.',
+		'Pojmenujte ho podle agenta nebo nástroje, který ho bude používat: historie změn ukazuje tento název u změn, které provede v projektech, úkolech a nápadech, i ostatním, kdo položku vidí.',
 	'settings.tokens.expiry': 'Platnost do',
 	'settings.tokens.access': 'Přístup',
 	'settings.tokens.scope.read': 'Čtení',
@@ -157,9 +161,9 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.tokens.scopeHint.add':
 		'Může navíc vytvářet úkoly, projekty, nápady a štítky, ale nemůže nic měnit, dokončovat, komentovat, archivovat ani mazat.',
 	'settings.tokens.scopeHint.write':
-		'Může navíc měnit, přesouvat a dokončovat, komentovat a sdílet, ale nemůže archivovat ani mazat.',
+		'Může navíc měnit, přesouvat, dokončovat a komentovat, ale nemůže archivovat ani mazat.',
 	'settings.tokens.scopeHint.archive':
-		'Může navíc měnit, komentovat, sdílet, archivovat a vracet z archivu, ale nemůže mazat.',
+		'Může navíc měnit, komentovat, archivovat a vracet z archivu, ale nemůže mazat.',
 	'settings.tokens.scopeHint.delete':
 		'Může všechno předchozí a navíc přesouvat do koše a obnovovat z něj. Volte jen tehdy, když je to opravdu potřeba.',
 	'settings.tokens.scope.none': 'Bez přístupu',
@@ -190,9 +194,9 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.tokens.nothing': 'Nikam: žádný z jeho projektů už neexistuje',
 	'settings.tokens.limits':
 		'API tokeny nikdy nemohou provádět správcovské akce ani akce týkající se zabezpečení účtu (změna hesla nebo e‑mailu, správa přihlášení či tokenů, smazání účtu), ať zvolíte jakýkoli přístup. Nemohou ani nic trvale smazat z koše ani mazat přílohy a upravovat či mazat komentáře, protože to by už nešlo vrátit.',
-	'settings.tokens.meta': 'Vytvořeno {created} · Platí do: {expires}',
-	'settings.tokens.metaUsed': 'Vytvořeno {created} · Platí do: {expires} · Naposledy použito {used}',
-	'settings.tokens.never': 'Bez omezení',
+	'settings.tokens.meta': 'Vytvořeno {created} · Platnost: {expires}',
+	'settings.tokens.metaUsed': 'Vytvořeno {created} · Platnost: {expires} · Naposledy použito {used}',
+	'settings.tokens.never': 'bez omezení',
 	'settings.tokens.empty': 'Zatím žádné API tokeny. Vytvořte je výše.',
 	'settings.tokens.changeLimit': 'Změn za hodinu',
 	'settings.tokens.changeLimitDefault': 'Výchozí',
@@ -207,7 +211,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	},
 	'settings.tokens.approvals': 'Zeptat se mě před',
 	'settings.tokens.approvalsHint':
-		'Tyto kroky počkají v Schvalování, dokud je v aplikaci neschválíte; agent je sám schválit nemůže.',
+		'Tyto kroky počkají ve Schvalování, dokud je v aplikaci neschválíte; agent je sám schválit nemůže.',
 	'settings.tokens.approval.delete': 'smazáním úkolu, projektu nebo nápadu',
 	'settings.tokens.approval.move': 'přesunem něčeho do projektu, z něj nebo tam, kde to uvidí víc lidí',
 	'settings.tokens.approval.comment': 'komentářem, který čtou i jiní lidé',
@@ -218,7 +222,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.tokens.approvalShort.comment': 'komentáře pro ostatní',
 	'settings.tokens.approvalShort.bulk': 'hromadné změny',
 	'settings.tokens.approvalShort.share': 'zpřístupnění úkolů dalším lidem',
-	'settings.tokens.asksBefore': 'Ptá se před: {kinds}',
+	'settings.tokens.asksBefore': 'Ptá se na: {kinds}',
 	'settings.tokens.asksNothing': 'Na nic se neptá',
 	'settings.tokens.changeLimitNone': 'Bez limitu změn',
 	'settings.tokens.paused': 'Pozastaveno',
@@ -232,8 +236,11 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.tokens.confirmDelete':
 		'Smazat token „{name}“? Vše, co ho používá, okamžitě přestane fungovat a jeho změny už tu nepůjde vrátit.',
 	'settings.tokens.undo': 'Vrátit změny…',
-	'settings.tokens.undoOf': 'Vrátit změny provedené tokenem {name}',
-	'settings.undo.title': 'Vrátit změny provedené tokenem {name}',
+	'settings.tokens.undoOf': 'Vrátit změny tokenu: {name}',
+	'settings.tokens.copy': 'Kopírovat token',
+	'settings.tokens.copied': 'Token zkopírován',
+	'settings.tokens.expired': 'Vypršel',
+	'settings.undo.title': 'Vrátit změny tokenu: {name}',
 	'settings.undo.unnamed': 'smazaný token',
 	'settings.undo.intro':
 		'Co tento token změnil, od nejnovějšího. Každá změna se vrátí, jako byste ji udělali sami, a jen pokud tutéž věc od té doby nikdo nezměnil. Co si mezitím mohli přečíst jiní, vrácení nevezme zpět.',
@@ -284,8 +291,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.sessions.title': 'Aktivní přihlášení',
 	'settings.sessions.unknownClient': 'Neznámý klient',
 	'settings.sessions.thisDevice': 'Toto zařízení',
-	'settings.sessions.meta': 'Platí do: {expires}',
-	'settings.sessions.metaIp': 'IP: {ip} · Platí do: {expires}',
+	'settings.sessions.meta': 'Platnost: {expires}',
+	'settings.sessions.metaIp': 'IP: {ip} · Platnost: {expires}',
 	'settings.sessions.never': 'Bez omezení',
 	'settings.sessions.revoke': 'Odhlásit',
 	'settings.sessions.confirm': 'Odhlásit „{client}“? Kdo ho používá, bude se muset znovu přihlásit.',
@@ -308,7 +315,7 @@ export const messages: Record<keyof typeof en, Message> = {
 
 	'settings.webhooks.title': 'Webhooky',
 	'settings.webhooks.intro':
-		'Při vybraných událostech odešleme požadavek HTTP POST s tělem JSON, a to pro projekty, ke kterým máte přístup, a vaše osobní úkoly. Pokud nastavíte tajný klíč, každý požadavek bude mít hlavičku X-NOAgenda-Signature (sha256 = HMAC těla). Hlavička X-NOAgenda-Delivery zůstává při opakovaném doručení stejná a occurredAt v těle říká, kdy se událost stala, takže poznáte opakování a události seřadíte. Webhook, který celý den nic nedoručil, se vypne a dostanete oznámení.',
+		'Při vybraných událostech odešleme požadavek HTTP POST s tělem JSON, a to pro projekty, ke kterým máte přístup, a vaše osobní úkoly. Pokud nastavíte tajný klíč, každý požadavek bude mít hlavičku X-NOAgenda-Signature (sha256 = HMAC těla). Hlavička X-NOAgenda-Delivery zůstává při opakovaném doručení stejná a occurredAt v těle říká, kdy se událost stala, takže poznáte opakování a události seřadíte. Webhook, kterému se celý den nepodařilo nic doručit, se vypne a dostanete upozornění.',
 	'settings.webhooks.allEvents': 'Všechny události',
 	'settings.webhooks.test': 'Odeslat test',
 	'settings.webhooks.enable': 'Znovu zapnout',
@@ -328,10 +335,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.webhooks.creating': 'Vytvářím…',
 	'settings.webhooks.create': 'Vytvořit webhook',
 	'settings.webhooks.created': 'Webhook byl vytvořen.',
-	'settings.webhooks.confirmDelete': 'Smazat tento webhook?',
-	'settings.webhooks.eventLine': 'Událost: {event} · {state}',
-	'settings.webhooks.active': 'Aktivní',
-	'settings.webhooks.inactive': 'Neaktivní',
+	'settings.webhooks.confirmDelete': 'Smazat webhook na {url}?',
+	'settings.webhooks.eventLine': 'Událost: {event}',
 	'settings.webhooks.empty': 'Zatím nejsou nastaveny žádné webhooky.',
 
 	'settings.deletion.title': 'Smazání účtu',
@@ -349,8 +354,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.deletion.banner': 'Váš účet bude smazán {date}. Do té doby se můžete přihlásit a smazání zrušit.',
 	'settings.deletion.warning': 'Tímto trvale smažete svůj účet',
 	'settings.deletion.details': {
-		one: 'Po ochranné lhůtě {count} den budou váš účet a projekty, které vlastníte (s úkoly, komentáři a přílohami), vaše štítky, týmy, filtry a nastavení trvale odstraněny. Projekty, které s vámi někdo sdílí, to neovlivní; úkoly, které jste vytvořili v cizích projektech, tam zůstanou bez vašeho jména. Nejprve si stáhněte kopii v části {link}.',
-		few: 'Po ochranné lhůtě {count} dny budou váš účet a projekty, které vlastníte (s úkoly, komentáři a přílohami), vaše štítky, týmy, filtry a nastavení trvale odstraněny. Projekty, které s vámi někdo sdílí, to neovlivní; úkoly, které jste vytvořili v cizích projektech, tam zůstanou bez vašeho jména. Nejprve si stáhněte kopii v části {link}.',
+		one: 'Po ochranné lhůtě {count} dne budou váš účet a projekty, které vlastníte (s úkoly, komentáři a přílohami), vaše štítky, týmy, filtry a nastavení trvale odstraněny. Projekty, které s vámi někdo sdílí, to neovlivní; úkoly, které jste vytvořili v cizích projektech, tam zůstanou bez vašeho jména. Nejprve si stáhněte kopii v části {link}.',
+		few: 'Po ochranné lhůtě {count} dnů budou váš účet a projekty, které vlastníte (s úkoly, komentáři a přílohami), vaše štítky, týmy, filtry a nastavení trvale odstraněny. Projekty, které s vámi někdo sdílí, to neovlivní; úkoly, které jste vytvořili v cizích projektech, tam zůstanou bez vašeho jména. Nejprve si stáhněte kopii v části {link}.',
 		many: 'Po ochranné lhůtě {count} dne budou váš účet a projekty, které vlastníte (s úkoly, komentáři a přílohami), vaše štítky, týmy, filtry a nastavení trvale odstraněny. Projekty, které s vámi někdo sdílí, to neovlivní; úkoly, které jste vytvořili v cizích projektech, tam zůstanou bez vašeho jména. Nejprve si stáhněte kopii v části {link}.',
 		other:
 			'Po ochranné lhůtě {count} dní budou váš účet a projekty, které vlastníte (s úkoly, komentáři a přílohami), vaše štítky, týmy, filtry a nastavení trvale odstraněny. Projekty, které s vámi někdo sdílí, to neovlivní; úkoly, které jste vytvořili v cizích projektech, tam zůstanou bez vašeho jména. Nejprve si stáhněte kopii v části {link}.'
@@ -359,6 +364,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.deletion.cancelRequest': 'Zrušit žádost o smazání',
 	'settings.deletion.processing': 'Zpracovávám…',
 	'settings.deletion.request': 'Požádat o smazání účtu',
+	'settings.deletion.passwordHint':
+		'Pokud jste se vždy přihlašovali jen přes propojený účet a heslo nemáte, nejdřív si ho nastavte přes „Zapomenuté heslo“ na přihlašovací stránce.',
 	'settings.section.security': 'Dvoufázové ověření',
 	'settings.section.security.desc': 'Ochrana přihlášení kódem z telefonu',
 	'settings.security.title': 'Dvoufázové ověření',
@@ -369,6 +376,13 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.security.required':
 		'Dvoufázové ověření pro váš účet vyžaduje správce nebo některý z vašich týmů, proto ho nelze vypnout.',
 	'settings.webhooks.demo': 'V ukázkové verzi jsou webhooky vypnuté.',
+	'settings.webhooks.saved': 'Webhook byl uložen.',
+	'settings.webhooks.secretKept': 'Uloženo. Novou hodnotou ho nahradíte.',
+	'settings.webhooks.secretRemove': 'Odebrat uložený klíč',
+	'settings.webhooks.signed': 'podepsáno',
+	'settings.webhooks.editOne': 'Upravit webhook {url}',
+	'settings.webhooks.deleteOne': 'Smazat webhook {url}',
+	'settings.webhooks.pause': 'Pozastavit',
 	'settings.security.demo': 'V ukázkové verzi nelze dvoufázové ověření nastavit: její účty jsou sdílené.',
 	'settings.security.recoveryLeft': 'Nepoužité záložní kódy: {count}',
 	'settings.security.recoveryLow': 'Docházejí vám záložní kódy. Vytvořte si nové.',
@@ -399,6 +413,15 @@ export const messages: Record<keyof typeof en, Message> = {
 		'Váš účet musí používat dvoufázové ověření (vyžaduje ho správce nebo některý z vašich týmů). Pro pokračování si ho nastavte.',
 	'settings.security.signOut': 'Odhlásit se',
 	'settings.security.fileHeading': 'Záložní kódy {app} pro {username}',
+	'settings.security.codesUnsaved':
+		'Nepotvrdili jste, že máte záložní kódy uložené, a znovu se nezobrazí. Odejít z této stránky?',
+	'settings.security.replace': 'Změnit ověřovací aplikaci',
+	'settings.security.replaceText':
+		'Při přechodu na nový telefon nebo jinou aplikaci zadejte heslo a kód z aplikace, kterou používáte teď (nebo záložní kód). Stará aplikace funguje, dokud nepotvrdíte novou.',
+	'settings.security.oldCode': 'Kód ze současné aplikace nebo záložní kód',
+	'settings.security.replaceConfirm': 'Používat novou aplikaci',
+	'settings.security.replaced':
+		'Používá se nová ověřovací aplikace. Stará aplikace ani staré záložní kódy už neplatí a vaše ostatní relace byly odhlášeny.',
 	'settings.identities.title': 'Propojené přihlašovací účty',
 	'settings.identities.intro':
 		'Místo hesla se můžete přihlásit účtem u některého z těchto poskytovatelů. Jeho e‑mailová adresa nemusí odpovídat té vaší.',

@@ -37,6 +37,7 @@
 	let loaded = $state(false);
 	let failed = $state(false);
 	let busy = $state<number | null>(null);
+	let loadingMore = $state(false);
 
 	const url = (before?: number | null) =>
 		before ? `${listPath}${listPath.includes('?') ? '&' : '?'}before=${before}` : listPath;
@@ -61,13 +62,19 @@
 	});
 
 	async function more() {
-		if (next == null) return;
+		if (next == null || loadingMore) return;
+		loadingMore = true;
+		const from = items;
 		try {
 			const p = await apiGetAuth<NodeRevisionPage>(url(next));
+			if (items !== from) return; // loaded again from the top meanwhile
 			items = [...items, ...p.items];
 			next = p.next;
+			failed = false;
 		} catch (_) {
 			failed = true;
+		} finally {
+			loadingMore = false;
 		}
 	}
 
@@ -132,7 +139,7 @@
 		</p>{/if}
 	{#if next != null}
 		<div class="mt-3">
-			<Button size="xs" color="light" onclick={more}>{t('activity.loadMore')}</Button>
+			<Button size="xs" color="light" disabled={loadingMore} onclick={more}>{t('activity.loadMore')}</Button>
 		</div>
 	{/if}
 {/if}

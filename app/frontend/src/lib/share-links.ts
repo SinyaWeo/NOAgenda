@@ -1,4 +1,5 @@
-import { dayBounds } from '#lib/calendar.js';
+import { t } from '#lib/i18n/index.js';
+import { dayBounds, dayKeyOf } from '#lib/calendar.js';
 import type { SharedNode, SharedView } from '#lib/types-misc.js';
 
 /**
@@ -19,9 +20,21 @@ export function tokenFromHash(hash: string): string {
 	}
 }
 
-/** A picked expiry day ("2026-12-31") as the last instant of that day in `timeZone`; '' = no expiry. */
-export function expiryFromDay(day: string, timeZone: string): string | undefined {
-	if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
+/** The days an expiry field offers. */
+export const expiryRange = (timeZone: string, now = new Date()) => ({
+	min: dayKeyOf(now, timeZone),
+	max: '2200-12-31'
+});
+
+/**
+ * A picked expiry day ("2026-12-31") as the last instant of that day in `timeZone`; '' = no expiry. Anything else (a
+ * past day, a year with too many digits) throws: it must never make a token or link that does not expire.
+ */
+export function expiryFromDay(day: string, timeZone: string, now = new Date()): string | undefined {
+	if (!day) return undefined;
+	const { min, max } = expiryRange(timeZone, now);
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < min || day > max)
+		throw new Error(t('errors.server.shareLinkExpiryPast'));
 	return dayBounds(day, timeZone).end.toISOString();
 }
 

@@ -17,6 +17,13 @@ describe('decodeImport', () => {
     expect(decodeImport(bytes)).toEqual({ content: 'Název;Termín\nÚklid;5.12.2026', encoding: 'windows-1250' });
   });
 
+  it('reads UTF-16 with a byte order mark (Excel, "Unicode text"), either way round', () => {
+    const le = Buffer.from('\uFEFFNázev\tTermín', 'utf16le');
+    expect(decodeImport(le)).toEqual({ content: 'Název\tTermín', encoding: 'utf-16' });
+    expect(decodeImport(Buffer.from(le).swap16())).toEqual({ content: 'Název\tTermín', encoding: 'utf-16' });
+    expect(() => decodeImport(le.subarray(2))).toThrow(BadRequestException);
+  });
+
   it('refuses empty and binary files', () => {
     expect(() => decodeImport(Buffer.from('  \n'))).toThrow(BadRequestException);
     expect(() => decodeImport(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01]))).toThrow(BadRequestException);
@@ -31,6 +38,8 @@ describe('detectSource', () => {
     expect(detectSource('TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT\ntask,x,,1,1')).toBe('todoist');
     expect(detectSource('Název;Termín\nÚklid;5.12.2026')).toBe('csv');
     expect(detectSource('\n  title,due\nx,')).toBe('csv');
+    expect(detectSource('sep=;\nNázev;Termín\nA;')).toBe('csv');
+    expect(detectSource('Název\tTermín\nA\t')).toBe('csv');
   });
 
   it('a spreadsheet that only shares a column with Todoist stays a spreadsheet', () => {

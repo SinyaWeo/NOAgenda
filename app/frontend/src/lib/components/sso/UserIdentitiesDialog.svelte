@@ -37,7 +37,12 @@
 	async function unlink(identity: LinkedIdentity) {
 		if (!user) return;
 		const args = { provider: identity.providerName, username: user.username };
-		if (!(await confirmDialog(t('admin.users.identities.confirmUnlink', args)))) return;
+		if (
+			!(await confirmDialog(t('admin.users.identities.confirmUnlink', args), {
+				confirmLabel: t('settings.identities.unlink')
+			}))
+		)
+			return;
 		busy = true;
 		error = '';
 		try {

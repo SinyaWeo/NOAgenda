@@ -4,12 +4,12 @@
   "project_added": "{actor} vás přidal(a) do projektu „{title}“",
   "team_added": "{actor} vás přidal(a) do týmu „{title}“",
   "project_transferred": "{actor} vás nastavil(a) jako vlastníka projektu „{title}“",
-  "project_transferred_away": "{actor} převedl(a) váš projekt „{title}“ na jiného uživatele; zůstáváte jeho správcem",
+  "project_transferred_away": "{actor} převedl(a) váš projekt „{title}“ na jiného uživatele; zůstáváte jeho manažerem",
   "task_reminder": "Připomínka: „{title}“",
   "token_paused": "Váš API token „{title}“ dosáhl limitu změn a byl pozastaven. Obnovte ho, nebo vraťte jeho změny, v Nastavení > API tokeny.",
-  "webhook_disabled": "Váš webhook na {title} celý den nic nedoručil, a byl proto vypnut. Zkontrolujte ho a znovu zapněte v nastavení webhooků.",
-  "approval_requested": "Váš API token „{title}“ žádá o vaše schválení, než bude pokračovat. Schvalte nebo zamítněte ho v Schvalování.",
+  "webhook_disabled": "Webhooku na {title} se celý den nepodařilo nic doručit, a byl proto vypnut. Zkontrolujte ho a znovu zapněte v nastavení webhooků.",
+  "approval_requested": "Váš API token „{title}“ žádá o vaše schválení, než bude pokračovat. Žádost schvalte, nebo zamítněte ve Schvalování.",
   "channel_test": "Toto je zkušební zpráva z aplikace {app}. Sem vám budou chodit upozornění.",
   "open": "Otevřít v aplikaci {app}",
-  "deletion_stopped": "Váš účet nebyl smazán: jste jediný správce některého týmu, nebo jediný administrátor. Nejdřív tuto roli předejte a potom o smazání požádejte znovu."
+  "deletion_stopped": "Váš účet nebyl smazán: jste jediný manažer některého týmu, nebo jediný správce. Nejdřív tuto roli předejte a potom o smazání požádejte znovu."
 }
