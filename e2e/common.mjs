@@ -72,6 +72,25 @@ export async function start(name = 'main', options = {}) {
   return { ...a, ctx, page };
 }
 
+/** Phone and tablet for `start()`, and a finger on such a page (a mouse test never shows what a touch does). */
+export const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+export const TABLET = { viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true };
+export async function finger(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type, ...points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y]) => ({ x, y })) });
+  return {
+    async drag([x0, y0], [x1, y1], { hold = 0, steps = 12 } = {}) {
+      await send('touchStart', [x0, y0]);
+      await sleep(hold);
+      for (let i = 1; i <= steps; i++) { await send('touchMove', [x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps]); await sleep(16); }
+      await send('touchEnd');
+    },
+    async tap(point, hold = 40) { await send('touchStart', point); await sleep(hold); await send('touchEnd'); },
+  };
+}
+/** The middle of an element on the screen. */
+export const middle = async (locator) => { const b = await locator.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+
 /** Run the tests named on the command line (all without any), four at a time, and end the process. */
 export async function run(tests, name) {
   const only = process.argv.slice(2);

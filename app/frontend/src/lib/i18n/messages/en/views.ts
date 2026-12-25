@@ -89,7 +89,7 @@ export const messages = {
 	'views.gantt.zoom.month': 'Month',
 	'views.gantt.task': 'Task',
 	'views.gantt.help':
-		'Drag a bar to move it, its ends to change the dates, and the dot at its end onto a task that has to wait for it.',
+		'Drag a bar to move it, its ends to change the dates, and the dot at its end onto a task that has to wait for it. With a finger, hold a bar for a moment first.',
 	'views.gantt.bar': '{title}, {dates}',
 	'views.gantt.barEditable':
 		'{title}, {dates}. Arrow keys move it, Shift with arrow keys changes the due date, Enter opens it.',
@@ -148,12 +148,12 @@ export const messages = {
 	'views.mindmap.pageTitle': 'MindMap | {app}',
 	'views.mindmap.title': 'MindMap',
 	'views.mindmap.subtitle':
-		'All projects and ideas · Click the number of tasks to show them · Double-click to open · Drag onto another node to reparent · Drag from the dot under a task to another task to make it wait',
+		'All projects and ideas · Click the number of tasks to show them · Double-click to open · Drag onto another node to reparent · Drag from the dot under a task to another task to make it wait (with a finger, tap the task first)',
 	'views.mindmap.noProjects': 'No projects yet.',
 	'views.mindmap.createProject': 'Create a project to get started',
 	'views.mindmap.nodeFallback': 'Node {id}',
 	'views.mindmap.hint':
-		'Drag a node onto another one to move it under it. Drag from the dot under a task onto another task to make that task wait for it; click a dashed arrow to remove it. Double-click a project, task or idea to open it.',
+		'Drag a node onto another one to move it under it. Drag from the dot under a task onto another task to make that task wait for it (with a finger, tap the task first); click a dashed arrow to remove it. Double-click a project, task or idea to open it.',
 	'views.mindmap.linkReadOnly': 'You cannot edit “{title}”, so no task can be made to wait for it.',
 	'views.mindmap.linkTasksOnly': 'Only tasks can wait for each other.',
 	'views.mindmap.noTasks': 'No tasks in this project to show in the MindMap.',

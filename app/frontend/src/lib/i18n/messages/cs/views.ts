@@ -96,7 +96,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'views.gantt.zoom.month': 'Měsíc',
 	'views.gantt.task': 'Úkol',
 	'views.gantt.help':
-		'Pruh přesunete tažením, jeho konci změníte data a tečku na jeho konci přetáhněte na úkol, který na něj musí počkat.',
+		'Pruh přesunete tažením, jeho konci změníte data a tečku na jeho konci přetáhněte na úkol, který na něj musí počkat. Prstem pruh nejdřív chvíli podržte.',
 	'views.gantt.bar': '{title}, {dates}',
 	'views.gantt.barEditable':
 		'{title}, {dates}. Šipky jej posunou, Shift se šipkami mění termín, Enter jej otevře.',
@@ -164,12 +164,12 @@ export const messages: Record<keyof typeof en, Message> = {
 	'views.mindmap.pageTitle': 'Myšlenková mapa | {app}',
 	'views.mindmap.title': 'Myšlenková mapa',
 	'views.mindmap.subtitle':
-		'Všechny projekty a nápady · Kliknutím na počet úkolů je zobrazíte · Dvojklikem otevřete · Přetažením na jiný uzel změníte nadřazenou položku · Tažením z tečky pod úkolem na jiný úkol nastavíte, že druhý úkol čeká na první',
+		'Všechny projekty a nápady · Kliknutím na počet úkolů je zobrazíte · Dvojklikem otevřete · Přetažením na jiný uzel změníte nadřazenou položku · Tažením z tečky pod úkolem na jiný úkol nastavíte, že druhý úkol čeká na první (prstem na úkol nejdřív klepněte)',
 	'views.mindmap.noProjects': 'Zatím žádné projekty.',
 	'views.mindmap.createProject': 'Začněte vytvořením projektu',
 	'views.mindmap.nodeFallback': 'Uzel {id}',
 	'views.mindmap.hint':
-		'Uzel přesunete pod jiný tak, že jej na něj přetáhnete. Tažením z tečky pod úkolem na jiný úkol nastavíte, že druhý úkol čeká na první; přerušovanou šipku odeberete kliknutím. Projekt, úkol nebo nápad otevřete dvojklikem.',
+		'Uzel přesunete pod jiný tak, že jej na něj přetáhnete. Tažením z tečky pod úkolem na jiný úkol nastavíte, že druhý úkol čeká na první (prstem na úkol nejdřív klepněte); přerušovanou šipku odeberete kliknutím. Projekt, úkol nebo nápad otevřete dvojklikem.',
 	'views.mindmap.linkReadOnly': 'Úkol „{title}“ nemůžete upravovat, takže na něj nemůže žádný úkol čekat.',
 	'views.mindmap.linkTasksOnly': 'Čekat na sebe mohou jen úkoly.',
 	'views.mindmap.noTasks': 'V tomto projektu nejsou žádné úkoly k zobrazení v myšlenkové mapě.',

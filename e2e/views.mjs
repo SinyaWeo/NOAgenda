@@ -1,9 +1,9 @@
 /**
  * Everyday views: no task missing from a list or board, search, the numbers on the dashboard, column limits, subtasks
- * in a project's chart and calendar, and what somebody who can only read is offered. Run by e2e/run.sh after
+ * in a project's chart and calendar, and what somebody who can only read is offered, and a finger on the chart and the mind map. Run by e2e/run.sh after
  * state.mjs, against the same throwaway stack (`node views.mjs <name>...` runs some).
  */
-import { BASE, ok, until, api, account, start, run } from './common.mjs';
+import { BASE, PHONE, TABLET, ok, until, sleep, api, account, start, finger, middle, run } from './common.mjs';
 
 const make = async (token, path, body) => {
   const res = await api('POST', path, body, token);
@@ -212,6 +212,88 @@ const tests = {
     await field.fill('Waiting for parts'); await field.press('Enter'); await answered;
     ok('the title of a column stays when saving it fails', (await until(() => field.inputValue(), Boolean, 5000)) === 'Waiting for parts');
   },
+};
+
+for (const [device, screen] of Object.entries({ phone: PHONE, tablet: TABLET })) {
+  tests[`fingerChart_${device}`] = async () => {
+    const { page, token } = await start('main', screen);
+    const project = await make(token, '/projects', { name: `Swiped ${device}` });
+    const dated = (title, from, to) => make(token, '/tasks', { title, projectId: project.id, startDate: day(from), dueDate: day(to) });
+    const ash = await dated('Ash', 0, 4), elm = await dated('Elm', 2, 6);
+    for (let i = 0; i < 24; i++) await dated(`Row ${i}`, 3, 6);
+    const dates = async () => { const t = (await api('GET', `/tasks/${ash.id}`, undefined, token)).body; return `${t.startDate.slice(0, 10)} ${t.dueDate.slice(0, 10)}`; };
+    const bar = (title) => page.locator(`button[data-status][title^="${title} ·"]`);
+    const scrolled = () => page.evaluate(() => [...document.querySelectorAll('*')].reduce((n, e) => n + e.scrollTop, 0));
+    const touch = await finger(page);
+    const saves = []; page.on('request', (r) => r.url().endsWith('/tasks/schedule') && saves.push(r.url()));
+    const was = await dates();
+    await page.goto(`${BASE}/projects/${project.id}?view=gantt`);
+    for (const zoom of ['Week', 'Month', 'Day']) {
+      await page.getByRole('button', { name: zoom, exact: true }).click();
+      await bar('Ash').evaluate((e) => e.scrollIntoView({ block: 'center' })); await sleep(500);
+      const [x, y] = await middle(bar('Ash')), top = await scrolled();
+      await touch.drag([x, y], [x + 12, y - 200]); await sleep(600);
+      ok(`${device}: a swipe over a bar scrolls and moves no task (${zoom})`, saves.length === 0 && (await dates()) === was && (await scrolled()) > top, `${was} -> ${await dates()}, scrolled ${top} -> ${await scrolled()}`);
+    }
+    const inSight = async () => { await bar('Ash').evaluate((e) => e.scrollIntoView({ block: 'center' })); await sleep(500); return middle(bar('Ash')); };
+    let [x, y] = await inSight(), top = await scrolled();
+    await touch.drag([x, y], [x + 64, y + 30], { hold: 600 });
+    ok(`${device}: a bar held for a moment moves, and the page stays`, (await until(dates, (d) => d !== was)) === `${day(2)} ${day(6)}` && (await scrolled()) === top, `${await dates()}, scrolled ${top} -> ${await scrolled()}`);
+    const toast = page.locator('div', { has: page.getByRole('button', { name: 'Undo' }) }).last();
+    await toast.getByRole('button', { name: 'Dismiss' }).click(); await toast.waitFor({ state: 'detached' }); // it may lie over a bar
+    [x, y] = await inSight();
+    await touch.tap([x, y], 700); await sleep(500);
+    ok(`${device}: holding a bar and letting go changes nothing`, saves.length === 1 && page.url().includes('view=gantt'), `${saves.length} saves, ${page.url()}`);
+    await inSight(); await touch.tap(await middle(bar('Elm')));
+    ok(`${device}: the first tap after that opens the task`, await page.waitForURL(`**/tasks/${elm.id}`, { timeout: 5000 }).then(() => true, () => false), page.url());
+  };
+
+  tests[`fingerMap_${device}`] = async () => {
+    const { page, token } = await start('main', screen);
+    const project = await make(token, '/projects', { name: `Touched ${device}` });
+    const tasks = [];
+    for (const title of ['Birch', 'Fir', 'Larch', 'Oak', 'Pine', 'Beech', 'Maple', 'Lime']) tasks.push(await make(token, '/tasks', { title, projectId: project.id }));
+    const [, fir, larch, oak, pine] = tasks; // away from the edges, where dragging also moves the map
+    const node = (task) => page.locator(`.svelte-flow__node[data-id="${task.id}"]`);
+    const parent = async (task) => (await api('GET', `/tasks/${task.id}`, undefined, token)).body.parentId;
+    const links = async (...of) => JSON.stringify(await Promise.all(of.map(async (task) => (await api('GET', `/tasks/${task.id}/relations`, undefined, token)).body)));
+    const none = JSON.stringify([[], []]);
+    const touch = await finger(page);
+    const open = async (path) => { await page.goto(`${BASE}${path}`); await node(project).waitFor(); await page.locator('.svelte-flow').first().scrollIntoViewIfNeeded(); await sleep(900); };
+    await open(`/projects/${project.id}?view=mindmap`);
+    const [x, y] = await middle(node(oak));
+    await touch.drag([x, y], [x, y + 60]); await sleep(400); // moving it once must not count as choosing it
+    await touch.drag(await middle(node(oak)), await middle(node(pine)), { steps: 20 });
+    ok(`${device}: a finger moves a task on the mind map`, (await until(() => parent(oak), (p) => p === pine.id)) === pine.id, `parent ${await parent(oak)}, links ${await links(oak, pine)}`);
+    ok(`${device}: ...and links nothing`, (await links(oak, pine)) === none, await links(oak, pine));
+    await open(`/projects/${project.id}?view=mindmap`);
+    await touch.tap(await middle(node(fir)));
+    ok(`${device}: a tap chooses a task`, await page.locator(`.svelte-flow__node.selected[data-id="${fir.id}"]`).waitFor({ timeout: 5000 }).then(() => true, () => false));
+    await sleep(400); // two quick taps would open it
+    await touch.drag(await middle(node(fir).locator('.svelte-flow__handle-bottom')), await middle(node(larch)), { steps: 20 });
+    const linked = await until(() => links(fir, larch), (l) => l !== none);
+    ok(`${device}: ...and its dot then makes another one wait`, linked !== none && (await parent(fir)) === project.id, linked);
+    ok(`${device}: ...in the right direction`, (await api('GET', `/tasks/${fir.id}/relations`, undefined, token)).body[0]?.kind === 'blocks', linked);
+  };
+}
+
+tests.mapOfEverythingByTouch = async () => {
+  const { page, token } = await start('guest', TABLET);
+  const project = await make(token, '/projects', { name: `Hedge ${Date.now()}` });
+  const [yew, box, holly] = [await make(token, '/tasks', { title: 'Yew', projectId: project.id }), await make(token, '/tasks', { title: 'Box', projectId: project.id }), await make(token, '/tasks', { title: 'Holly', projectId: project.id })];
+  const node = (task) => page.locator(`.svelte-flow__node[data-id="${task.id}"]`);
+  const read = async (path) => (await api('GET', path, undefined, token)).body;
+  await page.goto(`${BASE}/mindmap`);
+  await page.getByRole('button', { name: `Show the tasks of ${project.name}` }).click();
+  await node(yew).waitFor(); await sleep(900);
+  await (await finger(page)).drag(await middle(node(yew)), await middle(node(box)), { steps: 20 });
+  ok('on the map of everything a finger moves a task too', (await until(async () => (await read(`/tasks/${yew.id}`)).parentId, (p) => p === box.id)) === box.id && (await read(`/tasks/${yew.id}/relations`)).length === 0);
+  // A mouse on the same tablet needs no click first.
+  await page.getByRole('button', { name: 'Undo' }).waitFor(); await sleep(900); // drawn anew
+  const [x, y] = await middle(node(holly).locator('.svelte-flow__handle-bottom')), [toX, toY] = await middle(node(box));
+  await page.mouse.move(x, y - 12); await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(toX, toY, { steps: 12 }); await page.mouse.up();
+  const links = await until(() => read(`/tasks/${holly.id}/relations`), (l) => l.length > 0);
+  ok('...and a mouse links from the dot at once', links.length === 1 && links[0].kind === 'blocks', JSON.stringify(links));
 };
 
 await run(tests, 'views');

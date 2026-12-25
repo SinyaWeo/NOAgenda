@@ -2,6 +2,8 @@
 	import ShowMore from '#lib/components/ShowMore.svelte';
 	import { LIST_START } from '#lib/partial-list.js';
 	import type { Task } from '#lib/types.js';
+	import { onDestroy } from 'svelte';
+	import { on } from 'svelte/events';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { CalendarMonthOutline, CloseOutline } from 'flowbite-svelte-icons';
 	import { goto } from '$app/navigation';
@@ -142,6 +144,8 @@
 		origin: Span;
 		days: number;
 		moved: boolean;
+		/** Held by a finger, which is why it can be moved. */
+		held: boolean;
 	};
 	type LinkDrag = { kind: 'link'; fromId: number; x: number; y: number; overId: number | null };
 	let drag = $state<BarDrag | LinkDrag | null>(null);
@@ -150,6 +154,10 @@
 	let previewBlocked: number[] = [];
 	/** The click that ends a drag must not open the task. */
 	let suppressClick = false;
+	/** How long a finger holds a bar before it can move it, and how far it may shake meanwhile: a swipe scrolls. */
+	const HOLD_MS = 400;
+	const HOLD_SLOP = 8;
+	let hold: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | null = null;
 	let selected = $state<string | null>(null);
 	let chart: HTMLDivElement | undefined = $state();
 
@@ -310,19 +318,56 @@
 
 	// ---- dragging bars
 	function onBarDown(e: PointerEvent, id: number) {
-		if (e.button !== 0 || drag) return;
+		if (e.button !== 0 || !e.isPrimary || drag) return;
+		// No click follows a finger's drag: what is left of it must not swallow this one.
+		suppressClick = false;
 		const el = e.currentTarget as HTMLElement;
 		const rect = el.getBoundingClientRect();
 		const offset = e.clientX - rect.left;
 		const grips = rect.width >= 3 * GRIP;
 		const mode: DragMode =
 			grips && offset <= GRIP ? 'start' : grips && offset >= rect.width - GRIP ? 'end' : 'move';
-		el.setPointerCapture(e.pointerId);
-		selected = null;
-		drag = { kind: 'bar', id, mode, x0: e.clientX, origin: baseSpans.get(id) as Span, days: 0, moved: false };
+		const { pointerId, clientX: x, clientY: y } = e;
+		const begin = (held: boolean) => {
+			const origin = baseSpans.get(id);
+			if (!origin || !el.isConnected) return;
+			el.setPointerCapture(pointerId);
+			selected = null;
+			drag = { kind: 'bar', id, mode, x0: x, origin, days: 0, moved: false, held };
+		};
+		dropHold();
+		if (e.pointerType !== 'touch') return begin(false);
+		const timer = setTimeout(() => {
+			hold = null;
+			begin(true);
+		}, HOLD_MS);
+		hold = { timer, x, y };
+	}
+
+	function dropHold() {
+		if (hold) clearTimeout(hold.timer);
+		hold = null;
+	}
+	onDestroy(dropHold);
+
+	/**
+	 * Bars leave scrolling to the browser until one is being dragged. (Svelte's own `ontouchmove` is passive and could
+	 * not stop it.)
+	 */
+	function noScrollInDrag(el: HTMLElement) {
+		return on(
+			el,
+			'touchmove',
+			(e) => {
+				if (drag && e.cancelable) e.preventDefault();
+			},
+			{ passive: false }
+		);
 	}
 
 	function onBarMove(e: PointerEvent) {
+		if (!e.isPrimary) return;
+		if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > HOLD_SLOP) dropHold();
 		if (drag?.kind !== 'bar') return;
 		const dx = e.clientX - drag.x0;
 		if (!drag.moved && Math.abs(dx) < 4) return;
@@ -335,11 +380,13 @@
 		previewBlocked = r.blocked;
 	}
 
-	function onBarUp() {
+	function onBarUp(e: PointerEvent) {
+		if (!e.isPrimary) return;
+		dropHold();
 		if (drag?.kind !== 'bar') return;
-		const { id, moved, days } = drag;
+		const { id, moved, days, held } = drag;
 		drag = null;
-		if (!moved) return; // a plain click: the button's onclick opens the task
+		if (!moved && !held) return; // a plain click: the button's onclick opens the task
 		suppressClick = true;
 		if (days === 0 || !preview) {
 			preview = null;
@@ -348,16 +395,17 @@
 		void commit(preview, id, previewBlocked);
 	}
 
-	function onBarCancel() {
+	function onBarCancel(e: PointerEvent) {
+		if (!e.isPrimary) return;
+		dropHold();
 		drag = null;
 		preview = null;
 	}
 
-	function onBarClick(id: number) {
-		if (suppressClick) {
-			suppressClick = false;
-			return;
-		}
+	function onBarClick(e: MouseEvent, id: number) {
+		const ofDrag = suppressClick && e.detail > 0; // a key press has no count
+		suppressClick = false;
+		if (ofDrag) return;
 		void goto(`/tasks/${id}`);
 	}
 
@@ -626,7 +674,9 @@
 					{const overdue = $derived(isOverdue(r.task))}
 					{const canEdit = $derived(editable.has(r.task.id))}
 					{const status = $derived(overdue ? 'overdue' : (r.task.status ?? 'open'))}
-					{const dragging = $derived(drag?.kind === 'bar' && drag.id === r.task.id && drag.moved)}
+					{const dragging = $derived(
+						drag?.kind === 'bar' && drag.id === r.task.id && (drag.moved || drag.held)
+					)}
 					{#if canEdit}
 						<button
 							type="button"
@@ -634,15 +684,20 @@
 								? 'cursor-grabbing opacity-100 shadow-md z-10'
 								: ''} {preview?.has(r.task.id) && !dragging ? 'opacity-70' : ''}"
 							style="left:{b.left}px; top:{b.top +
-								BAR_TOP}px; width:{b.width}px; height:{BAR_H}px; touch-action: none"
+								BAR_TOP}px; width:{b.width}px; height:{BAR_H}px; touch-action: manipulation"
 							data-status={status}
 							title="{r.task.title} · {spanLabel(s)}"
 							aria-label={t('views.gantt.barEditable', { title: r.task.title ?? '', dates: spanLabel(s) })}
+							{@attach noScrollInDrag}
 							onpointerdown={(e) => onBarDown(e, r.task.id)}
 							onpointermove={onBarMove}
 							onpointerup={onBarUp}
 							onpointercancel={onBarCancel}
-							onclick={() => onBarClick(r.task.id)}
+							oncontextmenu={(e) => {
+								// Some systems open a menu under a finger that holds still.
+								if (hold || (drag?.kind === 'bar' && drag.held)) e.preventDefault();
+							}}
+							onclick={(e) => onBarClick(e, r.task.id)}
 							onkeydown={(e) => onBarKey(e, r.task.id)}
 						>
 							{#if r.task.percentDone}

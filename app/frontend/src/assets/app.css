@@ -737,7 +737,8 @@ html.dark .svelte-flow .svelte-flow__controls-button svg {
 /*
  * Mind map connection dots. Nodes clip their content (long titles end in an ellipsis), so the dots sit just
  * inside the node instead of on its edge, and they are big enough to grab; the bottom dot starts a
- * dependency. Nodes that cannot be linked (projects) show none.
+ * dependency. The top dot only marks where a link ends (being near is enough): it is invisible, so nothing may start
+ * from it. Nodes that cannot be linked (projects) show none.
  */
 .svelte-flow .svelte-flow__node .svelte-flow__handle {
 	width: 12px;
@@ -754,6 +755,14 @@ html.dark .svelte-flow .svelte-flow__controls-button svg {
 	top: 1px;
 	transform: translate(-50%, 0);
 	opacity: 0;
+	pointer-events: none;
+}
+/* A finger that means the task would hit the dot: it waits until the task was tapped (`lib/map-touch.ts`). */
+@media (any-pointer: coarse) {
+	.svelte-flow .svelte-flow__node:not(.selected):not([data-mouse]) .svelte-flow__handle-bottom {
+		opacity: 0.35;
+		pointer-events: none;
+	}
 }
 .svelte-flow .svelte-flow__node:not(.connectable) .svelte-flow__handle {
 	visibility: hidden;

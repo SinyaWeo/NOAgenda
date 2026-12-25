@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { flowLabels } from '#lib/flow-labels.js';
+	import { mapPointer } from '#lib/map-touch.js';
 	import PageTitle from '#lib/components/PageTitle.svelte';
 	import { onMount } from 'svelte';
 	import { goto, snapshot } from '$app/navigation';
 	import {
+		ConnectionMode,
 		SvelteFlow,
 		Controls,
 		Background,
@@ -346,7 +348,7 @@
 			</a>
 		</div>
 	{:else}
-		<div class="flex-1" style="height:calc(100dvh - 80px)">
+		<div {@attach mapPointer} class="flex-1" style="height:calc(100dvh - 80px)">
 			<SvelteFlow
 				bind:nodes
 				bind:edges
@@ -358,6 +360,10 @@
 				ondblclickcapture={openNode}
 				onnodedragstop={handleNodeDragStop}
 				connectionRadius={60}
+				connectionMode={ConnectionMode.Loose}
+				clickConnect={false}
+				selectNodesOnDrag={false}
+				nodeDragThreshold={0}
 				isValidConnection={deps.isValidConnection}
 				onbeforeconnect={deps.onbeforeconnect}
 				onbeforedelete={deps.onbeforedelete}

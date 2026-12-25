@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { flowLabels } from '#lib/flow-labels.js';
+	import { mapPointer } from '#lib/map-touch.js';
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { apiGetAuth } from '#lib/api.js';
@@ -24,6 +25,7 @@
 	import type { Node as AppNode } from '#lib/types.js';
 	import type { Idea } from '#lib/types-misc.js';
 	import {
+		ConnectionMode,
 		SvelteFlow,
 		Controls,
 		Background,
@@ -220,7 +222,10 @@
 </script>
 
 {#if loaded && mmNodes.length > 0}
-	<div style="height: 600px; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden;">
+	<div
+		{@attach mapPointer}
+		style="height: 600px; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden;"
+	>
 		<SvelteFlow
 			bind:nodes={mmNodes}
 			bind:edges={mmEdges}
@@ -232,6 +237,10 @@
 			ondblclickcapture={openNode}
 			onnodedragstop={onMmNodeDragStop}
 			connectionRadius={60}
+			connectionMode={ConnectionMode.Loose}
+			clickConnect={false}
+			selectNodesOnDrag={false}
+			nodeDragThreshold={0}
 			isValidConnection={deps.isValidConnection}
 			onbeforeconnect={deps.onbeforeconnect}
 			onbeforedelete={deps.onbeforedelete}
