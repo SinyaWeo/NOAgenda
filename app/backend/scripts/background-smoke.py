@@ -110,6 +110,26 @@ def backlog():
     ok('POST', '/tasks/schedule', {'changes': [{'id': i, 'startDate': None, 'dueDate': '2027-02-01'} for i in ids]}, A)
     check('a change of 500 tasks reaches two webhooks completely', [len({g['data']['id'] for g in r.wait(501, 40)} - {p}) for r in rs], [500, 500])
 
+def silent():
+    """Many people whose webhook never answers, with long texts waiting for it."""
+    dead = Receiver(lambda n: (200, 8)); fine = Receiver(); g, G = user('ear'); hook(G, fine.url); task(G, 'first'); fine.wait(1); crowd = [user('mute') for _ in range(12)]
+    for u, T in crowd: sql(f"INSERT INTO webhook (url, event, active, userId) VALUES ('{dead.url}', '*', 1, {u})")
+    def busy(ut):
+        u, T = ut; text = "CONCAT(seq, REPEAT('ř', 19000))"
+        sql(f"INSERT INTO nodes (type, title, status, createdBy, description) SELECT 'task', 'long', 'open', {u}, {text} FROM seq_1_to_200"); ids = [int(x) for x in sql(f'SELECT id FROM nodes WHERE createdBy = {u}').split()]
+        for n in range(3): ok('POST', '/tasks/bulk', {'ids': ids, 'data': {'priority': n + 1}}, T)
+    with ThreadPoolExecutor(3) as ex: list(ex.map(busy, crowd))
+    took = []
+    for i in range(3): t0 = time.time(); task(G, f'n{i}'); fine.wait(i + 2); took.append(round(time.time() - t0, 1))
+    check(f'12 people whose webhook never answers do not hold up another one ({took} s)', len(fine.got) == 4 and max(took) < 3)
+    n, N = user('new'); young = Receiver(); hook(N, young.url); t0 = time.time(); [task(N, f'n{i}') for i in range(20)]; young.wait(20, 40)
+    check(f'a new webhook gets its turn among them and loses nothing ({time.time() - t0:.0f} s)', len(young.got), 20)
+    if PID:
+        mb = int(next(l for l in open(f'/proc/{PID}/status') if l.startswith('VmRSS')).split()[1]) // 1024
+        check(f'7,200 changes of long tasks waiting for them do not fill the memory ({mb} MB)', mb < 650)
+    dropped = sql('SELECT COUNT(*) FROM webhook WHERE droppedAt IS NOT NULL AND userId IN (%s)' % ','.join(str(u) for u, _ in crowd))
+    check('...and their webhooks say that events were dropped', int(dropped) > 0); sql('DELETE FROM webhook WHERE userId IN (%s)' % ','.join(str(u) for u, _ in crowd))
+
 def outage():
     a, A = user('out'); r = Receiver(lambda n: (404, 0)); w = hook(A, r.url)
     for i in range(25): task(A, f't{i}')
@@ -148,7 +168,7 @@ def reminders():
 def stopping():
     """The last one: stops the API, then looks into the database."""
     _, A = user('sdn'); b, _ = user('asg'); p = shared(A, b, 'write'); r = Receiver(lambda n: (200, .02)); ok('POST', '/webhooks', {'url': r.url, 'event': 'comment.created'}, A)
-    t = task(A, 'T', parentId=p); ok('POST', f'/tasks/{t}/assignees', {'userId': b}, A); seen = Counter(); go = [True]
+    t = task(A, 'T', parentId=p); ok('POST', f'/tasks/{t}/assignees', {'userId': b}, A); ok('POST', '/comments', {'taskId': t, 'content': 'first'}, A); r.wait(1, 30); seen = Counter({201: 1}); go = [True]
     def spam():
         while go[0]:
             try: s = http('POST', '/comments', {'taskId': t, 'content': 'c'}, A)[0]
@@ -165,13 +185,14 @@ def stopping():
     rows = [int(sql(q)) for q in (f'SELECT COUNT(*) FROM comments WHERE nodeId = {t}', f"SELECT COUNT(*) FROM activities WHERE nodeId = {t} AND action = 'comment.created'", f"SELECT COUNT(*) FROM notifications WHERE userId = {b} AND type = 'task_comment'")]
     check('every comment is saved, in the activity, notified and delivered', rows + [len(r.got)], [seen[201]] * 4)
 
-TESTS = [reminders, locked, deleted_project, repeats, backlog, outage]
+TESTS = [reminders, locked, deleted_project, repeats, backlog, outage]  # `silent` alone, it keeps the server busy
 def run(f):
     if sys.argv[1:] and f.__name__ not in sys.argv[1:]: return
     try: f()
     except Exception: check(f'{f.__name__} ran to its end\n{traceback.format_exc()}', False)
 
 with ThreadPoolExecutor(3) as ex: list(ex.map(run, TESTS))
+run(silent)
 if PID: run(stopping)
 else: print('SKIP stopping the server (set API_PID to run it)')
 failed = results.count(False)

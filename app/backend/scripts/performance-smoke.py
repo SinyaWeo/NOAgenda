@@ -180,6 +180,16 @@ def work():
         time.sleep(1)  # the activity log is written after the answer
     least('queries for a bulk change of 100 tasks', cost(bulk)[0], 100 * 12 + 60)  # a few of them only when somebody has webhooks for everything
 
+    # Webhooks of people who cannot see the task cost nothing, however many there are.
+    new = lambda: (ok('POST', '/tasks', {'title': 'new', 'projectId': p}, T), time.sleep(.7))
+    without = cost(new)
+    sql(f"""INSERT INTO users (username, email, password) SELECT CONCAT('hooked{o}_', seq), CONCAT('hooked{o}_', seq, '@example.com'), 'x' FROM seq_1_to_1000;
+      INSERT INTO webhook (url, event, active, userId) SELECT 'https://hooks.example.com/x', '*', 1, id FROM users WHERE username LIKE 'hooked{o}\\_%'""")
+    many = cost(new)
+    least('more queries for a new task because of 1,000 webhooks of strangers', many[0] - without[0], 12)
+    least('more rows read for it', many[1] - without[1], 300)
+    sql(f"DELETE FROM users WHERE username LIKE 'hooked{o}\\_%'")
+
     gone, G = user('gone'); gp = ok('POST', '/projects', {'name': 'Goes'}, G)['id']
     sql(f"INSERT INTO nodes (type, title, status, parentId, createdBy) SELECT 'task', 'goes', 'open', {gp}, {gone} FROM seq_1_to_600; UPDATE users SET isDeletionRequested = 1, deletionScheduledAt = NOW() - INTERVAL 1 DAY WHERE id = {gone}")
     a = counters()

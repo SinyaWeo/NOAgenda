@@ -633,6 +633,8 @@ advice, so have them reviewed before you accept real users.
   A repeated attempt has the same `X-NOAgenda-Delivery` id and the same `occurredAt`. A webhook is switched off only after it has
   failed for a whole day, and its owner gets a notification. Waiting deliveries are kept in memory: a normal stop (`docker stop`,
   `deploy.sh`) gives them and the running requests about 8 seconds to finish, a crash loses them.
+  At most 32 MB of them wait in all and 8 MB per person; what does not fit is dropped, those of addresses that
+  fail or do not answer first, and the webhook shows it.
   `WEBHOOK_ALLOW_PRIVATE=true` lifts the restriction on purpose.
 - **Assigning and sharing**: adding a task assignee or project member requires an existing, unlocked account (404 otherwise);
   a task assignee must also already have access to the task, so nobody can be notified about things they cannot see.

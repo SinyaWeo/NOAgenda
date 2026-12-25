@@ -5,7 +5,7 @@ import { BLOCKED_ADDRESS } from '../../../common/url-guard';
 import { WebhookDispatcher, type Delivery } from '../webhook-dispatcher.service';
 import type { NodeAccessService } from '../../node/node-access.service';
 import { Access } from '../../node/node-access.service';
-import type { Repository } from 'typeorm';
+import { FindOperator, type Repository } from 'typeorm';
 import type { Webhook } from '../webhook.entity';
 import type { Node } from '../../node/node.entity';
 import type { UserService } from '../../user/user.service';
@@ -22,6 +22,7 @@ const hook = (over: Record<string, unknown> = {}) => ({
   projectId: null,
   userId: null,
   failureCount: 0,
+  lastStatus: 200,
   ...over,
 });
 
@@ -31,8 +32,17 @@ const sending = (event: string, data: unknown = {}): Delivery => ({
   id: 'd-1',
   event,
   occurredAt: new Date('2026-01-01T10:00:00Z'),
-  data,
+  data: Buffer.from(JSON.stringify(data)),
 });
+
+/** The rows a `findBy` would find. */
+const matching = (rows: Record<string, unknown>[], where: Record<string, unknown>) =>
+  rows.filter((row) =>
+    Object.entries(where).every(([field, want]) => {
+      if (!(want instanceof FindOperator)) return row[field] === want;
+      return want.type === 'isNull' ? row[field] == null : (want.value as unknown[]).includes(row[field]);
+    }),
+  );
 
 function build(
   hooks: { id: number }[],
@@ -41,7 +51,8 @@ function build(
   const qb: Mocks = { execute: jest.fn(async () => ({ affected: 0 })) };
   for (const k of ['update', 'set', 'where', 'andWhere']) qb[k] = jest.fn(() => qb);
   const repo: Mocks = {
-    find: jest.fn(async () => hooks),
+    existsBy: jest.fn(async () => hooks.length > 0),
+    findBy: jest.fn(async (where: Record<string, unknown>) => matching(hooks as Record<string, unknown>[], where)),
     update: jest.fn(async () => ({})),
     findOneBy: jest.fn(async ({ id }: { id: number }) => hooks.find((h) => h.id === id) ?? null),
     createQueryBuilder: jest.fn(() => qb),
@@ -51,7 +62,17 @@ function build(
       async ({ where }: { where: { id: number } }) => (opts.nodes ?? []).find((n) => n.id === where.id) ?? null,
     ),
   };
-  const access: Mocks = { level: jest.fn(async (u: number) => opts.levels?.[u] ?? Access.NONE) };
+  const access: Mocks = {
+    level: jest.fn(async (u: number) => opts.levels?.[u] ?? Access.NONE),
+    projectReaders: jest.fn(
+      async () =>
+        new Set(
+          Object.entries(opts.levels ?? {})
+            .filter(([, level]) => level >= Access.READ)
+            .map(([u]) => Number(u)),
+        ),
+    ),
+  };
   const bus: Mocks = { on: jest.fn() };
   const users: Mocks = {
     reachable: jest.fn(async (ids: number[]) => new Set(ids.filter((id) => !opts.locked?.includes(id)))),
@@ -146,15 +167,31 @@ describe('WebhookDispatcher.recipientsOf', () => {
     for (const [arg] of nodes.findOne.mock.calls) expect(arg).toMatchObject({ withDeleted: true });
   });
 
-  it('queries only active webhooks for this event or "*"', async () => {
-    const { svc, repo } = build([]);
-    await svc.recipientsOf(event);
-    expect(repo.find).toHaveBeenCalledWith({
-      where: [
-        { active: true, event: 'task.updated' },
-        { active: true, event: '*' },
-      ],
+  it('takes only active webhooks for this event or "*"', async () => {
+    const hooks = [
+      hook({ id: 1, projectId: 10 }),
+      hook({ id: 2, projectId: 10, event: 'task.updated' }),
+      hook({ id: 3, projectId: 10, event: 'task.created' }),
+      hook({ id: 4, projectId: 10, active: false }),
+      hook({ id: 5, userId: 7, event: 'task.created' }),
+    ];
+    const { svc } = build(hooks, { levels: { 7: Access.READ } });
+    expect((await svc.recipientsOf(event)).map((h) => h.id)).toEqual([1, 2]);
+  });
+
+  it('checks nobody whose webhook has nothing to do with it, and asks nothing more without webhooks', async () => {
+    const strangers = Array.from({ length: 300 }, (_, i) => hook({ id: i + 10, userId: i + 1000 }));
+    const { svc, users, access, repo } = build([hook({ id: 1, userId: 7 }), ...strangers], {
+      levels: { 7: Access.READ },
     });
+    expect((await svc.recipientsOf(event)).map((h) => h.id)).toEqual([1]);
+    expect(users.reachable).toHaveBeenCalledWith([7]);
+    expect(access.level).not.toHaveBeenCalled();
+    expect(repo.findBy).toHaveBeenCalledTimes(2);
+
+    const none = build([]);
+    await none.svc.recipientsOf(event);
+    expect(none.access.projectReaders).not.toHaveBeenCalled();
   });
 });
 
@@ -188,7 +225,7 @@ describe('WebhookDispatcher and locked accounts', () => {
     expect(
       await svc.recipientsOf({ name: 'project.deleted', data: {}, nodeId: 10, projectId: 10, owner: 3 }),
     ).toHaveLength(1);
-    expect(access.level).toHaveBeenCalledWith(7, 10, true);
+    expect(access.projectReaders).toHaveBeenCalledWith(10);
   });
 });
 
@@ -202,6 +239,21 @@ describe('WebhookDispatcher with too much waiting', () => {
     for (let i = 0; i < 50; i++) await svc.dispatch(event);
     expect(repo.update).toHaveBeenCalledTimes(1); // noted once a minute, not per delivery
     expect(repo.update).toHaveBeenCalledWith(1, { droppedAt: expect.any(Date) });
+  });
+
+  it('keeps at most 8 MB of texts for one person, each text once', async () => {
+    const { svc, repo } = build([hook({ id: 1, userId: 7 }), hook({ id: 2, userId: 7 })], {
+      levels: { 7: Access.READ },
+    });
+    svc.deliverOnce = jest.fn(() => new Promise<never>(() => undefined));
+    const { queue } = svc as unknown as { queue: { bytes: number } };
+    const event = { name: 'task.updated', data: { description: 'ř'.repeat(20_000) }, nodeId: 5, projectId: 10 };
+    for (let i = 0; i < 190; i++) await svc.dispatch(event);
+    expect(repo.update).not.toHaveBeenCalled();
+    for (let i = 0; i < 50; i++) await svc.dispatch(event);
+    expect(repo.update).toHaveBeenCalledWith(1, { droppedAt: expect.any(Date) });
+    expect(queue.bytes).toBeGreaterThan(8e6);
+    expect(queue.bytes).toBeLessThan(8.4e6);
   });
 });
 
@@ -475,10 +527,29 @@ describe('WebhookDispatcher shares the queue fairly', () => {
   });
 });
 
+describe('WebhookDispatcher and webhooks that do not answer', () => {
+  it('leaves free slots for the others when those of many people never had a successful delivery', async () => {
+    const hanging = Array.from({ length: 20 }, (_, i) => hook({ id: i + 1, userId: i + 100, lastStatus: null }));
+    const levels = Object.fromEntries([...hanging.map((h) => [h.userId, Access.READ]), [7, Access.READ]]);
+    const { svc } = build([...hanging, hook({ id: 101, userId: 7 })], { levels });
+    const reached: number[] = [];
+    svc.deliverOnce = asMock<WebhookDispatcher['deliverOnce']>(
+      jest.fn((h: { id: number }) => {
+        reached.push(h.id);
+        return new Promise(() => undefined);
+      }),
+    );
+    for (let i = 0; i < 3; i++) await svc.dispatch({ name: 'task.updated', data: {}, nodeId: 5, projectId: 10 });
+    await new Promise((r) => setImmediate(r));
+    expect(reached.filter((id) => id === 101)).toHaveLength(3);
+    expect(reached.filter((id) => id < 101)).toHaveLength(4);
+  });
+});
+
 describe('WebhookDispatcher on the demo', () => {
   it('sends nothing, not even for a webhook that is already there', async () => {
     const { svc, repo } = build([hook({ userId: 3 })], { levels: { 3: Access.ADMIN } });
     await onDemo(() => svc.dispatch({ name: 'task.updated', data: {}, nodeId: 5, projectId: 10, owner: 3 }));
-    expect(repo.find).not.toHaveBeenCalled();
+    expect(repo.existsBy).not.toHaveBeenCalled();
   });
 });

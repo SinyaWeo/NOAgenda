@@ -506,7 +506,7 @@ export class NodeAccessService {
     const ctx = await this.ownerContext(nodeId);
     if (!ctx) return new Set();
     const q = sqlRunner(this.nodeRepository.manager);
-    if (ctx.projectId !== null) return this.projectPeople(await projectAncestors(q, [ctx.projectId]));
+    if (ctx.projectId !== null) return this.projectReaders(ctx.projectId);
     const rows = await q<{ userId: number }>('SELECT userId FROM task_assignees WHERE nodeId = ?', [ctx.personalRoot]);
     const people = new Set(rows.map((r) => Number(r.userId)));
     if (ctx.personalOwner !== null) people.add(ctx.personalOwner);
@@ -552,6 +552,11 @@ export class NodeAccessService {
       [userId, projectId],
     );
     return rows.length > 0;
+  }
+
+  /** Everybody who can read a project, or could before it went to the trash. */
+  async projectReaders(projectId: number): Promise<Set<number>> {
+    return this.projectPeople(await projectAncestors(sqlRunner(this.nodeRepository.manager), [projectId]));
   }
 
   /** The owners of these very projects and everybody they are shared with. */

@@ -159,7 +159,7 @@ describe('PluginChannelService', () => {
       b.send.mockRejectedValueOnce(new ChannelError('HTTP 503', true));
       b.emit([note()]);
       for (let i = 0; i < 6; i++) await flush();
-      jest.spyOn(b.svc.queue, 'push').mockReturnValueOnce(false);
+      jest.spyOn(b.svc.queue, 'push').mockImplementationOnce((_owner, job) => job.dropped());
       await jest.advanceTimersByTimeAsync(2000);
       for (let i = 0; i < 6; i++) await flush();
       expect(b.settings.rows[0]).toMatchObject({ droppedAt: expect.any(Date) });
@@ -172,7 +172,7 @@ describe('PluginChannelService', () => {
   it('keeps the note about messages left out until the settings are saved', async () => {
     const b = await build();
     await b.plugins.userUpdate(7, 'demo-channel', { settings: { address: 'seven' } });
-    const push = jest.spyOn(b.svc.queue, 'push').mockReturnValueOnce(false);
+    const push = jest.spyOn(b.svc.queue, 'push').mockImplementationOnce((_owner, job) => job.dropped());
     b.emit([note()]);
     for (let i = 0; i < 6; i++) await flush();
     push.mockRestore();

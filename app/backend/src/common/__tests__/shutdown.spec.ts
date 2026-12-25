@@ -41,14 +41,18 @@ describe('finishBackground', () => {
       perOwner: 1,
       maxQueued: 100,
       maxQueuedPerOwner: 100,
+      trouble: 1,
+      maxBytes: 1e6,
+      maxBytesPerOwner: 1e6,
     });
     let ran = 0;
-    const job = async () => {
+    const run = async () => {
       await sleep(2);
       ran++;
     };
+    const job = { run, load: { bytes: 1 }, dropped: () => undefined };
     for (let i = 0; i < 20; i++) queue.push('a', job);
-    queue.pushLater('a', job, 60_000, () => undefined);
+    queue.pushLater('a', job, 60_000);
     expect(await finishBackground(Date.now() + 3000)).toBe(0);
     expect(ran).toBe(21);
   });
