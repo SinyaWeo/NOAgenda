@@ -3,6 +3,7 @@ import { NodeStatus } from '../../node/node.entity';
 import { normalizeKey, parseCsv } from '../csv';
 import { IMPORT_UNREADABLE, type ImportNode, type ImportParser } from '../import.types';
 import { statusFromName } from './common';
+import { clockAsUtc, dayOf } from '../../../common/whole-day';
 import { exportHasTime, isAmbiguousDate, parseExportDate, slashOrder } from './dates';
 
 /** Accepted column names (normalized: lower case, no diacritics), English and Czech. */
@@ -68,8 +69,43 @@ function statusOf(value: string): NodeStatus {
   return statusFromName(v);
 }
 
-/** A "Completed" column often holds the day it was completed. */
-const isDay = (value: string) => /\d{1,4}\s?[./-]\s?\d{1,2}|\b(?:19|20)\d\d\b/.test(value);
+/** Says that a task is not done: "no", "0", "Not yet", "No (planned for 2027)", or Vikunja's "no date". */
+const NOT_DONE =
+  /^(?:-|0+(?:[.,]0+)?\s?%?|(?:no|n|ne|false|not|never|none|open|todo|to do|neni|nebylo)\b.*|0001-01-01.*)$/;
+/** Days the way other tools write them: "2026/12/05", "December 5, 2026 9:30 AM", "5 Dec 2026", "2026-12-05 14:00:00+01:00". */
+const OTHER_DAY =
+  /^(?:\d{4}\/\d{1,2}\/\d{1,2}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4}|\d{1,2} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{4}|\d{4}-\d{2}-\d{2} \d{2}:\d{2})/i;
+
+/**
+ * What a "Completed" column says: ticked or not, or the day it was completed. A day to come is a plan ('future'), and
+ * anything else, "3/10" for one, is not understood ('unknown'): neither makes a task done.
+ */
+function doneFrom(value: string, timeZone: string, order: 'day' | 'month' | null) {
+  const status = statusOf(value);
+  if (status === NodeStatus.DONE || /^100\s?%$/.test(value)) return 'yes';
+  if (status === NodeStatus.IN_PROGRESS || NOT_DONE.test(normalizeKey(value)) || NOT_DONE.test(value)) return 'no';
+  const other = OTHER_DAY.test(value) ? new Date(value) : null;
+  // When the file does not tell whether days or months come first, one reading in the past is enough.
+  const days = [
+    order !== 'day' && parseExportDate(value, timeZone),
+    order !== 'month' && parseExportDate(value, timeZone, true),
+  ]
+    .filter((d) => !!d)
+    .map((date) => ({ date, timed: exportHasTime(value) }));
+  if (!days.length && other && !Number.isNaN(other.getTime())) days.push({ date: other, timed: true });
+  if (!days.length) return 'unknown';
+  const now = new Date();
+  const past = days.some(({ date, timed }) =>
+    timed ? date <= now : dayStart(date) <= clockAsUtc(now, timeZone).getTime(),
+  );
+  return past ? 'yes' : 'future';
+}
+
+/** Midnight UTC of a whole day. */
+function dayStart(date: Date): number {
+  const { year, month, day } = dayOf(date, false, 'UTC');
+  return Date.UTC(year, month - 1, day);
+}
 
 /** 1-5 or a word; null for none, undefined for one we do not know. */
 function priorityOf(value: string): number | null | undefined {
@@ -81,10 +117,11 @@ function priorityOf(value: string): number | null | undefined {
 /**
  * Any spreadsheet saved as CSV with a header row: one task per row. Recognized columns (English or Czech,
  * any order): title, description, due, start, priority (1-5 or low/medium/high/urgent), status
- * (open / in progress / done, or yes/no), done (yes/no or a date), labels (separated by , ; or |) and a board column. Without a status the
+ * (open / in progress / done, or yes/no), done (yes/no or the day it was done), labels (separated by , ; or |) and a board column. Without a status the
  * task gets the one its column stands for. Whether 05/12/2027 is May or December is read from the whole file; when
  * nothing in it tells, the month comes first and that is reported. Two columns for the description or labels are
- * joined; of two for anything else the first filled one counts.
+ * joined; of two for anything else the first filled one counts, except for the title: that comes from one column for
+ * the whole file, or a row without a task would be named after the person in "Name".
  */
 export const parseGenericCsv: ImportParser = (content, timeZone, skip) => {
   const [header = [], ...rows] = parseCsv(content);
@@ -102,16 +139,22 @@ export const parseGenericCsv: ImportParser = (content, timeZone, skip) => {
   };
   const lost = unknown.filter((i) => rows.some((r) => r[i]?.trim())).length;
   if (lost) skip('unknownColumn', lost);
+  // Cells past the header: mostly a text with commas that was not put in quotes.
+  const extra = rows.reduce((n, r) => n + r.slice(header.length).filter((v) => v.trim()).length, 0);
+  if (extra) skip('extraCells', extra);
+  const titleAt = fields.title.find((i) => rows.some((r) => r[i]?.trim())) ?? fields.title[0];
 
   const root: ImportNode = { type: 'project', title: '', buckets: [], children: [] };
   const columns = new Map<string, number>();
-  const order = slashOrder(rows.flatMap((r) => [first(r, 'due'), first(r, 'start')]));
+  const order = slashOrder(rows.flatMap((r) => [first(r, 'due'), first(r, 'start'), first(r, 'done')]));
   for (const r of rows) {
-    const title = pick(r, 'title');
+    const title = (r[titleAt] ?? '').trim();
     if (!title) {
       skip('untitled');
       continue;
     }
+    const otherTitles = all(r, 'title').filter((v) => v !== title).length;
+    if (otherTitles) skip('secondColumn', otherTitles);
     /** A date, or null; one that is there but unreadable is reported (the task is kept without it). */
     const date = (value: string) => {
       const d = parseExportDate(value, timeZone, order === 'day');
@@ -124,8 +167,12 @@ export const parseGenericCsv: ImportParser = (content, timeZone, skip) => {
     const due = pick(r, 'due');
     const start = pick(r, 'start');
     const column = pick(r, 'column');
-    const written = pick(r, 'status') || first(r, 'done');
-    const done = all(r, 'done').some((v) => statusOf(v) === NodeStatus.DONE || isDay(v));
+    const ticks = all(r, 'done').map((value) => ({ value, says: doneFrom(value, timeZone, order) }));
+    for (const { says } of ticks)
+      if (says === 'future' || says === 'unknown') skip(says === 'future' ? 'doneLater' : 'done');
+    // What was not understood says nothing; "no" and a day to come do.
+    const written = pick(r, 'status') || ticks.find(({ says }) => says !== 'unknown')?.value;
+    const done = ticks.some(({ says }) => says === 'yes');
     const status = done ? NodeStatus.DONE : written ? statusOf(written) : statusFromName(column);
     const task: ImportNode = {
       type: 'task',

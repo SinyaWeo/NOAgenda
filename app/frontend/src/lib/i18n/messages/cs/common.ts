@@ -83,6 +83,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'common.leave.confirm': 'Přesto odejít',
 	'common.leave.notCopied':
 		'Co je tu zobrazeno, jste si nezkopírovali, a znovu se to nezobrazí. Odejít z této stránky?',
+	'common.leave.making':
+		'Právě se vytváří, co jste chtěli. Zobrazí se to jen jednou, na této stránce. Odejít z ní?',
 	'common.copyFailed': 'Nepodařilo se to zkopírovat. Označte text a zkopírujte ho ručně.',
 	'common.tryAgain': 'Zkusit znovu',
 	'common.moveToTrash': 'Přesunout do koše'

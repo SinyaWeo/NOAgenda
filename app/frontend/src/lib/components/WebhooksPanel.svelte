@@ -12,6 +12,7 @@
 	import {
 		emptyWebhook,
 		eventOptions,
+		lacksSecret,
 		webhookChanges,
 		webhookForm,
 		type WebhookForm
@@ -80,10 +81,26 @@
 		}
 	}
 
+	/** Open the form of a webhook; what was typed in that of another is not thrown away without a question. */
+	async function edit(webhook: WebhookInfo) {
+		if (editing?.saving) return;
+		if (
+			editing &&
+			Object.keys(webhookChanges(editing.webhook, editing.form)).length &&
+			!(await confirmDialog(t('common.discard.question'), { confirmLabel: t('common.discard.confirm') }))
+		)
+			return;
+		editing = { webhook, form: webhookForm(webhook), saving: false, refused: '' };
+	}
+
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
 		if (!editing || editing.saving) return;
 		const { webhook, form } = editing;
+		if (lacksSecret(webhook, form)) {
+			editing.refused = t('settings.webhooks.secretAgain');
+			return;
+		}
 		const changes = webhookChanges(webhook, form);
 		if (!Object.keys(changes).length) {
 			editing = null;
@@ -150,6 +167,11 @@
 					webhook?.hasSecret ? 'settings.webhooks.secretKept' : 'settings.webhooks.secretPlaceholder'
 				)}
 			/>
+			{#if webhook && lacksSecret(webhook, form)}
+				<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-0" data-testid="webhook-secret-again">
+					{t('settings.webhooks.secretAgain')}
+				</p>
+			{/if}
 			{#if webhook?.hasSecret}
 				<label class="flex items-center gap-2 mt-1 text-xs text-gray-600 dark:text-gray-300">
 					<input type="checkbox" bind:checked={form.clearSecret} onchange={() => (form.secret = '')} />
@@ -195,6 +217,11 @@
 				{#if editing?.webhook.id === wh.id}
 					<form onsubmit={save} class="basis-full flex flex-col gap-4" data-testid="webhook-edit">
 						{@render fields(editing.form, 'wh-edit', wh, editing.refused)}
+						{#if wh.stopped}
+							<Alert color="yellow" data-testid="webhook-restarts">
+								{t(wh.active ? 'projects.webhooks.restarts' : 'projects.webhooks.takesOver')}
+							</Alert>
+						{/if}
 						<div class="flex gap-2">
 							<Button type="submit" size="sm" disabled={editing.saving || !editing.form.url.trim()}>
 								{t('common.save')}
@@ -225,7 +252,8 @@
 							size="sm"
 							color="light"
 							aria-label={t('settings.webhooks.editOne', { url: wh.url })}
-							onclick={() => (editing = { webhook: wh, form: webhookForm(wh), saving: false, refused: '' })}
+							disabled={editing?.saving}
+							onclick={() => edit(wh)}
 						>
 							{t('common.edit')}
 						</Button>

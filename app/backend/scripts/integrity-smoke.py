@@ -8,7 +8,7 @@ text in the history, and lists longer than one page.
    (every request comes from another address, so that rate limits stay out of the way) and ACCOUNT_PURGE_INTERVAL_SECONDS=3.
 Usage:  BASE_URL=http://127.0.0.1:3000 SQL_CMD=... python3 scripts/integrity-smoke.py [name of a test ...]
 """
-import json, os, random, subprocess, sys, threading, time, traceback, urllib.error, urllib.request
+import base64, hashlib, hmac, json, os, random, struct, subprocess, sys, threading, time, traceback, urllib.error, urllib.request
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
@@ -240,6 +240,35 @@ def dependency_loop():
     check('dependencies at once: one of two that make a loop is refused', two, 0)
     check('...also when they close it only together', four, 0)
 
+    a, b, c = [task(A, n, projectId=p) for n in 'abc']; assert (link(a, b), link(b, c)) == (201, 201)
+    ok('DELETE', f'/tasks/{b}', None, A); check('...and through a task in the trash', link(c, a), 400)
+
+def totp(secret):
+    h = hmac.new(base64.b32decode(secret), struct.pack('>Q', int(time.time()) // 30), hashlib.sha1).digest(); o = h[19] & 15
+    return '%06d' % ((struct.unpack('>I', h[o:o + 4])[0] & 0x7fffffff) % 10**6)
+
+def sign_in_and_2fa():
+    """Sign-ins running while 2FA is switched on: none may keep a session that never gave a code."""
+    kept = opened = 0
+    for i in range(5):
+        u, T = user('mfa'); name = ok('GET', '/users/me', None, T)['username']; secret = ok('POST', '/user/mfa/setup', {'password': PW}, T)['secret']
+        def sign_in(k): time.sleep(k * .025); return http('POST', '/auth/login', {'username': name, 'password': PW})[1]
+        rs = together(*[lambda k=k: sign_in(k) for k in range(10)], lambda: time.sleep(.15) or ok('POST', '/user/mfa/enable', {'code': totp(secret)}, T))[:-1]
+        tokens = [r['access_token'] for r in rs if 'access_token' in r]; opened += len(tokens)
+        kept += sum(status(t, '/projects') == 200 for t in tokens)
+    check('a sign-in that ran while 2FA was switched on is not signed in without a code', kept, 0)
+
+def item_renamed_twice():
+    u, A = user('ren'); ok('POST', '/user/step-up', {'password': PW}, A); lost = 0
+    tk = ok('POST', '/tokens', {'name': 'agent', 'scope': 'delete', 'approvalKinds': []}, A)
+    for i in range(ROUNDS):
+        t = task(A, 'l', isChecklist=True); it = ok('POST', f'/tasks/{t}/checklist', {'title': 'first'}, A)['item']['id']
+        rename = lambda title, who: http('PATCH', f'/tasks/{t}/checklist/{it}', {'title': title}, who)
+        together(lambda: rename('mine', A), lambda: rename('agents', tk['rawToken'])); time.sleep(.1)
+        e = [x['entry']['id'] for x in ok('GET', f"/tokens/{tk['id']}/undo", None, A)['items'][:1]]
+        ok('POST', f"/tokens/{tk['id']}/undo", {'entryIds': e}, A); lost += ok('GET', f'/tasks/{t}/checklist', None, A)[0]['title'] == 'first'
+    check("undoing a token's rename keeps the owner's own of the same moment", lost, 0)
+
 def checklist_to_text():
     u, A = user('list'); lost = 0
     for i in range(ROUNDS):
@@ -258,7 +287,7 @@ def bulk_done():
     check('bulk "done" sent again completes one cycle', (ok('GET', f'/tasks/{t}', None, A)['dueDate'][:10], ok('GET', f'/tasks/{plain}', None, A)['status']), ('2027-01-11', 'done'))
 
 ALONE = [last_admin]
-TESTS = [account_deletion, purge_scope, trash_scope, moves, first_edit, edits_at_once, busy_changes, last_column, last_manager, restore_or_purge, create_in_deleted, long_lists, long_trash, dependency_loop, checklist_to_text, bulk_done]
+TESTS = [account_deletion, purge_scope, trash_scope, moves, first_edit, edits_at_once, busy_changes, last_column, last_manager, restore_or_purge, create_in_deleted, long_lists, long_trash, dependency_loop, sign_in_and_2fa, item_renamed_twice, checklist_to_text, bulk_done]
 
 def run(f):
     if sys.argv[1:] and f.__name__ not in sys.argv[1:]: return

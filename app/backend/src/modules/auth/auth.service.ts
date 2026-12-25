@@ -205,7 +205,8 @@ export class AuthService {
       return { mfaRequired: true, mfaToken };
     }
 
-    const { session, refreshToken } = await this.sessions.create(user.id, user.password, meta);
+    const checked = { password: user.password, totpSecret: null };
+    const { session, refreshToken } = await this.sessions.create(user.id, checked, meta);
     return { ...this.signAccessToken(user, session.id), refreshToken };
   }
 
@@ -243,6 +244,8 @@ export class AuthService {
     if (accountLocked && !(await this.sessions.hasActiveSessionFromIp(user.id, meta.ip))) {
       throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
+    // Read before the code is checked: a code of the app used until now opens nothing once 2FA has moved to another.
+    const totpSecret = await this.mfa.activeSecret(user.id);
     if (!(await this.mfa.verify(user.id, code))) {
       this.throttle.recordFailure(accountKey(user.id), meta.ip);
       if (!accountLocked) {
@@ -258,7 +261,8 @@ export class AuthService {
     if (this.usedChallenges.has(jti)) throw expired();
     this.usedChallenges.set(jti, Date.now() + MFA_CHALLENGE_TTL_MS);
     await this.forgetFailures(user, meta.ip);
-    const { session, refreshToken } = await this.sessions.create(user.id, user.password, meta);
+    const checked = { password: user.password, totpSecret };
+    const { session, refreshToken } = await this.sessions.create(user.id, checked, meta);
     return { ...this.signAccessToken(user, session.id), refreshToken };
   }
 

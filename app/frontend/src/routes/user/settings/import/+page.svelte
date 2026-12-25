@@ -25,7 +25,10 @@
 		| 'endDate'
 		| 'priority'
 		| 'secondColumn'
-		| 'unknownColumn';
+		| 'unknownColumn'
+		| 'extraCells'
+		| 'done'
+		| 'doneLater';
 	interface ImportResult {
 		id: number;
 		name: string;
@@ -54,7 +57,10 @@
 		endDate: 'settings.import.skipped.endDate',
 		priority: 'settings.import.skipped.priority',
 		secondColumn: 'settings.import.skipped.secondColumn',
-		unknownColumn: 'settings.import.skipped.unknownColumn'
+		unknownColumn: 'settings.import.skipped.unknownColumn',
+		extraCells: 'settings.import.skipped.extraCells',
+		done: 'settings.import.skipped.done',
+		doneLater: 'settings.import.skipped.doneLater'
 	};
 
 	const SOURCES: { value: Source; label: MessageKey; help: MessageKey; accept: string }[] = [

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { inTransaction } from '../../common/transaction';
@@ -12,6 +12,11 @@ export const CHECKLIST_FULL = `A checklist can hold at most ${MAX_CHECKLIST_ITEM
 export const NOT_A_CHECKLIST = 'This task is not a checklist';
 export const ORDER_MISMATCH = 'The order must list every item of the checklist once';
 
+export const ITEM_CHANGED = 'Somebody else changed this item in the meantime';
+
+/** An item as it was right before a change, read under the same lock. */
+export type ItemBefore = Pick<ChecklistItem, 'title' | 'done' | 'position'>;
+
 /** A checklist write answers with the item and where the whole list stands, so the UI can offer to complete the task. */
 export interface ChecklistWriteResult {
   item: ChecklistItem | null;
@@ -21,6 +26,8 @@ export interface ChecklistWriteResult {
   allDone: boolean;
 }
 
+const beforeOf = ({ title, done, position }: ChecklistItem): ItemBefore => ({ title, done, position });
+
 @Injectable()
 export class ChecklistItemService {
   constructor(@InjectRepository(ChecklistItem) private readonly repo: Repository<ChecklistItem>) {}
@@ -29,15 +36,8 @@ export class ChecklistItemService {
     return this.repo.find({ where: { nodeId }, order: { position: 'ASC', id: 'ASC' } });
   }
 
-  /** The item, which must belong to this task: one of another task is answered like a missing id. */
-  async get(nodeId: number, id: number): Promise<ChecklistItem> {
-    const item = await this.repo.findOneBy({ id, nodeId });
-    if (!item) throw new NotFoundException();
-    return item;
-  }
-
   async add(nodeId: number, dto: AddChecklistItemDto): Promise<ChecklistWriteResult> {
-    return this.change(nodeId, async (repo) => {
+    const item = await this.locked(nodeId, async (repo) => {
       const count = await repo.countBy({ nodeId });
       if (count >= MAX_CHECKLIST_ITEMS) throw new BadRequestException(CHECKLIST_FULL);
       let position = dto.position;
@@ -47,38 +47,52 @@ export class ChecklistItemService {
       }
       return repo.save(repo.create({ nodeId, title: dto.title.trim(), position, done: false }));
     });
+    return this.result(nodeId, item);
   }
 
-  async update(nodeId: number, id: number, dto: UpdateChecklistItemDto): Promise<ChecklistWriteResult> {
-    return this.change(nodeId, async (repo) => {
-      const item = await repo.findOneBy({ id, nodeId });
-      if (!item) throw new NotFoundException();
+  /** `before`: the item as this very change found it, for the history and an undo. */
+  async update(
+    nodeId: number,
+    id: number,
+    dto: UpdateChecklistItemDto,
+  ): Promise<{ result: ChecklistWriteResult; before: ItemBefore }> {
+    const { item, before } = await this.locked(nodeId, async (repo) => {
+      const item = await this.itemOf(repo, nodeId, id);
+      const before = beforeOf(item);
+      if (dto.titleWas !== undefined && dto.titleWas !== item.title) throw new ConflictException(ITEM_CHANGED);
       if (dto.title !== undefined) item.title = dto.title.trim();
       if (dto.position !== undefined) item.position = dto.position;
       if (dto.done !== undefined && dto.done !== item.done) {
         item.done = dto.done;
         item.doneAt = dto.done ? new Date() : null;
       }
-      return repo.save(item);
+      return { item: await repo.save(item), before };
     });
+    return { result: await this.result(nodeId, item), before };
   }
 
-  async remove(item: ChecklistItem): Promise<ChecklistWriteResult> {
-    return this.change(item.nodeId, async (repo) => {
-      await repo.delete({ id: item.id, nodeId: item.nodeId });
-      return null;
+  async remove(nodeId: number, id: number): Promise<{ result: ChecklistWriteResult; before: ItemBefore }> {
+    const before = await this.locked(nodeId, async (repo) => {
+      const item = await this.itemOf(repo, nodeId, id);
+      await repo.delete({ id, nodeId });
+      return beforeOf(item);
     });
+    return { result: await this.result(nodeId, null), before };
+  }
+
+  /** The item, which must belong to this task: one of another task is answered like a missing id. */
+  private async itemOf(repo: Repository<ChecklistItem>, nodeId: number, id: number): Promise<ChecklistItem> {
+    const item = await repo.findOneBy({ id, nodeId });
+    if (!item) throw new NotFoundException();
+    return item;
   }
 
   /**
    * Change the items while the task is locked and still a checklist: one added while the list is being turned into text
    * (which locks the task too) would be in neither.
    */
-  private async change(
-    nodeId: number,
-    work: (repo: Repository<ChecklistItem>) => Promise<ChecklistItem | null>,
-  ): Promise<ChecklistWriteResult> {
-    const item = await inTransaction(this.repo.manager, async (m) => {
+  private locked<T>(nodeId: number, work: (repo: Repository<ChecklistItem>) => Promise<T>): Promise<T> {
+    return inTransaction(this.repo.manager, async (m) => {
       const task = await m.getRepository(Node).findOne({
         where: { id: nodeId },
         select: { id: true, isChecklist: true },
@@ -88,18 +102,15 @@ export class ChecklistItemService {
       if (!task.isChecklist) throw new BadRequestException(NOT_A_CHECKLIST);
       return work(m.getRepository(ChecklistItem));
     });
-    return this.result(nodeId, item);
   }
 
   /** Renumber the items in the given order (which must name each of them exactly once). */
   async reorder(nodeId: number, ids: number[]): Promise<ChecklistItem[]> {
-    const items = await this.findByTask(nodeId);
-    const known = new Set(items.map((i) => i.id));
-    if (ids.length !== items.length || new Set(ids).size !== ids.length || ids.some((id) => !known.has(id))) {
-      throw new BadRequestException(ORDER_MISMATCH);
-    }
-    await this.repo.manager.transaction(async (m) => {
-      const repo = m.getRepository(ChecklistItem);
+    await this.locked(nodeId, async (repo) => {
+      const known = new Set((await repo.find({ where: { nodeId }, select: { id: true } })).map((i) => i.id));
+      if (ids.length !== known.size || new Set(ids).size !== ids.length || ids.some((id) => !known.has(id))) {
+        throw new BadRequestException(ORDER_MISMATCH);
+      }
       for (const [i, id] of ids.entries()) await repo.update({ id, nodeId }, { position: i + 1 });
     });
     return this.findByTask(nodeId);
@@ -115,8 +126,7 @@ export class ChecklistItemService {
       .findOneBy({ id: entryId, nodeId, actorId, action: 'task.updated' });
     const kept = entry?.undoData?.checklist as KeptItem[] | undefined;
     if (!kept?.length) throw new NotFoundException();
-    await inTransaction(this.repo.manager, async (m) => {
-      const repo = m.getRepository(ChecklistItem);
+    await this.locked(nodeId, async (repo) => {
       await repo.delete({ nodeId });
       await repo.insert(kept.map((i) => ({ ...i, nodeId, doneAt: i.doneAt ? new Date(i.doneAt) : null })));
     });

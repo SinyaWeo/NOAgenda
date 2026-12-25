@@ -33,8 +33,8 @@ export const expiryRange = (timeZone: string, now = new Date()) => ({
 export function expiryFromDay(day: string, timeZone: string, now = new Date()): string | undefined {
 	if (!day) return undefined;
 	const { min, max } = expiryRange(timeZone, now);
-	if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < min || day > max)
-		throw new Error(t('errors.server.shareLinkExpiryPast'));
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > max) throw new Error(t('errors.expiryRange'));
+	if (day < min) throw new Error(t('errors.server.shareLinkExpiryPast'));
 	return dayBounds(day, timeZone).end.toISOString();
 }
 

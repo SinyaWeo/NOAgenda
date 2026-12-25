@@ -151,6 +151,24 @@ describe('PluginChannelService', () => {
     }
   });
 
+  it('a retry that finds no room is a message left out, not a failed delivery', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      const b = await build();
+      await b.plugins.userUpdate(7, 'demo-channel', { settings: { address: 'seven' } });
+      b.send.mockRejectedValueOnce(new ChannelError('HTTP 503', true));
+      b.emit([note()]);
+      for (let i = 0; i < 6; i++) await flush();
+      jest.spyOn(b.svc.queue, 'push').mockReturnValueOnce(false);
+      await jest.advanceTimersByTimeAsync(2000);
+      for (let i = 0; i < 6; i++) await flush();
+      expect(b.settings.rows[0]).toMatchObject({ droppedAt: expect.any(Date) });
+      expect(b.settings.rows[0]).not.toHaveProperty('lastError', 'HTTP 503');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('keeps the note about messages left out until the settings are saved', async () => {
     const b = await build();
     await b.plugins.userUpdate(7, 'demo-channel', { settings: { address: 'seven' } });

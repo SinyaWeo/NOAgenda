@@ -114,11 +114,14 @@
 		if (creating) return;
 		creating = true;
 		try {
-			const result = await apiPostAuth<CreatedApiToken>('/tokens', {
-				name: newTokenName,
-				...tokenAccessPayload(newAccess),
-				expiresAt: expiryFromDay(newTokenExpiry, userTimeZone())
-			});
+			const expiresAt = expiryFromDay(newTokenExpiry, userTimeZone());
+			const result = await created.make(() =>
+				apiPostAuth<CreatedApiToken>('/tokens', {
+					name: newTokenName,
+					...tokenAccessPayload(newAccess),
+					expiresAt
+				})
+			);
 			created.add({
 				id: result.id,
 				title: t('settings.tokens.created', { name: result.name }),

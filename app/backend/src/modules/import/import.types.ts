@@ -81,6 +81,12 @@ export const SKIP_REASONS = [
   'secondColumn',
   /** Columns with something in them that this app has no field for. */
   'unknownColumn',
+  /** Cells in a row past the last column that has a heading. */
+  'extraCells',
+  /** A "completed" value that is neither yes, no nor a date: ignored. */
+  'done',
+  /** A "completed" day that is still to come: the task is not done. */
+  'doneLater',
 ] as const;
 export type SkipReason = (typeof SKIP_REASONS)[number];
 /** Count `count` items (default 1) left out for `reason`. */

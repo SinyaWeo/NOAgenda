@@ -37,7 +37,15 @@
 		const options = Object.entries(projectNames).map(([id, name]) => ({ id: Number(id), name }));
 		const id = criteria.projectId;
 		if (id === undefined || options.some((p) => p.id === id)) return options;
-		return [...options, { id, name: projectName(id) ?? t('filters.unknownProject') }];
+		const name = projectName(id);
+		// Undefined: the names are not here (yet), which does not say that the project is gone.
+		return [
+			...options,
+			{
+				id,
+				name: name ?? (name === null ? t('filters.unknownProject') : t('filters.chip.projectId', { id }))
+			}
+		];
 	};
 
 	async function load() {

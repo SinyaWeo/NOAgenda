@@ -22,6 +22,10 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.server.resumeTokenFirst':
 		'Tento API token je pozastavený. Nejdřív ho obnovte, potom požadavek schvalte.',
 	'errors.server.passwordChanged': 'Heslo se mezitím změnilo. Přihlaste se prosím znovu.',
+	'errors.server.mfaChanged': 'Dvoufázové ověření se mezitím změnilo. Přihlaste se prosím znovu.',
+	'errors.server.recoveryCodesChanged': 'Záložní kódy se mezitím změnily v jiném okně. Zkuste to znovu.',
+	'errors.server.checklistItemChanged': 'Tuto položku mezitím změnil někdo jiný.',
+	'errors.expiryRange': 'Vyberte den od dneška do konce roku 2200.',
 	'errors.validation.noAt': '{field}: nesmí obsahovat @',
 	'errors.server.registrationClosed': 'Registrace je uzavřena',
 	'errors.server.inviteRequired': 'K registraci je potřeba platný kód pozvánky',

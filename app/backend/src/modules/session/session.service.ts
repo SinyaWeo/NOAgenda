@@ -9,6 +9,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, MoreThan, Not } from 'typeorm';
 import { UserSession } from './session.entity';
+import { secretBox } from '../../common/secret-box';
 import { sqlRunner } from '../../common/sql';
 import { inTransaction } from '../../common/transaction';
 import { randomToken, sha256 } from '../../common/tokens';
@@ -82,21 +83,26 @@ export class SessionService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Opens a session, but only while the account still has the password (its hash) the sign-in was checked against. With
-   * the account locked: a password reset either comes first and is noticed here, or waits and then ends this session too.
+   * Opens a session, but only while the account still has the password (its hash) and the 2FA secret (null: 2FA off) the
+   * sign-in was checked against. With the account locked: a password reset, or 2FA being switched on or moved to another
+   * app, either comes first and is noticed here, or waits and then ends this session too.
    */
   async create(
     userId: number,
-    passwordHash: string,
+    checked: { password: string; totpSecret: string | null },
     meta: SessionMeta = {},
   ): Promise<{ session: UserSession; refreshToken: string }> {
     const refreshToken = randomToken(48);
     const session = await inTransaction(this.repo.manager, async (m) => {
-      const [user] = await sqlRunner(m)<{ password: string }>('SELECT password FROM users WHERE id = ? FOR UPDATE', [
-        userId,
-      ]);
-      if (!user || user.password !== passwordHash)
+      const [user] = await sqlRunner(m)<{ password: string; totpSecret: string | null }>(
+        'SELECT password, IF(totpEnabledAt IS NULL, NULL, totpSecret) AS totpSecret FROM users WHERE id = ? FOR UPDATE',
+        [userId],
+      );
+      if (!user || user.password !== checked.password)
         throw new UnauthorizedException('The password was changed meanwhile, please sign in again');
+      const secret = user.totpSecret && secretBox().decrypt(user.totpSecret, 'users.totpSecret');
+      if (secret !== checked.totpSecret)
+        throw new UnauthorizedException('Two-factor authentication was changed meanwhile, please sign in again');
       const repo = m.getRepository(UserSession);
       return repo.save(
         repo.create({

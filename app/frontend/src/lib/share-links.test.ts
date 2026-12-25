@@ -46,7 +46,7 @@ describe('expiryFromDay', () => {
 	it('refuses a year with too many digits instead of making something that never expires', () => {
 		const now = new Date('2026-06-30T12:00:00Z');
 		for (const day of ['202666-01-01', '+202666-01-01', '2201-01-01', 'soon'])
-			expect(() => expiryFromDay(day, 'UTC', now), day).toThrow('must be in the future');
+			expect(() => expiryFromDay(day, 'UTC', now), day).toThrow('end of 2200');
 	});
 	it('no day means no expiry', () => {
 		expect(expiryFromDay('', 'UTC')).toBeUndefined();

@@ -57,7 +57,7 @@ s, r = imp('csv', 'c.csv', 'Title,Labels\nAgain,gARDEN\n', A); check('...and is 
 s, r = imp('csv', 'c.csv', 'Title,Status,Due\nA,Not done,2027-12-05 14:00\nB,,05/12/2027\n' + 'T' * 300 + ',,\n', A)
 t = tasks(r['id'], A); check('"Not done" is open; a date with a time', (t['A']['status'], t['A']['dueDate'], t['A']['dueHasTime']), ('open', '2027-12-05T13:00:00.000Z', True))
 check('...what was cut or guessed is reported', r['skipped'], {'shortened': 1, 'ambiguousDate': 1})
-s, r = imp('csv', 'excel.txt', 'Název\tPriorita\tDokončeno\tPopis\nPráce\tNaléhavá\t2027-01-02\tžluťoučký\nDalší\tVysoká\t\t\n'.encode('utf-16'), A)
+s, r = imp('csv', 'excel.txt', 'Název\tPriorita\tDokončeno\tPopis\nPráce\tNaléhavá\t2026-01-02\tžluťoučký\nDalší\tVysoká\t\t\n'.encode('utf-16'), A)
 t = tasks(r['id'], A) if s == 201 else {}
 check('a text file from Excel: UTF-16, tabs, Czech names, "completed" with a date', (s, {k: (x['priority'], x['status'], x['description']) for k, x in t.items()}, r.get('skipped')), (201, {'Práce': (4, 'done', 'žluťoučký'), 'Další': (3, 'open', None)}, {}))
 s, r = imp('csv', 'c.csv', 'title,priority,notes,description,due,end,Cost\nA,Whatever,kept,d,2027-01-02,2027-01-03,5\n', A)
@@ -125,8 +125,16 @@ x = ok('POST', '/tasks', {'title': 'Lines', 'projectId': p1, 'description': '# T
 ok('PUT', f'/tasks/{x}', {'isChecklist': True}, K); check('undoing text to checklist gives the very text back', (undo(), state(x) == before), (('done', None), True))
 ok('PUT', f'/tasks/{x}', {'isChecklist': True}, K); time.sleep(0.2); ok('POST', f'/tasks/{x}/checklist', {'title': 'mine'}, A)
 check('...but not over somebody\'s work on the items', undo(), ('skip', 'changed_since'))
+x = ok('POST', '/tasks', {'title': 'Long', 'projectId': p1, 'isChecklist': True}, A)['id']
+for i in range(50): ok('POST', f'/tasks/{x}/checklist', {'title': f'{i} ' + 'x' * 450}, A)
+ok('PUT', f'/tasks/{x}', {'isChecklist': False}, A); before = state(x); ok('PUT', f'/tasks/{x}', {'description': 'short'}, K)
+check('a text longer than a request may write comes back whole', (len(before['description']) > 20000, undo(), state(x) == before), (True, ('done', None), True))
+e = sql(f'SELECT id FROM activities WHERE nodeId = {x} AND apiTokenId IS NOT NULL ORDER BY id LIMIT 1')
+check('...for the token\'s owner only', [call('POST', '/node-revisions/undo-text', {'entryId': int(e)}, z)[0] for z in (Bt, K)], [404, 403])
 
 # --- what an import leaves out is said
+s, r = imp('csv', 'done.csv', 'Task,Name,Completed\nBuy milk,Bob,0/5\n,Alice,yes\nLater,,2131-01-01\nReally,,2026-01-02,and more\n', A)
+check('a "completed" column finishes only what is done, and names come from one column', (s, {k: x['status'] for k, x in tasks(r['id'], A).items()}, r['skipped']), (201, {'Buy milk': 'open', 'Later': 'open', 'Really': 'done'}, {'secondColumn': 1, 'untitled': 1, 'done': 1, 'doneLater': 1, 'extraCells': 1}))
 s, r = imp('csv', 'many.csv', 'Title,Labels\n' + '\n'.join(f'task {i},tag{run}x{i}' for i in range(103)), A); check('labels over the limit are counted', (s, r['skipped']), (201, {'newLabels': 3}))
 v = [{'id': 1, 'title': 'V', 'tasks': [{'id': 1, 'title': 'pills', 'due_date': '2027-01-01T10:00:00Z', 'end_date': '2027-01-05T10:00:00Z', 'repeat_after': 43200}, {'id': 2, 'title': 'daily', 'due_date': '2027-01-01T10:00:00Z', 'end_date': '2027-01-01T10:00:00Z', 'repeat_after': 86400}]}]
 s, r = imp('vikunja', 'data.json', json.dumps(v), A); check('Vikunja: a repeat by hours and a second date too', (s, r['skipped']), (201, {'endDate': 1, 'repeat': 1}))

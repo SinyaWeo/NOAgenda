@@ -200,10 +200,16 @@ const tests = {
     ok('a project’s webhook has an event and a secret', await seen(row) && /task\.created.*signed/s.test(await page.getByTestId('webhook-event').innerText()) && (await list())[0].hasSecret);
     await row.getByRole('button', { name: 'Edit webhook' }).click();
     const form = page.getByTestId('webhook-edit');
-    await form.locator('#wh-edit-url').fill('https://example.com/two'); await form.locator('#wh-edit-event').selectOption('*');
-    await form.getByRole('button', { name: 'Save' }).click(); await gone(form);
+    await form.locator('#wh-edit-event').selectOption('*'); await form.getByRole('button', { name: 'Save' }).click(); await gone(form);
     let [hook] = await list();
-    ok('it is changed without losing the secret', hook.url === 'https://example.com/two' && hook.event === '*' && hook.hasSecret, JSON.stringify(hook));
+    ok('it is changed without losing the secret', hook.event === '*' && hook.hasSecret, JSON.stringify(hook));
+    await row.getByRole('button', { name: 'Edit webhook' }).click();
+    await form.locator('#wh-edit-url').fill('https://example.com/two');
+    const hint = await seen(form.getByTestId('webhook-secret-again')); await form.getByRole('button', { name: 'Save' }).click();
+    ok('a new address asks for the secret again', hint && await seen(form.getByRole('alert').getByText('enter the signing secret again')) && (await list())[0].url.endsWith('/one'));
+    await form.locator('#wh-edit-secret').fill('second secret'); await form.getByRole('button', { name: 'Save' }).click(); await gone(form);
+    [hook] = await list();
+    ok('...and is saved with it', hook.url === 'https://example.com/two' && hook.hasSecret, JSON.stringify(hook));
     await row.getByRole('button', { name: 'Edit webhook' }).click();
     await form.getByLabel('Remove the saved secret').check(); await form.getByRole('button', { name: 'Save' }).click(); await gone(form);
     [hook] = await list();
@@ -214,6 +220,62 @@ const tests = {
     ok('...and turned on again', await seen(row.getByRole('button', { name: 'Pause' })) && (await list())[0].active === true);
     await row.getByRole('button', { name: 'Delete webhook' }).click();
     ok('deleting it names the address', (await decline(page)).includes('https://example.com/two'));
+  },
+
+  /** Two webhooks edited one after another, and one that stopped because its maker does not manage the project any more. */
+  async webhookForms() {
+    const { page, token } = await start(), maker = await account('guest');
+    const project = await make(token, '/projects', { name: `Two hooks ${mark}` });
+    for (const x of ['a', 'b']) await make(token, '/webhooks', { url: `https://example.com/${x}`, event: 'project.deleted', projectId: project.id });
+    await slow(page, /\/webhooks\/\d+$/, 'PUT', 1500);
+    await page.goto(`${BASE}/projects/${project.id}/settings/webhooks`);
+    const edit = (x) => page.getByRole('button', { name: new RegExp(`Edit webhook .*/${x}$`) }), url = page.locator('#wh-edit-url');
+    await edit('a').click(); await url.fill('https://example.com/typed'); await edit('b').click();
+    ok('editing another webhook asks before what was typed is thrown away', (await decline(page)).includes('Throw away') && (await url.inputValue()).endsWith('/typed'));
+    await page.getByTestId('webhook-edit').getByRole('button', { name: 'Save' }).click();
+    ok('no other one is opened while one is being saved', await edit('b').isDisabled());
+    await gone(url); await edit('b').click();
+    ok('...afterwards it is', (await url.inputValue()).endsWith('/b') && await page.getByTestId('webhook-restarts').count() === 0);
+
+    const me = (await read(token, '/users/me')).id, theirs = await make(maker.token, '/projects', { name: `Given ${mark}` });
+    await make(maker.token, `/projects/${theirs.id}/users`, { userId: me, permission: 'admin' });
+    await make(token, '/webhooks', { url: 'https://example.com/left', event: 'project.deleted', projectId: theirs.id });
+    await make(maker.token, `/projects/${theirs.id}/users/${me}`, undefined, 'DELETE');
+    const owner = await start('guest'); await owner.page.goto(`${BASE}/projects/${theirs.id}/settings/webhooks`);
+    await owner.page.getByRole('button', { name: 'Edit webhook' }).click();
+    ok('the form of a stopped webhook says that saving starts it again', (await owner.page.getByTestId('webhook-restarts').innerText().catch(() => '')).includes('starts it again'));
+  },
+
+  /** A public link not copied yet: Escape again and again, leaving while one is being made, and signing out elsewhere. */
+  async shareDialog() {
+    const { page, ctx, token } = await start();
+    const project = await make(token, '/projects', { name: `Escape ${mark}` });
+    const open = async () => { await page.goto(`${BASE}/projects/${project.id}/edit`); await page.getByRole('button', { name: 'Public link' }).click(); };
+    const link = page.getByTestId('share-url'), question = page.getByTestId('confirm-accept');
+    await open(); await page.getByTestId('share-create').click(); await accept(page); await link.waitFor(); await sleep(500);
+    let lost = 0, asked = 0;
+    for (let i = 0; i < 12; i++) { await page.keyboard.press('Escape'); await sleep(i < 6 ? 60 : 350); lost += !(await link.isVisible()); asked += await question.count(); }
+    ok('Escape pressed again and again never closes it without an answer', !lost && asked > 3, `${lost} lost, ${asked} asked`);
+    await sleep(400); if (await question.count()) await decline(page);
+    await page.keyboard.press('Escape'); await accept(page); await gone(link);
+    await page.getByRole('button', { name: 'Public link' }).click();
+    ok('once closed it opens again', await seen(page.getByTestId('share-create')));
+
+    await page.getByTestId('share-create').click(); await accept(page); await link.waitFor();
+    const other = await ctx.newPage(); await other.goto(`${BASE}/dashboard`);
+    await other.locator('#user-menu-btn').click(); await other.getByRole('menuitem', { name: 'Logout' }).click();
+    ok('signing out elsewhere takes this window to the sign-in page, with no question in the way', await page.waitForURL(/user\/login/, { timeout: 8000 }).then(() => true, () => false) && !(await question.count()), page.url());
+  },
+
+  /** Leaving while the answer that brings a secret is on its way. */
+  async beingMade() {
+    const { page } = await start();
+    await slow(page, /\/calendar-feeds$/, 'POST', 2500);
+    await page.goto(`${BASE}/user/settings/calendar`); await page.fill('#feed-name', `Slow ${mark}`);
+    await page.getByRole('button', { name: 'Create', exact: true }).click(); await sleep(300);
+    await page.locator('a[href="/dashboard"]').first().click();
+    ok('leaving while a calendar link is being made asks', (await decline(page)).includes('being made'));
+    ok('...and staying shows it', await seen(page.getByTestId('feed-url')));
   },
 
   async channel() {

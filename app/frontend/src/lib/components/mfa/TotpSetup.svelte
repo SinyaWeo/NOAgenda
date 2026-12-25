@@ -4,6 +4,7 @@
 	import { authSession } from '#lib/auth.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t } from '#lib/i18n/index.js';
+	import { askBeforeLeaving } from '#lib/leave-guard.svelte.js';
 	import QrCode from './QrCode.svelte';
 	import RecoveryCodes from './RecoveryCodes.svelte';
 
@@ -34,6 +35,9 @@
 	let recoveryCodes = $state<string[]>([]);
 	let busy = $state(false);
 	let error = $state('');
+
+	// From here on the server may have switched already: the recovery codes come with the answer.
+	askBeforeLeaving(() => (busy && step === 'scan' ? t('settings.security.codesComing') : null));
 
 	/** The key in groups of four, easier to type into an app by hand. */
 	const groupedSecret = $derived(secret.replace(/(.{4})/g, '$1 ').trim());

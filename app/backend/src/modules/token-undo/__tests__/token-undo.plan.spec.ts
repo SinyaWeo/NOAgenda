@@ -33,6 +33,16 @@ describe('planUndo', () => {
     expect(p.ops).toEqual([{ method: 'PUT', path: '/tasks/10', body: { title: 'Old', description: long } }]);
   });
 
+  it('a text longer than a request may write is taken from the entry by the server', () => {
+    const changes = { title: { from: 'Old', to: 'New' }, description: { from: 'x…', to: 'short' } };
+    const e = row({ changes, undoData: { before: { description: 'x'.repeat(20001) } } });
+    const now = new Map([[10, live({ title: 'New', description: 'short' })]]);
+    expect(planUndo([e], [], now, new Map())[0].ops).toEqual([
+      { method: 'PUT', path: '/tasks/10', body: { title: 'Old' } },
+      { method: 'POST', path: '/node-revisions/undo-text', body: { entryId: e.id } },
+    ]);
+  });
+
   it('a completed cycle: dates back first, then the completion with what it opened again', () => {
     const cycle = { completionId: 44, repeatZone: 'Europe/Prague', subtasks: [8], items: [31] };
     const e = row({ changes: { repeatCount: { from: 5, to: 4 } }, undoData: { cycle } });
@@ -253,6 +263,13 @@ describe('planUndo', () => {
           undoData: { op: 'edited', itemId: 8, before: { title: 'a', done: false } },
         },
         [{ method: 'PATCH', path: '/tasks/10/checklist/8', body: { title: 'a', done: false } }],
+      ],
+      [
+        {
+          action: 'task.checklist_changed',
+          undoData: { op: 'edited', itemId: 8, before: { title: 'a', done: false }, title: 'b' },
+        },
+        [{ method: 'PATCH', path: '/tasks/10/checklist/8', body: { title: 'a', done: false, titleWas: 'b' } }],
       ],
       [
         {

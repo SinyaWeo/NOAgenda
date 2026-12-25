@@ -3,7 +3,7 @@ import { BadRequestException, ConflictException, ForbiddenException } from '@nes
 import * as password from '../../../common/password';
 import { secretBox } from '../../../common/secret-box';
 import { totpCode, totpStep, generateTotpSecret } from '../../../common/totp';
-import { MfaService, RECOVERY_CODE_COUNT } from '../mfa.service';
+import { MfaService, CODES_CHANGED, RECOVERY_CODE_COUNT } from '../mfa.service';
 import type { Repository } from 'typeorm';
 import type { User } from '../../user/user.entity';
 import type { SessionService } from '../../session/session.service';
@@ -58,6 +58,7 @@ function build(start: Partial<Row> = {}, opts: { required?: boolean } = {}) {
         const p = state.params ?? {};
         if (state.where?.includes('totpLastStep <') && row.totpLastStep !== null && row.totpLastStep >= Number(p.step))
           return { affected: 0 };
+        if (state.where?.includes('totpEnabledAt IS NULL') && row.totpEnabledAt) return { affected: 0 };
         if (state.where?.includes('totpRecoveryCodes = :old') && row.totpRecoveryCodes !== p.old)
           return { affected: 0 };
         Object.assign(row, state.set);
@@ -200,6 +201,20 @@ describe('MfaService disable, regenerate, admin reset', () => {
     const { recoveryCodes } = await svc.regenerateRecoveryCodes(7, totpCode(secret, totpStep()));
     expect(recoveryCodes).toHaveLength(RECOVERY_CODE_COUNT);
     expect(row.totpRecoveryCodes).not.toContain(mac('aaaaabbbbb'));
+  });
+
+  it('of two windows making new codes at once only one shows any', async () => {
+    const secret = generateTotpSecret();
+    const { svc, row, users } = build({ totpSecret: secret, totpEnabledAt: new Date(), totpRecoveryCodes: '[]' });
+    const update = users.createQueryBuilder.getMockImplementation();
+    // The other window's codes arrive once this one's code was accepted (the 3rd query: load, load, accept).
+    let n = 0;
+    users.createQueryBuilder.mockImplementation(() => {
+      if (++n === 4) row.totpRecoveryCodes = '["theirs"]';
+      return update!();
+    });
+    await expect(svc.regenerateRecoveryCodes(7, totpCode(secret, totpStep()))).rejects.toThrow(CODES_CHANGED);
+    expect(row.totpRecoveryCodes).toBe('["theirs"]');
   });
 
   it('wrong codes are limited per session, and a right password does not reset their count', async () => {

@@ -2,7 +2,7 @@ import type { TestingModule } from '@nestjs/testing';
 import { Test } from '@nestjs/testing';
 import { NodeAccessService } from '../../node/node-access.service';
 import { UserService } from '../../user/user.service';
-import { WebhookController } from '../webhook.controller';
+import { SECRET_FOR_NEW_URL, WebhookController } from '../webhook.controller';
 import { WebhookService } from '../webhook.service';
 import { WebhookDispatcher } from '../webhook-dispatcher.service';
 import { NotInDemoGuard } from '../../../common/guards/not-in-demo.guard';
@@ -88,6 +88,22 @@ describe('WebhookController', () => {
       expect(one).toMatchObject({ hasSecret: true });
       expect(all.map((w) => (w as { hasSecret?: boolean }).hasSecret)).toEqual([true, false]);
     });
+  });
+
+  it('a new address starts without the old failures, and needs the secret again', async () => {
+    const hook = { id: 5, url: 'https://1.1.1.1/old', event: '*', secret: 's', userId: 1, failureCount: 19 };
+    jest.mocked(service.findById).mockResolvedValue(hook as never);
+    const url = 'https://1.1.1.1/new';
+    await expect(controller.update(5, { url }, authReq(1))).rejects.toThrow(SECRET_FOR_NEW_URL);
+    expect(service.update).not.toHaveBeenCalled();
+    const fresh = { failureCount: 0, failingSince: null, lastError: null, lastStatus: null, lastDeliveryAt: null };
+    for (const secret of ['again', null]) {
+      await controller.update(5, { url, secret }, authReq(1));
+      expect(service.update).toHaveBeenLastCalledWith(5, { url, secret, ...fresh });
+    }
+    // The address it has already is no change.
+    await controller.update(5, { url: hook.url, event: 'task.created' }, authReq(1));
+    expect(service.update).toHaveBeenLastCalledWith(5, { url: hook.url, event: 'task.created' });
   });
 
   it('none can be made, changed or tried on the demo', () => {

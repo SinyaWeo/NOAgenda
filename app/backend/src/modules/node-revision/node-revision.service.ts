@@ -3,6 +3,7 @@ import { OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { LessThan, Repository } from 'typeorm';
 import { DomainEvent, DomainEvents, type NodeTexts } from '../../common/domain-events';
+import { Activity } from '../activity/activity.entity';
 import { NodeRevision } from './node-revision.entity';
 
 /** Most revisions kept per node; the oldest go first. */
@@ -47,6 +48,15 @@ export class NodeRevisionService implements OnModuleInit {
         this.logger.warn(`Could not record revision: ${(err as Error).message}`);
       }
     });
+  }
+
+  /** The description that a change made with one of this user's API tokens replaced, as its activity entry kept it. */
+  async textBefore(entryId: number, actorId: number): Promise<{ nodeId: number; description: string } | null> {
+    const entry = await this.repo.manager.getRepository(Activity).findOneBy({ id: entryId, actorId });
+    const before = entry?.undoData?.before as { description?: unknown } | undefined;
+    if (!entry || !/^(task|project)\.updated$/.test(entry.action) || typeof before?.description !== 'string')
+      return null;
+    return { nodeId: entry.nodeId, description: before.description };
   }
 
   async handle(e: DomainEvent): Promise<void> {

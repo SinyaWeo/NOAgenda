@@ -106,6 +106,8 @@ export const messages = {
 	'projects.webhooks.author': 'Set up by {name}',
 	'projects.webhooks.noAuthor': 'Not recorded who set it up',
 	'projects.webhooks.stopped': 'Stopped: {name} no longer manages this project, or their account is blocked',
+	'projects.webhooks.restarts': 'This webhook has stopped. Saving starts it again, in your name.',
+	'projects.webhooks.takesOver': 'After saving, this webhook runs in your name once it is turned on.',
 	'projects.webhooks.empty': 'No webhooks configured yet.',
 
 	'projects.userPicker.label': 'Find a user',

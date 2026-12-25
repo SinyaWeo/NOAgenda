@@ -1,6 +1,13 @@
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, Max, Min } from 'class-validator';
 
+export class UndoTextDto {
+  /** The activity entry of the API token's change whose text is put back. */
+  @IsInt()
+  @Min(1)
+  entryId!: number;
+}
+
 export class RevisionQueryDto {
   @Type(() => Number)
   @IsInt()

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { CloseButton, Modal as FlowbiteModal, type ModalProps } from 'flowbite-svelte';
+	import { closeWithEscape } from '#lib/dialogs.js';
 	import { FOCUSABLE } from '#lib/focus.js';
 	import { t } from '#lib/i18n/index.js';
 
@@ -34,6 +35,44 @@
 		dialog.addEventListener('toggle', onToggle, true);
 		return () => dialog.removeEventListener('toggle', onToggle, true);
 	}
+
+	/**
+	 * A dialog whose page decides about closing (`oncancel`) must be asked every time. Chromium lets a page refuse "back" on
+	 * a phone only once between two clicks, and then closes the dialog whatever it says: open it again and ask as usual.
+	 * (Escape never gets that far: `closeWithEscape`.)
+	 */
+	function keepAsking(dialog: HTMLElement) {
+		if (!(dialog instanceof HTMLDialogElement)) return;
+		let forced = false;
+		let focused: Element | null = null;
+		const onCancel = (e: Event) => {
+			if (e.target !== dialog || e.cancelable || !rest.oncancel) return;
+			e.stopImmediatePropagation();
+			forced = true;
+			focused = document.activeElement;
+		};
+		const onClose = (e: Event) => {
+			if (e.target !== dialog || !forced) return;
+			e.stopImmediatePropagation();
+			forced = false;
+			if (!dialog.isConnected || dialog.open) return;
+			dialog.showModal();
+			if (focused instanceof HTMLElement) focused.focus();
+			dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+		};
+		/** Flowbite takes "closed" for the end of the dialog. */
+		const onToggle = (e: ToggleEvent) => {
+			if (e.newState === 'closed' && (forced || dialog.open)) e.stopImmediatePropagation();
+		};
+		dialog.addEventListener('cancel', onCancel, true);
+		dialog.addEventListener('close', onClose, true);
+		dialog.addEventListener('toggle', onToggle, true);
+		return () => {
+			dialog.removeEventListener('cancel', onCancel, true);
+			dialog.removeEventListener('close', onClose, true);
+			dialog.removeEventListener('toggle', onToggle, true);
+		};
+	}
 </script>
 
 <FlowbiteModal
@@ -44,7 +83,8 @@
 	dismissable={false}
 	{@attach (dialog: HTMLElement) => {
 		startInContent(dialog);
-		return ignoreLateOpen(dialog);
+		const stops = [ignoreLateOpen(dialog), keepAsking(dialog), closeWithEscape(dialog)];
+		return () => stops.forEach((stop) => stop?.());
 	}}
 >
 	{#snippet header()}

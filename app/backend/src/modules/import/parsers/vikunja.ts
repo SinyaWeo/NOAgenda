@@ -84,6 +84,8 @@ export const parseVikunja: ImportParser = (content, timeZone, skip) => {
     const { buckets, columnOf } = boardOf(p);
     for (const t of tasks) {
       const id = num(t.id) ?? -byId.size - 1;
+      /** A task listed twice is taken once, and what it loses is counted once. */
+      const once: Skip = byId.has(id) ? () => undefined : skip;
       const pct = num(t.percent_done);
       const end = parseExportDate(str(t.end_date), timeZone);
       const start = parseExportDate(str(t.start_date), timeZone);
@@ -93,8 +95,8 @@ export const parseVikunja: ImportParser = (content, timeZone, skip) => {
       // A task is done when Vikunja says so, whatever its column is called.
       const started = column !== undefined && buckets[column].status === NodeStatus.IN_PROGRESS;
       const attachments = arr(t.attachments).length;
-      if (attachments && !byId.has(id)) skip('attachments', attachments);
-      if (ownDue && end && end.getTime() !== ownDue.getTime() && !byId.has(id)) skip('endDate');
+      if (attachments) once('attachments', attachments);
+      if (ownDue && end && end.getTime() !== ownDue.getTime()) once('endDate');
       byId.set(id, {
         type: 'task',
         title: str(t.title),
@@ -108,7 +110,7 @@ export const parseVikunja: ImportParser = (content, timeZone, skip) => {
         due,
         startTimed: !!start,
         dueTimed: !!due,
-        repeat: repeatOf(t, skip),
+        repeat: repeatOf(t, once),
         labels: arr(t.labels)
           .filter(isObject)
           .map((l) => ({

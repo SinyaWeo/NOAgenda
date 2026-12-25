@@ -620,7 +620,8 @@ advice, so have them reviewed before you accept real users.
   connects through a lookup that refuses internal addresses using the same DNS answer it connects to, so DNS rebinding cannot
   slip past (`publicLookup` in `common/url-guard.ts`). Redirects are never followed; 5 s timeout, three attempts.
   A webhook can be changed, paused and given or freed of a signing secret in the settings (`PUT /webhooks/:id`; a `secret` left out stays,
-  `null` removes it; it is never returned).
+  `null` removes it; it is never returned). A new address needs the secret again, or its removal: otherwise somebody else who manages the
+  project could receive messages signed with a secret they do not know. It also starts without the failures of the old address.
   A repeated attempt has the same `X-NOAgenda-Delivery` id and the same `occurredAt`. A webhook is switched off only after it has
   failed for a whole day, and its owner gets a notification. Waiting deliveries are kept in memory: a normal stop (`docker stop`,
   `deploy.sh`) gives them and the running requests about 8 seconds to finish, a crash loses them.

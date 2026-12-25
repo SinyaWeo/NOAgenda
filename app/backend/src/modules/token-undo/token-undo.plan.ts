@@ -1,5 +1,6 @@
 import { matchesShown } from '../../common/diff-fields';
 import type { Activity } from '../activity/activity.entity';
+import { MAX_DESCRIPTION } from '../node/dto/node.dto';
 
 /** One request that undoes (part of) an entry, made as the signed-in user through the app's own REST API. */
 export interface UndoOp {
@@ -257,7 +258,12 @@ function planUpdate(
     if (isArchived === false) ops.push({ method: 'PATCH', path: `/nodes/${e.nodeId}/unarchive`, body: {} });
     const path = `/${e.nodeType === 'project' ? 'projects' : 'tasks'}/${e.nodeId}`;
     const put = (body: Record<string, unknown>) => {
-      if (Object.keys(body).length) ops.push({ method: 'PUT', path, body });
+      // A text made from a checklist can be longer than a request may write: the server takes it from the entry.
+      const { description: text, ...others } = body;
+      const long = typeof text === 'string' && text.length > MAX_DESCRIPTION;
+      const sent = long ? others : body;
+      if (Object.keys(sent).length) ops.push({ method: 'PUT', path, body: sent });
+      if (long) ops.push({ method: 'POST', path: '/node-revisions/undo-text', body: { entryId: e.id } });
     };
     // A column belongs to one project and stands for a status: both can only come back once the task is there again.
     const { bucketId, status, ...own } = rest;
@@ -345,7 +351,12 @@ function inverseOps(e: Activity, changes: Record<string, unknown>, undo: Record<
           {
             method: 'PATCH',
             path: `/tasks/${t}/checklist/${itemId}`,
-            body: { title: before.title, done: before.done },
+            body: {
+              title: before.title,
+              done: before.done,
+              // Not over a title somebody gave it at the same moment (older entries do not say).
+              ...(typeof undo.title === 'string' ? { titleWas: undo.title } : {}),
+            },
           },
         ];
       }

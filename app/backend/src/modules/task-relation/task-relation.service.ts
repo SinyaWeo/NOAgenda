@@ -125,8 +125,8 @@ export class TaskRelationService {
 
   /**
    * Would the dependency "`fromId` must finish before `toId`" close a loop? True when `fromId` can already be
-   * reached from `toId` by following dependencies (either spelling: `blocks` or `blocked_by`). Every task on the way
-   * is held: `create` locks both its ends, so of two dependencies that close a loop only together one waits for, and
+   * reached from `toId` by following dependencies (either spelling: `blocks` or `blocked_by`). Tasks in
+   * the trash count too, since a restore brings their dependencies back. Every task on the way is held: `create` locks both its ends, so of two dependencies that close a loop only together one waits for, and
    * then sees, the other.
    */
   async wouldCreateCycle(m: EntityManager, fromId: number, toId: number): Promise<boolean> {
@@ -144,6 +144,7 @@ export class TaskRelationService {
               { relatedNode: { id: In(part) }, kind: RelationKind.BLOCKED_BY },
             ],
             relations: { node: true, relatedNode: true },
+            withDeleted: true,
           })),
         );
       }

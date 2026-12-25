@@ -52,6 +52,7 @@ const RECOVERY_MAC_CONTEXT = 'users.totpRecoveryCodes';
  */
 const REPLACE_CONTEXT = 'mfa.replace';
 export const REPLACE_EXPIRED = 'The change of the authenticator app has expired, please start again';
+export const CODES_CHANGED = 'The recovery codes were changed in another window, please try again';
 const REPLACE_TTL_MS = 15 * 60 * 1000;
 
 interface PendingReplacement {
@@ -168,6 +169,12 @@ export class MfaService {
     return !!user?.totpEnabledAt;
   }
 
+  /** The secret codes are checked against now; null while 2FA is off. */
+  async activeSecret(userId: number): Promise<string | null> {
+    const user = await this.load(userId);
+    return (user?.totpEnabledAt && user.totpSecret) || null;
+  }
+
   async status(userId: number): Promise<MfaStatus> {
     const user = await this.loadOrFail(userId);
     return {
@@ -276,11 +283,18 @@ export class MfaService {
     const step = matchTotp(user.totpSecret, code);
     if (step === null) throw new BadRequestException('Invalid code');
     const recoveryCodes = newRecoveryCodes();
-    await this.users.update(userId, {
-      totpEnabledAt: new Date(),
-      totpLastStep: step,
-      totpRecoveryCodes: JSON.stringify(recoveryCodes.map(hashRecoveryCode)),
-    });
+    // Compare-and-set, as in confirmReplace: of two at once one wins, and only its codes are shown.
+    const res = await this.users
+      .createQueryBuilder()
+      .update(User)
+      .set({
+        totpEnabledAt: new Date(),
+        totpLastStep: step,
+        totpRecoveryCodes: JSON.stringify(recoveryCodes.map(hashRecoveryCode)),
+      })
+      .where('id = :id AND totpEnabledAt IS NULL', { id: userId })
+      .execute();
+    if (!res.affected) throw new ConflictException('Two-factor authentication is already on');
     await this.sessions.revokeAllForUser(userId, keepSessionId);
     this.notify(user, 'enabled');
     return { recoveryCodes };
@@ -310,9 +324,13 @@ export class MfaService {
     if (!user.totpEnabledAt || !user.totpSecret) throw new BadRequestException('Two-factor authentication is not on');
     await this.assertCode({ userId, sessionId }, code, { allowRecovery: false });
     const recoveryCodes = newRecoveryCodes();
-    await this.users.update(userId, {
-      totpRecoveryCodes: JSON.stringify(recoveryCodes.map(hashRecoveryCode)),
-    });
+    const res = await this.users
+      .createQueryBuilder()
+      .update(User)
+      .set({ totpRecoveryCodes: JSON.stringify(recoveryCodes.map(hashRecoveryCode)) })
+      .where('id = :id AND totpRecoveryCodes = :old', { id: userId, old: user.totpRecoveryCodes })
+      .execute();
+    if (!res.affected) throw new ConflictException(CODES_CHANGED);
     return { recoveryCodes };
   }
 

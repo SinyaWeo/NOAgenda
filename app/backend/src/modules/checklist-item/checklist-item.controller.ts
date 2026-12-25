@@ -129,16 +129,15 @@ export class ChecklistItemController {
     @Request() req: AuthRequest,
   ): Promise<ChecklistWriteResult> {
     const task = await this.checklistTask(req.user.userId, taskId);
-    const item = await this.items.get(taskId, itemId);
-    const before = { title: item.title, done: item.done };
-    const result = await this.items.update(taskId, itemId, body);
-    const after = result.item ?? item;
+    const { result, before } = await this.items.update(taskId, itemId, body);
+    const after = result.item ?? before;
     const ticked = after.done !== before.done ? after.done : undefined;
     if (after.title !== before.title || ticked !== undefined) {
       this.audit(task, req.user.userId, { from: before.title, to: after.title }, ticked, {
         op: 'edited',
-        itemId: item.id,
-        before,
+        itemId,
+        before: { title: before.title, done: before.done },
+        title: after.title,
       });
     }
     return result;
@@ -152,13 +151,8 @@ export class ChecklistItemController {
     @Request() req: AuthRequest,
   ): Promise<ChecklistWriteResult> {
     const task = await this.checklistTask(req.user.userId, taskId);
-    const item = await this.items.get(taskId, itemId);
-    const result = await this.items.remove(item);
-    this.audit(task, req.user.userId, { from: item.title, to: null }, undefined, {
-      op: 'removed',
-      itemId: item.id,
-      before: { title: item.title, done: item.done, position: item.position },
-    });
+    const { result, before } = await this.items.remove(taskId, itemId);
+    this.audit(task, req.user.userId, { from: before.title, to: null }, undefined, { op: 'removed', itemId, before });
     return result;
   }
 }

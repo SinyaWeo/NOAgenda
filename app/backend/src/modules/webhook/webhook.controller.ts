@@ -10,6 +10,7 @@ import {
   Param,
   Query,
   Request,
+  BadRequestException,
   NotFoundException,
   HttpCode,
   HttpStatus,
@@ -30,6 +31,8 @@ import { assertPublicHttpUrl } from '../../common/url-guard';
 /** A project webhook as Managers see it: who set it up, and whether it stopped because they no longer manage the project or
  * their account is locked. */
 export type ProjectWebhookView = MaskedWebhook & { author: UserSummary | null; stopped: boolean };
+
+export const SECRET_FOR_NEW_URL = 'Enter the signing secret again for the new address, or remove it';
 
 /** The signing secret is write-only: responses say whether one is set, never what it is. */
 export type MaskedWebhook = Omit<Webhook, 'secret'> & { hasSecret: boolean };
@@ -118,12 +121,20 @@ export class WebhookController {
     const webhook = await this.webhookService.findById(id);
     if (!webhook) throw new NotFoundException();
     await this.assertCan(webhook, req.user.userId);
+    const moved = body.url !== undefined && body.url !== webhook.url;
+    // Or whoever changes the address would receive messages signed with a secret somebody else set, and could pass them
+    // off as genuine at the address before.
+    if (moved && webhook.secret && body.secret === undefined) throw new BadRequestException(SECRET_FOR_NEW_URL);
     if (body.url !== undefined) await assertPublicHttpUrl(body.url);
-    // Switching it back on gives it a clean slate (it may have been switched off after repeated failures).
+    // A new address starts without the failures of the one before, and switching it back on gives it a clean slate (it
+    // may have been switched off after repeated failures).
     // Whoever saves a project webhook answers for it from now on (`Webhook.createdBy`).
     const updated = await this.webhookService.update(id, {
       ...body,
       ...(body.secret !== undefined ? { secret: body.secret || null } : {}),
+      ...(moved
+        ? { failureCount: 0, failingSince: null, lastError: null, lastStatus: null, lastDeliveryAt: null }
+        : {}),
       ...(body.active ? { failureCount: 0, failingSince: null, droppedAt: null, suspendedAt: null } : {}),
       ...(webhook.projectId != null ? { createdBy: req.user.userId } : {}),
     });

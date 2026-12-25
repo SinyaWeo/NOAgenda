@@ -46,34 +46,49 @@ function fakeRepo() {
 }
 
 const HASH = '$2a$12$hash';
+const CHECKED = { password: HASH, totpSecret: null };
 
 const make = () => {
   const repo = fakeRepo();
-  const query = jest.fn(async (_sql: string) => [{ password: HASH }]);
+  const query = jest.fn(async (_sql: string) => [{ password: HASH, totpSecret: null as string | null }]);
   const manager = { query, getRepository: () => repo };
   Object.assign(repo, {
     manager: { transaction: async (_level: string, work: (m: object) => unknown) => work(manager) },
   });
-  return { repo, svc: new SessionService(asMock<Repository<UserSession>>(repo)) };
+  return { repo, query, svc: new SessionService(asMock<Repository<UserSession>>(repo)) };
 };
 
 describe('SessionService refresh-token rotation', () => {
   it('opens nothing when the password changed since it was checked', async () => {
     const { repo, svc } = make();
-    await expect(svc.create(1, 'the hash before the reset')).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(svc.create(1, { password: 'the hash before the reset', totpSecret: null })).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
     expect(repo.rows).toHaveLength(0);
+  });
+
+  it('opens nothing when 2FA was switched on or moved to another app since it was checked', async () => {
+    const { repo, svc, query } = make();
+    query.mockResolvedValue([{ password: HASH, totpSecret: 'NEW' }]);
+    for (const totpSecret of [null, 'OLD'])
+      await expect(svc.create(1, { password: HASH, totpSecret })).rejects.toThrow(
+        'Two-factor authentication was changed',
+      );
+    expect(repo.rows).toHaveLength(0);
+    await svc.create(1, { password: HASH, totpSecret: 'NEW' });
+    expect(repo.rows).toHaveLength(1);
   });
 
   it('stores only the hash of the refresh token', async () => {
     const { repo, svc } = make();
-    const { refreshToken } = await svc.create(1, HASH, { userAgent: 'UA', ip: '1.1.1.1' });
+    const { refreshToken } = await svc.create(1, CHECKED, { userAgent: 'UA', ip: '1.1.1.1' });
     expect(repo.rows[0].tokenHash).toBe(sha256(refreshToken));
     expect(JSON.stringify(repo.rows)).not.toContain(refreshToken);
   });
 
   it('rotates: the new token works, the old one is remembered, ids stay stable', async () => {
     const { repo, svc } = make();
-    const first = await svc.create(1, HASH);
+    const first = await svc.create(1, CHECKED);
     const second = await svc.rotate(first.refreshToken);
     expect(second.refreshToken).not.toBe(first.refreshToken);
     expect(second.session.id).toBe(first.session.id);
@@ -83,7 +98,7 @@ describe('SessionService refresh-token rotation', () => {
 
   it('replaying an old token right after rotation is treated as a parallel request (no logout)', async () => {
     const { svc } = make();
-    const first = await svc.create(1, HASH);
+    const first = await svc.create(1, CHECKED);
     await svc.rotate(first.refreshToken);
     const raced = await svc.rotate(first.refreshToken);
     expect(raced.refreshToken).toBeNull();
@@ -91,7 +106,7 @@ describe('SessionService refresh-token rotation', () => {
 
   it('replaying an old token later means theft: the whole session is revoked', async () => {
     const { repo, svc } = make();
-    const first = await svc.create(1, HASH);
+    const first = await svc.create(1, CHECKED);
     const second = await svc.rotate(first.refreshToken);
     repo.rows[0].rotatedAt = new Date(Date.now() - 60_000); // outside the grace window
     await expect(svc.rotate(first.refreshToken)).rejects.toBeInstanceOf(UnauthorizedException);
@@ -101,7 +116,7 @@ describe('SessionService refresh-token rotation', () => {
 
   it('two parallel rotations: exactly one wins, the loser does not overwrite it', async () => {
     const { repo, svc } = make();
-    const first = await svc.create(1, HASH);
+    const first = await svc.create(1, CHECKED);
     const [a, b] = await Promise.all([svc.rotate(first.refreshToken), svc.rotate(first.refreshToken)]);
     const winners = [a, b].filter((r) => r.refreshToken !== null);
     expect(winners).toHaveLength(1);
@@ -111,7 +126,7 @@ describe('SessionService refresh-token rotation', () => {
   it('rejects unknown tokens and expired sessions', async () => {
     const { repo, svc } = make();
     await expect(svc.rotate('nope')).rejects.toBeInstanceOf(UnauthorizedException);
-    const s = await svc.create(1, HASH);
+    const s = await svc.create(1, CHECKED);
     repo.rows[0].expiresAt = new Date(Date.now() - 1000);
     await expect(svc.rotate(s.refreshToken)).rejects.toBeInstanceOf(UnauthorizedException);
     expect(repo.rows).toHaveLength(0);
@@ -119,15 +134,15 @@ describe('SessionService refresh-token rotation', () => {
 
   it('revoking by refresh token ends the session', async () => {
     const { repo, svc } = make();
-    const s = await svc.create(1, HASH);
+    const s = await svc.create(1, CHECKED);
     await svc.revokeByRefreshToken(s.refreshToken);
     expect(repo.rows).toHaveLength(0);
   });
 
   it("on the demo shows and ends only the caller's own session: the account is shared", async () => {
     const { repo, svc } = make();
-    const mine = (await svc.create(1, HASH)).session.id;
-    const other = (await svc.create(1, HASH)).session.id;
+    const mine = (await svc.create(1, CHECKED)).session.id;
+    const other = (await svc.create(1, CHECKED)).session.id;
     expect((await svc.findAll(1, mine)).map((s) => s.id).sort()).toEqual([mine, other]);
     await onDemo(async () => {
       expect((await svc.findAll(1, mine)).map((s) => s.id)).toEqual([mine]);

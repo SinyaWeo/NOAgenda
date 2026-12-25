@@ -80,6 +80,8 @@ export const messages = {
 	'common.leave.confirm': 'Leave anyway',
 	'common.leave.notCopied':
 		'You have not copied what is shown here, and it will not be shown again. Leave this page?',
+	'common.leave.making':
+		'What you asked for is being made and will be shown only once, on this page. Leave it?',
 	'common.copyFailed': 'Could not copy it. Select the text and copy it by hand.',
 	'common.tryAgain': 'Try again',
 	'common.moveToTrash': 'Move to trash'

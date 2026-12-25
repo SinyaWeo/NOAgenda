@@ -50,10 +50,12 @@
 		if (creating) return;
 		creating = true;
 		try {
-			const result = await apiPostAuth<CreatedCalendarFeed>('/calendar-feeds', {
-				name,
-				...(projectId ? { projectId: Number(projectId) } : {})
-			});
+			const result = await created.make(() =>
+				apiPostAuth<CreatedCalendarFeed>('/calendar-feeds', {
+					name,
+					...(projectId ? { projectId: Number(projectId) } : {})
+				})
+			);
 			created.add({
 				id: result.id,
 				title: t('settings.calendar.created', { name: result.name }),

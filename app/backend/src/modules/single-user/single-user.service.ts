@@ -128,14 +128,15 @@ export class SingleUserService {
         "SELECT value FROM app_settings WHERE `key` = 'singleUserMode' FOR UPDATE",
       );
       if (mode?.value === 'true') throw new ConflictException('Single-user mode is already on');
+      // Hold all accounts: the chosen one must not be locked, demoted or deleted meanwhile, and concurrent writes of the
+      // others (a new task, comment, ...) need these rows for their foreign-key checks, so they wait for this switch and
+      // then fail instead of slipping in half-way.
+      await q('SELECT id FROM users FOR UPDATE');
       sole = await this.target(q, input.userId);
       if (input.confirmUsername !== sole.username) {
         throw new BadRequestException('The typed username does not match the chosen user');
       }
       const A = sole.id;
-      // Hold the other accounts: their concurrent writes (a new task, comment, ...) need these rows for
-      // their foreign-key checks, so they wait for this switch and then fail instead of slipping in half-way.
-      await q('SELECT id FROM users WHERE id <> ? FOR UPDATE', [A]);
 
       // 1) Sharing first, so the "last manager of a team" rule cannot get in the way.
       for (const t of SHARING_TABLES) await q(`DELETE FROM ${t}`);

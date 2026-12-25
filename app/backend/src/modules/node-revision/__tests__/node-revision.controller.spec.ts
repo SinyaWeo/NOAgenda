@@ -1,4 +1,6 @@
 import { asMock, authReq } from '../../../common/__tests__/test-utils';
+import { NotFoundException } from '@nestjs/common';
+import { NoApiTokenGuard } from '../../auth/no-api-token.guard';
 import type { NodeAccessService } from '../../node/node-access.service';
 import type { NodeService } from '../../node/node.service';
 import { NodeRevisionController } from '../node-revision.controller';
@@ -13,6 +15,36 @@ function build(isChecklist: boolean, description: string | null) {
   );
   return { restore: () => ctrl.restore(1, authReq(2)), patches: () => update.mock.calls.map((c) => c[1]) };
 }
+
+describe('putting back a text an API token replaced', () => {
+  const build = (kept: object | null) => {
+    const update = jest.fn(async () => ({}));
+    const textBefore = jest.fn(async () => kept);
+    const assertCanModify = jest.fn();
+    const ctrl = new NodeRevisionController(
+      asMock<NodeRevisionService>({ textBefore }),
+      asMock<NodeService>({ findById: async () => ({ id: 7 }), update }),
+      asMock<NodeAccessService>({ assertCanModify }),
+    );
+    return { ctrl, update, textBefore, assertCanModify };
+  };
+
+  it('writes the whole text, however long, after the access check', async () => {
+    const description = 'x'.repeat(30000);
+    const { ctrl, update, textBefore, assertCanModify } = build({ nodeId: 7, description });
+    await ctrl.undoText({ entryId: 5 }, authReq(2));
+    expect(textBefore).toHaveBeenCalledWith(5, 2);
+    expect(assertCanModify).toHaveBeenCalledWith(2, { id: 7 });
+    expect(update).toHaveBeenCalledWith(7, { description }, 2);
+  });
+
+  it('answers 404 for an entry of somebody else, and is not for API tokens', async () => {
+    const { ctrl, update } = build(null);
+    await expect(ctrl.undoText({ entryId: 5 }, authReq(2))).rejects.toThrow(NotFoundException);
+    expect(update).not.toHaveBeenCalled();
+    expect(Reflect.getMetadata('__guards__', NodeRevisionController.prototype.undoText)).toContain(NoApiTokenGuard);
+  });
+});
 
 describe('restoring a version', () => {
   it('puts the title and the text back', async () => {

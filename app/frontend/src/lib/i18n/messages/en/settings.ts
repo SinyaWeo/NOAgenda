@@ -140,6 +140,12 @@ export const messages = {
 	'settings.import.skipped.secondColumn':
 		'values left out, because another column was used for the same thing: {count}',
 	'settings.import.skipped.unknownColumn': 'columns that were not recognized: {count}',
+	'settings.import.skipped.extraCells':
+		'values without a column heading (a text with commas needs quotes around it): {count}',
+	'settings.import.skipped.done':
+		'values in the “completed” column that were not understood (they were ignored): {count}',
+	'settings.import.skipped.doneLater':
+		'“completed” dates that are still to come (the tasks were not marked as done): {count}',
 
 	'settings.tokens.title': 'API Tokens',
 	'settings.tokens.created': "Token “{name}” created — copy it now, it won't be shown again:",
@@ -365,6 +371,8 @@ export const messages = {
 	'settings.webhooks.demo': 'Webhooks are switched off on the demo.',
 	'settings.webhooks.saved': 'Webhook saved.',
 	'settings.webhooks.secretKept': 'Saved. Type a new one to replace it.',
+	'settings.webhooks.secretAgain':
+		'For the new address, enter the signing secret again or remove the saved one.',
 	'settings.webhooks.secretRemove': 'Remove the saved secret',
 	'settings.webhooks.signed': 'signed',
 	'settings.webhooks.editOne': 'Edit webhook {url}',
@@ -404,6 +412,8 @@ export const messages = {
 	'settings.security.fileHeading': '{app} recovery codes for {username}',
 	'settings.security.codesUnsaved':
 		'You have not confirmed that you saved your recovery codes, and they will not be shown again. Leave this page?',
+	'settings.security.codesComing':
+		'New recovery codes are being made and will be shown only once, on this page. Leave it?',
 	'settings.security.replace': 'Change authenticator app',
 	'settings.security.replaceText':
 		'To move to a new phone or another app, enter your password and a code from the app you use now (or a recovery code). The old app keeps working until you confirm the new one.',

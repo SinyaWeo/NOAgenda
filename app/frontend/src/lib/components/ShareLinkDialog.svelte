@@ -72,11 +72,13 @@
 		if (!ok) return;
 		busy = true;
 		try {
-			const res = await apiPostAuth<ShareLinkInfo & { rawToken: string }>('/share-links', {
-				nodeId: source.id,
-				acknowledged: true,
-				...(expiresAt ? { expiresAt } : {})
-			});
+			const res = await created.make(() =>
+				apiPostAuth<ShareLinkInfo & { rawToken: string }>('/share-links', {
+					nodeId: source.id,
+					acknowledged: true,
+					...(expiresAt ? { expiresAt } : {})
+				})
+			);
 			created.add({
 				id: res.id,
 				title: t('share.created'),

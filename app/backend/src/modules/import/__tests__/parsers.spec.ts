@@ -339,6 +339,62 @@ describe('parseGenericCsv', () => {
     ]);
   });
 
+  it('a "Completed" value finishes a task only when it says so, and what is not understood is reported', () => {
+    const read = (value: string) => {
+      const { root, skipped } = withSkips(parseGenericCsv, `title,status,completed\nA,in progress,"${value}"`);
+      return [root.children[0].status, skipped];
+    };
+    const now = new Date();
+    const day = (days: number) => new Date(now.getTime() + days * 86400000).toISOString().slice(0, 10);
+    for (const v of [
+      'x',
+      'TRUE',
+      '100%',
+      day(-1),
+      `${day(-1)}T10:00:00Z`,
+      '2026/01/05',
+      'January 5, 2026 9:30 AM',
+      '5 Jan 2026',
+      '05/12/2025',
+    ])
+      expect([v, ...read(v)]).toEqual([v, NodeStatus.DONE, {}]);
+    for (const v of [
+      '',
+      '0',
+      '0.0',
+      '0%',
+      'no',
+      'FALSE',
+      '-',
+      'No (planned for 2027)',
+      'Not yet',
+      'ne',
+      '0001-01-01T00:00:00Z',
+    ])
+      expect([v, ...read(v)]).toEqual([v, NodeStatus.IN_PROGRESS, {}]);
+    for (const v of ['0/5', '3/10', '50.5%', '1.5', 'Bob', 'task 5 2026'])
+      expect([v, ...read(v)]).toEqual([v, NodeStatus.IN_PROGRESS, { done: 1 }]);
+    for (const v of [day(2), '2131-01-01', `${day(2)}T10:00:00Z`])
+      expect([v, ...read(v)]).toEqual([v, NodeStatus.IN_PROGRESS, { doneLater: 1 }]);
+  });
+
+  it('today counts as completed, wherever the user is', () => {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
+    expect(parseGenericCsv(`title,completed\nA,${today}`, TZ, noSkip).children[0].status).toBe(NodeStatus.DONE);
+  });
+
+  it('reports cells without a heading, and takes titles from one column', () => {
+    const milk = withSkips(parseGenericCsv, 'Task\nBuy milk, eggs, bread');
+    expect([milk.root.children[0].title, milk.skipped]).toEqual(['Buy milk', { extraCells: 2 }]);
+    const people = withSkips(parseGenericCsv, 'Task,Name\nPaint,Bob\n,Alice');
+    expect([people.root.children.map((c) => c.title), people.skipped]).toEqual([
+      ['Paint'],
+      { secondColumn: 1, untitled: 1 },
+    ]);
+    // An empty "Title" column does not stand in the way of the one that is used.
+    expect(parseGenericCsv('Title,Name\n,Paint', TZ, noSkip).children[0].title).toBe('Paint');
+  });
+
   it('needs a title column', () => {
     expect(() => parseGenericCsv('foo,bar\n1,2', TZ, noSkip)).toThrow(BadRequestException);
   });

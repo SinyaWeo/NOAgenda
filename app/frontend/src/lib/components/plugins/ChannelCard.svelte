@@ -171,6 +171,7 @@
 				types: [...NOTIFICATION_TYPES],
 				lastDeliveryAt: null,
 				lastError: null,
+				droppedAt: null,
 				account: plugin.account ? { connected: false, label: null } : null,
 				fields: plugin.fields.map((f) => ({
 					...f,

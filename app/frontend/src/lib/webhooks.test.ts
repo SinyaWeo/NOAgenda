@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WebhookInfo } from './types';
-import { eventOptions, WEBHOOK_EVENTS, webhookChanges, webhookForm } from './webhooks';
+import { eventOptions, lacksSecret, WEBHOOK_EVENTS, webhookChanges, webhookForm } from './webhooks';
 
 const saved = { id: 1, url: 'https://a.example/x', event: 'task.created', hasSecret: true } as WebhookInfo;
 
@@ -19,6 +19,17 @@ describe('webhookChanges', () => {
 	});
 	it('null takes the secret away', () => {
 		expect(webhookChanges(saved, { ...webhookForm(saved), clearSecret: true })).toEqual({ secret: null });
+	});
+});
+
+describe('lacksSecret', () => {
+	it('a new address needs the secret again, or its removal', () => {
+		const moved = { ...webhookForm(saved), url: 'https://b.example/' };
+		expect(lacksSecret(saved, moved)).toBe(true);
+		expect(lacksSecret(saved, { ...moved, secret: 's' })).toBe(false);
+		expect(lacksSecret(saved, { ...moved, clearSecret: true })).toBe(false);
+		expect(lacksSecret({ ...saved, hasSecret: false }, moved)).toBe(false);
+		expect(lacksSecret(saved, { ...webhookForm(saved), event: '*' })).toBe(false);
 	});
 });
 

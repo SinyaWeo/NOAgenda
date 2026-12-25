@@ -34,6 +34,10 @@ export const eventOptions = (current?: string): string[] =>
 		? WEBHOOK_EVENTS
 		: [...WEBHOOK_EVENTS, current];
 
+/** A new address asks for the signing secret again (or for its removal): the API refuses the change without it. */
+export const lacksSecret = (saved: WebhookInfo, form: WebhookForm): boolean =>
+	!!saved.hasSecret && form.url.trim() !== saved.url && !form.secret && !form.clearSecret;
+
 /** Only what was changed: an untouched secret stays as it is, null removes it. */
 export function webhookChanges(
 	saved: WebhookInfo,

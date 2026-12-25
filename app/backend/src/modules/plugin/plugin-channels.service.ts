@@ -87,7 +87,7 @@ export class PluginChannelService implements OnModuleInit {
         `user:${row.userId}`,
         () => this.attempt(def, rowId, message, n + 1),
         Math.max(delay, Math.min(error.retryAfterMs, MAX_RETRY_AFTER_MS)),
-        () => void this.plugins.recordDelivery(row.id, error.message).catch(() => undefined),
+        () => void track(this.plugins.recordDropped(row.id)).catch(() => undefined),
       );
       return;
     }

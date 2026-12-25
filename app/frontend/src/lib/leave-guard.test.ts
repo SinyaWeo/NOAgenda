@@ -8,6 +8,7 @@ type Navigation = {
 };
 const h = vi.hoisted(() => ({
 	mounts: [] as (() => () => void)[],
+	session: { status: 'authenticated' },
 	navigate: undefined as undefined | ((n: unknown) => void),
 	goto: vi.fn(() => Promise.resolve()),
 	confirm: vi.fn(() => Promise.resolve(true))
@@ -20,6 +21,7 @@ vi.mock('$app/navigation', () => ({
 	beforeNavigate: (f: (n: unknown) => void) => (h.navigate = f),
 	goto: h.goto
 }));
+vi.mock('./auth.svelte', () => ({ authSession: h.session }));
 vi.mock('./confirm.svelte', () => ({ confirmDialog: h.confirm }));
 
 import { askBeforeLeaving, mayLeave } from './leave-guard.svelte';
@@ -59,6 +61,11 @@ describe('askBeforeLeaving', () => {
 		expect(go({ willUnload: true, to: null }).cancel).toHaveBeenCalled();
 		expect(go({ to: at('/a?tab=2') }).cancel).not.toHaveBeenCalled();
 		expect(h.confirm).not.toHaveBeenCalled();
+	});
+	it('does not hold up the way to the sign-in page once the session has ended', () => {
+		h.session.status = 'unauthenticated';
+		expect(go({ to: at('/user/login') }).cancel).not.toHaveBeenCalled();
+		h.session.status = 'authenticated';
 	});
 	it('asks nothing when nothing would be lost, or the component is gone', async () => {
 		question = null;

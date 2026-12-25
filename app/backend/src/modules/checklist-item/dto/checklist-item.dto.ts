@@ -1,4 +1,4 @@
-import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNumber, IsOptional, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNumber, IsOptional, IsString, Min } from 'class-validator';
 import { MayBeLeftOut } from '../../../common/may-be-left-out';
 import { VisibleName } from '../../../common/visible-name';
 import { MAX_CHECKLIST_ITEMS, MAX_CHECKLIST_TITLE } from '../checklist-item.entity';
@@ -17,6 +17,11 @@ export class UpdateChecklistItemDto {
   @MayBeLeftOut()
   @VisibleName(MAX_CHECKLIST_TITLE)
   title?: string;
+
+  /** The title this change started from: when it is another one by now, nothing is changed (409). */
+  @MayBeLeftOut()
+  @IsString()
+  titleWas?: string;
 
   @MayBeLeftOut()
   @IsBoolean()

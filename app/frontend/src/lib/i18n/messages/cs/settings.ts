@@ -142,6 +142,11 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.import.skipped.secondColumn':
 		'vynechané hodnoty, protože pro totéž byl použit jiný sloupec: {count}',
 	'settings.import.skipped.unknownColumn': 'nerozpoznané sloupce: {count}',
+	'settings.import.skipped.extraCells':
+		'hodnoty bez záhlaví sloupce (text s čárkami musí být v uvozovkách): {count}',
+	'settings.import.skipped.done': 'nerozpoznané hodnoty ve sloupci „dokončeno“ (nebraly se v úvahu): {count}',
+	'settings.import.skipped.doneLater':
+		'data dokončení, která teprve přijdou (úkoly se neoznačily jako hotové): {count}',
 
 	'settings.tokens.title': 'API tokeny',
 	'settings.tokens.created': 'Token „{name}“ byl vytvořen. Zkopírujte si ho hned, už se znovu nezobrazí:',
@@ -378,6 +383,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.webhooks.demo': 'V ukázkové verzi jsou webhooky vypnuté.',
 	'settings.webhooks.saved': 'Webhook byl uložen.',
 	'settings.webhooks.secretKept': 'Uloženo. Novou hodnotou ho nahradíte.',
+	'settings.webhooks.secretAgain':
+		'Pro novou adresu zadejte podpisový klíč znovu, nebo ten uložený odeberte.',
 	'settings.webhooks.secretRemove': 'Odebrat uložený klíč',
 	'settings.webhooks.signed': 'podepsáno',
 	'settings.webhooks.editOne': 'Upravit webhook {url}',
@@ -415,6 +422,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.security.fileHeading': 'Záložní kódy {app} pro {username}',
 	'settings.security.codesUnsaved':
 		'Nepotvrdili jste, že máte záložní kódy uložené, a znovu se nezobrazí. Odejít z této stránky?',
+	'settings.security.codesComing':
+		'Právě se vytvářejí nové záložní kódy. Zobrazí se jen jednou, na této stránce. Odejít z ní?',
 	'settings.security.replace': 'Změnit ověřovací aplikaci',
 	'settings.security.replaceText':
 		'Při přechodu na nový telefon nebo jinou aplikaci zadejte heslo a kód z aplikace, kterou používáte teď (nebo záložní kód). Stará aplikace funguje, dokud nepotvrdíte novou.',

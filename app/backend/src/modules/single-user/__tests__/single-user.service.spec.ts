@@ -48,9 +48,10 @@ describe('SingleUserService.enable', () => {
     expect(ds.transaction).toHaveBeenCalledTimes(1);
     expect(ds.transaction.mock.calls[0][0]).toBe('READ COMMITTED');
     const at = (s: string) => idx(calls, (sql) => sql.startsWith(s));
-    // the other accounts are held before anything changes
-    expect(calls[at('SELECT id FROM users WHERE id <> ? FOR UPDATE')].params).toEqual([1]);
-    expect(at('SELECT id FROM users WHERE id <> ? FOR UPDATE')).toBeLessThan(at('DELETE FROM idea_teams'));
+    // all accounts are held before the chosen one is read and anything changes
+    expect(at('SELECT id FROM users FOR UPDATE')).toBeGreaterThan(-1);
+    expect(at('SELECT id FROM users FOR UPDATE')).toBeLessThan(at('SELECT u.id, u.username'));
+    expect(at('SELECT id FROM users FOR UPDATE')).toBeLessThan(at('DELETE FROM idea_teams'));
     // the flag row is locked before anything changes
     expect(at("SELECT value FROM app_settings WHERE `key` = 'singleUserMode' FOR UPDATE")).toBeLessThan(
       at('DELETE FROM teams'),

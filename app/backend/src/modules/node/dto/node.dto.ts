@@ -26,6 +26,8 @@ import { Permission } from '../../project-user/project-user.entity';
 
 /** The longest description there can be: a checklist turned into text may be longer than one typed in. */
 const MAX_STORED_TEXT = 65535;
+/** The longest description a request may write; one made from a checklist may be longer. */
+export const MAX_DESCRIPTION = 20000;
 
 /** `{ id: 5 }` reference, the shape the UI uses for `project`. */
 export class IdRefDto {
@@ -42,7 +44,7 @@ export class IdRefDto {
 export class NodeCommonDto {
   @IsOptional()
   @IsString()
-  @MaxLength(20000)
+  @MaxLength(MAX_DESCRIPTION)
   description?: string;
 
   @IsOptional()

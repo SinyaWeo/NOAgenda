@@ -8,6 +8,7 @@
 	import { authSession, patchCurrentUser } from '#lib/auth.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t, fmt } from '#lib/i18n/index.js';
+	import { askBeforeLeaving } from '#lib/leave-guard.svelte.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { onMount } from 'svelte';
 	import { Alert, Button, Card, Input, Label } from 'flowbite-svelte';
@@ -30,6 +31,8 @@
 	let password = $state('');
 	/** Fresh recovery codes to show once (after making new ones). */
 	let newCodes = $state<string[]>([]);
+
+	askBeforeLeaving(() => (busy && mode === 'regenerate' ? t('settings.security.codesComing') : null));
 
 	async function load() {
 		status = await apiGetAuth<MfaStatus>('/user/mfa');

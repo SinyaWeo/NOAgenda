@@ -72,6 +72,7 @@ function build(over: { user?: TestUser | null; verificationRequired?: boolean } 
     })),
   };
   const mfa = {
+    activeSecret: jest.fn(async () => 'SECRET'),
     verify: jest.fn(async (_id: number, _code: string, _opts?: unknown): Promise<string | null> => 'totp'),
   };
   const resets = {
@@ -132,7 +133,7 @@ describe('AuthService.login', () => {
   it('issues a session-bound access token and a refresh token', async () => {
     const { svc, sessions, jwt } = build();
     const res = await svc.login('ann', 'pw', { ip: '1.2.3.4' });
-    expect(sessions.create).toHaveBeenCalledWith(7, USER.password, { ip: '1.2.3.4' });
+    expect(sessions.create).toHaveBeenCalledWith(7, { password: USER.password, totpSecret: null }, { ip: '1.2.3.4' });
     expect(jwt.sign).toHaveBeenCalledWith(expect.objectContaining({ sub: 7, sid: 55 }));
     expect(res).toEqual({ access_token: 'jwt', expires_in: 900, refreshToken: 'rt' });
   });
@@ -265,12 +266,12 @@ describe('AuthService.login', () => {
     await svc.login('ann', 'right');
     // Only in place of the hash that was checked: a password reset at the same moment stays.
     expect(users.replacePasswordHash).toHaveBeenCalledWith(7, USER.password, '$2a$12$new');
-    expect(sessions.create).toHaveBeenCalledWith(7, '$2a$12$new', {});
+    expect(sessions.create).toHaveBeenCalledWith(7, { password: '$2a$12$new', totpSecret: null }, {});
     const other = build();
     pw.needsRehash.mockReturnValue(true);
     other.users.replacePasswordHash.mockResolvedValue(false);
     await other.svc.login('ann', 'right');
-    expect(other.sessions.create).toHaveBeenCalledWith(7, USER.password, {});
+    expect(other.sessions.create).toHaveBeenCalledWith(7, { password: USER.password, totpSecret: null }, {});
   });
 });
 
@@ -354,7 +355,11 @@ describe('AuthService with two-factor authentication', () => {
     const { svc, sessions, mfa } = build({ user: { ...MFA_USER } });
     const res = await svc.loginWithCode('challenge', '123456', { ip: '1.2.3.4' });
     expect(mfa.verify).toHaveBeenCalledWith(7, '123456');
-    expect(sessions.create).toHaveBeenCalledWith(7, USER.password, { ip: '1.2.3.4' });
+    expect(sessions.create).toHaveBeenCalledWith(
+      7,
+      { password: USER.password, totpSecret: 'SECRET' },
+      { ip: '1.2.3.4' },
+    );
     expect(res).toEqual({ access_token: 'jwt', expires_in: 900, refreshToken: 'rt' });
   });
 

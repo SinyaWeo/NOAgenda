@@ -1,10 +1,13 @@
 import { onMount } from 'svelte';
 import { beforeNavigate, goto } from '$app/navigation';
+import { authSession } from './auth.svelte';
 import { confirmDialog } from './confirm.svelte';
 import { t } from './i18n/index';
 
 /** What is on the page now and would be lost for good by leaving it: each gives its question, or null. */
 const guards = new Set<() => string | null>();
+/** Leaving was agreed to: no other guard asks again on the way. */
+let leaving = false;
 
 /** Ask about whatever would be lost; true when leaving may go on. */
 export async function mayLeave(): Promise<boolean> {
@@ -25,9 +28,9 @@ export function askBeforeLeaving(question: () => string | null): void {
 		guards.add(question);
 		return () => guards.delete(question);
 	});
-	let leaving = false;
 	beforeNavigate(({ cancel, to, willUnload, from }) => {
-		if (leaving || !question()) return;
+		// Once the session has ended (signed out in another window) the page is gone already: on to the sign-in page.
+		if (leaving || authSession.status === 'unauthenticated' || !question()) return;
 		// The same page with another query or fragment keeps what it shows.
 		if (!willUnload && to && to.url.pathname === from?.url.pathname) return;
 		cancel();

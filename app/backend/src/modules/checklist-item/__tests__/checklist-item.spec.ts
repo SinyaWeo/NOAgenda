@@ -1,10 +1,16 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { asMock, authReq } from '../../../common/__tests__/test-utils';
 import { Activity } from '../../activity/activity.entity';
-import { NodeType, type Node } from '../../node/node.entity';
+import { NodeType, Node } from '../../node/node.entity';
 import { MAX_CHECKLIST_ITEMS, ChecklistItem } from '../checklist-item.entity';
 import { ChecklistItemController } from '../checklist-item.controller';
-import { CHECKLIST_FULL, ChecklistItemService, NOT_A_CHECKLIST, ORDER_MISMATCH } from '../checklist-item.service';
+import {
+  CHECKLIST_FULL,
+  ChecklistItemService,
+  ITEM_CHANGED,
+  NOT_A_CHECKLIST,
+  ORDER_MISMATCH,
+} from '../checklist-item.service';
 
 type Row = Pick<ChecklistItem, 'id' | 'nodeId' | 'title' | 'done' | 'position'> & { doneAt?: Date | null };
 
@@ -186,7 +192,7 @@ describe('ChecklistItemService while the list is being turned into text', () => 
     locked.findOne.mockResolvedValue({ id: 5, isChecklist: false });
     await expect(service.add(5, { title: 'late' })).rejects.toThrow(NOT_A_CHECKLIST);
     await expect(service.update(5, 1, { done: true })).rejects.toThrow(NOT_A_CHECKLIST);
-    await expect(service.remove(asMock(rows[0]))).rejects.toThrow(NOT_A_CHECKLIST);
+    await expect(service.remove(5, 1)).rejects.toThrow(NOT_A_CHECKLIST);
     expect(rows.map((r) => [r.id, r.done])).toEqual([
       [1, false],
       [2, false],
@@ -201,6 +207,35 @@ describe('ChecklistItemService while the list is being turned into text', () => 
   });
 });
 
+describe('two changes of one item', () => {
+  it('keeps what the change itself found, not what was read before', async () => {
+    const { controller, events, rows, locked } = build();
+    // Somebody else renames the item while this change waits for the task.
+    locked.findOne.mockImplementation(async () => ((rows[0].title = 'Theirs'), { id: 5, isChecklist: true }));
+    await controller.update(5, 1, { title: 'Agent' }, req);
+    expect(events.emit.mock.calls[0][0]).toMatchObject({
+      changes: { item: { from: 'Theirs', to: 'Agent' } },
+      undo: { before: { title: 'Theirs' }, title: 'Agent' },
+    });
+    await controller.remove(5, 1, req);
+    expect(events.emit.mock.calls[1][0]).toMatchObject({ undo: { before: { title: 'Theirs', position: 1 } } });
+  });
+
+  it('refuses one that started from another title', async () => {
+    const { service, rows } = build();
+    await expect(service.update(5, 1, { title: 'x', titleWas: 'Old' })).rejects.toThrow(ITEM_CHANGED);
+    expect(rows[0].title).toBe('Water');
+    await service.update(5, 1, { title: 'x', titleWas: 'Water' });
+    expect(rows[0].title).toBe('x');
+  });
+
+  it('sorting and putting back lock the task, and leave one that is text by now alone', async () => {
+    const { service, locked } = build();
+    locked.findOne.mockResolvedValue({ id: 5, isChecklist: false });
+    await expect(service.reorder(5, [2, 1])).rejects.toThrow(NOT_A_CHECKLIST);
+  });
+});
+
 describe('ChecklistItemService.restore', () => {
   const kept = [
     { id: 11, title: 'one', position: 0, done: true, doneAt: '2027-01-01T10:00:00.000Z' },
@@ -212,9 +247,10 @@ describe('ChecklistItemService.restore', () => {
       insert: jest.fn(async () => undefined),
       find: jest.fn(async () => kept),
     };
+    const task = { findOne: jest.fn(async () => ({ id: 5, isChecklist: true })) };
     const activities = { findOneBy: jest.fn(async () => entry) };
     const manager: object = {
-      getRepository: (e: unknown) => (e === Activity ? activities : items),
+      getRepository: (e: unknown) => (e === Activity ? activities : e === Node ? task : items),
       transaction: jest.fn(async (_level: string, fn: (m: object) => unknown): Promise<unknown> => fn(manager)),
     };
     return { svc: new ChecklistItemService(asMock({ ...items, manager })), items, activities };

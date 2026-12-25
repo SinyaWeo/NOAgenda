@@ -8,6 +8,7 @@ import { toActivityEntry, type ActivityEntry } from '../activity/activity.servic
 import { ApiToken } from '../api-token/api-token.entity';
 import { McpApi, McpApiError } from '../mcp/mcp-api';
 import { BUCKET_STATUS_MISMATCH, NodeService, UNKNOWN_BUCKET } from '../node/node.service';
+import { ITEM_CHANGED } from '../checklist-item/checklist-item.service';
 import { MAX_UNDO_ENTRIES } from './dto/token-undo.dto';
 import { planUndo, type NodeNow, type PlannedUndo, type UndoSkipReason } from './token-undo.plan';
 
@@ -102,6 +103,8 @@ export class TokenUndoService {
         if (err instanceof McpApiError && err.status === 429) {
           stopped = true;
           results.push({ entryId: step.entry.id, status: 'stopped' });
+        } else if (err instanceof McpApiError && err.message === ITEM_CHANGED) {
+          results.push({ entryId: step.entry.id, status: 'skip', reason: 'changed_since' });
         } else {
           results.push({
             entryId: step.entry.id,

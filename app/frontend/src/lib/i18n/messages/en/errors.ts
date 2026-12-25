@@ -18,6 +18,11 @@ export const messages = {
 	'errors.server.addressFixed': 'The address of this account cannot be changed here. Ask your administrator.',
 	'errors.server.resumeTokenFirst': 'This API token is paused. Resume it first, then approve this.',
 	'errors.server.passwordChanged': 'The password was changed meanwhile. Please sign in again.',
+	'errors.server.mfaChanged': 'Two-factor authentication was changed meanwhile. Please sign in again.',
+	'errors.server.recoveryCodesChanged':
+		'The recovery codes were changed in another window. Please try again.',
+	'errors.server.checklistItemChanged': 'Somebody else changed this item in the meantime.',
+	'errors.expiryRange': 'Pick a day between today and the end of 2200.',
 	'errors.validation.noAt': '{field} must not contain @',
 	'errors.server.registrationClosed': 'Registration is closed',
 	'errors.server.inviteRequired': 'A valid invite code is required to register',
