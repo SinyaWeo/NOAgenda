@@ -14,7 +14,7 @@
 	} from '@xyflow/svelte';
 	import '@xyflow/svelte/dist/style.css';
 	import { authSession } from '#lib/auth.svelte.js';
-	import { apiGetAuth, apiPatchAuth } from '#lib/api.js';
+	import { apiGetAuth } from '#lib/api.js';
 	import {
 		canDropOn,
 		canMove,
@@ -35,6 +35,7 @@
 		type ProjectFlowNode
 	} from '#lib/mindmap.js';
 	import { showToast } from '#lib/toast.svelte.js';
+	import { moveByDrop } from '#lib/move-node.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t } from '#lib/i18n/index.js';
 	import type { Node as AppNode } from '#lib/types.js';
@@ -284,18 +285,14 @@
 			putBack(movedNode.id);
 			return;
 		}
-		try {
-			await apiPatchAuth(`/nodes/${nodeId}/move`, {
-				parentId: newParentId
-			});
-			showToast(t('views.toast.moved'), 'success');
-			// A task put on a closed project would vanish into it: open that one.
-			const project = projectOf(newParentId, byId);
-			if (project && byId.get(nodeId)?.type === 'task' && !opened.has(project.id))
-				opened.set(project.id, { nodes: [], total: 0 });
-		} catch (e: unknown) {
-			showToast(errMessage(e, t('views.toast.moveFailed')), 'error');
-		}
+		const moved = byId.get(nodeId);
+		const target = byId.get(newParentId);
+		if (!moved || !target) return;
+		if (!(await moveByDrop(moved, target, loadGraph))) return putBack(movedNode.id);
+		// A task put on a closed project would vanish into it: open that one.
+		const project = projectOf(newParentId, byId);
+		if (project && moved.type === 'task' && !opened.has(project.id))
+			opened.set(project.id, { nodes: [], total: 0 });
 		await loadGraph(); // the map as the server has it now
 	}
 

@@ -188,8 +188,7 @@ export class AdminController {
       if (q.transferProjectsTo === userId) {
         throw new BadRequestException('Projects cannot be transferred to the user being deleted');
       }
-      to = await this.userService.findById(q.transferProjectsTo);
-      if (!to || to.isLocked) throw new BadRequestException('The new project owner must be an active user');
+      to = await this.userService.activeOwner(q.transferProjectsTo);
     }
     const transferred = await this.accounts.purgeUser(userId, to ? { transferProjectsTo: to.id } : {});
     if (to && transferred.length) {

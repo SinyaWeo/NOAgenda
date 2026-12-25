@@ -689,6 +689,9 @@ Copy `app/backend/.env.example` and `app/frontend/.env.example` first.
   `ACCOUNT_PURGE_INTERVAL_SECONDS=3`, a way to run SQL and the uploads folder (see the file header).
 - `app/backend/scripts/collaboration-smoke.py` — comments, assigning, reminders, relations, one description edited by two people, leaving a
   team or a project
+- `app/backend/scripts/everyday-pages-smoke.py` — ideas shared with a team their author leaves, one idea converted several times at once, what a move
+  opens or closes, the archive, the trash, calendar links of projects that are gone, and who may be given a project (that part needs a way to run
+  SQL, see the file header)
 - `app/backend/scripts/validation-account-smoke.py` — input validation, error handling, data export, and the full
   account purge (including that other users' data is untouched). Needs `LOGIN_RATE_LIMIT=100`,
   `DELETION_REQUEST_LIMIT=100` (default 5 per hour per IP), `ACCOUNT_PURGE_INTERVAL_SECONDS=3` and a way to run SQL (see the file header).

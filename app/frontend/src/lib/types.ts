@@ -123,7 +123,7 @@ export interface Node {
 	 */
 	projectDeadline?: ProjectDeadline | null;
 	bucketId?: number | null;
-	/** Projects from GET /projects, GET /nodes and GET /nodes/:id, tasks from GET /tasks/:id: the current user's own permission. */
+	/** Projects from GET /projects, GET /nodes and GET /nodes/:id, tasks from GET /tasks/:id and GET /tasks?archived=only: the current user's own permission. */
 	access?: Permission;
 	/** Whether the caller may delete or move the project (its owner, or the owner of a project above it). */
 	canRemove?: boolean;
@@ -236,6 +236,8 @@ export interface TrashEntry {
 	parentId: number | null;
 	deletedAt: string;
 	deletedBy: { id: number | null; username: string | null };
+	/** It lies in something that is in the trash too and must come back first (`title` null: not for the reader). */
+	trashedParent?: { id: number; title: string | null } | null;
 	/** When it will be deleted for good. */
 	purgeAt: string;
 	/** Only its owner may delete it for good. */
@@ -424,6 +426,8 @@ export interface CalendarFeedInfo {
 	tokenPrefix: string;
 	/** Only this project (and the projects below it); null = every task the user can see. */
 	projectId: number | null;
+	/** That project; null also when the user cannot open it any more. */
+	project: { id: number; name: string; archived: boolean } | null;
 	lastUsedAt?: string | null;
 	/** Stopped by a password reset until resumed. */
 	suspendedAt?: string | null;

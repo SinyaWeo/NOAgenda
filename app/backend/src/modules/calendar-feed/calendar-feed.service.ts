@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
 import { CalendarFeed } from './calendar-feed.entity';
 import { Node, NodeStatus, NodeType } from '../node/node.entity';
 import { Access, NodeAccessService } from '../node/node-access.service';
@@ -29,7 +29,10 @@ const DAY_MS = 86_400_000;
 /** How long a timed task without its own timed start shows in a calendar. */
 const TIMED_MS = 30 * 60_000;
 
-export type CalendarFeedInfo = Omit<CalendarFeed, 'tokenHash'>;
+export type CalendarFeedInfo = Omit<CalendarFeed, 'tokenHash'> & {
+  /** The project it covers, archived or not; null when it covers everything or the user cannot open it (any more). */
+  project: { id: number; name: string; archived: boolean } | null;
+};
 
 interface FeedOwner {
   feedId: number;
@@ -55,7 +58,29 @@ export class CalendarFeedService {
   /** Never returns the stored hash. */
   async findAll(userId: number): Promise<CalendarFeedInfo[]> {
     const rows = await this.repo.find({ where: { userId }, order: { createdAt: 'DESC' } });
-    return rows.map(({ tokenHash: _hash, ...safe }) => safe);
+    const projects = await this.projectsOf(
+      userId,
+      rows.flatMap((r) => r.projectId ?? []),
+    );
+    return rows.map(({ tokenHash: _hash, ...safe }) => ({
+      ...safe,
+      project: safe.projectId === null ? null : (projects.get(safe.projectId) ?? null),
+    }));
+  }
+
+  /** Those of the projects the user can open. */
+  private async projectsOf(
+    userId: number,
+    ids: number[],
+  ): Promise<Map<number, NonNullable<CalendarFeedInfo['project']>>> {
+    if (!ids.length) return new Map();
+    const levels = await this.access.levels(userId, ids);
+    const open = [...levels].filter(([, level]) => level >= Access.READ).map(([id]) => id);
+    const found = await this.nodes.find({
+      where: { id: In(open) },
+      select: { id: true, name: true, isArchived: true },
+    });
+    return new Map(found.map((p) => [p.id, { id: p.id, name: p.name ?? '', archived: !!p.isArchived }]));
   }
 
   /** The raw token is returned once; only its hash is stored. */
@@ -72,7 +97,8 @@ export class CalendarFeedService {
       }),
     );
     const { tokenHash: _hash, ...safe } = saved;
-    return { ...safe, rawToken };
+    const project = (await this.projectsOf(userId, projectId === undefined ? [] : [projectId])).get(projectId ?? 0);
+    return { ...safe, project: project ?? null, rawToken };
   }
 
   async remove(id: number, userId: number): Promise<void> {

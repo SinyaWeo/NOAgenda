@@ -1,4 +1,5 @@
 import { earliestDeadline } from '#lib/dates.js';
+import { fold } from '#lib/fold.js';
 import type { Project, ProjectDeadline } from '#lib/types.js';
 
 /** What the tree needs to know about a project. */
@@ -70,7 +71,6 @@ export function ancestors(projects: Project[], id: number): Project[] {
  */
 export function filterProjectTree(projects: Project[], query: string): ProjectTreeRow[] {
 	const rows = projectTree(projects);
-	const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
 	const q = fold(query.trim());
 	if (!q) return rows;
 	const keep = new Set<number>();

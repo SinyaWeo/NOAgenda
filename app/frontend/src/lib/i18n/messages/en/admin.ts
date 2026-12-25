@@ -23,6 +23,12 @@ export const messages = {
 	'admin.users.title': 'Users',
 	'admin.users.loadFailed': 'Failed to load users.',
 	'admin.users.roleFailed': 'Could not update the role for {username}: {reason}',
+	'admin.users.makeAdmin':
+		'Make {username} an administrator? They will be able to manage every account, team and setting of this instance.',
+	'admin.users.makeUser': 'Take the administrator role away from {username}?',
+	'admin.users.changeRole': 'Change role',
+	'admin.users.search': 'Search by name or email',
+	'admin.users.noMatch': 'No user matches the search.',
 	'admin.users.unknownError': 'unknown error',
 	'admin.users.col.role': 'Role',
 	'admin.users.col.joined': 'Joined',
@@ -33,6 +39,9 @@ export const messages = {
 	'admin.users.badge.admin': 'admin',
 	'admin.users.lockTip': 'Lock user (blocks sign-in)',
 	'admin.users.unlockTip': 'Unlock user',
+	'admin.users.lockConfirm':
+		'Lock {username}? They will not be able to sign in or use the app until you unlock the account.',
+	'admin.users.lock': 'Lock',
 	'admin.users.deleteTip': 'Delete user permanently',
 	'admin.users.projectsTip': 'Projects of this user',
 	'admin.users.projects.title': 'Projects of {username}',
@@ -99,6 +108,10 @@ export const messages = {
 	'admin.teams.empty': 'There are no teams yet.',
 	'admin.teams.hint': 'Every team keeps at least one manager. Managers run their own team only.',
 	'admin.teams.roleFailed': 'Could not change the role of {username}: {reason}',
+	'admin.teams.makeManager':
+		'Make {username} a manager of the team “{team}”? They will be able to add and remove its members and share projects with it.',
+	'admin.teams.makeMember':
+		'Make {username} a regular member of the team “{team}”? They will no longer manage it.',
 	'admin.teams.noMembers': 'No members.',
 
 	'admin.quotes.pageTitle': 'Admin — Quotes',

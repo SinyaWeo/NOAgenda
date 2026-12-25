@@ -72,8 +72,17 @@ export class TaskController {
   }
 
   @Get()
-  findAll(@Request() req: AuthRequest, @Query() q: TaskListQueryDto): Promise<TaskWithProject[]> {
-    return this.taskService.findAll(this.filterOf(req, q));
+  /** The Archive's tasks carry `access`: only whoever may write in one can restore it. */
+  async findAll(@Request() req: AuthRequest, @Query() q: TaskListQueryDto): Promise<TaskWithProject[]> {
+    const filter = this.filterOf(req, q);
+    const tasks = await this.taskService.findAll(filter);
+    if (filter.archived !== 'only') return tasks;
+    const levels = await this.access.levels(
+      req.user.userId,
+      tasks.map((t) => t.id),
+    );
+    for (const t of tasks) t.access = permissionName(levels.get(t.id) ?? Access.NONE);
+    return tasks;
   }
 
   /** How many tasks the same query lists on all its pages (paging, the numbers on the dashboard). */

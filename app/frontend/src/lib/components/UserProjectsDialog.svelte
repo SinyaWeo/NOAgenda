@@ -2,6 +2,7 @@
 	import { Alert, Button, Input, Label, Select } from 'flowbite-svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import { apiGetAuth, apiPostAuth } from '#lib/api.js';
+	import { possibleOwners } from '#lib/admin-users.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t } from '#lib/i18n/index.js';
 	import { showToast } from '#lib/toast.svelte.js';
@@ -26,7 +27,7 @@
 	let busy = $state(false);
 
 	let open = $derived(user !== null);
-	const candidates = $derived(users.filter((u) => u.id !== user?.id && !u.isLocked));
+	const candidates = $derived(possibleOwners(users, user?.id));
 
 	$effect(() => {
 		const u = user;

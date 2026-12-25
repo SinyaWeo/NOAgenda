@@ -1,5 +1,7 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import { confirmDialog } from '#lib/confirm.svelte.js';
+	import { showToast } from '#lib/toast.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { onMount } from 'svelte';
 	import { t } from '#lib/i18n/index.js';
@@ -28,16 +30,22 @@
 		member: AdminTeam['members'][number],
 		select: HTMLSelectElement
 	) {
-		error = '';
+		const question = select.value === 'manager' ? 'admin.teams.makeManager' : 'admin.teams.makeMember';
+		if (
+			!(await confirmDialog(t(question, { username: member.user.username, team: team.name }), {
+				confirmLabel: t('admin.users.changeRole')
+			}))
+		) {
+			select.value = member.role;
+			return;
+		}
 		try {
 			await apiPatchAuth(`/admin/teams/${team.id}/members/${member.id}/role`, { role: select.value });
 			await loadTeams();
 		} catch (e: unknown) {
 			select.value = member.role; // the change did not happen: show the role the member really has
-			error = t('admin.teams.roleFailed', {
-				username: member.user.username,
-				reason: errMessage(e, t('admin.users.unknownError'))
-			});
+			const reason = errMessage(e, t('admin.users.unknownError'));
+			showToast(t('admin.teams.roleFailed', { username: member.user.username, reason }), 'error');
 		}
 	}
 </script>

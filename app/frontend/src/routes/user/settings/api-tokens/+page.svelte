@@ -10,6 +10,7 @@
 	import { mcpServer } from '#lib/appConfig.svelte.js';
 	import { userTimeZone } from '#lib/auth.svelte.js';
 	import { expiryFromDay } from '#lib/share-links.js';
+	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import TokenAccessFields from '#lib/components/TokenAccessFields.svelte';
@@ -146,9 +147,10 @@
 		}
 	}
 
-	async function deleteToken(id: number) {
+	async function deleteToken(token: ApiTokenInfo) {
+		if (!(await confirmDialog(t('settings.tokens.confirmDelete', { name: token.name })))) return;
 		try {
-			await apiDeleteAuth(`/tokens/${id}`);
+			await apiDeleteAuth(`/tokens/${token.id}`);
 			await loadTokens();
 		} catch (e: unknown) {
 			showToast(errMessage(e), 'error');
@@ -301,7 +303,7 @@
 						>
 							{t('settings.tokens.editAccess')}
 						</Button>
-						<Button size="sm" color="red" outline onclick={() => deleteToken(token.id)}>
+						<Button size="sm" color="red" outline onclick={() => deleteToken(token)}>
 							{t('common.delete')}
 						</Button>
 						{#if editing?.id === token.id}

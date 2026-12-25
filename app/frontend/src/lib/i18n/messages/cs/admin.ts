@@ -26,6 +26,12 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.users.title': 'Uživatelé',
 	'admin.users.loadFailed': 'Uživatele se nepodařilo načíst.',
 	'admin.users.roleFailed': 'Roli uživatele {username} se nepodařilo změnit: {reason}',
+	'admin.users.makeAdmin':
+		'Udělat z uživatele {username} administrátora? Bude moct spravovat všechny účty, týmy a nastavení této instance.',
+	'admin.users.makeUser': 'Odebrat uživateli {username} roli administrátora?',
+	'admin.users.changeRole': 'Změnit roli',
+	'admin.users.search': 'Hledat podle jména nebo e-mailu',
+	'admin.users.noMatch': 'Hledání neodpovídá žádný uživatel.',
 	'admin.users.unknownError': 'neznámá chyba',
 	'admin.users.col.role': 'Role',
 	'admin.users.col.joined': 'Registrace',
@@ -36,6 +42,9 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.users.badge.admin': 'správce',
 	'admin.users.lockTip': 'Zamknout uživatele (zablokuje přihlášení)',
 	'admin.users.unlockTip': 'Odemknout uživatele',
+	'admin.users.lockConfirm':
+		'Zamknout uživatele {username}? Dokud účet neodemknete, nebude se moct přihlásit ani aplikaci používat.',
+	'admin.users.lock': 'Zamknout',
 	'admin.users.deleteTip': 'Trvale smazat uživatele',
 	'admin.users.projectsTip': 'Projekty tohoto uživatele',
 	'admin.users.projects.title': 'Projekty uživatele {username}',
@@ -111,6 +120,10 @@ export const messages: Record<keyof typeof en, Message> = {
 	'admin.teams.empty': 'Zatím nejsou žádné týmy.',
 	'admin.teams.hint': 'Každý tým má vždy alespoň jednoho manažera. Manažeři řídí jen svůj tým.',
 	'admin.teams.roleFailed': 'Roli uživatele {username} se nepodařilo změnit: {reason}',
+	'admin.teams.makeManager':
+		'Udělat z uživatele {username} správce týmu „{team}“? Bude moct přidávat a odebírat jeho členy a sdílet s ním projekty.',
+	'admin.teams.makeMember':
+		'Udělat z uživatele {username} běžného člena týmu „{team}“? Tým už nebude spravovat.',
 	'admin.teams.noMembers': 'Žádní členové.',
 
 	'admin.quotes.pageTitle': 'Správa — Citáty',

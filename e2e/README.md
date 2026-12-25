@@ -38,13 +38,16 @@ Ports used on the host: 8443, 8088 (Caddy), 8126 (mail sink UI/API) and 9443 (mo
 - `collab.mjs`, working together: comments (several lines, corrected, removed by the owner), two people writing one
   description, whose reminder it is, assigning and somebody who lost access, relations from both ends, the history in
   words, what a reader is offered, leaving a team or project, the admin's audit log and quotes
+- `pages.mjs`, the other everyday pages: an idea being typed is not lost, converting says where the result is, what cannot
+  be brought back is asked about first and by name, a drop on the mind map asks when others gain or lose the item and has
+  Undo, the archive and trash offer only what works, finding people, role changes and saving the admin settings
 - `a11y.mjs`, use without a mouse, with a screen reader and on a phone: axe-core finds nothing on any kind of page (both
   themes, 1280 px in English and 360 px in Czech) and no page is wider than the screen; menus, dialogs, tabs, the phone
   menu, inline editors and the board keep the keyboard focus; page titles, "nothing found" and late tasks are said in
   words; errors stay until closed; one click on the theme button is enough
 - No Content-Security-Policy violations or uncaught script errors on any page
 
-`state.mjs`, `views.mjs`, `collab.mjs` and `a11y.mjs` take test names (`node a11y.mjs byHand`) and share `common.mjs`, which also says how to run them
+`state.mjs`, `views.mjs`, `collab.mjs`, `pages.mjs` and `a11y.mjs` take test names (`node a11y.mjs byHand`) and share `common.mjs`, which also says how to run them
 against a local dev server.
 
 On failure, screenshots and `stack.log` are written to `e2e/artifacts/` (CI uploads them).

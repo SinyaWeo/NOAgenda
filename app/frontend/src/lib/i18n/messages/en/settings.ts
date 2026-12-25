@@ -61,6 +61,10 @@ export const messages = {
 	'settings.calendar.namePlaceholder': 'e.g. Work calendar',
 	'settings.calendar.scope': 'Tasks',
 	'settings.calendar.allTasks': 'All my tasks',
+	'settings.calendar.projectGone': 'project no longer available, the calendar is empty',
+	'settings.calendar.projectArchived': '{name} (archived)',
+	'settings.calendar.confirmRevoke':
+		'Revoke the calendar subscription “{name}”? Its address stops working for good.',
 	'settings.calendar.help':
 		'Open tasks with a due date appear as all-day events (overdue ones for 30 days, repeating ones with their next cycles). The calendar is read-only and calendar apps refresh it on their own schedule, often only every few hours. Anyone with the address can read these tasks: revoke it if it leaks.',
 	'settings.calendar.meta': '{prefix}… · Created {created}',
@@ -217,6 +221,8 @@ export const messages = {
 		'Stopped by a password reset on {date}. It cannot read or change anything. Resume it only if you recognise it; otherwise delete it.',
 	'settings.tokens.resume': 'Resume',
 	'settings.tokens.resumed': 'Token resumed',
+	'settings.tokens.confirmDelete':
+		'Delete the token “{name}”? Whatever uses it stops working at once, and its changes can no longer be undone here.',
 	'settings.tokens.undo': 'Undo changes…',
 	'settings.tokens.undoOf': 'Undo changes made with {name}',
 	'settings.undo.title': 'Undo changes made with {name}',
@@ -268,6 +274,8 @@ export const messages = {
 	'settings.sessions.metaIp': 'IP: {ip} · Expires: {expires}',
 	'settings.sessions.never': 'Never',
 	'settings.sessions.revoke': 'Revoke',
+	'settings.sessions.confirm': 'Sign out “{client}”? Whoever uses it will have to sign in again.',
+	'settings.sessions.confirmCurrent': 'Sign out this device? You will have to sign in again.',
 	'settings.sessions.empty': 'No active sessions.',
 
 	'settings.avatar.hint': 'Click the photo to change it. JPG, PNG, GIF or WebP, max 2 MB.',

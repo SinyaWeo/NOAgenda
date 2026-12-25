@@ -1,5 +1,5 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
-import { asMock } from '../../../common/__tests__/test-utils';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { asMock, locksGranted, validBody } from '../../../common/__tests__/test-utils';
 import type { NodeService } from '../../node/node.service';
 import type { NodeRevisionService } from '../../node-revision/node-revision.service';
 import type { NodeAccessService } from '../../node/node-access.service';
@@ -7,6 +7,7 @@ import { Access } from '../../node/node-access.service';
 import { NodeStatus, NodeType } from '../../node/node.entity';
 import type { TaskService } from '../../task/task.service';
 import type { ProjectService } from '../../project/project.service';
+import { IdeaUpdateDto } from '../dto/idea.dto';
 import { IdeaService } from '../idea.service';
 
 const ME = 1;
@@ -23,11 +24,14 @@ interface Idea {
   done?: boolean;
 }
 
-function build(ideas: Idea[], memberTeams: Record<number, number[]> = {}, level: Access = Access.READ) {
-  const query = jest.fn(async (sql: string, args: unknown[] = []) => {
-    if (sql.includes('FROM team_members')) return (memberTeams[args[0] as number] ?? []).map((teamId) => ({ teamId }));
-    return [];
-  });
+function build(ideas: Idea[], memberTeams: Record<number, number[]> = {}, level: Access = Access.READ, gone = false) {
+  const rest = async (sql: string, args: unknown[] = []) =>
+    sql.includes('FROM team_members') ? (memberTeams[args[0] as number] ?? []).map((teamId) => ({ teamId })) : [];
+  // `gone`: by the time the row is locked, the idea is in the trash.
+  const query = jest.fn(gone ? rest : locksGranted(rest));
+  const insert = jest.fn();
+  const manager = { query, getRepository: () => ({ insert }) };
+  type Fill = (m: unknown, node: { id: number }) => Promise<void>;
   /** Stands in for the query builder: it keeps the bound parameters, which carry the visibility rule. */
   const listBuilder = () => {
     const params: Record<string, unknown> = {};
@@ -76,32 +80,36 @@ function build(ideas: Idea[], memberTeams: Record<number, number[]> = {}, level:
     createQueryBuilder: jest.fn(listBuilder),
     update: jest.fn(),
     delete: jest.fn(),
-    manager: { query, transaction: jest.fn(async (fn: (m: unknown) => Promise<void>) => fn({ query })) },
+    manager: { query, transaction: jest.fn(async (_level: string, fn: (m: unknown) => Promise<void>) => fn(manager)) },
   };
   const access = { level: jest.fn(async () => level), assertProject: jest.fn(), assertCanUseAsParent: jest.fn() };
   const nodeService = {
     create: jest.fn(async (d: { createdBy: number }) => ({ id: 99, ...d })),
     update: jest.fn(),
     remove: jest.fn(),
+    announceTrashed: jest.fn(),
     restore: jest.fn(),
     purge: jest.fn(),
     findTrashed: jest.fn(async () => null as unknown),
     setInbox: jest.fn(),
   };
-  const assignees = { create: jest.fn((x: unknown) => x), save: jest.fn() };
-  const tasks = { create: jest.fn(async () => ({ id: 500 })) };
-  const projects = { create: jest.fn(async () => ({ id: 600 })) };
+  const creates = (id: number) =>
+    jest.fn(async (_data: object, _actor: number, fill: Fill) => {
+      await fill(manager, { id });
+      return { id };
+    });
+  const tasks = { create: creates(500) };
+  const projects = { create: creates(600) };
   const revisions = { list: jest.fn(async () => ({ items: [], next: null })), findById: jest.fn() };
   const svc = new IdeaService(
     asMock(repo),
     asMock<NodeAccessService>(access),
     asMock<NodeService>(nodeService),
     asMock<NodeRevisionService>(revisions),
-    asMock(assignees),
     asMock<TaskService>(tasks),
     asMock<ProjectService>(projects),
   );
-  return { svc, repo, access, nodeService, revisions, assignees, tasks, projects };
+  return { svc, repo, access, nodeService, revisions, insert, query, tasks, projects };
 }
 
 describe('IdeaService', () => {
@@ -133,6 +141,20 @@ describe('IdeaService', () => {
     const { svc } = build([{ id: 1, createdBy: ME, parentId: null, sharedWith: [] }], { [ME]: [5] });
     await expect(svc.setTeams(ME, 1, [5, 6])).rejects.toBeInstanceOf(ForbiddenException);
     await expect(svc.setTeams(ME, 1, [5])).resolves.toBeDefined();
+  });
+
+  it('checks the membership inside the transaction, locked, so leaving at the same moment cannot slip in between', async () => {
+    const { svc, repo, query } = build([{ id: 1, createdBy: ME, parentId: null, sharedWith: [] }], { [ME]: [5] });
+    await svc.setTeams(ME, 1, [5]);
+    expect(repo.manager.transaction).toHaveBeenCalled();
+    expect(query.mock.calls.some(([sql]) => /FROM team_members .* LOCK IN SHARE MODE$/.test(sql))).toBe(true);
+  });
+
+  it('null is a value only for the project: text, done and inbox are refused (400), not cleared', async () => {
+    for (const field of ['text', 'done', 'inbox'])
+      await expect(validBody(IdeaUpdateDto, { [field]: null })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(validBody(IdeaUpdateDto, { projectId: null })).resolves.toEqual({ projectId: null });
+    await expect(validBody(IdeaUpdateDto, {})).resolves.toEqual({});
   });
 
   it('attaching to a project requires read access to it', async () => {
@@ -201,9 +223,9 @@ describe('IdeaService', () => {
     await expect(svc.update(ME, 2, { inbox: false })).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it('converts to a task in its project with the whole text as the description, then trashes the idea', async () => {
+  it('converts to a task in its project with the whole text as the description, trashing the idea with it', async () => {
     const text = 'Call the printer\nask about the paper';
-    const { svc, tasks, assignees, nodeService, access } = build([
+    const { svc, tasks, insert, nodeService, access, query } = build([
       { id: 1, createdBy: ME, parentId: 10, sharedWith: [], text },
     ]);
     await expect(svc.convert(ME, 1, 'task')).resolves.toEqual({ type: 'task', id: 500 });
@@ -211,9 +233,25 @@ describe('IdeaService', () => {
     expect(tasks.create).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'Call the printer', description: text, parentId: 10, inbox: false }),
       ME,
+      expect.any(Function),
     );
-    expect(assignees.save).toHaveBeenCalled();
-    expect(nodeService.remove).toHaveBeenCalledWith(1, ME);
+    expect(insert).toHaveBeenCalledWith({ node: { id: 500 }, user: { id: ME } });
+    const trashed = query.mock.calls.find(([sql]) => sql.startsWith('UPDATE nodes SET deletedAt'));
+    expect(trashed?.[1]).toEqual([expect.any(Date), ME, 1]);
+    expect(nodeService.announceTrashed).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), ME);
+  });
+
+  it('an idea that somebody converted a moment ago is not converted again (404, nothing announced)', async () => {
+    const { svc, nodeService, insert } = build(
+      [{ id: 1, createdBy: ME, parentId: null, sharedWith: [] }],
+      {},
+      Access.READ,
+      true,
+    );
+    await expect(svc.convert(ME, 1, 'task')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(svc.convert(ME, 1, 'project')).rejects.toBeInstanceOf(NotFoundException);
+    expect(insert).not.toHaveBeenCalled();
+    expect(nodeService.announceTrashed).not.toHaveBeenCalled();
   });
 
   it('converts to a project with the text as the description; an Inbox idea gives an Inbox task', async () => {
@@ -225,9 +263,14 @@ describe('IdeaService', () => {
     expect(projects.create).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Garden', description: 'Garden', ownerId: ME }),
       ME,
+      expect.any(Function),
     );
     await svc.convert(ME, 2, 'task');
-    expect(tasks.create).toHaveBeenCalledWith(expect.objectContaining({ inbox: true, parentId: null }), ME);
+    expect(tasks.create).toHaveBeenCalledWith(
+      expect.objectContaining({ inbox: true, parentId: null }),
+      ME,
+      expect.any(Function),
+    );
   });
 
   it('only the creator converts an idea', async () => {

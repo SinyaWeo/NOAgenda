@@ -100,7 +100,7 @@ function build() {
   const access = {
     assertWrite: jest.fn(seen),
     readersOf: jest.fn((id: number) => real.readersOf(id)),
-    projectPeople: jest.fn((p: { id: number }[]) => real.projectPeople(p)),
+    readersAt: jest.fn((parentId: number | null, moving: Node[]) => real.readersAt(parentId, moving)),
     assertCanModify: jest.fn(async (u: number, n: Row) => seen(u, n.id)),
     assertCanRemove: jest.fn(async () => undefined),
     assertCanReparent: jest.fn(async (u: number, _ids: number[], parentId: number | null) =>

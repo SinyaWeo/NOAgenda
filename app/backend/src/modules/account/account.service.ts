@@ -22,7 +22,7 @@ import { safeTimeZone } from '../../common/zoned-time';
 import { existsSync, unlink } from 'fs';
 import { basename, join, resolve } from 'path';
 
-const GRACE_DAYS = Number(process.env.ACCOUNT_DELETION_GRACE_DAYS || 7);
+export const GRACE_DAYS = Number(process.env.ACCOUNT_DELETION_GRACE_DAYS || 7);
 const UPLOADS_DIR = resolve(process.cwd(), 'uploads');
 
 /** The file behind a user's `avatarUrl`. */

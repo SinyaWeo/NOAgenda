@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, Repository } from 'typeorm';
 import { sqlRunner } from '../../common/sql';
 import { inTransaction } from '../../common/transaction';
+import { unshareIdeas } from '../node/node-sql';
 import { TeamMember, TeamRole } from './team-member.entity';
 
 @Injectable()
@@ -62,9 +63,11 @@ export class TeamMemberService {
     return member;
   }
 
+  /** The ideas they shared with the team go with them: sharing is only for teams one is in. */
   async remove(member: TeamMember): Promise<void> {
     await inTransaction(this.teamMemberRepository.manager, async (m) => {
       await this.assertNotLastManager(m, member);
+      await unshareIdeas(sqlRunner(m), member.user.id, member.team.id);
       await m.getRepository(TeamMember).delete(member.id);
     });
   }

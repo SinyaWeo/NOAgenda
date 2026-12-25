@@ -422,21 +422,10 @@ export class ApprovalRiskService {
     return { below: all.length - ids.length, version: sha256(all.sort((a, b) => a - b).join(',')) };
   }
 
-  /**
-   * Who besides the user could read `nodes` once they are under `parentId` (null: at the top level, where only what a
-   * node itself is shared with counts). Only their number is ever shown: the share list itself is for Managers.
-   */
+  /** Who besides the user could read `nodes` once they are under `parentId`. Only their number is ever shown. */
   private async readersAt(userId: number, parentId: number | null, nodes: Node[]): Promise<Set<number>> {
-    const people = parentId === null ? new Set<number>() : await this.readersOf(userId, parentId);
-    // A project keeps its own grants wherever it goes; a task's creator and assignees count only at the top.
-    const projects = nodes.filter((n) => n.type === NodeType.PROJECT);
-    for (const id of await this.access.projectPeople(projects)) people.add(id);
-    if (parentId === null) {
-      await this.addTaskPeople(
-        people,
-        nodes.filter((n) => n.type === NodeType.TASK),
-      );
-    }
+    if (parentId !== null) await this.node(parentId); // 404: with the target gone nothing may pass as unchanged
+    const people = await this.access.readersAt(parentId, nodes);
     people.delete(userId);
     return people;
   }
@@ -447,16 +436,6 @@ export class ApprovalRiskService {
     const people = await this.access.readersOf(id);
     people.delete(userId);
     return people;
-  }
-
-  private async addTaskPeople(people: Set<number>, tasks: Node[]): Promise<void> {
-    if (!tasks.length) return;
-    for (const t of tasks) if (t.createdBy != null) people.add(t.createdBy);
-    const rows = await sqlRunner(this.nodes.manager)<{ userId: number }>(
-      `SELECT userId FROM task_assignees WHERE nodeId IN (${tasks.map(() => '?').join(',')})`,
-      tasks.map((t) => t.id),
-    );
-    for (const r of rows) people.add(Number(r.userId));
   }
 
   private async timeZone(userId: number): Promise<string> {

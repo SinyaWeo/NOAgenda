@@ -28,7 +28,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'inbox.doneHint': 'Opustí Příchozí jako dokončené',
 	'inbox.markedDone': 'Označeno jako hotové',
 	'inbox.convertHint.task': 'Stane se úkolem, který zůstane v Příchozích',
-	'inbox.convertHint.project': 'Stane se novým projektem',
+	'inbox.convertHint.project': 'Stane se novým samostatným projektem',
 	'inbox.open': 'Otevřít úkol',
 	'inbox.undone': 'Vráceno do Příchozích',
 	'inbox.showAll': 'Zobrazit vše ({count})'

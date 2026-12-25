@@ -1,4 +1,4 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
 import { Test } from '@nestjs/testing';
 import { UserService } from '../user.service';
@@ -38,6 +38,27 @@ describe('UserService', () => {
     it.each([null, { id: 5, isLocked: true }])('throws 404 for %j', async (row) => {
       repo.findOne.mockResolvedValue(row);
       await expect(service.assertActive(5)).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe('activeOwner (who may be given projects)', () => {
+    it('takes an active account, also an invited one that was activated', async () => {
+      for (const row of [
+        { id: 5, isLocked: false },
+        { id: 5, isLocked: false, invitedAt: new Date(), isEmailConfirmed: true },
+      ]) {
+        jest.spyOn(service, 'findById').mockResolvedValue(row && asMock<User>(row));
+        await expect(service.activeOwner(5)).resolves.toBe(row);
+      }
+    });
+
+    it.each([
+      null,
+      { id: 5, isLocked: true },
+      { id: 5, isLocked: false, invitedAt: new Date(), isEmailConfirmed: false },
+    ])('refuses %j', async (row) => {
+      jest.spyOn(service, 'findById').mockResolvedValue(row && asMock<User>(row));
+      await expect(service.activeOwner(5)).rejects.toBeInstanceOf(BadRequestException);
     });
   });
 

@@ -28,6 +28,7 @@ import { AppSettingsService } from '../app-settings/app-settings.service';
 import { MCP_ENABLED_KEY, mcpEnabled } from '../mcp/mcp.constants';
 import { PUBLIC_SHARE_LINKS_KEY, shareLinksEnabled } from '../share-link/share-link.constants';
 import { Public } from '../../common/decorators/public.decorator';
+import { GRACE_DAYS } from '../account/account.service';
 import { OidcService } from '../oidc/oidc.service';
 import { OidcCallbackDto } from '../oidc/dto/oidc.dto';
 
@@ -117,6 +118,7 @@ export class AuthController {
       inviteRequired: policy.inviteRequired,
       demoMode: isDemoMode(),
       ...(isDemoMode() ? { demoUsers: demoUserList() } : {}),
+      deletionGraceDays: GRACE_DAYS,
       ssoProviders: await this.oidc.publicProviders(),
     };
   }

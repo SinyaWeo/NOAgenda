@@ -174,6 +174,13 @@ export const messages: Record<keyof typeof en, Message> = {
 	'views.mindmap.linkTasksOnly': 'Čekat na sebe mohou jen úkoly.',
 	'views.mindmap.noTasks': 'V tomto projektu nejsou žádné úkoly k zobrazení v myšlenkové mapě.',
 	'views.mindmap.readOnlyTarget': 'Projekt {project} máte jen pro čtení, nelze do něj nic přesunout',
+	'views.mindmap.moveConfirm.opens':
+		'Přesunout „{item}“ do „{target}“? Uvidí to pak i lidé, kteří to teď nevidí: všichni, se kterými je „{target}“ sdíleno.',
+	'views.mindmap.moveConfirm.closes':
+		'Přesunout „{item}“ do „{target}“? Někteří z lidí, kteří to teď vidí, to už neuvidí.',
+	'views.mindmap.moveConfirm.both':
+		'Přesunout „{item}“ do „{target}“? Uvidí to pak jiní lidé: všichni, se kterými je „{target}“ sdíleno. Někteří z těch, kteří to vidí teď, to už neuvidí.',
+	'views.mindmap.moveConfirm.move': 'Přesunout',
 	'views.mindmap.tasks': {
 		one: '{count} úkol',
 		few: '{count} úkoly',

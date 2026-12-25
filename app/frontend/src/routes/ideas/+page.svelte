@@ -2,6 +2,7 @@
 	import { singleUserMode } from '#lib/appConfig.svelte.js';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import { convertIdea } from '#lib/convert-idea.js';
 	import { errMessage } from '#lib/errors.js';
 	import { onMount, tick } from 'svelte';
 	import { page } from '$app/state';
@@ -30,6 +31,8 @@
 
 	let editId = $state<number | null>(null);
 	let editText = $state('');
+	/** The text the open editor started with. */
+	let editedFrom = '';
 	let shareId = $state<number | null>(null);
 	let historyId = $state<number | null>(null);
 	/** Bumped on every save, so an open history reloads. */
@@ -54,13 +57,7 @@
 	}
 
 	async function convert(idea: Idea, to: IdeaTarget) {
-		try {
-			await apiPostAuth(`/ideas/${idea.id}/convert`, { to });
-			ideas = ideas.filter((i) => i.id !== idea.id);
-			showToast(t(`ideas.converted.${to}`));
-		} catch (e: unknown) {
-			showToast(errMessage(e, t('ideas.convertFailed')), 'error');
-		}
+		if (await convertIdea(idea.id, to)) ideas = ideas.filter((i) => i.id !== idea.id);
 	}
 
 	/** File the idea under `project` (or take it out of its project with null), with Undo. */
@@ -86,9 +83,22 @@
 		}
 	}
 
-	function startEdit(idea: Idea) {
+	async function startEdit(idea: Idea) {
+		if (!(await closeEdit())) return;
 		editId = idea.id;
-		editText = idea.text;
+		editText = editedFrom = idea.text;
+	}
+
+	/** Leave the open editor; what was written is thrown away only after a question. False: it stays open. */
+	async function closeEdit(): Promise<boolean> {
+		if (
+			editId !== null &&
+			editText !== editedFrom &&
+			!(await confirmDialog(t('common.discard.question'), { confirmLabel: t('common.discard.confirm') }))
+		)
+			return false;
+		editId = null;
+		return true;
 	}
 
 	/** Open or close the history or share panel under a card. */
@@ -112,7 +122,7 @@
 			ideas = [created, ...ideas];
 			newText = '';
 		} catch (e: unknown) {
-			error = errMessage(e);
+			showToast(errMessage(e, t('ideas.saveFailed')), 'error');
 		} finally {
 			creating = false;
 		}
@@ -125,7 +135,7 @@
 			historyVersion++;
 			editId = null;
 		} catch (e: unknown) {
-			error = errMessage(e);
+			showToast(errMessage(e, t('ideas.saveFailed')), 'error');
 		}
 	}
 
@@ -135,7 +145,7 @@
 			await apiDeleteAuth(`/ideas/${id}`);
 			ideas = ideas.filter((i) => i.id !== id);
 		} catch (e: unknown) {
-			error = errMessage(e);
+			showToast(errMessage(e, t('ideas.saveFailed')), 'error');
 		}
 	}
 
@@ -144,7 +154,7 @@
 		try {
 			replace(await apiPutAuth<Idea>(`/ideas/${idea.id}/teams`, { teamIds }));
 		} catch (e: unknown) {
-			error = errMessage(e);
+			showToast(errMessage(e, t('ideas.saveFailed')), 'error');
 		}
 	}
 
@@ -271,7 +281,7 @@
 			<Textarea bind:value={editText} rows={4} aria-label={t('common.edit')} />
 			<div class="flex gap-2">
 				<Button size="sm" onclick={() => saveEdit(idea.id)}>{t('common.save')}</Button>
-				<Button size="sm" color="light" onclick={() => (editId = null)}>
+				<Button size="sm" color="light" onclick={closeEdit}>
 					{t('common.cancel')}
 				</Button>
 			</div>
@@ -293,7 +303,7 @@
 						title={t('ideas.clickToEdit')}
 						onclick={() => {
 							// Selecting text to copy it is not a request to edit.
-							if (!window.getSelection()?.toString()) startEdit(idea);
+							if (!window.getSelection()?.toString()) void startEdit(idea);
 						}}
 					>
 						{idea.text}

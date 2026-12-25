@@ -33,6 +33,10 @@
 	const titleOf = (n: Node) => n.name ?? n.title ?? t('archive.untitled');
 	const hrefOf = (n: Node) => `/${n.type === 'project' ? 'projects' : 'tasks'}/${n.id}`;
 
+	/** Restoring a project is for its managers, a task for whoever may write in it. */
+	const mayRestore = (n: Node) =>
+		n.type === 'project' ? n.access === 'admin' : n.access === 'write' || n.access === 'admin';
+
 	async function restore(n: Node) {
 		busy = n.id;
 		try {
@@ -76,9 +80,11 @@
 						</div>
 						<div class="flex gap-2 shrink-0">
 							<Button size="xs" color="light" href={hrefOf(n)}>{t('archive.open')}</Button>
-							<Button size="xs" disabled={busy !== null} onclick={() => restore(n)}>
-								{t('archive.restore')}
-							</Button>
+							{#if mayRestore(n)}
+								<Button size="xs" disabled={busy !== null} onclick={() => restore(n)}>
+									{t('archive.restore')}
+								</Button>
+							{/if}
 						</div>
 					</li>
 				{/each}

@@ -390,6 +390,22 @@ describe('NodeAccessService', () => {
     });
   });
 
+  describe('audienceChange: does a move change who can see the item', () => {
+    const change = async (before: number[], after: number[]) => {
+      const svc = build([]);
+      jest.spyOn(svc, 'readersOf').mockResolvedValue(new Set(before));
+      jest.spyOn(svc, 'readersAt').mockResolvedValue(new Set(after));
+      return svc.audienceChange(ME, asMock<Node>(task(11, null, ME)), 20);
+    };
+    it('says only whether somebody is added or loses it, never counting the mover', async () => {
+      expect(await change([ME], [ME])).toEqual({ opens: false, closes: false });
+      expect(await change([ME, 3], [3])).toEqual({ opens: false, closes: false });
+      expect(await change([ME], [ME, OTHER])).toEqual({ opens: true, closes: false });
+      expect(await change([ME, OTHER], [ME])).toEqual({ opens: false, closes: true });
+      expect(await change([ME, OTHER], [ME, 3])).toEqual({ opens: true, closes: true });
+    });
+  });
+
   describe('ownsNode (publishing outside the app)', () => {
     const nodes = [
       project(20, ME),

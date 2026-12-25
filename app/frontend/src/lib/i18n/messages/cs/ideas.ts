@@ -24,7 +24,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'ideas.converted.task': 'Nápad byl převeden na úkol',
 	'ideas.converted.project': 'Nápad byl převeden na projekt',
 	'ideas.convertHint.task': 'Stane se úkolem, v projektu nápadu, pokud nějaký má',
-	'ideas.convertHint.project': 'Stane se novým projektem',
+	'ideas.convertHint.project': 'Stane se novým samostatným projektem, ne součástí projektu nápadu',
 	'ideas.moveHint': 'Zařadí nápad do projektu, který vyberete',
 	'ideas.moved': 'Nápad přesunut do {project}',
 	'ideas.unfiled': 'Nápad vyřazen z projektu',

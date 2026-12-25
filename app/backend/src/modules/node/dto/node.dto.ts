@@ -373,6 +373,15 @@ export function archiveScope(q: ArchiveQueryDto): 'hide' | 'include' | 'only' {
   return q.archived ?? (q.includeArchived === 'true' ? 'include' : 'hide');
 }
 
+export class NodeMoveCheckQueryDto {
+  /** Left out: the top level. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  parentId?: number;
+}
+
 export class NodeListQueryDto extends PagedQueryDto {
   @IsOptional()
   @IsEnum(NodeType)

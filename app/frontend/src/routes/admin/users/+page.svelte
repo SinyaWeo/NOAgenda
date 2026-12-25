@@ -7,7 +7,10 @@
 	import UserProjectsDialog from '#lib/components/UserProjectsDialog.svelte';
 	import UserIdentitiesDialog from '#lib/components/sso/UserIdentitiesDialog.svelte';
 	import { errMessage } from '#lib/errors.js';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import { findUsers, invitePending } from '#lib/admin-users.js';
+	import { LIST_START } from '#lib/partial-list.js';
+	import ShowMore from '#lib/components/ShowMore.svelte';
 	import { t, fmt, type MessageKey } from '#lib/i18n/index.js';
 	import { apiGetAuth, apiPatchAuth, apiPostAuth } from '#lib/api.js';
 	import { showToast } from '#lib/toast.svelte.js';
@@ -15,6 +18,7 @@
 	import {
 		Alert,
 		Button,
+		Input,
 		Select,
 		Table,
 		TableBody,
@@ -38,6 +42,11 @@
 	const currentUser = $derived(authSession.user);
 	let users = $state<User[]>([]);
 	let error = $state('');
+	/** An activation link the clipboard did not take, to be copied by hand. */
+	let inviteLink = $state('');
+	let search = $state('');
+	let limit = $state(LIST_START);
+	const found = $derived(findUsers(users, search));
 	let saving = $state<number | null>(null);
 	/** The user the delete dialog is open for. */
 	let deleting = $state<User | null>(null);
@@ -62,17 +71,23 @@
 
 	async function changeRole(user: User, select: HTMLSelectElement) {
 		const newRole = select.value;
+		const question = newRole === 'admin' ? 'admin.users.makeAdmin' : 'admin.users.makeUser';
+		// One arrow key in the list is enough to change it, so ask who gets what.
+		if (
+			!(await confirmDialog(t(question, { username: user.username }), {
+				confirmLabel: t('admin.users.changeRole')
+			}))
+		) {
+			select.value = user.role;
+			return;
+		}
 		saving = user.id;
-		error = '';
 		try {
 			const updated = await apiPatchAuth<User>(`/admin/users/${user.id}/role`, { role: newRole });
 			users = users.map((u) => (u.id === updated.id ? updated : u));
 		} catch (e: unknown) {
 			select.value = user.role; // the change did not happen: show the role the user really has
-			error = t('admin.users.roleFailed', {
-				username: user.username,
-				reason: errMessage(e, t('admin.users.unknownError'))
-			});
+			failed('admin.users.roleFailed', user, e);
 		} finally {
 			saving = null;
 		}
@@ -80,23 +95,30 @@
 
 	async function toggleLock(user: User) {
 		const locked = !user.isLocked;
+		if (
+			locked &&
+			!(await confirmDialog(t('admin.users.lockConfirm', { username: user.username }), {
+				confirmLabel: t('admin.users.lock')
+			}))
+		)
+			return;
 		saving = user.id;
-		error = '';
 		try {
 			const updated = await apiPatchAuth<User>(`/admin/users/${user.id}/lock`, { locked });
 			users = users.map((u) => (u.id === updated.id ? updated : u));
 			showToast(t(locked ? 'admin.users.locked' : 'admin.users.unlocked', { username: user.username }));
 		} catch (e: unknown) {
-			error = t('admin.users.lockFailed', {
-				username: user.username,
-				reason: errMessage(e, t('admin.users.unknownError'))
-			});
+			failed('admin.users.lockFailed', user, e);
 		} finally {
 			saving = null;
 		}
 	}
 
-	const invitePending = (u: User) => !!u.invitedAt && !u.isEmailConfirmed;
+	/** Said in a toast: the row it is about may be far down the page. */
+	function failed(message: MessageKey, user: User, e: unknown) {
+		const reason = errMessage(e, t('admin.users.unknownError'));
+		showToast(t(message, { username: user.username, reason }), 'error');
+	}
 
 	function userCreated(user: User, result: InviteResult) {
 		users = [...users, user];
@@ -106,7 +128,7 @@
 
 	async function resendInvite(user: User) {
 		saving = user.id;
-		error = '';
+		inviteLink = '';
 		try {
 			const res = await apiPostAuth<InviteResult>(`/admin/users/${user.id}/invite`, {});
 			users = users.map((u) => (u.id === user.id ? { ...u, invitedAt: new Date().toISOString() } : u));
@@ -117,14 +139,13 @@
 					await navigator.clipboard.writeText(res.inviteLink);
 					showToast(t('admin.users.resentCopied', { username: user.username }));
 				} catch {
-					error = t('admin.users.resentLink', { username: user.username, link: res.inviteLink });
+					inviteLink = t('admin.users.resentLink', { username: user.username, link: res.inviteLink });
+					await tick();
+					document.getElementById('invite-link')?.scrollIntoView({ block: 'center' });
 				}
 			}
 		} catch (e: unknown) {
-			error = t('admin.users.resendFailed', {
-				username: user.username,
-				reason: errMessage(e, t('admin.users.unknownError'))
-			});
+			failed('admin.users.resendFailed', user, e);
 		} finally {
 			saving = null;
 		}
@@ -139,16 +160,12 @@
 		)
 			return;
 		saving = user.id;
-		error = '';
 		try {
 			await apiPostAuth(`/admin/users/${user.id}/mfa/reset`, {});
 			users = users.map((u) => (u.id === user.id ? { ...u, totpEnabledAt: null } : u));
 			showToast(t('admin.users.mfaReset', { username: user.username }));
 		} catch (e: unknown) {
-			error = t('admin.users.mfaResetFailed', {
-				username: user.username,
-				reason: errMessage(e, t('admin.users.unknownError'))
-			});
+			failed('admin.users.mfaResetFailed', user, e);
 		} finally {
 			saving = null;
 		}
@@ -180,6 +197,19 @@
 	{#if error}
 		<Alert color="red" class="mb-4">{error}</Alert>
 	{/if}
+	{#if inviteLink}
+		<Alert color="yellow" class="mb-4" id="invite-link"><span class="break-all">{inviteLink}</span></Alert>
+	{/if}
+
+	<div class="mb-4 max-w-sm">
+		<Input
+			type="search"
+			size="sm"
+			bind:value={search}
+			aria-label={t('admin.users.search')}
+			placeholder={t('admin.users.search')}
+		/>
+	</div>
 
 	<Table striped>
 		<TableHead>
@@ -190,7 +220,7 @@
 			<TableHeadCell><span class="sr-only">{t('admin.users.col.actions')}</span></TableHeadCell>
 		</TableHead>
 		<TableBody>
-			{#each users as u (u.id)}
+			{#each found.slice(0, limit) as u (u.id)}
 				<TableBodyRow>
 					<TableBodyCell>
 						<span class="font-medium">{u.username}</span>
@@ -301,6 +331,10 @@
 			{/each}
 		</TableBody>
 	</Table>
+	{#if search && !found.length}
+		<p class="text-sm text-gray-500 dark:text-gray-400 mt-4" role="status">{t('admin.users.noMatch')}</p>
+	{/if}
+	<ShowMore total={found.length} bind:limit />
 </div>
 
 <AddUserDialog open={adding} onclose={() => (adding = false)} oncreated={userCreated} />

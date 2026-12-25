@@ -6,6 +6,7 @@
 	import { onMount } from 'svelte';
 	import { t } from '#lib/i18n/index.js';
 	import { apiGetAuth, apiPatchAuth } from '#lib/api.js';
+	import { changedFields } from '#lib/changed-fields.js';
 	import { errMessage } from '#lib/errors.js';
 	import { Alert, Button, Input, Label, Toggle } from 'flowbite-svelte';
 
@@ -13,11 +14,18 @@
 	let success = $state('');
 	let saving = $state(false);
 
-	let appName = $state('');
-	let allowRegistration = $state(true);
-	let requireAdminMfa = $state(false);
-	let publicShareLinks = $state(true);
-	let mcpEnabled = $state(true);
+	/** The switches and the name as they are in the form; null until loaded, so nothing is saved over what is there. */
+	let form = $state<ReturnType<typeof formOf> | null>(null);
+	/** The same as last loaded or saved: only what differs from it is sent. */
+	let saved = $state.raw<ReturnType<typeof formOf> | null>(null);
+
+	const formOf = (data: Record<string, string>) => ({
+		appName: data['appName'] ?? DEFAULT_APP_NAME,
+		allowRegistration: (data['allowRegistration'] ?? 'true') === 'true',
+		requireAdminMfa: data['requireAdminMfa'] === 'true',
+		publicShareLinks: data['publicShareLinks'] !== 'false',
+		mcpEnabled: data['mcpEnabled'] !== 'false'
+	});
 
 	// The notice has two inline <code> names; the translation holds placeholders, split here so word order can differ.
 	const ENABLED = '\u0001';
@@ -29,31 +37,30 @@
 	onMount(async () => {
 		try {
 			const data = await apiGetAuth<Record<string, string>>('/admin/settings');
-			appName = data['appName'] ?? DEFAULT_APP_NAME;
-			allowRegistration = (data['allowRegistration'] ?? 'true') === 'true';
-			requireAdminMfa = data['requireAdminMfa'] === 'true';
-			publicShareLinks = data['publicShareLinks'] !== 'false';
-			mcpEnabled = data['mcpEnabled'] !== 'false';
+			saved = formOf(data);
+			form = formOf(data);
 		} catch (_) {
 			error = t('admin.settings.loadFailed');
 		}
 	});
 
 	async function save() {
+		if (!form || !saved || saving) return;
+		const now = $state.snapshot(form);
+		const changed = changedFields(saved, now);
 		saving = true;
 		error = '';
 		success = '';
 		try {
-			await apiPatchAuth('/admin/settings', {
-				appName,
-				allowRegistration: String(allowRegistration),
-				requireAdminMfa: String(requireAdminMfa),
-				publicShareLinks: String(publicShareLinks),
-				mcpEnabled: String(mcpEnabled)
-			});
-			sharedAppName.current = appName.trim() || DEFAULT_APP_NAME;
-			sharedPublicShareLinks.current = publicShareLinks;
-			mcpServer.current = mcpEnabled && !demoMode.current;
+			if (Object.keys(changed).length)
+				await apiPatchAuth(
+					'/admin/settings',
+					Object.fromEntries(Object.entries(changed).map(([key, value]) => [key, String(value)]))
+				);
+			saved = now;
+			if (changed.appName !== undefined) sharedAppName.current = now.appName.trim() || DEFAULT_APP_NAME;
+			if (changed.publicShareLinks !== undefined) sharedPublicShareLinks.current = now.publicShareLinks;
+			if (changed.mcpEnabled !== undefined) mcpServer.current = now.mcpEnabled && !demoMode.current;
 			success = t('admin.settings.saved');
 		} catch (e: unknown) {
 			error = errMessage(e, t('admin.settings.saveFailed'));
@@ -78,68 +85,72 @@
 		<Alert color="green" class="mb-4">{success}</Alert>
 	{/if}
 
-	<form
-		onsubmit={(e) => {
-			e.preventDefault();
-			void save();
-		}}
-		class="flex flex-col gap-5"
-	>
-		<div>
-			<Label for="app-name" class="mb-1">{t('admin.settings.appName')}</Label>
-			<Input id="app-name" bind:value={appName} placeholder={DEFAULT_APP_NAME} maxlength={60} />
-		</div>
-		<div class="flex items-center gap-3">
-			<Toggle bind:checked={allowRegistration} class="text-sm text-gray-700 dark:text-gray-300">
-				{t('admin.settings.allowRegistration')}
-			</Toggle>
-		</div>
-		<div>
+	{#if form}
+		<form
+			onsubmit={(e) => {
+				e.preventDefault();
+				void save();
+			}}
+			class="flex flex-col gap-5"
+		>
+			<div>
+				<Label for="app-name" class="mb-1">{t('admin.settings.appName')}</Label>
+				<Input id="app-name" bind:value={form.appName} placeholder={DEFAULT_APP_NAME} maxlength={60} />
+			</div>
 			<div class="flex items-center gap-3">
-				<Toggle
-					bind:checked={requireAdminMfa}
-					data-testid="require-admin-mfa"
-					class="text-sm text-gray-700 dark:text-gray-300"
-				>
-					{t('admin.settings.requireAdminMfa')}
+				<Toggle bind:checked={form.allowRegistration} class="text-sm text-gray-700 dark:text-gray-300">
+					{t('admin.settings.allowRegistration')}
 				</Toggle>
 			</div>
-			<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-0">
-				{t('admin.settings.requireAdminMfaHint')}
-			</p>
-		</div>
-		<div>
-			<div class="flex items-center gap-3">
-				<Toggle
-					bind:checked={publicShareLinks}
-					data-testid="public-share-links"
-					class="text-sm text-gray-700 dark:text-gray-300"
-				>
-					{t('admin.settings.publicShareLinks')}
-				</Toggle>
+			<div>
+				<div class="flex items-center gap-3">
+					<Toggle
+						bind:checked={form.requireAdminMfa}
+						data-testid="require-admin-mfa"
+						class="text-sm text-gray-700 dark:text-gray-300"
+					>
+						{t('admin.settings.requireAdminMfa')}
+					</Toggle>
+				</div>
+				<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-0">
+					{t('admin.settings.requireAdminMfaHint')}
+				</p>
 			</div>
-			<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-0">
-				{t('admin.settings.publicShareLinksHint')}
-			</p>
-		</div>
-		<div>
-			<div class="flex items-center gap-3">
-				<Toggle
-					bind:checked={mcpEnabled}
-					data-testid="mcp-enabled"
-					class="text-sm text-gray-700 dark:text-gray-300"
-				>
-					{t('admin.settings.mcpEnabled')}
-				</Toggle>
+			<div>
+				<div class="flex items-center gap-3">
+					<Toggle
+						bind:checked={form.publicShareLinks}
+						data-testid="public-share-links"
+						class="text-sm text-gray-700 dark:text-gray-300"
+					>
+						{t('admin.settings.publicShareLinks')}
+					</Toggle>
+				</div>
+				<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-0">
+					{t('admin.settings.publicShareLinksHint')}
+				</p>
 			</div>
-			<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-0">
-				{t('admin.settings.mcpEnabledHint')}
-			</p>
-		</div>
-		<Button type="submit" disabled={saving}>
-			{saving ? t('common.saving') : t('admin.settings.save')}
-		</Button>
-	</form>
+			<div>
+				<div class="flex items-center gap-3">
+					<Toggle
+						bind:checked={form.mcpEnabled}
+						data-testid="mcp-enabled"
+						class="text-sm text-gray-700 dark:text-gray-300"
+					>
+						{t('admin.settings.mcpEnabled')}
+					</Toggle>
+				</div>
+				<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-0">
+					{t('admin.settings.mcpEnabledHint')}
+				</p>
+			</div>
+			<Button type="submit" disabled={saving}>
+				{saving ? t('common.saving') : t('admin.settings.save')}
+			</Button>
+		</form>
+	{:else if !error}
+		<p class="text-gray-500 dark:text-gray-400">{t('common.loading')}</p>
+	{/if}
 
 	<SingleUserModeSection />
 </div>

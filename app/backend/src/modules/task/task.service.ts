@@ -2,6 +2,8 @@
  * Compatibility shim — delegates to NodeService filtering by type='task'.
  * All existing TaskController routes continue to work unchanged.
  */
+import type { EntityManager } from 'typeorm';
+import type { Permission } from '../project-user/project-user.entity';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { NodeService, NodeFilter, type ArchiveScope, type ProjectDeadline } from '../node/node.service';
 import { Node, NodeType, NodeStatus } from '../node/node.entity';
@@ -68,6 +70,8 @@ export type TaskWithProject = Node & {
   checklistCount: ChecklistCount | null;
   /** In a list, for a subtask: the title of the task it is part of. */
   parentTitle?: string | null;
+  /** In the Archive: what the caller may do with it. */
+  access?: Permission;
 };
 
 @Injectable()
@@ -199,8 +203,13 @@ export class TaskService {
     return this.nodeService.findById(id);
   }
 
-  async create(data: Partial<Node>, actorId?: number): Promise<Node> {
-    return this.nodeService.create({ ...this.normalizeTaskPayload(data), type: NodeType.TASK }, actorId);
+  /** `fill`: see NodeService.create. */
+  async create(
+    data: Partial<Node>,
+    actorId?: number,
+    fill?: (m: EntityManager, node: Node) => Promise<void>,
+  ): Promise<Node> {
+    return this.nodeService.create({ ...this.normalizeTaskPayload(data), type: NodeType.TASK }, actorId, fill);
   }
 
   async setInbox(id: number, inbox: boolean): Promise<void> {

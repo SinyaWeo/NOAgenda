@@ -158,6 +158,13 @@ export const messages = {
 	'views.mindmap.linkTasksOnly': 'Only tasks can wait for each other.',
 	'views.mindmap.noTasks': 'No tasks in this project to show in the MindMap.',
 	'views.mindmap.readOnlyTarget': '{project} is read-only for you, nothing can be moved into it',
+	'views.mindmap.moveConfirm.opens':
+		'Move “{item}” to “{target}”? People who cannot see it now will then be able to: everybody “{target}” is shared with.',
+	'views.mindmap.moveConfirm.closes':
+		'Move “{item}” to “{target}”? Some of the people who can see it now will no longer be able to.',
+	'views.mindmap.moveConfirm.both':
+		'Move “{item}” to “{target}”? Other people will be able to see it: everybody “{target}” is shared with. Some of those who can see it now no longer will.',
+	'views.mindmap.moveConfirm.move': 'Move',
 	'views.mindmap.tasks': { one: '{count} task', other: '{count} tasks' },
 	'views.mindmap.someTasks': '{shown} of {total} tasks',
 	'views.mindmap.showTasks': 'Show the tasks of {project}',

@@ -1,4 +1,4 @@
-import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
+import { Injectable, ConflictException, BadRequestException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository, QueryFailedError } from 'typeorm';
 import { User } from './user.entity';
@@ -137,6 +137,17 @@ export class UserService {
   async assertActive(id: number): Promise<void> {
     const user = await this.userRepository.findOne({ where: { id }, select: { id: true, isLocked: true } });
     if (!user || user.isLocked) throw new NotFoundException('User not found');
+  }
+
+  /**
+   * The account that is to own projects: existing, not locked, and not an invitation nobody has accepted yet
+   * (such an account can be deleted again, and its projects with it).
+   */
+  async activeOwner(id: number): Promise<User> {
+    const user = await this.findById(id);
+    if (!user || user.isLocked || (user.invitedAt && !user.isEmailConfirmed))
+      throw new BadRequestException('The new project owner must be an active user');
+    return user;
   }
 
   /**

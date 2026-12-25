@@ -129,11 +129,20 @@
 							<p class="text-xs text-gray-500 dark:text-gray-400 m-0">
 								{t('trash.purgeAt', { when: fmt.dateTime(e.purgeAt) })}
 							</p>
+							{#if e.trashedParent}
+								<p class="text-xs text-gray-700 dark:text-gray-300 m-0 break-words">
+									{e.trashedParent.title
+										? t('trash.inTrashed', { title: e.trashedParent.title })
+										: t('trash.inTrashedUnknown')}
+								</p>
+							{/if}
 						</div>
 						<div class="flex gap-2 shrink-0">
-							<Button size="xs" disabled={busy !== null} onclick={() => restore(e)}>
-								{t('trash.restore')}
-							</Button>
+							{#if !e.trashedParent}
+								<Button size="xs" disabled={busy !== null} onclick={() => restore(e)}>
+									{t('trash.restore')}
+								</Button>
+							{/if}
 							{#if e.canPurge}
 								<Button size="xs" color="light" disabled={busy !== null} onclick={() => purge(e)}>
 									{t('trash.purge')}

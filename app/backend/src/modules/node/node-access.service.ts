@@ -64,6 +64,12 @@ const PROTECTED_NODE_FIELDS = [
   'isArchived',
 ] as const;
 
+/** What a move does to who can read the node, the mover aside. */
+export interface AudienceChange {
+  opens: boolean;
+  closes: boolean;
+}
+
 /** Message of the 409 a change to an archived node (or anything below one) gets. */
 export const ARCHIVED_MESSAGE = 'This item is archived. Restore it before making changes.';
 /** Message of the 403 when a move would hand someone else's task to other owners. */
@@ -505,6 +511,38 @@ export class NodeAccessService {
     const people = new Set(rows.map((r) => Number(r.userId)));
     if (ctx.personalOwner !== null) people.add(ctx.personalOwner);
     return people;
+  }
+
+  /**
+   * Who could read `nodes` once they are under `parentId` (null: at the top level, where only what a node itself is
+   * shared with counts).
+   */
+  async readersAt(parentId: number | null, nodes: Node[]): Promise<Set<number>> {
+    const people = parentId === null ? new Set<number>() : await this.readersOf(parentId);
+    // A project keeps its own grants wherever it goes; a task's creator and assignees count only at the top.
+    const projects = nodes.filter((n) => n.type === NodeType.PROJECT);
+    for (const id of await this.projectPeople(projects)) people.add(id);
+    const tasks = parentId === null ? nodes.filter((n) => n.type === NodeType.TASK) : [];
+    for (const t of tasks) if (t.createdBy != null) people.add(t.createdBy);
+    if (tasks.length) {
+      const rows = await sqlRunner(this.nodeRepository.manager)<{ userId: number }>(
+        `SELECT userId FROM task_assignees WHERE nodeId IN (${tasks.map(() => '?').join(',')})`,
+        tasks.map((t) => t.id),
+      );
+      for (const r of rows) people.add(Number(r.userId));
+    }
+    return people;
+  }
+
+  /**
+   * Whether moving the node under `parentId` lets somebody else see it, or takes it from somebody who sees it now.
+   * Only yes or no: who that is, is for Managers.
+   */
+  async audienceChange(userId: number, node: Node, parentId: number | null): Promise<AudienceChange> {
+    const before = await this.readersOf(node.id);
+    const after = await this.readersAt(parentId, [node]);
+    const gains = (to: Set<number>, from: Set<number>) => [...to].some((id) => id !== userId && !from.has(id));
+    return { opens: gains(after, before), closes: gains(before, after) };
   }
 
   /** Whether this very project is shared with the user directly. */

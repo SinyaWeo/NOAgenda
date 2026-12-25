@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { t, fmt } from '#lib/i18n/index.js';
+	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { onMount } from 'svelte';
 	import { apiGetAuth, apiDeleteAuth } from '#lib/api.js';
@@ -30,9 +31,15 @@
 		}
 	});
 
-	async function deleteSession(id: number) {
+	async function deleteSession(session: SessionRow) {
+		const question = session.current
+			? t('settings.sessions.confirmCurrent')
+			: t('settings.sessions.confirm', {
+					client: session.userAgent ?? t('settings.sessions.unknownClient')
+				});
+		if (!(await confirmDialog(question, { confirmLabel: t('settings.sessions.revoke') }))) return;
 		try {
-			await apiDeleteAuth(`/user/sessions/${id}`);
+			await apiDeleteAuth(`/user/sessions/${session.id}`);
 			await loadSessions();
 		} catch (e: unknown) {
 			error = errMessage(e);
@@ -78,7 +85,7 @@
 									: t('settings.sessions.meta', { expires: expiresText(session.expiresAt) })}
 							</p>
 						</div>
-						<Button size="sm" color="red" outline onclick={() => deleteSession(session.id)}>
+						<Button size="sm" color="red" outline onclick={() => deleteSession(session)}>
 							{t('settings.sessions.revoke')}
 						</Button>
 					</div>

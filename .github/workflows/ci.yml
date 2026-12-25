@@ -152,6 +152,8 @@ jobs:
       SECRETS_KEY: Y2ktb25seS1rZXktY2ktb25seS1rZXktY2ktb25seSE=
       CORS_ORIGIN: http://localhost:5173
       PORT: 3000
+      # Several scripts share this API process, and each registers its own accounts.
+      REGISTRATION_RATE_LIMIT: 100
       LOGIN_RATE_LIMIT: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -181,6 +183,12 @@ jobs:
       - name: Collaboration smoke test
         working-directory: app/backend
         run: BASE_URL=http://127.0.0.1:3000 python3 scripts/collaboration-smoke.py
+      # Ideas after leaving a team, converting at once, moves on the mind map, archive, trash, calendar links, new owners.
+      - name: Everyday pages smoke test
+        working-directory: app/backend
+        run: |
+          SQL_CMD="mysql --protocol=TCP -h127.0.0.1 -uroot -pci-root-password noagenda_ci -N" \
+          BASE_URL=http://127.0.0.1:3000 python3 scripts/everyday-pages-smoke.py
       - if: failure()
         run: cat app/backend/api.log
 

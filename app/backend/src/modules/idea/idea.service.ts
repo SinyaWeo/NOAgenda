@@ -1,12 +1,14 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { type EntityManager, Repository } from 'typeorm';
+import { sqlRunner } from '../../common/sql';
+import { inTransaction } from '../../common/transaction';
 import { Node, NodeStatus, NodeType } from '../node/node.entity';
 import { User } from '../user/user.entity';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import { NodeService } from '../node/node.service';
 import { NodeRevisionService, RevisionPage } from '../node-revision/node-revision.service';
-import { type TrashCursor, VISIBLE_IDEA_SQL } from '../node/node-sql';
+import { lockLive, markTrashed, type TrashCursor, VISIBLE_IDEA_SQL } from '../node/node-sql';
 import { TRASH_PAGE, trashRetentionDays } from '../node/node-trash.service';
 import { MAX_PAGE_SIZE } from '../node/dto/node.dto';
 import { TaskService } from '../task/task.service';
@@ -66,8 +68,6 @@ export class IdeaService {
     private readonly access: NodeAccessService,
     private readonly nodeService: NodeService,
     private readonly revisions: NodeRevisionService,
-    @InjectRepository(TaskAssignee)
-    private readonly assignees: Repository<TaskAssignee>,
     private readonly tasks: TaskService,
     private readonly projects: ProjectService,
   ) {}
@@ -179,7 +179,8 @@ export class IdeaService {
   /**
    * Turn one of your ideas into a task (in the idea's project, which needs write access there, otherwise
    * personal) or a new project of your own. The first line becomes the title (or name) and the whole
-   * text always goes into the description. An idea in the Inbox gives a task that is in the Inbox. The idea goes to the trash.
+   * text always goes into the description. An idea in the Inbox gives a task that is in the Inbox. The idea goes to
+   * the trash in the same transaction, so asking twice at once converts it once (the second gets 404).
    */
   async convert(userId: number, id: number, to: IdeaTarget): Promise<{ type: IdeaTarget; id: number }> {
     await this.assertOwn(userId, id);
@@ -187,22 +188,30 @@ export class IdeaService {
     const text = (idea.description ?? '').trim();
     const firstLine = text.split('\n', 1)[0].trim().slice(0, MAX_TITLE) || '…';
     const description = text;
+    const takeIdea = async (m: EntityManager) => {
+      const q = sqlRunner(m);
+      if (!(await lockLive(q, [id])).length) throw new NotFoundException();
+      await markTrashed(q, [id], new Date(), userId);
+    };
     let created: number;
     if (to === 'project') {
       await this.access.assertCanUseAsParent(userId, null, NodeType.PROJECT);
-      created = (await this.projects.create({ name: firstLine, description, ownerId: userId }, userId)).id;
+      created = (await this.projects.create({ name: firstLine, description, ownerId: userId }, userId, takeIdea)).id;
     } else {
       const parentId = idea.parentId ?? null;
       await this.access.assertCanUseAsParent(userId, parentId, NodeType.TASK);
       const task = await this.tasks.create(
         { title: firstLine, description, parentId, createdBy: userId, inbox: idea.inbox && parentId == null },
         userId,
+        async (m, node) => {
+          await takeIdea(m);
+          // Same as TaskController.create: every task is assigned, by default to its creator.
+          await m.getRepository(TaskAssignee).insert({ node: { id: node.id }, user: { id: userId } });
+        },
       );
-      // Same as TaskController.create: every task is assigned, by default to its creator.
-      await this.assignees.save(this.assignees.create({ node: { id: task.id }, user: { id: userId } }));
       created = task.id;
     }
-    await this.nodeService.remove(id, userId);
+    this.nodeService.announceTrashed(idea, userId);
     return { type: to, id: created };
   }
 
@@ -273,13 +282,14 @@ export class IdeaService {
   async setTeams(userId: number, id: number, teamIds: number[]): Promise<IdeaView> {
     await this.assertOwn(userId, id);
     const wanted = [...new Set(teamIds)];
-    const mine: { teamId: number }[] = await this.nodes.manager.query(
-      'SELECT teamId FROM team_members WHERE userId = ?',
-      [userId],
-    );
-    const allowed = new Set(mine.map((m) => m.teamId));
-    if (wanted.some((t) => !allowed.has(t))) throw new ForbiddenException();
-    await this.nodes.manager.transaction(async (m) => {
+    await inTransaction(this.nodes.manager, async (m) => {
+      // Locked: leaving a team at the same moment must not leave the idea shared with it (TeamMemberService.remove).
+      const mine: { teamId: number }[] = await m.query(
+        'SELECT teamId FROM team_members WHERE userId = ? LOCK IN SHARE MODE',
+        [userId],
+      );
+      const allowed = new Set(mine.map((t) => t.teamId));
+      if (wanted.some((t) => !allowed.has(t))) throw new ForbiddenException();
       await m.query('DELETE FROM idea_teams WHERE ideaId = ?', [id]);
       for (const teamId of wanted) {
         await m.query('INSERT INTO idea_teams (ideaId, teamId) VALUES (?, ?)', [id, teamId]);

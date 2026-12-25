@@ -8,6 +8,7 @@ import {
   Delete,
   Body,
   Param,
+  ParseIntPipe,
   Query,
   NotFoundException,
   BadRequestException,
@@ -18,10 +19,17 @@ import { NeedsApproval } from '../../common/decorators/needs-approval.decorator'
 import type { TokenScope } from '../../common/token-scope';
 import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { NodeService, NodeFilter } from './node.service';
-import { NodeAccessService } from './node-access.service';
+import { type AudienceChange, NodeAccessService } from './node-access.service';
 import { Permission } from '../project-user/project-user.entity';
 import { normalizeParentRefs } from './node-payload';
-import { archiveScope, NodeCreateDto, NodeUpdateDto, NodeMoveDto, NodeListQueryDto } from './dto/node.dto';
+import {
+  archiveScope,
+  NodeCreateDto,
+  NodeUpdateDto,
+  NodeMoveDto,
+  NodeMoveCheckQueryDto,
+  NodeListQueryDto,
+} from './dto/node.dto';
 import { Node, NodeType } from './node.entity';
 
 /** A node as returned to the client; projects also carry the caller's permission on them. */
@@ -139,6 +147,21 @@ export class NodeController {
     const node = await this.nodeService.duplicate(Number(id), req.user.userId);
     if (!node) throw new NotFoundException();
     return node;
+  }
+
+  /** Before a move by dragging: is it allowed, and does it change who can see the item? The same checks as the move. */
+  @Get(':id/move-check')
+  async moveCheck(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() q: NodeMoveCheckQueryDto,
+    @Request() req: AuthRequest,
+  ): Promise<AudienceChange> {
+    const existing = await this.nodeService.findById(id);
+    if (!existing) throw new NotFoundException();
+    const parentId = q.parentId ?? null;
+    await this.access.assertCanModify(req.user.userId, existing);
+    await this.access.assertCanReparent(req.user.userId, [existing.id], parentId);
+    return this.access.audienceChange(req.user.userId, existing, parentId);
   }
 
   @Patch(':id/move')

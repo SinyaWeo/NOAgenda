@@ -4,6 +4,7 @@
 	import { onMount } from 'svelte';
 	import { apiError, apiFetchAuth, apiGetAuth } from '#lib/api.js';
 	import { Alert, Button, Card, Fileupload, Input, Label, Select } from 'flowbite-svelte';
+	import { projectOptions } from '#lib/project-tree.js';
 	import { errMessage } from '#lib/errors.js';
 	import type { Project } from '#lib/types.js';
 
@@ -90,6 +91,11 @@
 			: []
 	);
 	const sourceLabel = (value: Source) => t(SOURCES.find((s) => s.value === value)?.label ?? SOURCES[0].label);
+
+	/** Only projects the user may add to. */
+	const targets = $derived(
+		projectOptions(projects.filter((p) => p.access === 'write' || p.access === 'admin'))
+	);
 
 	onMount(async () => {
 		try {
@@ -186,7 +192,7 @@
 					<Label for="import-parent" class="mb-1">{t('settings.import.parent')}</Label>
 					<Select placeholder="" id="import-parent" bind:value={parentId}>
 						<option value="">{t('settings.import.topLevel')}</option>
-						{#each projects as p (p.id)}<option value={String(p.id)}>{p.name}</option>{/each}
+						{#each targets as p (p.id)}<option value={String(p.id)}>{p.label}</option>{/each}
 					</Select>
 				</div>
 				<p class="text-xs text-gray-500 dark:text-gray-400 m-0">{t('settings.import.notes')}</p>

@@ -2,6 +2,7 @@
  * Compatibility shim — delegates to NodeService filtering by type='project'.
  * All existing ProjectController routes continue to work unchanged.
  */
+import type { EntityManager } from 'typeorm';
 import { Injectable } from '@nestjs/common';
 import { type ArchiveScope, NodeService } from '../node/node.service';
 import { Node, NodeType } from '../node/node.entity';
@@ -26,8 +27,13 @@ export class ProjectService {
     return this.nodeService.findById(id);
   }
 
-  async create(data: Partial<Node>, actorId?: number): Promise<Node> {
-    return this.nodeService.create({ ...data, type: NodeType.PROJECT }, actorId);
+  /** `fill`: see NodeService.create. */
+  async create(
+    data: Partial<Node>,
+    actorId?: number,
+    fill?: (m: EntityManager, node: Node) => Promise<void>,
+  ): Promise<Node> {
+    return this.nodeService.create({ ...data, type: NodeType.PROJECT }, actorId, fill);
   }
 
   async update(id: number, data: Partial<Node>, actorId?: number, descriptionWas?: string): Promise<Node | null> {

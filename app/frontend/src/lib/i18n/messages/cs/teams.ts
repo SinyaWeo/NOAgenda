@@ -56,7 +56,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'teams.detail.mfaRequired': 'Členové tohoto týmu musí používat dvoufázové ověření.',
 	'teams.leave.action': 'Opustit tým',
 	'teams.leave.confirm':
-		'Opustit tým „{name}“? Ztratíte přístup k projektům, které jsou s ním sdílené, pokud ho nemáte i jinak.',
+		'Opustit tým „{name}“? Ztratíte přístup k projektům, které jsou s ním sdílené, pokud ho nemáte i jinak, a vaše nápady s ním přestanou být sdílené.',
 	'teams.leave.done': 'Opustili jste tým',
 	'teams.leave.lastManager':
 		'Jste jeho poslední správce, takže odejít nemůžete: administrátor musí nejdřív určit jiného.',

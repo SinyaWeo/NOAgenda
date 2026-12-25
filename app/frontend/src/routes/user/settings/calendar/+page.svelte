@@ -5,6 +5,7 @@
 	import { apiGetAuth, apiPostAuth, apiDeleteAuth } from '#lib/api.js';
 	import { Alert, Button, Card, Input, Label, Select } from 'flowbite-svelte';
 	import { CalendarMonthOutline } from 'flowbite-svelte-icons';
+	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { feedUrl, webcalUrl } from '#lib/calendar-feed.js';
@@ -19,8 +20,11 @@
 	let projectId = $state('');
 	let createdUrl = $state('');
 
-	const projectName = (id: number | null) =>
-		id === null ? t('settings.calendar.allTasks') : (projects.find((p) => p.id === id)?.name ?? `#${id}`);
+	function scopeOf({ projectId, project }: CalendarFeedInfo): string {
+		if (projectId === null) return t('settings.calendar.allTasks');
+		if (!project) return t('settings.calendar.projectGone');
+		return project.archived ? t('settings.calendar.projectArchived', { name: project.name }) : project.name;
+	}
 
 	async function loadFeeds() {
 		feeds = await apiGetAuth<CalendarFeedInfo[]>('/calendar-feeds');
@@ -72,9 +76,11 @@
 		}
 	}
 
-	async function remove(id: number) {
+	async function remove(feed: CalendarFeedInfo) {
+		const question = t('settings.calendar.confirmRevoke', { name: feed.name });
+		if (!(await confirmDialog(question, { confirmLabel: t('settings.calendar.revoke') }))) return;
 		try {
-			await apiDeleteAuth(`/calendar-feeds/${id}`);
+			await apiDeleteAuth(`/calendar-feeds/${feed.id}`);
 			await loadFeeds();
 		} catch (e: unknown) {
 			showToast(errMessage(e), 'error');
@@ -144,7 +150,7 @@
 							<p class="font-bold text-sm text-gray-900 dark:text-white m-0">
 								{feed.name}
 								<span class="ml-2 align-middle text-xs font-medium tone-gray">
-									{projectName(feed.projectId)}
+									{scopeOf(feed)}
 								</span>
 								{#if feed.suspendedAt}
 									<span class="ml-2 align-middle text-xs font-medium tone-red" data-testid="feed-suspended">
@@ -175,7 +181,7 @@
 								{t('settings.calendar.resume')}
 							</Button>
 						{/if}
-						<Button size="sm" color="red" outline onclick={() => remove(feed.id)}>
+						<Button size="sm" color="red" outline onclick={() => remove(feed)}>
 							{t('settings.calendar.revoke')}
 						</Button>
 					</div>

@@ -1,8 +1,8 @@
 import type { TestingModule } from '@nestjs/testing';
 import { Test } from '@nestjs/testing';
-import { NodeAccessService } from '../../node/node-access.service';
+import { Access, NodeAccessService } from '../../node/node-access.service';
 import { TaskController } from '../task.controller';
-import { TaskService } from '../task.service';
+import { TaskService, type TaskWithProject } from '../task.service';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { TaskAssignee } from '../../task-assignee/task-assignee.entity';
 import { TeamService } from '../../team/team.service';
@@ -14,7 +14,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { NodeType } from '../../node/node.entity';
 import { ScheduleDto } from '../../node/dto/node.dto';
-import { authReq } from '../../../common/__tests__/test-utils';
+import { asMock, authReq } from '../../../common/__tests__/test-utils';
 import { TaskLabelService } from '../../task-label/task-label.service';
 import { NodeRevisionService } from '../../node-revision/node-revision.service';
 
@@ -35,6 +35,7 @@ describe('TaskController', () => {
             assertRead: jest.fn(),
             assertWrite: jest.fn(),
             assertWriteTasks: jest.fn(),
+            levels: jest.fn(async () => new Map([[1, Access.READ]])),
             assertAdmin: jest.fn(),
             assertCanModify: jest.fn(),
             assertCanUseAsParent: jest.fn(),
@@ -65,6 +66,13 @@ describe('TaskController', () => {
     access = module.get<NodeAccessService>(NodeAccessService);
     idempotency = module.get<IdempotencyService>(IdempotencyService);
     taskLabels = module.get<TaskLabelService>(TaskLabelService);
+  });
+
+  it('the Archive says what the caller may do with each task; other lists do not ask', async () => {
+    jest.mocked(service.findAll).mockImplementation(async () => [asMock<TaskWithProject>({ id: 1 })]);
+    expect(await controller.findAll(authReq(2), { archived: 'only' })).toEqual([{ id: 1, access: 'read' }]);
+    expect(await controller.findAll(authReq(2), {})).toEqual([{ id: 1 }]);
+    expect(access.levels).toHaveBeenCalledTimes(1);
   });
 
   describe('POST /tasks with labels', () => {

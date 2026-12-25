@@ -25,7 +25,13 @@ function build(project: Row | null = { id: 5, name: 'Home', ownerId: 2 }) {
   const ds = { transaction: jest.fn(async (fn: (m: typeof manager) => Promise<unknown>) => fn(manager)) };
   const events = { emit: jest.fn() };
   const notifications = { notify: jest.fn(async () => undefined) };
-  const users = { findById: jest.fn(async (id: number) => USERS[id] ?? null) };
+  const users = {
+    findById: jest.fn(async (id: number) => USERS[id] ?? null),
+    activeOwner: jest.fn(async (id: number) => {
+      if (!USERS[id] || USERS[id].isLocked) throw new BadRequestException();
+      return USERS[id];
+    }),
+  };
   const svc = new ProjectTransferService(
     asMock<DataSource>(ds),
     asMock<DomainEvents>(events),

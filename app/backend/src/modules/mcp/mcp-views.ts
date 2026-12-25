@@ -192,6 +192,8 @@ export const trashView = (entry: Json<TrashEntry>, timeZone: string) => ({
   type: entry.type,
   title: entry.title ?? '',
   parentId: entry.parentId,
+  // Restoring works only once the parent is back.
+  ...(entry.trashedParent ? { restoreParentFirst: entry.trashedParent } : {}),
   deletedAt: formatLocalDate(entry.deletedAt, true, timeZone),
   deletedBy: entry.deletedBy.username,
   goneForGoodAt: formatLocalDate(entry.purgeAt, true, timeZone),

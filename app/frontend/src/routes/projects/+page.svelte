@@ -58,8 +58,9 @@
 			const ids = found && new Set(found.map((p) => p.id));
 			projects = ids ? ps.filter((p) => ids.has(p.id)) : ps;
 			taskStats = stats ?? {};
+			error = '';
 		} catch (e: unknown) {
-			error = errMessage(e);
+			if (seq === loadSeq) error = errMessage(e);
 		} finally {
 			loading = false;
 		}

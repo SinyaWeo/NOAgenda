@@ -36,7 +36,7 @@ export const messages = {
 	'projects.edit.saveChanges': 'Save Changes',
 	'projects.edit.saved': 'Project saved',
 	'projects.edit.confirmDelete':
-		'Move this project, its subprojects and all their tasks to the trash? You can restore them from the Trash until it is emptied. Subprojects that belong to someone else are not deleted: they move out to their owner and do not come back with a restore.',
+		'Move the project “{name}”, its subprojects and all their tasks to the trash? You can restore them from the Trash until it is emptied. Subprojects that belong to someone else are not deleted: they move out to their owner and do not come back with a restore.',
 	'projects.edit.dangerZone': 'Danger Zone',
 	'projects.edit.archiveRestore': 'Archive / Restore',
 	'projects.edit.archiveRestoreDesc': 'Toggle archive status of this project',
@@ -74,7 +74,7 @@ export const messages = {
 	'projects.duplicate.submitting': 'Duplicating…',
 
 	'projects.delete.title': 'Delete Project',
-	'projects.delete.confirm': 'Move this project and all its tasks to the trash?',
+	'projects.delete.confirm': 'Move the project “{name}” and all its tasks to the trash?',
 	'projects.delete.warning': 'The project is moved to the trash',
 	'projects.delete.descBefore': 'Moves the project and',
 	'projects.delete.descStrong': 'all its tasks',

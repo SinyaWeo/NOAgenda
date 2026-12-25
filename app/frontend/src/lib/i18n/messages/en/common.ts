@@ -14,6 +14,7 @@ export const messages = {
 	'common.apply': 'Apply',
 	'common.close': 'Close',
 	'common.undo': 'Undo',
+	'common.open': 'Open',
 	'common.clear': 'Clear',
 	'common.none': 'None',
 	'common.optional': 'optional',

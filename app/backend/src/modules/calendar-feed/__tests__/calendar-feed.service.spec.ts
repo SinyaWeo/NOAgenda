@@ -35,11 +35,13 @@ function build(opts: { owner?: object | null; tasks?: object[]; level?: Access; 
   };
   const nodes = {
     createQueryBuilder: jest.fn(() => qb),
+    find: jest.fn(async () => [{ id: 12, name: 'Home', isArchived: true }]),
     manager: { query: jest.fn(async () => (opts.subtree ?? []).map((id) => ({ id }))) },
   };
   const access = {
     assertProject: jest.fn(async () => undefined),
     level: jest.fn(async () => opts.level ?? Access.READ),
+    levels: jest.fn(async (_u: number, ids: number[]) => new Map(ids.map((id) => [id, id === 12 ? Access.READ : 0]))),
   };
   const tasks = { occurrences: jest.fn(async () => []) };
   const mail = { link: (p: string) => `https://noa.example${p}` };
@@ -77,6 +79,20 @@ describe('CalendarFeedService', () => {
     repo.findOneBy.mockResolvedValue(null);
     await expect(svc.remove(1, 4)).rejects.toBeInstanceOf(NotFoundException);
     expect(repo.findOneBy).toHaveBeenCalledWith({ id: 1, userId: 4 });
+  });
+
+  it('names the project a feed covers, archived too, but not one the user cannot open any more', async () => {
+    const { svc, repo } = build();
+    repo.find.mockResolvedValue([
+      { id: 1, name: 'a', projectId: 12 },
+      { id: 2, name: 'b', projectId: 13 },
+      { id: 3, name: 'c', projectId: null },
+    ]);
+    expect((await svc.findAll(3)).map((f) => [f.projectId, f.project])).toEqual([
+      [12, { id: 12, name: 'Home', archived: true }],
+      [13, null],
+      [null, null],
+    ]);
   });
 
   it('render rejects malformed and unknown tokens without hitting the feed', async () => {

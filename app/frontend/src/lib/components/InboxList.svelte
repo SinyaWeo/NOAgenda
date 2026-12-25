@@ -5,7 +5,8 @@
 	import Menu from '#lib/components/Menu.svelte';
 	import MenuItem from '#lib/components/MenuItem.svelte';
 	import { DotsHorizontalOutline, InboxOutline } from 'flowbite-svelte-icons';
-	import { apiGetAll, apiGetAuth, apiPostAuth, apiPutAuth } from '#lib/api.js';
+	import { apiGetAll, apiGetAuth, apiPutAuth } from '#lib/api.js';
+	import { convertIdea } from '#lib/convert-idea.js';
 	import { errMessage } from '#lib/errors.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { t } from '#lib/i18n/index.js';
@@ -116,15 +117,10 @@
 
 	async function convert(item: InboxItem, to: IdeaTarget) {
 		openMenu = null;
-		try {
-			await apiPostAuth(`/ideas/${item.id}/convert`, { to });
-			showToast(t(`ideas.converted.${to}`));
-			// A converted idea becomes an Inbox task when it was in the Inbox, so reload instead of dropping the row.
-			await reload();
-			onchanged?.();
-		} catch (e) {
-			showToast(errMessage(e, t('ideas.convertFailed')), 'error');
-		}
+		if (!(await convertIdea(item.id, to))) return;
+		// A converted idea becomes an Inbox task when it was in the Inbox, so reload instead of dropping the row.
+		await reload();
+		onchanged?.();
 	}
 
 	/** Bind a menu's `isOpen` to `openMenu`. */

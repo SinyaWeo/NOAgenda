@@ -46,8 +46,7 @@ export class ProjectTransferService {
     actor: { id: number; username: string },
     reason: string,
   ): Promise<{ id: number; name: string | null; ownerId: number }> {
-    const to = await this.users.findById(toUserId);
-    if (!to || to.isLocked) throw new BadRequestException('The new project owner must be an active user');
+    const to = await this.users.activeOwner(toUserId);
     const project = await this.ds.transaction(async (m) => {
       const q = sqlRunner(m);
       const p = await projectForTransfer(q, projectId);

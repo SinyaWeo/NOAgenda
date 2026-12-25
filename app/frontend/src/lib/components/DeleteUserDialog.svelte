@@ -2,6 +2,7 @@
 	import { Alert, Button, Label, Select } from 'flowbite-svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import { apiDeleteAuth, apiGetAuth } from '#lib/api.js';
+	import { possibleOwners } from '#lib/admin-users.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t } from '#lib/i18n/index.js';
 	import type { OwnedProject, User } from '#lib/types.js';
@@ -24,7 +25,7 @@
 	let error = $state('');
 
 	let open = $derived(user !== null);
-	const candidates = $derived(users.filter((u) => u.id !== user?.id && !u.isLocked));
+	const candidates = $derived(possibleOwners(users, user?.id));
 	const sharedCount = $derived((projects ?? []).filter((p) => p.shares > 0).length);
 
 	$effect(() => {

@@ -4,7 +4,7 @@ import { Repository } from 'typeorm';
 import { Access, NodeAccessService } from './node-access.service';
 import { Node, NodeType } from './node.entity';
 import { NodeService } from './node.service';
-import { trashRoots, type TrashCursor } from './node-sql';
+import { trashRoots, type TrashCursor, type TrashRow } from './node-sql';
 import { sqlRunner } from '../../common/sql';
 
 const DEFAULT_RETENTION_DAYS = 30;
@@ -24,6 +24,8 @@ export interface TrashEntry {
   type: 'task' | 'project';
   title: string | null;
   parentId: number | null;
+  /** It lies in something that is in the trash too and must come back first; `title` null: the caller cannot read that. */
+  trashedParent: { id: number; title: string | null } | null;
   deletedAt: Date;
   deletedBy: { id: number | null; username: string | null };
   /** When it will be deleted for good. */
@@ -59,6 +61,11 @@ export class NodeTrashService implements OnModuleInit, OnModuleDestroy {
     if (this.timer) clearInterval(this.timer);
   }
 
+  private async parentTitle(userId: number, row: TrashRow): Promise<string | null> {
+    if (row.parentId === null) return null;
+    return (await this.access.level(userId, row.parentId, true)) >= Access.READ ? row.parentTitle : null;
+  }
+
   /**
    * Newest first. A user sees what they deleted or created or own, plus what others deleted directly
    * under a project they belong to, and only while they still hold the right to delete it
@@ -81,6 +88,10 @@ export class NodeTrashService implements OnModuleInit, OnModuleDestroy {
           type: r.type,
           title: r.name ?? r.title,
           parentId: r.parentId,
+          trashedParent:
+            r.parentId !== null && r.parentDeletedAt !== null
+              ? { id: r.parentId, title: await this.parentTitle(userId, r) }
+              : null,
           deletedAt,
           deletedBy: { id: r.deletedBy, username: r.deletedByName },
           purgeAt: new Date(deletedAt.getTime() + retention),

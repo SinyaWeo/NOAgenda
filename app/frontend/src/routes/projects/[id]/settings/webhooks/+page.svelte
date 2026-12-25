@@ -1,5 +1,7 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import { confirmDialog } from '#lib/confirm.svelte.js';
+	import { showToast } from '#lib/toast.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { apiGetAuth, apiPostAuth, apiDeleteAuth } from '#lib/api.js';
 	import { loadOnParamChange } from '#lib/param-loader.svelte.js';
@@ -13,6 +15,7 @@
 
 	let webhooks = $state<WebhookInfo[]>([]);
 	let newUrl = $state('');
+	let adding = $state(false);
 
 	async function load() {
 		webhooks = await apiGetAuth<WebhookInfo[]>(`/webhooks?projectId=${page.params.id}`);
@@ -20,6 +23,8 @@
 
 	async function addWebhook(e: Event) {
 		e.preventDefault();
+		if (adding) return;
+		adding = true;
 		try {
 			await apiPostAuth('/webhooks', {
 				url: newUrl,
@@ -28,16 +33,19 @@
 			newUrl = '';
 			await load();
 		} catch (e: unknown) {
-			pageLoad.error = errMessage(e);
+			showToast(errMessage(e), 'error');
+		} finally {
+			adding = false;
 		}
 	}
 
 	async function deleteWebhook(id: number) {
+		if (!(await confirmDialog(t('settings.webhooks.confirmDelete')))) return;
 		try {
 			await apiDeleteAuth(`/webhooks/${id}`);
 			await load();
 		} catch (e: unknown) {
-			pageLoad.error = errMessage(e);
+			showToast(errMessage(e), 'error');
 		}
 	}
 
@@ -72,7 +80,7 @@
 				required
 				class="flex-1"
 			/>
-			<Button type="submit">{t('common.add')}</Button>
+			<Button type="submit" disabled={adding}>{t('common.add')}</Button>
 		</form>
 	</Card>
 {/if}

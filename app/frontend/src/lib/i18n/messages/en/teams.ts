@@ -48,7 +48,7 @@ export const messages = {
 	'teams.detail.mfaRequired': 'Two-factor authentication is required for members of this team.',
 	'teams.leave.action': 'Leave team',
 	'teams.leave.confirm':
-		'Leave the team “{name}”? You lose access to the projects shared with it, unless you have it another way.',
+		'Leave the team “{name}”? You lose access to the projects shared with it, unless you have it another way, and your ideas shared with it are no longer shared.',
 	'teams.leave.done': 'You have left the team',
 	'teams.leave.lastManager':
 		'You are its last manager, so you cannot leave: an admin has to appoint another one first.',

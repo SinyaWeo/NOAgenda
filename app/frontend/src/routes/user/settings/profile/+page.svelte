@@ -9,6 +9,8 @@
 	import { timeZoneOptions } from '#lib/timezones.js';
 	import { Alert, Button, Card, Input, Label, Select } from 'flowbite-svelte';
 	import { CameraPhotoOutline } from 'flowbite-svelte-icons';
+	import InlineText from '#lib/components/InlineText.svelte';
+	import { showToast } from '#lib/toast.svelte.js';
 	import EditableValue from '#lib/components/EditableValue.svelte';
 	import type { User } from '#lib/types.js';
 	import type { AvatarSettings } from '#lib/types-misc.js';
@@ -16,11 +18,9 @@
 	let user = $state<User | null>(null);
 	let loading = $state(true);
 	let error = $state('');
-	let success = $state('');
 
 	/** The field whose editor is open (only one at a time); null: all show their value. */
-	let editing = $state<'name' | 'email' | 'language' | 'timezone' | 'theme' | null>(null);
-	let nameDraft = $state('');
+	let editing = $state<'email' | 'language' | 'timezone' | 'theme' | null>(null);
 	let saving = $state(false);
 
 	/** An address change waiting for the user to open the link sent to it. */
@@ -33,6 +33,8 @@
 	let confirmPassword = $state('');
 	let showPasswords = $state(false);
 	let savingPassword = $state(false);
+	let passwordError = $state('');
+	let passwordChanged = $state(false);
 
 	const ROW = 'flex justify-between items-center gap-4 py-2.5 text-sm';
 	const DT = 'font-medium text-gray-500 dark:text-gray-400';
@@ -61,38 +63,26 @@
 		return ['light', 'dark', 'system'].includes(th) ? translate(`common.theme.${th}` as MessageKey) : th;
 	}
 
-	function clearMessages() {
-		error = '';
-		success = '';
-	}
-
 	/** Save one field; the header (name, avatar, theme) and the UI language follow at once. */
 	async function save(patch: { name?: string; language?: string; timezone?: string; theme?: string }) {
-		if (saving) return;
+		if (saving) return false;
 		saving = true;
-		clearMessages();
 		try {
 			user = await apiPostAuth<User>('/user/settings/general', patch);
 			if (isLocale(patch.language)) setLocale(patch.language);
 			await refreshCurrentUser();
 			editing = null;
+			return true;
 		} catch (e: unknown) {
-			error = errMessage(e);
+			showToast(errMessage(e), 'error');
+			return false;
 		} finally {
 			saving = false;
 		}
 	}
 
-	function editName() {
-		nameDraft = user?.name ?? '';
-		editing = 'name';
-	}
-
-	async function saveName(e: Event) {
-		e.preventDefault();
-		const next = nameDraft.trim();
-		if (next === (user?.name ?? '')) editing = null;
-		else await save({ name: next });
+	async function saveName(name: string): Promise<boolean> {
+		return save({ name });
 	}
 
 	function toggleEmail() {
@@ -104,7 +94,6 @@
 	async function saveEmail(e: Event) {
 		e.preventDefault();
 		saving = true;
-		clearMessages();
 		try {
 			const res = await apiPostAuth<{ pendingEmail: string | null }>('/user/settings/email', {
 				email: newEmail,
@@ -113,27 +102,26 @@
 			pendingEmail = res.pendingEmail;
 			editing = null;
 			if (pendingEmail) {
-				success = t('settings.email.sent', { email: pendingEmail });
+				showToast(t('settings.email.sent', { email: pendingEmail }));
 			} else {
 				// Without working mail the address changes at once (or the current one cancelled a change).
 				user = await apiGetAuth<User>('/users/me');
-				success = t('settings.email.changed');
+				showToast(t('settings.email.changed'));
 			}
 		} catch (e: unknown) {
-			error = errMessage(e);
+			showToast(errMessage(e), 'error');
 		} finally {
 			saving = false;
 		}
 	}
 
 	async function cancelEmailChange() {
-		clearMessages();
 		try {
 			await apiDeleteAuth('/user/settings/email/pending');
 			pendingEmail = null;
-			success = t('settings.email.cancelled');
+			showToast(t('settings.email.cancelled'));
 		} catch (e: unknown) {
-			error = errMessage(e);
+			showToast(errMessage(e), 'error');
 		}
 	}
 
@@ -141,7 +129,6 @@
 		const input = e.target as HTMLInputElement;
 		const file = input.files?.[0];
 		if (!file) return;
-		clearMessages();
 		const fd = new FormData();
 		fd.append('avatar', file);
 		try {
@@ -150,42 +137,42 @@
 			const data: AvatarSettings = await res.json();
 			if (user) user = { ...user, avatarUrl: data.avatarUrl ?? undefined };
 			await refreshCurrentUser(); // the header shows the new picture straight away
-			success = t('settings.avatar.done');
+			showToast(t('settings.avatar.done'));
 		} catch (e: unknown) {
-			error = errMessage(e, t('settings.avatar.failed'));
+			showToast(errMessage(e, t('settings.avatar.failed')), 'error');
 		} finally {
 			input.value = '';
 		}
 	}
 
 	async function removeAvatar() {
-		clearMessages();
 		try {
 			await apiDeleteAuth('/user/settings/avatar');
 			if (user) user = { ...user, avatarUrl: undefined };
 			await refreshCurrentUser();
-			success = t('settings.avatar.removed');
+			showToast(t('settings.avatar.removed'));
 		} catch (e: unknown) {
-			error = errMessage(e);
+			showToast(errMessage(e), 'error');
 		}
 	}
 
 	async function savePassword(e: Event) {
 		e.preventDefault();
-		clearMessages();
+		passwordError = '';
+		passwordChanged = false;
 		if (newPassword !== confirmPassword) {
-			error = t('settings.password.mismatch');
+			passwordError = t('settings.password.mismatch');
 			return;
 		}
 		savingPassword = true;
 		try {
 			await apiPostAuth('/user/settings/password', { oldPassword, newPassword });
-			success = t('settings.password.done');
+			passwordChanged = true;
 			oldPassword = '';
 			newPassword = '';
 			confirmPassword = '';
 		} catch (e: unknown) {
-			error = errMessage(e);
+			passwordError = errMessage(e);
 		} finally {
 			savingPassword = false;
 		}
@@ -207,7 +194,8 @@
 
 <svelte:window
 	onkeydown={(e) => {
-		if (e.key === 'Escape') editing = null;
+		// What was typed into the address form is given up only by its Cancel.
+		if (e.key === 'Escape' && !(editing === 'email' && (newEmail || emailPassword))) editing = null;
 	}}
 />
 
@@ -217,7 +205,6 @@
 />
 
 {#if error}<Alert color="red" class="mb-4">{error}</Alert>{/if}
-{#if success}<Alert color="green" class="mb-4">{success}</Alert>{/if}
 
 {#if loading}
 	<p class="text-gray-500 dark:text-gray-400">{t('common.loading')}</p>
@@ -256,25 +243,15 @@
 					<Button size="xs" color="light" onclick={removeAvatar}>{t('settings.avatar.remove')}</Button>
 				{/if}
 				<div class="text-center w-full">
-					{#if editing === 'name'}
-						<form onsubmit={saveName}>
-							<Input
-								bind:value={nameDraft}
-								maxlength={255}
-								autofocus
-								disabled={saving}
-								aria-label={t('settings.general.displayName')}
-								onblur={() => (editing = null)}
-								class="text-center"
-							/>
-						</form>
-					{:else}
-						<h2 class="text-xl font-bold text-gray-900 dark:text-white m-0">
-							<EditableValue size="lg" title={t('tasks.details.change')} onclick={editName}>
-								{user.name || user.username}
-							</EditableValue>
-						</h2>
-					{/if}
+					<div class="flex justify-center">
+						<InlineText
+							value={user.name ?? ''}
+							onSave={saveName}
+							label={t('settings.general.displayName')}
+							maxlength={255}
+							display={displayName}
+						/>
+					</div>
 					<p class="text-sm text-gray-500 dark:text-gray-400 m-0">@{user.username}</p>
 				</div>
 			</div>
@@ -475,6 +452,8 @@
 						required
 					/>
 				</div>
+				{#if passwordError}<Alert color="red">{passwordError}</Alert>{/if}
+				{#if passwordChanged}<Alert color="green">{t('settings.password.done')}</Alert>{/if}
 				<div class="pt-2 border-t border-gray-100 dark:border-gray-700">
 					<Button type="submit" disabled={savingPassword}>
 						{savingPassword ? t('settings.password.updating') : t('settings.password.submit')}
@@ -484,3 +463,9 @@
 		</Card>
 	</div>
 {/if}
+
+{#snippet displayName()}
+	<h2 class="text-xl font-bold text-gray-900 dark:text-white m-0 break-words">
+		{user?.name || user?.username}
+	</h2>
+{/snippet}

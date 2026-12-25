@@ -36,17 +36,17 @@ function build(target: { role: TeamRole }, managerCount = 2) {
     { id: 9, role: target.role },
     ...Array.from({ length: others }, (_, i) => ({ id: 20 + i, role: TeamRole.MANAGER })),
   ];
+  const query = jest.fn(async (_sql: string, _params?: unknown[]) => rows);
   const repo = {
     update: jest.fn(),
     delete: jest.fn(),
     findOne: jest.fn(async () => member),
     manager: {
-      transaction: async (_level: string, fn: (m: object) => unknown) =>
-        fn({ query: async () => rows, getRepository: () => repo }),
+      transaction: async (_level: string, fn: (m: object) => unknown) => fn({ query, getRepository: () => repo }),
     },
   };
   const real = new TeamMemberService(asMock<Repository<TeamMember>>(repo));
-  return { ctrl, service, access, notifications, real, repo, member };
+  return { ctrl, service, access, notifications, real, repo, member, query };
 }
 
 describe('team member rules', () => {
@@ -116,6 +116,14 @@ describe('team member rules', () => {
     const spare = build({ role: TeamRole.MANAGER }, 2);
     await spare.real.setRole(3, 9, TeamRole.MEMBER);
     expect(spare.repo.update).toHaveBeenCalledWith(9, { role: TeamRole.MEMBER });
+  });
+
+  it('leaving ends the sharing of ideas with that team, in the same transaction', async () => {
+    const m = build({ role: TeamRole.MEMBER }, 1);
+    await m.real.remove(asMock<TeamMember>(m.member));
+    const unshared = m.query.mock.calls.find(([sql]) => sql.startsWith('DELETE it FROM idea_teams'));
+    expect(unshared?.[1]).toEqual([3, 7]);
+    expect(m.repo.delete).toHaveBeenCalledWith(9);
   });
 
   it('promoting never needs the last-manager check', async () => {

@@ -37,6 +37,11 @@ function build(setRoleResult: unknown = { id: 2, username: 'bob', role: 'admin',
           },
     ),
     create: jest.fn(async (data: Record<string, unknown>) => ({ id: 11, ...data })),
+    // The rule itself is tested with UserService.
+    activeOwner: jest.fn(async (id: number) => {
+      if ([7, 11, 99].includes(id)) throw new BadRequestException();
+      return { id, username: `user${id}` };
+    }),
   };
   const auth = {
     sendInvite: jest.fn(async () => ({ delivered: true, link: 'https://app/user/password-reset?token=t&invite=1' })),
@@ -230,11 +235,12 @@ describe('AdminController', () => {
       expect(transfers.announce).not.toHaveBeenCalled();
     });
 
-    it('refuses a transfer to the deleted user, an unknown or a locked user, deleting nothing', async () => {
+    it('refuses a transfer to the deleted user, an unknown, a locked or a never activated user, deleting nothing', async () => {
       const { ctrl, accounts } = build();
       await expect(ctrl.removeUser(2, { transferProjectsTo: 2 }, req)).rejects.toBeInstanceOf(BadRequestException);
       await expect(ctrl.removeUser(2, { transferProjectsTo: 99 }, req)).rejects.toBeInstanceOf(BadRequestException);
       await expect(ctrl.removeUser(2, { transferProjectsTo: 7 }, req)).rejects.toBeInstanceOf(BadRequestException);
+      await expect(ctrl.removeUser(2, { transferProjectsTo: 11 }, req)).rejects.toBeInstanceOf(BadRequestException);
       expect(accounts.purgeUser).not.toHaveBeenCalled();
     });
 

@@ -16,6 +16,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'trash.untitled': 'bez názvu',
 	'trash.deleted': 'Smazáno {when}, smazal(a) {who}',
 	'trash.purgeAt': 'Trvale se odstraní {when}',
+	'trash.inTrashed': 'Patří do „{title}“, které je také v koši. Nejdřív obnovte to.',
+	'trash.inTrashedUnknown': 'To, kam patří, je také v koši a musí se obnovit jako první.',
 	'trash.restore': 'Obnovit',
 	'trash.restored': 'Obnoveno',
 	'trash.restoreFailed': 'Obnovení se nezdařilo',

@@ -118,6 +118,15 @@ export const VISIBLE_IDEA_SQL = `n.id IN (
   SELECT id FROM seen
 )`;
 
+/** Leaving a team ends what was shared with it only by being in it: the user's ideas. */
+export async function unshareIdeas(q: SqlRunner, userId: number, teamId: number): Promise<void> {
+  await q(
+    `DELETE it FROM idea_teams it JOIN nodes i ON i.id = it.ideaId
+      WHERE it.teamId = ? AND i.createdBy = ? AND i.type = 'idea'`,
+    [teamId, userId],
+  );
+}
+
 /** An archived node that makes others read-only: the node itself or one above it. */
 export interface ArchivedRoot {
   id: number;
@@ -556,6 +565,9 @@ export interface TrashRow {
   deletedAt: Date;
   deletedBy: number | null;
   deletedByName: string | null;
+  /** The parent, when it is in the trash too (it was deleted at another moment). */
+  parentDeletedAt: Date | null;
+  parentTitle: string | null;
 }
 
 /** The last entry of a page of the trash (newest first). */
@@ -577,7 +589,8 @@ export async function trashRoots(
   after?: TrashCursor,
 ): Promise<TrashRow[]> {
   return q<TrashRow>(
-    `SELECT n.id, n.type, n.name, n.title, n.parentId, n.deletedAt, n.deletedBy, u.username AS deletedByName
+    `SELECT n.id, n.type, n.name, n.title, n.parentId, n.deletedAt, n.deletedBy, u.username AS deletedByName,
+            p.deletedAt AS parentDeletedAt, COALESCE(p.name, p.title) AS parentTitle
        FROM nodes n
        LEFT JOIN users u ON u.id = n.deletedBy
        LEFT JOIN nodes p ON p.id = n.parentId

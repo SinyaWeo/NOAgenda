@@ -2,7 +2,8 @@
 	import { flowLabels } from '#lib/flow-labels.js';
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { apiGetAuth, apiPatchAuth } from '#lib/api.js';
+	import { apiGetAuth } from '#lib/api.js';
+	import { moveByDrop } from '#lib/move-node.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t } from '#lib/i18n/index.js';
 	import {
@@ -188,14 +189,12 @@
 		);
 		if (!parent) return;
 		if (mmEdges.some((e) => !isDependencyEdge(e) && e.source === parent.id && e.target === node.id)) return;
-		try {
-			await apiPatchAuth(`/nodes/${node.id}/move`, { parentId: Number(parent.id) });
-			await loadMindmapTree(projectId);
-			showToast(t('views.toast.moved'), 'success');
-		} catch (e: unknown) {
-			showToast(errMessage(e, t('views.toast.moveFailed')), 'error');
-			relayout(); // put the node back under its old parent
-		}
+		const moved = byId.get(Number(node.id));
+		const target = byId.get(Number(parent.id));
+		if (!moved || !target) return;
+		const reload = () => loadMindmapTree(projectId);
+		if (await moveByDrop(moved, target, reload)) await reload();
+		else relayout(); // put the node back under its old parent
 	}
 
 	/**

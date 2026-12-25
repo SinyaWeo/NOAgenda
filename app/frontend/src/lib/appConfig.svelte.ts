@@ -19,6 +19,9 @@ export const mcpServer = $state<{ current: boolean }>({ current: false });
 /** Identity providers people can sign in with (single sign-on); empty while it is off. `ssoProviders.current`. */
 export const ssoProviders = $state<{ current: SsoProvider[] }>({ current: [] });
 
+/** Days between asking for the deletion of an account and the deletion; null until known. `deletionGraceDays.current`. */
+export const deletionGraceDays = $state<{ current: number | null }>({ current: null });
+
 /** Load the public instance settings the whole app needs. Failure keeps the defaults. */
 export async function loadAppConfig(): Promise<void> {
 	try {
@@ -30,11 +33,13 @@ export async function loadAppConfig(): Promise<void> {
 			publicShareLinks?: boolean;
 			mcpEnabled?: boolean;
 			ssoProviders?: SsoProvider[];
+			deletionGraceDays?: number;
 		} = await res.json();
 		singleUserMode.current = cfg.singleUserMode === true;
 		demoMode.current = cfg.demoMode === true;
 		publicShareLinks.current = cfg.publicShareLinks !== false;
 		mcpServer.current = cfg.mcpEnabled === true;
+		deletionGraceDays.current = cfg.deletionGraceDays ?? null;
 		ssoProviders.current = Array.isArray(cfg.ssoProviders) ? cfg.ssoProviders : [];
 	} catch {
 		// keep the defaults

@@ -21,7 +21,7 @@ export const messages = {
 	'ideas.converted.task': 'Idea converted to a task',
 	'ideas.converted.project': 'Idea converted to a project',
 	'ideas.convertHint.task': 'Becomes a task, in the idea’s project if it has one',
-	'ideas.convertHint.project': 'Becomes a new project',
+	'ideas.convertHint.project': 'Becomes a new top-level project of yours, not a part of the idea’s project',
 	'ideas.moveHint': 'Files the idea under the project you pick',
 	'ideas.moved': 'Idea moved to {project}',
 	'ideas.unfiled': 'Idea taken out of the project',

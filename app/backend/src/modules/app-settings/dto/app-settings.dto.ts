@@ -1,11 +1,9 @@
 import { Transform } from 'class-transformer';
-import { IsIn, IsString, MaxLength, ValidateIf } from 'class-validator';
+import { IsIn, IsString, MaxLength } from 'class-validator';
+import { MayBeLeftOut } from '../../../common/may-be-left-out';
 import { MCP_ENABLED_KEY } from '../../mcp/mcp.constants';
 import { REQUIRE_ADMIN_MFA_KEY } from '../../mfa/mfa-policy';
 import { PUBLIC_SHARE_LINKS_KEY } from '../../share-link/share-link.constants';
-
-/** May be left out, but not null (`@IsOptional()` would let null through to the database). */
-const MayBeLeftOut = () => ValidateIf((_, value: unknown) => value !== undefined);
 
 /** Settings are stored as text, so a switch is 'true' or 'false'. */
 const FLAG = ['true', 'false'] as const;

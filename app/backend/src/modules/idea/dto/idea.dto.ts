@@ -1,4 +1,5 @@
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
+import { MayBeLeftOut } from '../../../common/may-be-left-out';
 import { VisibleName } from '../../../common/visible-name';
 import { Type } from 'class-transformer';
 import { MAX_PAGE_SIZE } from '../../node/dto/node.dto';
@@ -20,7 +21,7 @@ export class IdeaCreateDto {
 }
 
 export class IdeaUpdateDto {
-  @IsOptional()
+  @MayBeLeftOut()
   @VisibleName(20000)
   text?: string;
 
@@ -31,12 +32,12 @@ export class IdeaUpdateDto {
   projectId?: number | null;
 
   /** Ticked off (done) or open again. */
-  @IsOptional()
+  @MayBeLeftOut()
   @IsBoolean()
   done?: boolean;
 
   /** `false` marks it as sorted (out of the Inbox). */
-  @IsOptional()
+  @MayBeLeftOut()
   @IsBoolean()
   inbox?: boolean;
 }

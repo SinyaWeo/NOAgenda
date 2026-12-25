@@ -2,6 +2,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import { t, fmt } from '#lib/i18n/index.js';
+	import { deletionGraceDays } from '#lib/appConfig.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { apiPostAuth } from '#lib/api.js';
 	import { authSession, refreshCurrentUser } from '#lib/auth.svelte.js';
@@ -14,7 +15,7 @@
 	let loading = $state(false);
 	let password = $state('');
 	let scheduledAt = $state<string | null>(null);
-	let graceDays = $state(7);
+	const graceDays = $derived(deletionGraceDays.current ?? 7);
 	onMount(() => {
 		const me = authSession.user;
 		// A request made earlier (or in another tab) is still pending: show it instead of the bare form.
@@ -36,12 +37,11 @@
 		error = '';
 		success = '';
 		try {
-			const r = await apiPostAuth<{ scheduledAt: string; graceDays: number }>('/user/deletion/request', {
+			const r = await apiPostAuth<{ scheduledAt: string }>('/user/deletion/request', {
 				password
 			});
 			scheduledAt = r.scheduledAt;
 			void refreshCurrentUser();
-			graceDays = r.graceDays ?? graceDays;
 			password = '';
 			success = t('settings.deletion.scheduled', { date: fmt.dateTime(r.scheduledAt) });
 		} catch (e: unknown) {

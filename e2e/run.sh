@@ -135,6 +135,14 @@ BACKEND_EXEC="${DC[*]} exec -T backend" \
 ARTIFACTS_DIR="$HERE/artifacts" \
   node collab.mjs
 
+echo "== running the everyday pages test"
+NODE_TLS_REJECT_UNAUTHORIZED=0 \
+BASE_URL="https://localhost:${HTTPS_PORT}" \
+MAILPIT_URL="http://127.0.0.1:8126" \
+BACKEND_EXEC="${DC[*]} exec -T backend" \
+ARTIFACTS_DIR="$HERE/artifacts" \
+  node pages.mjs
+
 echo "== running the accessibility test"
 NODE_TLS_REJECT_UNAUTHORIZED=0 \
 BASE_URL="https://localhost:${HTTPS_PORT}" \

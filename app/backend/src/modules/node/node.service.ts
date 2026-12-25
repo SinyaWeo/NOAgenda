@@ -1399,11 +1399,16 @@ export class NodeService {
       const changes = { parentId: { from: parentId ?? null, to: null } };
       this.announce('updated', moved, undefined, { actorId: actorId ?? null, changes, undo: { movedOut: true } });
     }
+    this.announceTrashed(doomed, actorId, doomedProjectId, descendants);
+  }
+
+  /** Tell subscribers that a node went to the trash, after the transaction that put it there. */
+  announceTrashed(node: Node, actorId?: number, projectId?: number | null, descendants = 0): void {
     const changes = {
       descendants: { from: descendants, to: 0 },
-      parentId: { from: doomed.parentId ?? null, to: null },
+      parentId: { from: node.parentId ?? null, to: null },
     };
-    this.announce('deleted', doomed, doomedProjectId, { actorId: actorId ?? null, changes });
+    this.announce('deleted', node, projectId, { actorId: actorId ?? null, changes });
   }
 
   /** These nodes as stored, those in the trash included (`deletedAt` set); missing ones are left out. */

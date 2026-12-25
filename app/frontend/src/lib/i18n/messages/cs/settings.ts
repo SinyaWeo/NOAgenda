@@ -63,6 +63,10 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.calendar.namePlaceholder': 'např. Pracovní kalendář',
 	'settings.calendar.scope': 'Úkoly',
 	'settings.calendar.allTasks': 'Všechny moje úkoly',
+	'settings.calendar.projectGone': 'projekt už není dostupný, kalendář je prázdný',
+	'settings.calendar.projectArchived': '{name} (archivováno)',
+	'settings.calendar.confirmRevoke':
+		'Zrušit odběr kalendáře „{name}“? Jeho adresa přestane natrvalo fungovat.',
 	'settings.calendar.help':
 		'Otevřené úkoly s termínem se zobrazí jako celodenní události (úkoly po termínu ještě 30 dní, opakované i s dalšími termíny). Kalendář je jen pro čtení a aplikace ho obnovují podle sebe, často jen jednou za několik hodin. Kdo zná adresu, úkoly přečte: pokud unikne, odběr zrušte.',
 	'settings.calendar.meta': '{prefix}… · Vytvořeno {created}',
@@ -221,6 +225,8 @@ export const messages: Record<keyof typeof en, Message> = {
 		'Zastaven při obnovení hesla {date}. Nemůže nic číst ani měnit. Obnovte ho, jen pokud ho poznáváte, jinak ho smažte.',
 	'settings.tokens.resume': 'Obnovit',
 	'settings.tokens.resumed': 'Token je obnoven',
+	'settings.tokens.confirmDelete':
+		'Smazat token „{name}“? Vše, co ho používá, okamžitě přestane fungovat a jeho změny už tu nepůjde vrátit.',
 	'settings.tokens.undo': 'Vrátit změny…',
 	'settings.tokens.undoOf': 'Vrátit změny provedené tokenem {name}',
 	'settings.undo.title': 'Vrátit změny provedené tokenem {name}',
@@ -278,6 +284,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'settings.sessions.metaIp': 'IP: {ip} · Platí do: {expires}',
 	'settings.sessions.never': 'Bez omezení',
 	'settings.sessions.revoke': 'Odhlásit',
+	'settings.sessions.confirm': 'Odhlásit „{client}“? Kdo ho používá, bude se muset znovu přihlásit.',
+	'settings.sessions.confirmCurrent': 'Odhlásit toto zařízení? Budete se muset znovu přihlásit.',
 	'settings.sessions.empty': 'Žádná aktivní přihlášení.',
 
 	'settings.avatar.hint': 'Fotku změníte kliknutím na ni. JPG, PNG, GIF nebo WebP, nejvýše 2 MB.',

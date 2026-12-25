@@ -13,6 +13,8 @@ export const messages = {
 	'trash.untitled': 'untitled',
 	'trash.deleted': 'Deleted {when} by {who}',
 	'trash.purgeAt': 'Removed for good {when}',
+	'trash.inTrashed': 'It belongs to “{title}”, which is in the trash too. Restore that first.',
+	'trash.inTrashedUnknown': 'What it belongs to is in the trash too and has to be restored first.',
 	'trash.restore': 'Restore',
 	'trash.restored': 'Restored',
 	'trash.restoreFailed': 'Could not restore it',

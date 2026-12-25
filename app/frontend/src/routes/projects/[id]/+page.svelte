@@ -28,6 +28,7 @@
 	import { searchProjects } from '#lib/relation-search.js';
 	import { announceRecurrence, cycleOf, statusFields } from '#lib/recurrence.js';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
+	import { convertIdea } from '#lib/convert-idea.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { formatTaskDate, isOverdue } from '#lib/dates.js';
@@ -222,16 +223,13 @@
 	}
 
 	/** Convert an own idea; a task lands in this project (and in `bucketId`, when it was dropped on the board). */
-	async function convertIdea(idea: Pick<Idea, 'id'>, to: IdeaTarget, bucketId?: number) {
+	async function convertOwnIdea(idea: Pick<Idea, 'id'>, to: IdeaTarget, bucketId?: number) {
+		const created = await convertIdea(idea.id, to);
+		if (created) ideas = ideas.filter((i) => i.id !== idea.id);
 		try {
-			const created = await apiPostAuth<{ type: IdeaTarget; id: number }>(`/ideas/${idea.id}/convert`, {
-				to
-			});
-			ideas = ideas.filter((i) => i.id !== idea.id);
-			if (bucketId != null) await apiPutAuth<Task>(`/tasks/${created.id}`, { bucketId });
-			showToast(t(`ideas.converted.${to}`), 'success');
+			if (created && bucketId != null) await apiPutAuth<Task>(`/tasks/${created.id}`, { bucketId });
 		} catch (e: unknown) {
-			showToast(errMessage(e, t('ideas.convertFailed')), 'error');
+			showToast(errMessage(e, t('views.toast.moveTaskFailed')), 'error');
 		}
 		if (to === 'task') await reloadTasks().catch(() => undefined);
 	}
@@ -625,7 +623,7 @@
 			<ProjectIdeas
 				ideas={visibleIdeas}
 				onDone={setIdeaDone}
-				onConvert={(idea, to) => convertIdea(idea, to)}
+				onConvert={(idea, to) => convertOwnIdea(idea, to)}
 				projects={allProjects.filter((p) => !p.isArchived && p.id !== project?.id)}
 				onMove={moveIdea}
 			/>
@@ -644,7 +642,7 @@
 				onReorder={canManageBuckets ? reorderBucket : undefined}
 				ideas={visibleIdeas ?? undefined}
 				onConvertIdea={canWrite
-					? (ideaId, bucketId) => convertIdea({ id: ideaId }, 'task', bucketId)
+					? (ideaId, bucketId) => convertOwnIdea({ id: ideaId }, 'task', bucketId)
 					: undefined}
 			/>
 		{:else if viewMode === 'table'}

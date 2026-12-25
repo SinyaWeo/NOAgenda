@@ -25,7 +25,7 @@ export const messages = {
 	'inbox.doneHint': 'Leaves the Inbox as finished',
 	'inbox.markedDone': 'Marked as done',
 	'inbox.convertHint.task': 'Turns into a task that stays in the Inbox',
-	'inbox.convertHint.project': 'Turns into a new project',
+	'inbox.convertHint.project': 'Turns into a new top-level project of yours',
 	'inbox.open': 'Open task',
 	'inbox.undone': 'Back in the Inbox',
 	'inbox.showAll': 'Show all ({count})'
