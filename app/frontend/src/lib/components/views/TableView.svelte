@@ -1,5 +1,7 @@
 <script lang="ts">
 	import ChecklistCount from '#lib/components/task/ChecklistCount.svelte';
+	import ParentTask from '#lib/components/task/ParentTask.svelte';
+	import { taskProjectId } from '#lib/project-groups.js';
 	import { t, fmt, type MessageKey } from '#lib/i18n/index.js';
 	import { formatTaskDate } from '#lib/dates.js';
 	import ShowMore from '#lib/components/ShowMore.svelte';
@@ -42,12 +44,13 @@
 							{task.title}
 						</a>
 						<ChecklistCount {task} class="ml-1.5" />
+						<ParentTask title={task.parentTitle} class="ml-1.5 text-xs" />
 						{#if task.isArchived}<span class="text-xs font-medium tone-gray ml-1.5">
 								{t('archive.marker')}
 							</span>{/if}
 					</TableBodyCell>
 					{#if projectNames}<TableBodyCell class="text-gray-500 dark:text-gray-400">
-							{(task.parentId != null && projectNames[task.parentId]) || '—'}
+							{projectNames[taskProjectId(task, projectNames) ?? 0] ?? '—'}
 						</TableBodyCell>{/if}
 					<TableBodyCell>
 						<span class="inline-flex items-center text-xs font-semibold" data-status={task.status}>

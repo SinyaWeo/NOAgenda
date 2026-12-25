@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ChecklistCount from '#lib/components/task/ChecklistCount.svelte';
+	import ParentTask from '#lib/components/task/ParentTask.svelte';
 	import ShowMore from '#lib/components/ShowMore.svelte';
 	import { COLUMN_START } from '#lib/partial-list.js';
 	import type { Task } from '#lib/types.js';
@@ -101,6 +102,7 @@
 									{task.title}
 								</a>
 								<ChecklistCount {task} class="ml-1" />
+								<ParentTask title={task.parentTitle} class="block text-xs" />
 								{#if pid != null && projectNames[pid]}<a
 										href="/projects/{pid}"
 										class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5 hover:underline"

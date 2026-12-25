@@ -11,7 +11,7 @@ export const messages = {
 	'filters.editor.anyPriority': 'Any priority',
 	'filters.editor.anyProject': 'Any project',
 	'filters.editor.searchText': 'Search text',
-	'filters.editor.searchPlaceholder': 'Title contains…',
+	'filters.editor.searchPlaceholder': 'Words in the title or description…',
 	'filters.editor.anyTime': 'Any time',
 	'filters.editor.hideDone': 'Hide done',
 	'filters.editor.due.overdue': 'Overdue',
@@ -30,7 +30,7 @@ export const messages = {
 	'filters.chip.hideDone': 'Hide done',
 	'filters.due.overdue': 'overdue',
 	'filters.due.today': 'today',
-	'filters.due.week': 'this week',
-	'filters.due.month': 'this month',
+	'filters.due.week': 'next 7 days',
+	'filters.due.month': 'next 30 days',
 	'filters.due.none': 'no due date'
 } as const;

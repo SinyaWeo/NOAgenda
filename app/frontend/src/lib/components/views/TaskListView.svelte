@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ChecklistCount from '#lib/components/task/ChecklistCount.svelte';
+	import ParentTask from '#lib/components/task/ParentTask.svelte';
 	import ShowMore from '#lib/components/ShowMore.svelte';
 	import { LIST_START, takeFromGroups } from '#lib/partial-list.js';
 	import type { Task } from '#lib/types.js';
@@ -67,6 +68,7 @@
 								{task.title}
 							</a>
 							<ChecklistCount {task} class="ml-1.5" />
+							<ParentTask title={task.parentTitle} class="ml-1.5 text-xs" />
 							{#if task.isArchived}<span class="text-xs font-medium tone-gray ml-1.5">
 									{t('archive.marker')}
 								</span>{/if}

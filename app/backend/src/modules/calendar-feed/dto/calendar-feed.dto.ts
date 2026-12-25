@@ -1,9 +1,8 @@
-import { IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsInt, IsOptional, Min } from 'class-validator';
+import { VisibleName } from '../../../common/visible-name';
 
 export class CreateCalendarFeedDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(255)
+  @VisibleName(255)
   name!: string;
 
   /** Only this project (and the projects below it); omitted = all tasks the user can see. */

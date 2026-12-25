@@ -125,5 +125,8 @@ export const messages = {
 	'layout.closeMenu': 'Close menu',
 	'layout.toast.region': 'Messages',
 	'layout.search.nothing': 'Nothing found',
+	'layout.search.tooShort': 'Type at least {min} characters to search.',
+	'layout.search.allTasks': 'Show all tasks found',
+	'layout.search.allProjects': 'Show all projects found',
 	'layout.legal.nav': 'Legal pages'
 } as const;

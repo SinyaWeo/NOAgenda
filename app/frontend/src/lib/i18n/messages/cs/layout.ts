@@ -122,5 +122,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'layout.closeMenu': 'Zavřít menu',
 	'layout.toast.region': 'Zprávy',
 	'layout.search.nothing': 'Nic nenalezeno',
+	'layout.search.tooShort': 'Napište alespoň {min} znaky.',
+	'layout.search.allTasks': 'Zobrazit všechny nalezené úkoly',
+	'layout.search.allProjects': 'Zobrazit všechny nalezené projekty',
 	'layout.legal.nav': 'Právní dokumenty'
 };

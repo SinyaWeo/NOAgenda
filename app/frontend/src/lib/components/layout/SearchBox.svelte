@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { t } from '#lib/i18n/index.js';
 	import { apiGetAuth } from '#lib/api.js';
+	import { MAX_SEARCH } from '#lib/filters.js';
 	import type { SearchResults } from '#lib/types.js';
 	import { CheckCircleOutline, FolderOutline, SearchOutline } from 'flowbite-svelte-icons';
 
@@ -11,7 +12,7 @@
 		id: string;
 		href: string;
 		label: string;
-		kind: 'task' | 'project';
+		kind: 'task' | 'project' | 'all';
 	}
 
 	const LISTBOX_ID = 'search-listbox';
@@ -23,6 +24,19 @@
 	let activeIndex = $state(-1);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let seq = 0; // answers to older keystrokes must not overwrite newer ones
+
+	/** What the results answer: the text a "show all" link repeats. */
+	let searched = $state('');
+	/** The server searches from two characters on. */
+	const MIN_LENGTH = 2;
+	let tooShort = $state(false);
+
+	const all = (id: string, path: string, label: string): SearchOption => ({
+		id: `search-opt-all-${id}`,
+		href: `${path}?search=${encodeURIComponent(searched)}`,
+		label,
+		kind: 'all'
+	});
 
 	const taskOptions = $derived<SearchOption[]>(
 		(results?.tasks ?? []).map((t) => ({
@@ -40,9 +54,24 @@
 			kind: 'project'
 		}))
 	);
-	const options = $derived([...taskOptions, ...projectOptions]);
+	const allTasks = $derived(results?.moreTasks ? [all('tasks', '/tasks', t('layout.search.allTasks'))] : []);
+	const allProjects = $derived(
+		results?.moreProjects ? [all('projects', '/projects', t('layout.search.allProjects'))] : []
+	);
+	const groups = $derived([
+		{ key: 'tasks', title: t('layout.search.tasks'), items: [...taskOptions, ...allTasks] },
+		{ key: 'projects', title: t('layout.search.projects'), items: [...projectOptions, ...allProjects] }
+	]);
+	const options = $derived(groups.flatMap((g) => g.items));
 	const expanded = $derived(open && results !== null && options.length > 0);
 	const nothing = $derived(open && results !== null && options.length === 0);
+	const hint = $derived(
+		open && tooShort
+			? t('layout.search.tooShort', { min: MIN_LENGTH })
+			: nothing
+				? t('layout.search.nothing')
+				: ''
+	);
 	const activeId = $derived(expanded && activeIndex >= 0 ? options[activeIndex]?.id : undefined);
 
 	function close() {
@@ -52,7 +81,7 @@
 
 	// Close when navigating (including picking a result).
 	$effect(() => {
-		void page.url.pathname;
+		void page.url.href;
 		close();
 	});
 
@@ -63,9 +92,12 @@
 		query = q;
 		clearTimeout(timer);
 		seq++; // also invalidates a request that is already in flight
-		if (!q.trim()) {
+		const wanted = q.trim();
+		tooShort = wanted.length > 0 && wanted.length < MIN_LENGTH;
+		if (wanted.length < MIN_LENGTH) {
 			results = null;
 			close();
+			open = tooShort;
 			return;
 		}
 		const mySeq = ++seq;
@@ -74,6 +106,7 @@
 				const result = await apiGetAuth<SearchResults>(`/search?q=${encodeURIComponent(q)}`);
 				if (mySeq !== seq) return; // a newer search superseded this one
 				results = result;
+				searched = wanted.slice(0, MAX_SEARCH);
 				activeIndex = -1;
 				open = true;
 			} catch (_) {}
@@ -90,6 +123,7 @@
 				return;
 			}
 			const step = e.key === 'ArrowDown' ? 1 : -1;
+			if (activeIndex < 0 && step < 0) activeIndex = 0; // from the field up: to the last one
 			activeIndex = (activeIndex + step + options.length) % options.length;
 		} else if (e.key === 'Enter') {
 			const opt = expanded && activeIndex >= 0 ? options[activeIndex] : undefined;
@@ -137,7 +171,7 @@
 		oninput={onInput}
 		onkeydown={onKeydown}
 		onfocus={() => {
-			if (results) open = true;
+			if (results || tooShort) open = true;
 		}}
 	/>
 	{#if expanded}
@@ -147,7 +181,7 @@
 			aria-label={t('layout.search.results')}
 			class="absolute top-full mt-1 left-0 right-0 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg z-[300] max-h-80 overflow-y-auto"
 		>
-			{#each [{ key: 'tasks', title: t('layout.search.tasks'), items: taskOptions }, { key: 'projects', title: t('layout.search.projects'), items: projectOptions }] as group (group.key)}
+			{#each groups as group (group.key)}
 				{#if group.items.length > 0}
 					<div
 						role="presentation"
@@ -170,7 +204,7 @@
 						>
 							{#if opt.kind === 'task'}
 								<CheckCircleOutline class="w-4 h-4 shrink-0" />
-							{:else}
+							{:else if opt.kind === 'project'}
 								<FolderOutline class="w-4 h-4 shrink-0" />
 							{/if}
 							{opt.label}
@@ -181,11 +215,11 @@
 		</div>
 	{/if}
 	<div role="status">
-		{#if nothing}
+		{#if hint}
 			<p
 				class="absolute top-full mt-1 left-0 right-0 m-0 px-3 py-2 text-sm text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg z-[300]"
 			>
-				{t('layout.search.nothing')}
+				{hint}
 			</p>
 		{/if}
 	</div>

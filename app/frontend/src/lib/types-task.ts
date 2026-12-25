@@ -85,4 +85,6 @@ export interface TaskOccurrence {
 	status: 'open' | 'in_progress' | 'done' | null;
 	priority: number | null;
 	projectId: number | null;
+	/** For a subtask: the title of the task it is part of. */
+	parentTitle?: string | null;
 }

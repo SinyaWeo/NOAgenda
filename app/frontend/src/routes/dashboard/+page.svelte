@@ -3,7 +3,7 @@
 	import ChecklistCount from '#lib/components/task/ChecklistCount.svelte';
 	import { onMount } from 'svelte';
 	import { apiGetAuth, apiGet } from '#lib/api.js';
-	import { authSession, initializeAuth } from '#lib/auth.svelte.js';
+	import { authSession, initializeAuth, userTimeZone } from '#lib/auth.svelte.js';
 	import { goto } from '$app/navigation';
 	import { Alert, Card } from 'flowbite-svelte';
 	import { ExclamationCircleOutline, CaretRightSolid } from 'flowbite-svelte-icons';
@@ -12,6 +12,7 @@
 	import CalendarView from '#lib/components/views/CalendarView.svelte';
 	import { errMessage } from '#lib/errors.js';
 	import { t, fmt } from '#lib/i18n/index.js';
+	import { criteriaToQuery } from '#lib/filters.js';
 	import { formatTaskDate } from '#lib/dates.js';
 	import type { Label, Project, Quote, Task } from '#lib/types.js';
 
@@ -20,7 +21,9 @@
 	let labels = $state<Label[]>([]); // the user's labels, for "#label" in quick add
 	let projectCount = $state(0); // total, not just the few shown below
 	let error = $state('');
-	let upcomingTasks = $state<Task[]>([]);
+	/** Open tasks due in the next 7 days, and all that are past due (the card below names the first few). */
+	let upcomingCount = $state(0);
+	let overdueCount = $state(0);
 	let overdueTasks = $state<Task[]>([]);
 	let loading = $state(true);
 	let quote = $state<Quote | null>(null);
@@ -55,16 +58,12 @@
 				order: 'ASC',
 				limit: '5'
 			});
-			const upcomingQuery = new URLSearchParams({
-				excludeDone: 'true',
-				sort: 'dueDate',
-				order: 'ASC',
-				limit: '8'
-			});
-			const [p, overdue, upcoming, l] = await Promise.all([
+			const upcomingQuery = criteriaToQuery({ due: 'week', hideDone: true }, userTimeZone());
+			const [p, overdue, overdueTotal, upcoming, l] = await Promise.all([
 				apiGetAuth<Project[]>('/projects'),
 				apiGetAuth<Task[]>(`/tasks?${overdueQuery}`),
-				apiGetAuth<Task[]>(`/tasks?${upcomingQuery}`),
+				apiGetAuth<{ total: number }>('/tasks/count?excludeDone=true&overdue=true'),
+				apiGetAuth<{ total: number }>(`/tasks/count?${upcomingQuery}`),
 				apiGetAuth<Label[]>('/labels')
 			]);
 			labels = l;
@@ -72,7 +71,8 @@
 			allProjects = p;
 			error = '';
 			overdueTasks = overdue;
-			upcomingTasks = upcoming;
+			overdueCount = overdueTotal.total;
+			upcomingCount = upcoming.total;
 		} catch (e: unknown) {
 			// Do not pretend an empty dashboard: say that loading failed.
 			error = errMessage(e, t('dashboard.loadFailed'));
@@ -83,7 +83,13 @@
 </script>
 
 <!-- One stat card. `tone`: blue number (Inbox), red label, number and border (Overdue), or plain. -->
-{#snippet stat(label: string, value: number, tone: 'plain' | 'blue' | 'red' = 'plain', testid?: string)}
+{#snippet stat(
+	label: string,
+	value: number,
+	tone: 'plain' | 'blue' | 'red' = 'plain',
+	testid?: string,
+	hint: string = label
+)}
 	<Card
 		class={[
 			'flex-1 sm:flex-none min-w-0 sm:w-auto sm:min-w-24 px-1 py-2 sm:p-4 text-center',
@@ -95,7 +101,7 @@
 				'text-[0.6875rem] sm:text-xs font-medium sm:uppercase sm:tracking-wide m-0 truncate',
 				tone === 'red' ? 'text-red-700 dark:text-red-400' : 'text-gray-500 dark:text-gray-400'
 			]}
-			title={label}
+			title={hint}
 		>
 			{label}
 		</p>
@@ -132,9 +138,15 @@
 			<div class="flex gap-2 sm:gap-3 shrink-0 w-full sm:w-auto" data-testid="stats">
 				{@render stat(t('dashboard.stat.inbox'), inboxCount, 'blue', 'stat-inbox')}
 				{@render stat(t('dashboard.stat.projects'), projectCount)}
-				{@render stat(t('dashboard.stat.upcoming'), upcomingTasks.length)}
-				{#if overdueTasks.length > 0}
-					{@render stat(t('dashboard.stat.overdue'), overdueTasks.length, 'red')}
+				{@render stat(
+					t('dashboard.stat.upcoming'),
+					upcomingCount,
+					'plain',
+					'stat-upcoming',
+					t('dashboard.stat.upcomingHint')
+				)}
+				{#if overdueCount > 0}
+					{@render stat(t('dashboard.stat.overdue'), overdueCount, 'red', 'stat-overdue')}
 				{/if}
 			</div>
 		</div>
@@ -201,6 +213,13 @@
 						<h2 class="text-base font-semibold text-red-700 dark:text-red-400 m-0">
 							{t('dashboard.overdue.title')}
 						</h2>
+						<a
+							href="/tasks?due=overdue"
+							class="ml-auto text-sm text-primary-700 dark:text-primary-400 no-underline hover:underline"
+						>
+							{t('dashboard.viewAll')}
+							<CaretRightSolid class="w-3 h-3 inline ml-0.5" />
+						</a>
 					</div>
 					{#each overdueTasks as task (task.id)}
 						<div

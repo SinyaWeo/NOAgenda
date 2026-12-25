@@ -120,6 +120,13 @@ MAILPIT_URL="http://127.0.0.1:8126" \
 ARTIFACTS_DIR="$HERE/artifacts" \
   node state.mjs
 
+echo "== running the everyday views test"
+NODE_TLS_REJECT_UNAUTHORIZED=0 \
+BASE_URL="https://localhost:${HTTPS_PORT}" \
+MAILPIT_URL="http://127.0.0.1:8126" \
+ARTIFACTS_DIR="$HERE/artifacts" \
+  node views.mjs
+
 echo "== running the accessibility test"
 NODE_TLS_REJECT_UNAUTHORIZED=0 \
 BASE_URL="https://localhost:${HTTPS_PORT}" \

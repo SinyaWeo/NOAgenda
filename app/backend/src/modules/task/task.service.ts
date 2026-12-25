@@ -19,6 +19,8 @@ const MAX_OCCURRENCES = 10_000;
 export interface TaskFilter {
   userId: number;
   projectId?: number;
+  /** With `projectId`: also the subtasks of its tasks, at any depth. */
+  includeSubtasks?: boolean;
   parentTaskId?: number;
   status?: NodeStatus;
   search?: string;
@@ -50,6 +52,8 @@ export interface TaskOccurrence {
   status: NodeStatus | null;
   priority: number | null;
   projectId: number | null;
+  /** For a subtask: the title of the task it is part of. */
+  parentTitle: string | null;
 }
 
 /**
@@ -62,6 +66,8 @@ export type TaskWithProject = Node & {
   projectDeadline: ProjectDeadline | null;
   /** Ticked/total items of a checklist task (null for a text task). */
   checklistCount: ChecklistCount | null;
+  /** In a list, for a subtask: the title of the task it is part of. */
+  parentTitle?: string | null;
 };
 
 @Injectable()
@@ -77,8 +83,34 @@ export class TaskService {
    * null for personal tasks), so lists can group them without walking the tree themselves.
    */
   async findAll(filter: TaskFilter): Promise<TaskWithProject[]> {
+    const tasks = await this.nodeService.findAll(await this.nodeFilter(filter));
+    const listed = await this.withProject(tasks, filter.userId);
+    const parents = await this.parentTitles(listed);
+    for (const t of listed) t.parentTitle = parents.get(t.id) ?? null;
+    return listed;
+  }
+
+  /** How many tasks `findAll` has for this filter on all its pages. */
+  async count(filter: TaskFilter): Promise<number> {
+    return this.nodeService.count(await this.nodeFilter(filter));
+  }
+
+  /** For each subtask among `tasks` (with their projects), the title of the task it is part of. */
+  private async parentTitles(
+    tasks: Pick<TaskWithProject, 'id' | 'parentId' | 'projectId'>[],
+  ): Promise<Map<number, string>> {
+    const subtasks = tasks.filter((t) => t.parentId != null && t.parentId !== t.projectId);
+    if (!subtasks.length) return new Map();
+    const titles = await this.nodeService.titlesOf(subtasks.map((t) => t.parentId as number));
+    return new Map(subtasks.map((t) => [t.id, titles.get(t.parentId as number) ?? '']));
+  }
+
+  private async nodeFilter(filter: TaskFilter): Promise<NodeFilter> {
     const nodeFilter: NodeFilter = { type: NodeType.TASK, userId: filter.userId };
-    if (filter.projectId !== undefined) nodeFilter.parentId = filter.projectId;
+    if (filter.projectId !== undefined) {
+      if (filter.includeSubtasks) nodeFilter.inProject = filter.projectId;
+      else nodeFilter.parentId = filter.projectId;
+    }
     if (filter.parentTaskId !== undefined) nodeFilter.parentId = filter.parentTaskId;
     if (filter.status) nodeFilter.status = filter.status;
     if (filter.search) nodeFilter.search = filter.search;
@@ -94,8 +126,7 @@ export class TaskService {
     if (filter.inbox) nodeFilter.inboxOf = filter.userId;
     if (filter.archived) nodeFilter.archived = filter.archived;
     if (filter.overdue) nodeFilter.overdue = await this.nodeService.overdueBounds(filter.userId);
-    const tasks = await this.nodeService.findAll(nodeFilter);
-    return this.withProject(tasks, filter.userId);
+    return nodeFilter;
   }
 
   /**
@@ -118,18 +149,27 @@ export class TaskService {
   }
 
   /** Future cycles of the user's visible repeating tasks that fall between `from` and `to`. */
-  async occurrences(userId: number, from: Date, to: Date, projectId?: number): Promise<TaskOccurrence[]> {
+  async occurrences(
+    userId: number,
+    from: Date,
+    to: Date,
+    projectId?: number,
+    includeSubtasks = false,
+  ): Promise<TaskOccurrence[]> {
     const tasks = await this.nodeService.findAll({
       type: NodeType.TASK,
       userId,
       recurringOnly: true,
       excludeDone: true,
       dueBefore: to,
-      ...(projectId !== undefined ? { parentId: projectId } : {}),
+      ...(projectId === undefined ? {} : includeSubtasks ? { inProject: projectId } : { parentId: projectId }),
     });
     const timeZone = await this.nodeService.userTimeZone(userId);
     const projects = await this.nodeService.projectIdsOf(tasks.map((t) => t.id));
     const deadlines = await this.nodeService.projectDeadlines([...new Set(projects.values())], timeZone);
+    const parents = await this.parentTitles(
+      tasks.map((t) => ({ id: t.id, parentId: t.parentId, projectId: projects.get(t.id) ?? null })),
+    );
     const out: TaskOccurrence[] = [];
     for (const t of tasks) {
       const room = Math.min(MAX_PER_TASK, MAX_OCCURRENCES - out.length);
@@ -148,6 +188,7 @@ export class TaskService {
           status: t.status ?? null,
           priority: t.priority ?? null,
           projectId,
+          parentTitle: parents.get(t.id) ?? null,
         });
       }
     }

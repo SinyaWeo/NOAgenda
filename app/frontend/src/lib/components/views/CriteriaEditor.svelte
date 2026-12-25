@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Checkbox, Input, Label, Select } from 'flowbite-svelte';
+	import { MAX_SEARCH } from '#lib/filters.js';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import type { DuePreset, FilterCriteria, NodeStatus } from '#lib/types.js';
 	import type { ProjectOption } from '#lib/types-views.js';
@@ -66,6 +67,7 @@
 		<Input
 			id="{idPrefix}-search"
 			type="text"
+			maxlength={MAX_SEARCH}
 			value={criteria.search ?? ''}
 			oninput={(e) => patch({ search: (e.target as HTMLInputElement).value || undefined })}
 			placeholder={t('filters.editor.searchPlaceholder')}

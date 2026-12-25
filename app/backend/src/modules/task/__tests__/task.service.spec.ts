@@ -9,6 +9,7 @@ describe('TaskService', () => {
   let nodes: {
     findAll: jest.Mock;
     findById: jest.Mock;
+    titlesOf: jest.Mock;
     projectIdsOf: jest.Mock;
     projectDeadlines: jest.Mock;
     userTimeZone: jest.Mock;
@@ -24,6 +25,7 @@ describe('TaskService', () => {
         { id: 3, type: NodeType.TASK, parentId: null },
       ]),
       findById: jest.fn(),
+      titlesOf: jest.fn(async (ids: number[]) => new Map(ids.map((id) => [id, `title ${id}`]))),
       projectIdsOf: jest.fn(
         async () =>
           new Map([
@@ -50,6 +52,14 @@ describe('TaskService', () => {
       [2, 10],
       [3, null],
     ]);
+  });
+
+  it('names the task a subtask is part of, and asks for no other title', async () => {
+    const tasks = await service.findAll({ userId: 7 });
+    expect(nodes.titlesOf).toHaveBeenCalledTimes(1);
+    const parents = tasks.map((t) => (t.parentId != null && t.parentId !== t.projectId ? `title ${t.parentId}` : null));
+    expect(tasks.map((t) => t.parentTitle)).toEqual(parents);
+    expect(parents.filter(Boolean)).toHaveLength(1);
   });
 
   it('gives each task the deadline it lives under, worked out in the user zone', async () => {

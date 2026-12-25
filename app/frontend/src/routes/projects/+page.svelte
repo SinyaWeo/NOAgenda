@@ -1,14 +1,15 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { errMessage } from '#lib/errors.js';
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { apiGetAuth } from '#lib/api.js';
 	import type { Project } from '#lib/types.js';
-	import { Alert, Button, Card, Checkbox, Progressbar } from 'flowbite-svelte';
+	import { Alert, Badge, Button, Card, Checkbox, Progressbar } from 'flowbite-svelte';
 	import { t } from '#lib/i18n/index.js';
 	import { FolderOutline, PlusOutline } from 'flowbite-svelte-icons';
+	import { criteriaFromParams } from '#lib/filters.js';
 	import { projectTree, type ProjectTreeRow } from '#lib/project-tree.js';
 	import { formatTaskDate, isOverdue } from '#lib/dates.js';
 	import { userTimeZone } from '#lib/auth.svelte.js';
@@ -19,6 +20,9 @@
 	let error = $state('');
 	/** Archived projects (and what is inside them) are left out unless asked for; kept in the URL (`?archived=1`). */
 	const showArchived = $derived(page.url.searchParams.get('archived') === '1');
+
+	/** Only projects with this text (`?search=`, from "show all" in the search box). */
+	const search = $derived(criteriaFromParams(page.url.searchParams).search ?? '');
 
 	async function setShowArchived(on: boolean) {
 		const url = new URL(page.url.href);
@@ -37,13 +41,22 @@
 		return out;
 	});
 
+	let loadSeq = 0;
 	async function load() {
+		const seq = ++loadSeq;
 		try {
 			const [ps, stats] = await Promise.all([
 				apiGetAuth<Project[]>(showArchived ? '/projects?includeArchived=true' : '/projects'),
 				apiGetAuth<Record<number, { total: number; done: number }>>('/projects/stats').catch(() => ({}))
 			]);
-			projects = ps;
+			const found = search
+				? await apiGetAuth<Project[]>(
+						`/nodes?${new URLSearchParams({ type: 'project', search, includeArchived: String(showArchived) })}`
+					)
+				: null;
+			if (seq !== loadSeq) return;
+			const ids = found && new Set(found.map((p) => p.id));
+			projects = ids ? ps.filter((p) => ids.has(p.id)) : ps;
 			taskStats = stats ?? {};
 		} catch (e: unknown) {
 			error = errMessage(e);
@@ -52,7 +65,11 @@
 		}
 	}
 
-	onMount(load);
+	// A new search from the box comes to this page while it is open.
+	$effect(() => {
+		void search;
+		void untrack(load);
+	});
 </script>
 
 <PageHeader title={t('projects.title')}>
@@ -67,6 +84,15 @@
 		<Button href="/projects/new"><PlusOutline class="w-4 h-4 mr-1" />{t('projects.new')}</Button>
 	{/snippet}
 </PageHeader>
+
+{#if search}
+	<div class="flex items-center gap-2 mb-4 flex-wrap" role="group" aria-label={t('views.filter.active')}>
+		<Badge color="indigo">{t('filters.chip.search', { value: search })}</Badge>
+		<Button size="xs" color="light" href={showArchived ? '/projects?archived=1' : '/projects'}>
+			{t('common.clear')}
+		</Button>
+	</div>
+{/if}
 
 {#if loading}
 	<p class="text-gray-500 dark:text-gray-400">{t('projects.loading')}</p>
@@ -160,17 +186,21 @@
 					>
 						{t('projects.open')}
 					</a>
-					<a
-						href="/projects/{project.id}/edit"
-						aria-label="{t('projects.settings')}: {project.name ?? project.title}"
-						class="text-sm text-gray-500 dark:text-gray-400 no-underline hover:underline"
-					>
-						{t('projects.settings')}
-					</a>
+					{#if project.access === 'write' || project.access === 'admin'}
+						<a
+							href="/projects/{project.id}/edit"
+							aria-label="{t('projects.settings')}: {project.name ?? project.title}"
+							class="text-sm text-gray-500 dark:text-gray-400 no-underline hover:underline"
+						>
+							{t('projects.settings')}
+						</a>
+					{/if}
 				</div>
 			</Card>
 		{/each}
 	</div>
+{:else if search}
+	<p class="text-gray-500 dark:text-gray-400">{t('layout.search.nothing')}</p>
 {:else}
 	<div class="text-center py-12 text-gray-500 dark:text-gray-400">
 		<FolderOutline class="w-12 h-12 mx-auto mb-3" />

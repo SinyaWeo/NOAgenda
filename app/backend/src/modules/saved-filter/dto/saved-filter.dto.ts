@@ -1,11 +1,10 @@
 import { Type } from 'class-transformer';
-import { IsNotEmpty, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
+import { IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
+import { VisibleName } from '../../../common/visible-name';
 import { FilterCriteriaDto } from './filter-criteria.dto';
 
 export class CreateFilterDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(255)
+  @VisibleName(255)
   name!: string;
 
   @IsOptional()
@@ -21,9 +20,7 @@ export class CreateFilterDto {
 
 export class UpdateFilterDto {
   @IsOptional()
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(255)
+  @VisibleName(255)
   name?: string;
 
   @IsOptional()

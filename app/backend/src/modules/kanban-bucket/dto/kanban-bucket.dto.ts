@@ -1,10 +1,9 @@
-import { IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsEnum, IsInt, IsOptional, Min } from 'class-validator';
+import { VisibleName } from '../../../common/visible-name';
 import { NodeStatus } from '../../node/node.entity';
 
 export class CreateBucketDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(255)
+  @VisibleName(255)
   title!: string;
 
   @IsEnum(NodeStatus)
@@ -23,9 +22,7 @@ export class CreateBucketDto {
 
 export class UpdateBucketDto {
   @IsOptional()
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(255)
+  @VisibleName(255)
   title?: string;
 
   @IsOptional()

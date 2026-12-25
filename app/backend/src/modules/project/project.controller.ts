@@ -83,7 +83,10 @@ export class ProjectController {
 
   @Get()
   async findAll(@Request() req: AuthRequest, @Query() q: ArchiveQueryDto): Promise<ProjectView[]> {
-    const projects = await this.projectService.findAll(req.user.userId, archiveScope(q));
+    const projects: ProjectView[] = await this.projectService.findAll(req.user.userId, archiveScope(q));
+    // So that nobody is offered what they may not do, such as adding a task to a project they can only read.
+    const permissions = await this.access.projectPermissions(req.user.userId, projects);
+    for (const p of projects) p.access = permissions.get(p.id);
     return this.withTokenScope(await this.withOwners(projects, req.user.userId), req.user.userId);
   }
 

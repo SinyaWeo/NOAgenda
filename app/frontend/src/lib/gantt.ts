@@ -87,6 +87,51 @@ export function datesFor(task: Dated, span: Span, timeZone: string): DateChange 
 	};
 }
 
+/** Most days a chart covers (three years). Every day is drawn, so one mistyped year would make it unusable. */
+export const MAX_CHART_DAYS = 1096;
+
+export interface ChartRange {
+	/** The first and last day drawn, both included. */
+	from: DayKey;
+	to: DayKey;
+	/** Is this bar (at least partly) between them? One that is not is listed next to the chart. */
+	shows: (span: Span) => boolean;
+}
+
+/**
+ * The days a chart shows: all the bars and today, with a margin. Where that would be more than `MAX_CHART_DAYS`,
+ * only the time around the middle one of the tasks, so a few far dates stay outside and not most of the tasks.
+ */
+export function chartRange(spans: readonly Span[], today: DayKey): ChartRange {
+	const BEFORE = 7;
+	const AFTER = 14;
+	const around = (list: readonly Span[], days: readonly DayKey[]) => {
+		let min = days[0] ?? list[0].start;
+		let max = min;
+		for (const d of [...days, ...list.flatMap((s) => [s.start, s.end])]) {
+			if (d < min) min = d;
+			if (d > max) max = d;
+		}
+		return { min, max };
+	};
+	const whole = around(spans, [today]);
+	if (diffDaysKey(whole.min, whole.max) + 1 + BEFORE + AFTER <= MAX_CHART_DAYS) {
+		return { from: addDaysKey(whole.min, -BEFORE), to: addDaysKey(whole.max, AFTER), shows: () => true };
+	}
+	const starts = spans.map((s) => s.start).sort();
+	const middle = starts[Math.floor((starts.length - 1) / 2)];
+	const half = Math.floor((MAX_CHART_DAYS - BEFORE - AFTER - 1) / 2);
+	const first = addDaysKey(middle, -half);
+	const last = addDaysKey(middle, half);
+	const shows = (s: Span) => s.start <= last && s.end >= first;
+	const inside = around(spans.filter(shows), today >= first && today <= last ? [today] : []);
+	return {
+		from: addDaysKey(inside.min < first ? first : inside.min, -BEFORE),
+		to: addDaysKey(inside.max > last ? last : inside.max, AFTER),
+		shows
+	};
+}
+
 export interface CascadeResult {
 	/** New spans of every task that moves (the changed ones and the dependents pushed by them). */
 	moved: Map<number, Span>;

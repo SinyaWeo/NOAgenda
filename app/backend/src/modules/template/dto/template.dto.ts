@@ -1,4 +1,5 @@
-import { IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min, ValidateIf } from 'class-validator';
+import { IsInt, IsOptional, IsString, Matches, MaxLength, Min, ValidateIf } from 'class-validator';
+import { VisibleName } from '../../../common/visible-name';
 
 export class CreateTemplateDto {
   /** The project or task to save, with everything below it. */
@@ -6,9 +7,7 @@ export class CreateTemplateDto {
   @Min(1)
   nodeId!: number;
 
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(255)
+  @VisibleName(255)
   name!: string;
 
   @IsOptional()
@@ -19,9 +18,7 @@ export class CreateTemplateDto {
 
 export class UpdateTemplateDto {
   @IsOptional()
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(255)
+  @VisibleName(255)
   name?: string;
 
   @IsOptional()
@@ -34,9 +31,7 @@ export class UpdateTemplateDto {
 export class UseTemplateDto {
   /** Name of the new project or title of the new task; the template's when left out. */
   @IsOptional()
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(255)
+  @VisibleName(255)
   name?: string;
 
   /** Where to put it: a project (for a project template) or a project or task (for a task template). */

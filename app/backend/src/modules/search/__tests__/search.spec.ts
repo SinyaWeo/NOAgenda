@@ -5,14 +5,35 @@ import type { NodeService } from '../../node/node.service';
 import { asMock, authReq, type Mocks } from '../../../common/__tests__/test-utils';
 
 describe('SearchService', () => {
-  it('queries tasks and projects scoped to the user with limit 10', async () => {
+  it('queries tasks and projects scoped to the user, closest titles first, one more than it shows', async () => {
     const nodes: Mocks = {
       findAll: jest.fn(async (f: { type: NodeType }) => (f.type === NodeType.TASK ? [{ id: 1 }] : [{ id: 2 }])),
     };
     const out = await new SearchService(asMock<NodeService>(nodes)).search(7, 'foo');
-    expect(nodes.findAll).toHaveBeenCalledWith({ userId: 7, type: NodeType.TASK, search: 'foo', limit: 10 });
-    expect(nodes.findAll).toHaveBeenCalledWith({ userId: 7, type: NodeType.PROJECT, search: 'foo', limit: 10 });
-    expect(out).toEqual({ tasks: [{ id: 1 }], projects: [{ id: 2 }] });
+    expect(nodes.findAll).toHaveBeenCalledWith({
+      userId: 7,
+      type: NodeType.TASK,
+      search: 'foo',
+      sort: 'relevance',
+      limit: 11,
+    });
+    expect(nodes.findAll).toHaveBeenCalledWith({
+      userId: 7,
+      type: NodeType.PROJECT,
+      search: 'foo',
+      sort: 'relevance',
+      limit: 11,
+    });
+    expect(out).toEqual({ tasks: [{ id: 1 }], projects: [{ id: 2 }], moreTasks: false, moreProjects: false });
+  });
+
+  it('says when there is more than it shows', async () => {
+    const eleven = Array.from({ length: 11 }, (_, id) => ({ id }));
+    const nodes: Mocks = {
+      findAll: jest.fn(async (f: { type: NodeType }) => (f.type === NodeType.TASK ? eleven : eleven.slice(1))),
+    };
+    const out = await new SearchService(asMock<NodeService>(nodes)).search(7, 'foo');
+    expect([out.tasks.length, out.moreTasks, out.projects.length, out.moreProjects]).toEqual([10, true, 10, false]);
   });
 
   it('propagates errors from the node service', async () => {
@@ -34,7 +55,12 @@ describe('SearchController', () => {
   it.each([undefined, null, 42, ['ab'], { a: 1 }, '', ' a ', 'a', '   '])(
     'returns empty results without searching for q=%j',
     async (q) => {
-      await expect(controller.search(q, req)).resolves.toEqual({ tasks: [], projects: [] });
+      await expect(controller.search(q, req)).resolves.toEqual({
+        tasks: [],
+        projects: [],
+        moreTasks: false,
+        moreProjects: false,
+      });
       expect(service.search).not.toHaveBeenCalled();
     },
   );

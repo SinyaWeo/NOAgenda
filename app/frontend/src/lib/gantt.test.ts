@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { cascade, datesFor, dragSpan, spanOf, violated, type Span } from './gantt';
+import { diffDaysKey } from './calendar';
+import {
+	cascade,
+	chartRange,
+	datesFor,
+	dragSpan,
+	MAX_CHART_DAYS,
+	spanOf,
+	violated,
+	type Span
+} from './gantt';
 import { linkProblem, wouldCycle, type TaskDependency } from './dependencies';
 
 const TZ = 'Europe/Prague';
@@ -44,6 +54,44 @@ describe('dragSpan', () => {
 		expect(dragSpan(s, 30, 'start')).toEqual(span('2027-01-02', '2027-01-02'));
 		expect(dragSpan(s, 3, 'end')).toEqual(span('2026-12-28', '2027-01-05'));
 		expect(dragSpan(s, -30, 'end')).toEqual(span('2026-12-28', '2026-12-28'));
+	});
+});
+
+describe('chartRange', () => {
+	const today = '2026-12-01';
+	const day = (key: string) => ({ start: key, end: key });
+
+	it('covers all bars and today with a margin', () => {
+		const r = chartRange([{ start: '2026-12-10', end: '2027-01-05' }, day('2026-11-20')], today);
+		expect([r.from, r.to]).toEqual(['2026-11-13', '2027-01-19']);
+		expect(chartRange([day('2026-12-24')], today).from).toBe('2026-11-24');
+	});
+
+	it('leaves a far date outside instead of drawing every day up to it', () => {
+		const far = day('2199-01-01');
+		const near = [day('2026-12-02'), day('2026-12-10'), day('2027-02-01')];
+		const r = chartRange([...near, far], today);
+		expect([r.from, r.to]).toEqual(['2026-11-24', '2027-02-15']);
+		expect([...near, far].map(r.shows)).toEqual([true, true, true, false]);
+	});
+
+	it('cuts a bar that reaches far, and never draws more than the most', () => {
+		const long = { start: '2026-12-02', end: '2199-01-01' };
+		const r = chartRange([day('2026-12-01'), long], today);
+		expect(r.shows(long)).toBe(true);
+		expect(diffDaysKey(r.from, r.to)).toBeLessThan(MAX_CHART_DAYS);
+		const both = chartRange([{ start: '1950-01-01', end: '2199-01-01' }, day(today), day(today)], today);
+		expect(diffDaysKey(both.from, both.to) + 1).toBeLessThanOrEqual(MAX_CHART_DAYS);
+	});
+
+	it('shows a project of long ago, without today', () => {
+		const r = chartRange([day('2015-03-01'), day('2015-04-01')], today);
+		expect([r.from, r.to]).toEqual(['2015-02-22', '2015-04-15']);
+	});
+
+	it('a task alone in the far future is shown', () => {
+		const r = chartRange([day('2199-01-01')], today);
+		expect(r.shows(day('2199-01-01'))).toBe(true);
 	});
 });
 

@@ -1,23 +1,10 @@
-import {
-  ArrayMaxSize,
-  IsArray,
-  IsBoolean,
-  IsIn,
-  IsInt,
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-  Max,
-  MaxLength,
-  Min,
-} from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
+import { VisibleName } from '../../../common/visible-name';
 import { Type } from 'class-transformer';
 import { MAX_PAGE_SIZE } from '../../node/dto/node.dto';
 
 export class IdeaCreateDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(20000)
+  @VisibleName(20000)
   text!: string;
 
   /** Optional project the idea belongs to (the creator needs read access to it). */
@@ -34,9 +21,7 @@ export class IdeaCreateDto {
 
 export class IdeaUpdateDto {
   @IsOptional()
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(20000)
+  @VisibleName(20000)
   text?: string;
 
   /** A project id to attach, or null to detach. */

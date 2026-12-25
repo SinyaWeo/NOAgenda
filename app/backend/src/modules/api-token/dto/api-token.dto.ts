@@ -7,15 +7,13 @@ import {
   IsDateString,
   IsIn,
   IsInt,
-  IsNotEmpty,
   IsOptional,
-  IsString,
   Matches,
   Max,
-  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
+import { VisibleName } from '../../../common/visible-name';
 import { APPROVAL_KINDS, type ApprovalKind } from '../../../common/agent-approval';
 import { IDEA_SCOPES, TOKEN_SCOPES, type TokenScope } from '../../../common/token-scope';
 import { BAD_TOKEN_NAME, MAX_TOKEN_NAME, TOKEN_NAME } from '../token-name';
@@ -90,9 +88,7 @@ export class TokenAccessDto {
 }
 
 export class CreateApiTokenDto extends TokenAccessDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(MAX_TOKEN_NAME)
+  @VisibleName(MAX_TOKEN_NAME)
   @Matches(TOKEN_NAME, { message: BAD_TOKEN_NAME })
   name!: string;
 

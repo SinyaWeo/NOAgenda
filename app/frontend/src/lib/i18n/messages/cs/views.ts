@@ -37,6 +37,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'views.calendar.moveFailed': 'Termín úkolu se nepodařilo změnit',
 	'views.calendar.moved': 'Termín změněn',
 	'views.calendar.filtersNote': 'Při použitých filtrech se nadcházející opakování nezobrazují.',
+	'views.calendar.undatedNote': 'Úkoly bez termínu v kalendáři nejsou.',
 	'views.savedFilter.label': 'Uložený filtr:',
 	'views.filter.edit': 'Upravit filtry',
 	'views.filter.hideEditor': 'Skrýt editor filtrů',
@@ -47,6 +48,9 @@ export const messages: Record<keyof typeof en, Message> = {
 	'views.filter.name': 'Název filtru',
 	'views.sort.label': 'Řazení:',
 	'views.pager.prev': 'Předchozí',
+	'views.pager.position': 'Strana {page} z {pages}',
+	'views.sort.relevance': 'Shoda',
+	'views.subtaskOf': 'Podúkol úkolu „{title}“',
 	'views.changeStatus': 'Změnit stav',
 	'views.notSet': 'Nenastaveno',
 	'views.toast.loadFiltersFailed': 'Uložené filtry se nepodařilo načíst',
@@ -63,6 +67,7 @@ export const messages: Record<keyof typeof en, Message> = {
 
 	'views.project.settings': 'Nastavení',
 	'views.project.addPlaceholder': 'Přidat úkol…',
+	'views.project.ideaPlaceholder': 'Přidat nápad…',
 	'views.project.addTask': 'Přidat úkol',
 	'views.project.adding': 'Přidávám…',
 	'views.project.allStatuses': 'Všechny stavy',
@@ -80,6 +85,12 @@ export const messages: Record<keyof typeof en, Message> = {
 	'views.list.empty': 'V tomto projektu zatím nejsou žádné úkoly.',
 	'views.gantt.empty': 'Žádné úkoly se začátkem nebo termínem k zobrazení na časové ose.',
 	'views.gantt.today': 'Dnes',
+	'views.gantt.outside': {
+		one: '{count} úkol je od ostatních příliš daleko a na časovou osu se nevejde. Má správné datum?',
+		few: '{count} úkoly jsou od ostatních příliš daleko a na časovou osu se nevejdou. Mají správná data?',
+		many: '{count} úkolu je od ostatních příliš daleko a na časovou osu se nevejde. Mají správná data?',
+		other: '{count} úkolů je od ostatních příliš daleko a na časovou osu se nevejde. Mají správná data?'
+	},
 	'views.gantt.zoom.day': 'Den',
 	'views.gantt.zoom.week': 'Týden',
 	'views.gantt.zoom.month': 'Měsíc',
@@ -137,6 +148,12 @@ export const messages: Record<keyof typeof en, Message> = {
 	'views.kanban.limit': 'Limit úkolů',
 	'views.kanban.limitPlaceholder': 'Limit úkolů (volitelné)',
 	'views.kanban.overLimit': 'Limit překročen',
+	'views.kanban.filtered': {
+		one: 'filtru odpovídá {count}',
+		few: 'filtru odpovídají {count}',
+		many: 'filtru odpovídá {count}',
+		other: 'filtru odpovídá {count}'
+	},
 	'views.kanban.moveLeft': 'Posunout doleva',
 	'views.kanban.moveRight': 'Posunout doprava',
 	'views.kanban.confirmDelete':

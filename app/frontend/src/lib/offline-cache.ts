@@ -27,6 +27,7 @@ const SAVED_AT = 'x-noa-saved-at';
 const CACHEABLE = [
 	'/users/me',
 	'/tasks',
+	'/tasks/count',
 	'/tasks/occurrences',
 	'/tasks/:id',
 	'/tasks/:id/assignees',

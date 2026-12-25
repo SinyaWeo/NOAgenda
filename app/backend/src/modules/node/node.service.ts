@@ -31,6 +31,7 @@ import {
   unmarkTrashed,
   IN_TOKEN_REACH_SQL,
   VISIBLE_TO_USER_SQL,
+  TASKS_IN_PROJECT_SQL,
   VISIBLE_UNARCHIVED_SQL,
 } from './node-sql';
 import { isOnTime, isRecurring, recurrenceOnCompletion, seriesFields } from './node-recurrence';
@@ -98,7 +99,10 @@ export interface NodeFilter {
   userId: number;
   type?: NodeType;
   parentId?: number | null;
+  /** Tasks of this project and their subtasks at any depth (`parentId`: only what sits directly in it). */
+  inProject?: number;
   status?: NodeStatus;
+  /** Every word of it, in the title or the description. */
   search?: string;
   sort?: string;
   order?: 'ASC' | 'DESC';
@@ -131,6 +135,15 @@ const MAX_LIST = 1000;
 const MAX_PROJECTS = 10_000;
 /** Longest description in a list: a thousand full ones would take tens of megabytes. One item comes with all of it. */
 export const LIST_DESCRIPTION = 500;
+
+/** Most words of a search that count; each one is looked for in every candidate. */
+const MAX_SEARCH_WORDS = 10;
+/** The words of a search, each once. */
+function searchWords(text = ''): string[] {
+  return [...new Set(text.split(/\s+/).filter(Boolean))].slice(0, MAX_SEARCH_WORDS);
+}
+/** Text to look for with LIKE, taken literally. */
+const likeText = (text: string) => text.replace(/[\\%_]/g, (c) => '\\' + c);
 
 /** The date fields of a change, as far as it has them. */
 function pickDates(data: Partial<Node>): Partial<Node> {
@@ -170,8 +183,23 @@ export class NodeService {
     return qb.select(['node.id', 'node.name', 'node.title', 'node.parentId']).getMany();
   }
 
-  /** The list query over `node` for a filter: what the user can see, sorted, one page of it. */
-  private async listQuery(filter: NodeFilter): Promise<SelectQueryBuilder<Node>> {
+  /** How many nodes a list with this filter has in all, whatever page it asks for. */
+  async count(filter: NodeFilter): Promise<number> {
+    return (await this.matching(filter)).getCount();
+  }
+
+  /** Titles of the given nodes, for naming the parent of a subtask the user can see. */
+  async titlesOf(ids: number[]): Promise<Map<number, string>> {
+    const out = new Map<number, string>();
+    for (const part of chunks([...new Set(ids)])) {
+      const rows = await this.nodeRepository.find({ where: { id: In(part) }, select: { id: true, title: true } });
+      for (const r of rows) out.set(r.id, r.title ?? '');
+    }
+    return out;
+  }
+
+  /** The nodes a filter matches among what the user can see, in no order. */
+  private async matching(filter: NodeFilter): Promise<SelectQueryBuilder<Node>> {
     const qb = this.nodeRepository.createQueryBuilder('node');
 
     if (filter.type) {
@@ -182,7 +210,7 @@ export class NodeService {
     // below a project the user owns or was granted (directly or via a team), or
     // below a personal top-level task they created or are assigned to. Any depth; cycle-safe (UNION).
     const archived = filter.archived ?? 'hide';
-    const hideBelow = archived === 'hide' && filter.parentId == null;
+    const hideBelow = archived === 'hide' && filter.parentId == null && filter.inProject === undefined;
     qb.andWhere(hideBelow ? VISIBLE_UNARCHIVED_SQL : VISIBLE_TO_USER_SQL, { uid: filter.userId });
     if (archived === 'only') qb.andWhere('node.isArchived = true');
     else if (archived === 'hide' && !hideBelow) qb.andWhere('node.isArchived = false');
@@ -199,6 +227,13 @@ export class NodeService {
       } else {
         qb.andWhere('node.parentId = :parentId', { parentId: filter.parentId });
       }
+    }
+
+    if (filter.inProject !== undefined) {
+      qb.andWhere(TASKS_IN_PROJECT_SQL, {
+        inProject: filter.inProject,
+        withArchived: archived === 'hide' ? 0 : 1,
+      });
     }
 
     if (filter.status) {
@@ -235,19 +270,27 @@ export class NodeService {
       });
     }
 
-    if (filter.search) {
-      qb.andWhere('(node.name LIKE :s OR node.title LIKE :s OR node.description LIKE :s)', {
-        s: `%${filter.search.replace(/[\\%_]/g, (c) => '\\' + c)}%`,
+    searchWords(filter.search).forEach((word, i) => {
+      qb.andWhere(`(node.name LIKE :word${i} OR node.title LIKE :word${i} OR node.description LIKE :word${i})`, {
+        [`word${i}`]: `%${likeText(word)}%`,
       });
-    }
+    });
+    return qb;
+  }
 
+  /** The list query over `node` for a filter: what the user can see, sorted, one page of it. */
+  private async listQuery(filter: NodeFilter): Promise<SelectQueryBuilder<Node>> {
+    const qb = await this.matching(filter);
     const sortField =
       filter.sort === 'title'
         ? 'node.title'
         : filter.sort === 'name'
           ? 'node.name'
           : filter.sort === 'priority'
-            ? 'node.priority'
+            ? // None (NULL or 0) comes last both ways.
+              filter.order === 'DESC'
+              ? 'node.priority'
+              : 'COALESCE(NULLIF(node.priority, 0), 99)'
             : filter.sort === 'status'
               ? 'node.status'
               : filter.sort === 'dueDate'
@@ -260,12 +303,34 @@ export class NodeService {
                     ? 'node.updatedAt'
                     : 'node.position';
     const sortOrder = filter.order === 'DESC' ? 'DESC' : 'ASC';
-    qb.orderBy(sortField, sortOrder).addOrderBy('node.createdAt', 'DESC').addOrderBy('node.id', 'DESC');
+    if (filter.sort === 'relevance' && filter.search) this.orderByRelevance(qb, filter.search);
+    else qb.orderBy(sortField, sortOrder);
+    qb.addOrderBy('node.createdAt', 'DESC').addOrderBy('node.id', 'DESC');
 
     // Always bounded: an explicit limit is honoured, otherwise a generous safety ceiling.
     const limit = filter.limit ?? (filter.type === NodeType.PROJECT ? MAX_PROJECTS : MAX_LIST);
     const page = filter.limit ? (filter.page ?? 1) : 1;
     return qb.skip((page - 1) * limit).take(limit);
+  }
+
+  /**
+   * What the user most likely looks for first: the very title, one that starts with the text, one with a word that
+   * does, one that contains it, one with all its words, and last what only the description mentions. Done tasks
+   * come after the others of the same rank, then the latest change counts.
+   */
+  private orderByRelevance(qb: SelectQueryBuilder<Node>, search: string): void {
+    const words = searchWords(search);
+    const text = likeText(words.join(' '));
+    const title = "COALESCE(node.title, node.name, '')";
+    const allWords = words.map((_, i) => `${title} LIKE :word${i}`).join(' AND ');
+    qb.orderBy(
+      `CASE WHEN ${title} LIKE :isText THEN 0 WHEN ${title} LIKE :startsText THEN 1 WHEN ${title} LIKE :wordText THEN 2
+        WHEN ${title} LIKE :hasText THEN 3 WHEN ${allWords} THEN 4 ELSE 5 END`,
+      'ASC',
+    )
+      .addOrderBy("CASE WHEN node.status = 'done' THEN 1 ELSE 0 END", 'ASC')
+      .addOrderBy('node.updatedAt', 'DESC')
+      .setParameters({ isText: text, startsText: `${text}%`, wordText: `% ${text}%`, hasText: `%${text}%` });
   }
 
   /** Runs a list query over `node` with descriptions cut to LIST_DESCRIPTION, already in the database. */
@@ -1482,6 +1547,8 @@ export class NodeService {
         .addSelect(`SUM(CASE WHEN n.status = 'done' THEN 1 ELSE 0 END)`, 'done')
         .where('n.type = :t', { t: NodeType.TASK })
         .andWhere('n.parentId IN (:...ids)', { ids })
+        // Archived tasks are not in the project's list either.
+        .andWhere('n.isArchived = false')
         .groupBy('n.parentId')
         .getRawMany();
       for (const row of rows) {

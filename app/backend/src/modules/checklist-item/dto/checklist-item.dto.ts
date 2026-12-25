@@ -1,21 +1,9 @@
-import {
-  ArrayMaxSize,
-  IsArray,
-  IsBoolean,
-  IsInt,
-  IsNotEmpty,
-  IsNumber,
-  IsOptional,
-  IsString,
-  MaxLength,
-  Min,
-} from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNumber, IsOptional, Min } from 'class-validator';
+import { VisibleName } from '../../../common/visible-name';
 import { MAX_CHECKLIST_ITEMS, MAX_CHECKLIST_TITLE } from '../checklist-item.entity';
 
 export class AddChecklistItemDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(MAX_CHECKLIST_TITLE)
+  @VisibleName(MAX_CHECKLIST_TITLE)
   title!: string;
 
   /** Where to put it; omitted = at the end. */
@@ -26,9 +14,7 @@ export class AddChecklistItemDto {
 
 export class UpdateChecklistItemDto {
   @IsOptional()
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(MAX_CHECKLIST_TITLE)
+  @VisibleName(MAX_CHECKLIST_TITLE)
   title?: string;
 
   @IsOptional()

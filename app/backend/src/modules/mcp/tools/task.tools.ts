@@ -52,7 +52,7 @@ const listTasks = defineTool({
     'projectId and parentTaskId return only direct children: list the subtasks of a task with parentTaskId. ' +
     'Descriptions are not included, use get_task for them.',
   input: z.strictObject({
-    search: z.string().trim().min(1).max(100).optional().describe('Text in the title or description'),
+    search: z.string().trim().min(1).max(100).optional().describe('Words that all occur in the title or description'),
     projectId: id('Only tasks directly in this project').optional(),
     parentTaskId: id('Only direct subtasks of this task').optional(),
     status: status.optional(),

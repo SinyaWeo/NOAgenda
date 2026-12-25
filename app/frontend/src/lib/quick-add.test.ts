@@ -5,6 +5,7 @@ import {
 	nameToken,
 	parseQuickAdd,
 	prioritySuggestions,
+	projectChoices,
 	projectSuggestions,
 	taskTitles,
 	tokenAtCaret,
@@ -220,8 +221,130 @@ describe('parseQuickAdd', () => {
 		expect(r.title).toBe('Move tomorrow !4');
 	});
 
+	it('reads "the day after tomorrow" whole', () => {
+		const want = { title: 'Plan', dueDate: noon('2026-11-27') };
+		expect(parse('Plan the day after tomorrow')).toMatchObject(want);
+		expect(parse('Plan day after tomorrow')).toMatchObject(want);
+		expect(parse('Plan the day')).toMatchObject({ title: 'Plan the day', dueDate: null });
+	});
+
+	it('takes the word that leads to the date with it', () => {
+		expect(parse('Hotovo do zítra')).toMatchObject({ title: 'Hotovo', dueDate: noon('2026-11-26') });
+		expect(parse('Do zítra hotovo')).toMatchObject({ title: 'hotovo', dueDate: noon('2026-11-26') });
+		expect(parse('Zpráva do pátku')).toMatchObject({ title: 'Zpráva', dueDate: noon('2026-11-27') });
+		expect(parse('Zpráva do 24.12.')).toMatchObject({ title: 'Zpráva', dueDate: noon('2026-12-24') });
+		expect(parse('Report by friday')).toMatchObject({ title: 'Report', dueDate: noon('2026-11-27') });
+		expect(parse('Party on 24.12.')).toMatchObject({ title: 'Party', dueDate: noon('2026-12-24') });
+		expect(parse('Things to do tomorrow')).toMatchObject({
+			title: 'Things to do',
+			dueDate: noon('2026-11-26')
+		});
+		expect(parse('Do tomorrow')).toMatchObject({ title: 'Do', dueDate: noon('2026-11-26') });
+		expect(parse('Jít do obchodu').title).toBe('Jít do obchodu');
+	});
+
+	it('reads a day with its month, in words or numbers', () => {
+		for (const text of [
+			'5 March',
+			'5. března',
+			'5 brezna',
+			'March 5',
+			'March 5th',
+			'5th Mar',
+			'5. 3.',
+			'5.3.'
+		])
+			expect(parse(`Tax ${text}`), text).toMatchObject({ title: 'Tax', dueDate: noon('2027-03-05') });
+		for (const text of ['5 March 2028', '5. března 2028', 'March 5, 2028', '5. 3. 2028', '5. 3.2028'])
+			expect(parse(`Tax ${text}`), text).toMatchObject({ title: 'Tax', dueDate: noon('2028-03-05') });
+		for (const text of [
+			'Call Jan 5 times',
+			'We may 5 people',
+			'Buy 5 marches',
+			'March 2027 plan',
+			'Read 31. 2. now',
+			'Chapter 5. now'
+		])
+			expect(parse(text), text).toMatchObject({ title: text, dueDate: null });
+		expect(parse('Tax 5 March 1500').title).toBe('Tax 1500');
+	});
+
+	it('finds 29 February in the next leap year', () => {
+		expect(parse('Leap 29.2.').dueDate).toBe(noon('2028-02-29'));
+		expect(parse('Leap 29. února').dueDate).toBe(noon('2028-02-29'));
+	});
+
+	it('does not mind punctuation around a date', () => {
+		expect(parse('Call Jan tomorrow.')).toMatchObject({ title: 'Call Jan', dueDate: noon('2026-11-26') });
+		expect(parse('Call Jan, tomorrow, 14:00.')).toMatchObject({
+			title: 'Call Jan',
+			dueDate: '2026-11-26T13:00:00.000Z'
+		});
+		expect(parse('Zítra: uklidit!')).toMatchObject({ title: 'uklidit!', dueDate: noon('2026-11-26') });
+		expect(parse('Buy bread, milk,').title).toBe('Buy bread, milk,');
+	});
+
+	it('reads Czech hours', () => {
+		for (const text of ['v 9 hodin', 'v 9 hod.', 'v 9h', 'v 9.00', 'v 9:00 hodin', "at 9 o'clock"])
+			expect(parse(`Porada zítra ${text}`), text).toMatchObject({
+				title: 'Porada',
+				dueDate: '2026-11-26T08:00:00.000Z',
+				dueHasTime: true
+			});
+		for (const text of ['Práce 9 hodin', 'Koupit v 5 obchodech', 'Zdražit o 5.10 Kč'])
+			expect(parse(text), text).toMatchObject({ title: text, dueDate: null });
+	});
+
+	it('starts "every monday" on a Monday, whatever other day is named', () => {
+		expect(parse('Bins every monday tomorrow').dueDate).toBe(noon('2026-11-30'));
+		expect(parse('Bins every monday 1.12.').dueDate).toBe(noon('2026-12-07'));
+	});
+
+	it('"weekly" repeats only where it does not describe the next word', () => {
+		for (const text of ['Weekly report', 'Send the weekly report', 'Daily standup notes'])
+			expect(parse(text), text).toMatchObject({ title: text, repeat: null, dueDate: null });
+		expect(parse('Weekly report tomorrow')).toMatchObject({ title: 'Weekly report', repeat: null });
+		expect(parse('Weekly report weekly').repeat).toMatchObject({ repeatMode: 'weekly' });
+		expect(parse('Water plants daily !3 #phone')).toMatchObject({
+			title: 'Water plants',
+			repeat: { repeatAfter: 1 }
+		});
+		expect(parse('Weekly report every month').repeat).toMatchObject({ repeatMode: 'monthly' });
+	});
+
 	it('falls back to the whole line when only tokens were given', () => {
 		expect(parse('tomorrow').title).toBe('tomorrow');
+	});
+});
+
+describe('projectChoices', () => {
+	it('tells projects with the same name apart by what they are in, then by number', () => {
+		const choices = projectChoices([
+			{ id: 1, name: 'Garden' },
+			{ id: 2, name: 'Shed', parentId: 1 },
+			{ id: 3, name: 'House' },
+			{ id: 4, name: 'shed', parentId: 3 },
+			{ id: 5, name: 'Trip' },
+			{ id: 6, name: 'Trip' },
+			{ id: 7, name: null }
+		]);
+		expect(choices.map((c) => c.name)).toEqual([
+			'Garden',
+			'Garden / Shed',
+			'House',
+			'House / shed',
+			'Trip (#5)',
+			'Trip (#6)',
+			''
+		]);
+	});
+
+	it('survives projects that contain each other', () => {
+		const loop = [
+			{ id: 1, name: 'A', parentId: 2 },
+			{ id: 2, name: 'A', parentId: 1 }
+		];
+		expect(projectChoices(loop).map((c) => c.name)).toEqual(['A / A (#1)', 'A / A (#2)']);
 	});
 });
 

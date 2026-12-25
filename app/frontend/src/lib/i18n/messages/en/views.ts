@@ -32,6 +32,7 @@ export const messages = {
 	'views.calendar.moveFailed': 'Could not reschedule the task',
 	'views.calendar.moved': 'Rescheduled',
 	'views.calendar.filtersNote': 'Upcoming cycles are not shown while filters are applied.',
+	'views.calendar.undatedNote': 'Tasks without a due date are not in the calendar.',
 	'views.savedFilter.label': 'Saved filter:',
 	'views.filter.edit': 'Edit filters',
 	'views.filter.hideEditor': 'Hide filter editor',
@@ -42,6 +43,9 @@ export const messages = {
 	'views.filter.name': 'Filter name',
 	'views.sort.label': 'Sort:',
 	'views.pager.prev': 'Prev',
+	'views.pager.position': 'Page {page} of {pages}',
+	'views.sort.relevance': 'Relevance',
+	'views.subtaskOf': 'Subtask of “{title}”',
 	'views.changeStatus': 'Change status',
 	'views.notSet': 'Not set',
 	'views.toast.loadFiltersFailed': 'Could not load saved filters',
@@ -58,6 +62,7 @@ export const messages = {
 
 	'views.project.settings': 'Settings',
 	'views.project.addPlaceholder': 'Add a task…',
+	'views.project.ideaPlaceholder': 'Add an idea…',
 	'views.project.addTask': 'Add Task',
 	'views.project.adding': 'Adding…',
 	'views.project.allStatuses': 'All statuses',
@@ -75,6 +80,10 @@ export const messages = {
 	'views.list.empty': 'No tasks in this project yet.',
 	'views.gantt.empty': 'No tasks with start or due dates to display on the timeline.',
 	'views.gantt.today': 'Today',
+	'views.gantt.outside': {
+		one: '{count} task is too far from the others to fit on the timeline. Is its date right?',
+		other: '{count} tasks are too far from the others to fit on the timeline. Are their dates right?'
+	},
 	'views.gantt.zoom.day': 'Day',
 	'views.gantt.zoom.week': 'Week',
 	'views.gantt.zoom.month': 'Month',
@@ -128,6 +137,7 @@ export const messages = {
 	'views.kanban.limit': 'Task limit',
 	'views.kanban.limitPlaceholder': 'Task limit (optional)',
 	'views.kanban.overLimit': 'Over the limit',
+	'views.kanban.filtered': { one: '{count} matches the filter', other: '{count} match the filter' },
 	'views.kanban.moveLeft': 'Move left',
 	'views.kanban.moveRight': 'Move right',
 	'views.kanban.confirmDelete':

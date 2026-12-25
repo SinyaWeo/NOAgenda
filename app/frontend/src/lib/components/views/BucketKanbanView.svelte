@@ -16,6 +16,8 @@
 
 	interface Props {
 		tasks: Task[];
+		/** All tasks of the board when `tasks` are only those a filter lets through: a column's count and limit are about all. */
+		allTasks?: Task[];
 		buckets: KanbanBucket[];
 		/** Left out: cards cannot be moved (a read-only board, e.g. an archived project). */
 		onMove?: BucketMoveHandler;
@@ -37,6 +39,7 @@
 	}
 	let {
 		tasks,
+		allTasks = tasks,
 		buckets,
 		onMove,
 		onClearStatus,
@@ -57,9 +60,15 @@
 	// Every task shows in a column: the bucket it was placed in, the first one of its status, or "No status".
 	const columnOf = $derived(
 		new Map<number, ColumnId | null>(
-			tasks.map((t) => [t.id, t.status == null ? NO_STATUS : effectiveBucketId(t, buckets)])
+			allTasks.map((t) => [t.id, t.status == null ? NO_STATUS : effectiveBucketId(t, buckets)])
 		)
 	);
+	const totals = $derived.by(() => {
+		const out: Record<string, number> = {};
+		for (const id of columnOf.values()) if (id != null) out[id] = (out[id] ?? 0) + 1;
+		return out;
+	});
+	const totalOf = (id: ColumnId) => totals[id] ?? 0;
 	const noStatusTasks = $derived(tasks.filter((t) => columnOf.get(t.id) === NO_STATUS));
 	const statusLabel = (s: NodeStatus) => t(`common.status.${s}` as MessageKey);
 
@@ -71,7 +80,8 @@
 	let newStatus = $state<NodeStatus>('open');
 	let editingId = $state<number | null>(null);
 	let editTitle = $state('');
-	let editLimit = $state('');
+	/** A number field gives a number, or nothing when it is empty. */
+	let editLimit = $state<number | undefined>();
 	let editStatus = $state<NodeStatus>('open');
 	let busy = $state(false);
 	let draggingId = $state<number | null>(null);
@@ -146,7 +156,7 @@
 	function startEdit(b: KanbanBucket) {
 		editingId = b.id;
 		editTitle = b.title;
-		editLimit = b.limit != null ? String(b.limit) : '';
+		editLimit = b.limit ?? undefined;
 		editStatus = b.status;
 	}
 
@@ -155,8 +165,7 @@
 		const id = editingId;
 		const title = editTitle.trim();
 		if (id == null || !title || !onUpdate) return;
-		const raw = editLimit.trim();
-		const limit = raw === '' ? null : Number(raw);
+		const limit = editLimit ?? null;
 		if (limit !== null && (!Number.isInteger(limit) || limit < 0)) return;
 		await run(() => onUpdate(id, { title, limit, status: editStatus }));
 		editingId = null;
@@ -200,6 +209,13 @@
 			</div>
 		{/if}
 	</div>
+{/snippet}
+
+<!-- Says that a filter hides some of the column's tasks. -->
+{#snippet filtered(shown: number, total: number)}
+	{#if shown < total}<span class="font-normal text-xs text-gray-500 dark:text-gray-400">
+			{t('views.kanban.filtered', { count: shown })}
+		</span>{/if}
 {/snippet}
 
 {#snippet more(id: ColumnId, total: number)}
@@ -295,7 +311,8 @@
 			<div class="board-col-header">
 				<h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300 m-0 flex-1">
 					{t('views.kanban.noStatus')}
-					<span class="font-normal text-xs text-gray-500 dark:text-gray-400">({noStatusTasks.length})</span>
+					<span class="font-normal text-xs text-gray-500 dark:text-gray-400">({totalOf(NO_STATUS)})</span>
+					{@render filtered(noStatusTasks.length, totalOf(NO_STATUS))}
 				</h3>
 			</div>
 			<div class="board-col-body">
@@ -311,7 +328,7 @@
 		{#each buckets as bucket, i (bucket.id)}
 			{const bucketTasks = $derived(tasks.filter((t) => columnOf.get(t.id) === bucket.id))}
 			{const lastOfStatus = $derived(isLastOfStatus(bucket, buckets))}
-			{const overLimit = $derived(bucket.limit != null && bucketTasks.length > bucket.limit)}
+			{const overLimit = $derived(bucket.limit != null && totalOf(bucket.id) > bucket.limit)}
 			<div
 				class={['board-col', { 'board-col-over': overBucket === bucket.id }]}
 				role="group"
@@ -366,8 +383,9 @@
 									: 'text-gray-500 dark:text-gray-400'}"
 								title={overLimit ? t('views.kanban.overLimit') : undefined}
 							>
-								({bucketTasks.length}{bucket.limit != null ? ` / ${bucket.limit}` : ''})
+								({totalOf(bucket.id)}{bucket.limit != null ? ` / ${bucket.limit}` : ''})
 							</span>
+							{@render filtered(bucketTasks.length, totalOf(bucket.id))}
 							<span class="block text-xs font-medium" data-status={bucket.status}>
 								{statusLabel(bucket.status)}
 							</span>

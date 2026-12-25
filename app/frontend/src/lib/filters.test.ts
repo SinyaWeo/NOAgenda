@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { cleanCriteria, criteriaToQuery, describeCriteria, needsClientDueFilter } from './filters';
+import {
+	cleanCriteria,
+	criteriaFromParams,
+	criteriaToQuery,
+	describeCriteria,
+	needsClientDueFilter
+} from './filters';
 
 const TZ = 'Europe/Prague';
 const NOW = new Date('2026-03-10T14:30:00Z'); // Tue 10 Mar 2026, 15:30 in Prague
@@ -15,6 +21,7 @@ describe('criteriaToQuery', () => {
 			status: 'open',
 			priority: '3',
 			projectId: '7',
+			includeSubtasks: 'true',
 			search: 'rent',
 			excludeDone: 'true'
 		});
@@ -47,6 +54,19 @@ describe('criteriaToQuery', () => {
 		expect(needsClientDueFilter({ due: 'none' })).toBe(true);
 		expect(needsClientDueFilter({ due: 'week' })).toBe(false);
 		expect(needsClientDueFilter({})).toBe(false);
+	});
+});
+
+describe('criteriaFromParams', () => {
+	const from = (query: string) => criteriaFromParams(new URLSearchParams(query));
+
+	it('reads a search and a due preset from a link', () => {
+		expect(from('search=%20dig+bed%20&due=overdue')).toEqual({ search: 'dig bed', due: 'overdue' });
+	});
+
+	it('leaves out what is empty, unknown or meant for something else, and cuts a long text', () => {
+		expect(from('search=+&due=someday&filter=3&view=table')).toEqual({});
+		expect(from(`search=${'x'.repeat(150)}`).search).toHaveLength(100);
 	});
 });
 
@@ -84,6 +104,7 @@ describe('describeCriteria', () => {
 		const chips = describeCriteria({ status: 'open', due: 'week', hideDone: true, search: 'rent' });
 		expect(chips).toHaveLength(4);
 		expect(chips.join(' ')).toMatch(/rent/);
+		expect(chips).toContain('Due: next 7 days');
 	});
 
 	it('names the project, and says when it is gone', () => {

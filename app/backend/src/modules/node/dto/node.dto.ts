@@ -5,7 +5,6 @@ import {
   IsEnum,
   IsIn,
   IsInt,
-  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
@@ -19,6 +18,7 @@ import {
   IsArray,
   ValidateIf,
 } from 'class-validator';
+import { VisibleName } from '../../../common/visible-name';
 import { IsSaneDate } from '../../../common/is-sane-date';
 import { NodeStatus, NodeType, RepeatMode } from '../node.entity';
 import { Permission } from '../../project-user/project-user.entity';
@@ -143,9 +143,7 @@ export class NodeCommonDto {
 }
 
 export class TaskCreateDto extends NodeCommonDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(255)
+  @VisibleName(255)
   title!: string;
 
   /** Who the new task is assigned to; defaults to the creator. */
@@ -183,9 +181,7 @@ export class TaskUpdateDto extends NodeCommonDto {
   cycleDue?: string | null;
 
   @IsOptional()
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(255)
+  @VisibleName(255)
   title?: string;
 
   /** `false` marks it as sorted (out of the Inbox); only its creator may change this. */
@@ -200,9 +196,7 @@ export class TaskUpdateDto extends NodeCommonDto {
 }
 
 export class ProjectCreateDto extends NodeCommonDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(255)
+  @VisibleName(255)
   name!: string;
 
   /** Share the new project with this team right away (the caller must belong to it). */
@@ -219,9 +213,7 @@ export class ProjectCreateDto extends NodeCommonDto {
 
 export class ProjectUpdateDto extends NodeCommonDto {
   @IsOptional()
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(255)
+  @VisibleName(255)
   name?: string;
 }
 
@@ -230,25 +222,21 @@ export class NodeCreateDto extends NodeCommonDto {
   type!: NodeType;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(255)
+  @VisibleName(255)
   name?: string;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(255)
+  @VisibleName(255)
   title?: string;
 }
 
 export class NodeUpdateDto extends NodeCommonDto {
   @IsOptional()
-  @IsString()
-  @MaxLength(255)
+  @VisibleName(255)
   name?: string;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(255)
+  @VisibleName(255)
   title?: string;
 }
 
@@ -298,7 +286,18 @@ export class ScheduleDto {
   changes!: ScheduleChangeDto[];
 }
 
-const SORT_FIELDS = ['title', 'name', 'priority', 'status', 'dueDate', 'position', 'createdAt', 'updatedAt'] as const;
+/** `relevance` (with `search`): the closest titles first, then those found in the description only. */
+const SORT_FIELDS = [
+  'title',
+  'name',
+  'priority',
+  'status',
+  'dueDate',
+  'position',
+  'createdAt',
+  'updatedAt',
+  'relevance',
+] as const;
 const upper = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.toUpperCase() : value);
 
 /** Shared paging/sorting. `limit` is capped so a client cannot request an unbounded page. */
@@ -397,6 +396,11 @@ export class TaskListQueryDto extends PagedQueryDto {
   @Max(5)
   priority?: number;
 
+  /** With projectId: also the subtasks of its tasks, at any depth (not the tasks of its subprojects). */
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  includeSubtasks?: string;
+
   /** Due on or before this moment (ISO 8601). */
   @IsOptional()
   @IsDateString()
@@ -450,6 +454,11 @@ export class TaskOccurrencesQueryDto {
   @IsInt()
   @Min(1)
   projectId?: number;
+
+  /** With projectId: also those of the subtasks of its tasks. */
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  includeSubtasks?: string;
 }
 
 export class TaskPositionDto {

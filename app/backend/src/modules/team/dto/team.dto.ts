@@ -1,10 +1,9 @@
 import { Type } from 'class-transformer';
-import { IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { VisibleName } from '../../../common/visible-name';
 
 export class CreateTeamDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
+  @VisibleName(100)
   name!: string;
 
   @IsOptional()
@@ -20,9 +19,7 @@ export class UpdateTeamDto {
   requireMfa?: boolean;
 
   @IsOptional()
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
+  @VisibleName(100)
   name?: string;
 
   @IsOptional()

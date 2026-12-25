@@ -90,6 +90,22 @@ export const IN_TOKEN_REACH_SQL = `node.id IN (
 )`;
 
 /**
+ * Condition for a query builder over `node`: a task of the project `:inProject`, its subtasks at any depth
+ * included, those of its subprojects not. `:withArchived` = 0 leaves out archived tasks and what is below them.
+ * On top of one of the conditions above, which decide what the user may see. Trashed rows are skipped on the way down.
+ */
+export const TASKS_IN_PROJECT_SQL = `node.id IN (
+  WITH RECURSIVE inside (id) AS (
+    SELECT c.id FROM nodes c
+     WHERE c.parentId = :inProject AND c.type = 'task' AND c.deletedAt IS NULL AND (:withArchived = 1 OR c.isArchived = 0)
+    UNION
+    SELECT c.id FROM inside i JOIN nodes c ON c.parentId = i.id
+     WHERE c.type = 'task' AND c.deletedAt IS NULL AND (:withArchived = 1 OR c.isArchived = 0)
+  )
+  SELECT id FROM inside
+)`;
+
+/**
  * Condition for a query builder over `n` with the parameter `:userId`: an idea of the user, or one shared with a team
  * they are in. Trashed ones too (the query builder hides them). Two indexed lookups, see VISIBLE_STARTS.
  */

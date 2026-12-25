@@ -14,7 +14,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'filters.editor.anyPriority': 'Jakákoli priorita',
 	'filters.editor.anyProject': 'Jakýkoli projekt',
 	'filters.editor.searchText': 'Hledaný text',
-	'filters.editor.searchPlaceholder': 'Název obsahuje…',
+	'filters.editor.searchPlaceholder': 'Slova v názvu nebo popisu…',
 	'filters.editor.anyTime': 'Kdykoli',
 	'filters.editor.hideDone': 'Skrýt hotové',
 	'filters.editor.due.overdue': 'Po termínu',
@@ -33,7 +33,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'filters.chip.hideDone': 'Skrýt hotové',
 	'filters.due.overdue': 'po termínu',
 	'filters.due.today': 'dnes',
-	'filters.due.week': 'tento týden',
-	'filters.due.month': 'tento měsíc',
+	'filters.due.week': 'příštích 7 dní',
+	'filters.due.month': 'příštích 30 dní',
 	'filters.due.none': 'bez termínu'
 };

@@ -146,6 +146,7 @@ describe('what an API token limited to chosen projects may reach at all', () => 
         "/tasks/:taskId/relations/:kind/:relatedTaskId",
         "/tasks/:taskId/reminders",
         "/tasks/bulk",
+        "/tasks/count",
         "/tasks/occurrences",
         "/tasks/schedule",
         "/teams/assignable-users",

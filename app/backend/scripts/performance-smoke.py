@@ -103,10 +103,18 @@ def lists():
             check(f'user {k}: with the archived ones', ids(path + '&includeArchived=true', T), mine)
             check(f'user {k}: only those archived themselves', ids(path + '&archived=only', T), [i for i in mine if nodes[i]['archived']])
         check(f'user {k}: the project list and its counts agree', sorted(int(i) for i in ok('GET', '/projects/stats', None, T) if int(i) in nodes),
-              sorted({nodes[i]['parent'] for i in tasks if live(i) and nodes[i]['parent'] in seen and nodes[nodes[i]['parent']]['type'] == 'project' and not archived(nodes[i]['parent'])}))
+              sorted({nodes[i]['parent'] for i in tasks if live(i) and not nodes[i]['archived'] and nodes[i]['parent'] in seen and nodes[nodes[i]['parent']]['type'] == 'project' and not archived(nodes[i]['parent'])}))
         check(f'user {k}: projects to choose for a token', sorted(p['id'] for p in ok('GET', '/tokens/projects', None, T) if p['id'] in nodes), [i for i in projects if i in seen])
         parent = rnd.choice([i for i in seen if nodes[i]['type'] == 'project'])
         check(f'user {k}: tasks of one project', ids(f'/tasks?projectId={parent}', T), [i for i in tasks if i in seen and nodes[i]['parent'] == parent and not nodes[i]['archived']])
+        # Its tasks and their subtasks: up from each task to the first project, with nothing archived on the way.
+        def inside(i):
+            for n in chain(i):
+                if n['type'] == 'project': return n['id'] == parent
+                if n['archived']: return False
+            return False
+        check(f'user {k}: ...with their subtasks', ids(f'/tasks?projectId={parent}&includeSubtasks=true&sort=title', T), [i for i in tasks if i in seen and inside(i)])
+        check(f'user {k}: the count agrees with the list', [ok('GET', f'/tasks/count{q}', None, T)['total'] == len(ok('GET', f'/tasks{q}', None, T)) for q in ('', '?includeArchived=true', f'?projectId={parent}&includeSubtasks=true')], [True] * 3)
         sample = rnd.sample(sorted(nodes), 60)
         with ThreadPoolExecutor(8) as ex: got = list(ex.map(lambda i: http('GET', f'/nodes/{i}', None, T)[0] == 200, sample))
         check(f'user {k}: opening one item agrees with the lists', [i for i, g in zip(sample, got) if g], [i for i in sample if i in seen])
@@ -158,7 +166,7 @@ def work():
       INSERT INTO node_revisions (nodeId, actorId, title) SELECT id, {o}, title FROM nodes WHERE title = 'crowd' AND createdBy = {o};
       ANALYZE TABLE nodes, activities, node_revisions""")
     get = lambda path: (lambda: ok('GET', path, None, T))
-    for path in ('/projects', '/projects/stats', '/tasks?limit=50', '/tasks?search=mine&limit=50', '/search?q=mine', f'/tasks?projectId={p}', '/tokens/projects', '/nodes?type=project', '/ideas'):
+    for path in ('/projects', '/projects/stats', '/tasks?limit=50', '/tasks?search=mine&limit=50', '/search?q=mine', '/tasks/count', f'/tasks?projectId={p}', f'/tasks?projectId={p}&includeSubtasks=true&limit=50', '/tokens/projects', '/nodes?type=project', '/ideas'):
         least(f'rows read for {path}', cost(get(path))[1], 15_000)
     feed = ok('POST', '/calendar-feeds', {'name': 'f'}, T)
     least('rows read for a calendar feed', cost(lambda: http('GET', f"/calendar/{feed['rawToken']}.ics"))[1], 15_000)

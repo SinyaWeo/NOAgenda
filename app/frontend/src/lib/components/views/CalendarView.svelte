@@ -22,6 +22,7 @@
 	import { errMessage } from '#lib/errors.js';
 	import { cleanCriteria, criteriaToQuery } from '#lib/filters.js';
 	import { t, fmt, locale } from '#lib/i18n/index.js';
+	import ParentTask from '#lib/components/task/ParentTask.svelte';
 	import { taskProjectId } from '#lib/project-groups.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import type { FilterCriteria, Task } from '#lib/types.js';
@@ -32,14 +33,25 @@
 	interface Props {
 		/** Show only this project's tasks (and its repeating tasks' future cycles). */
 		projectId?: number;
-		/** Filters of the global task page; the visible date range replaces their due-date filter. */
+		/** Filters of the global task page; their due dates count within the visible range. */
 		criteria?: FilterCriteria;
+		/** Archived tasks too. */
+		showArchived?: boolean;
+		/** The viewer may not change these tasks: they cannot be dragged to another day. */
+		readOnly?: boolean;
 		/** Start in the week view (compact, e.g. on the dashboard) instead of the month. */
 		initialMode?: 'month' | 'week';
 		/** id -> name of the user's projects: each task then shows a link to its project. */
 		projectNames?: Record<number, string>;
 	}
-	let { projectId, criteria, initialMode = 'month', projectNames = {} }: Props = $props();
+	let {
+		projectId,
+		criteria,
+		showArchived = false,
+		readOnly = false,
+		initialMode = 'month',
+		projectNames = {}
+	}: Props = $props();
 
 	type Entry =
 		| { kind: 'task'; id: number; date: string; task: Task }
@@ -68,9 +80,12 @@
 	);
 	const headers = $derived(weekRow(todayKey, weekStart).map((k) => fmt.weekdayShort(keyToDate(k))));
 
-	// Filters other than the date range: future cycles cannot honour them, so they are left out while any apply.
-	const baseQuery = $derived(criteriaToQuery({ ...cleanCriteria(criteria ?? {}), due: undefined }, zone));
-	const filtered = $derived(Object.keys(cleanCriteria({ ...(criteria ?? {}), due: undefined })).length > 0);
+	// Future cycles cannot honour filters, so they are left out while any apply.
+	const clean = $derived(cleanCriteria(criteria ?? {}));
+	const baseQuery = $derived(criteriaToQuery(clean, zone));
+	const filtered = $derived(Object.keys(clean).length > 0);
+	/** Asked for tasks without a due date: they are on no day. */
+	const undated = $derived(clean.due === 'none');
 
 	let tasks = $state<Task[]>([]);
 	let occurrences = $state<TaskOccurrence[]>([]);
@@ -84,15 +99,23 @@
 		const from = dayBounds(first, zone).start.toISOString();
 		const to = dayBounds(last, zone).end.toISOString();
 		const q = new URLSearchParams(baseQuery);
-		q.set('dueAfter', from);
-		q.set('dueBefore', to);
+		// The visible days and those of the due filter: what is in both (all are ISO texts in UTC).
+		const after = q.get('dueAfter');
+		const before = q.get('dueBefore');
+		q.set('dueAfter', after && after > from ? after : from);
+		q.set('dueBefore', before && before < to ? before : to);
 		q.set('sort', 'dueDate');
-		if (projectId !== undefined) q.set('projectId', String(projectId));
+		if (showArchived) q.set('includeArchived', 'true');
 		const o = new URLSearchParams({ from, to });
-		if (projectId !== undefined) o.set('projectId', String(projectId));
+		if (projectId !== undefined) {
+			for (const params of [q, o]) {
+				params.set('projectId', String(projectId));
+				params.set('includeSubtasks', 'true');
+			}
+		}
 		try {
 			const [list, future] = await Promise.all([
-				apiGetAll<Task>(`/tasks?${q}`),
+				undated ? Promise.resolve([] as Task[]) : apiGetAll<Task>(`/tasks?${q}`),
 				filtered
 					? Promise.resolve([] as TaskOccurrence[])
 					: apiGetAuth<TaskOccurrence[]>(`/tasks/occurrences?${o}`)
@@ -112,6 +135,7 @@
 	$effect(() => {
 		void days;
 		void baseQuery;
+		void showArchived;
 		void projectId;
 		void filtered;
 		void zone;
@@ -228,7 +252,7 @@
 			]}
 			data-status={isOverdue(entry.task) ? 'overdue' : entry.task.status}
 			data-priority={entry.task.priority}
-			draggable={narrow.current ? undefined : 'true'}
+			draggable={narrow.current || readOnly ? undefined : 'true'}
 			title={name(entry.task)}
 			ondragstart={(e) => onDragStart(e, entry.task)}
 			ondragend={onDragEnd}
@@ -249,6 +273,10 @@
 			{entry.occurrence.title ?? ''}
 		</a>
 	{/if}
+	<ParentTask
+		title={entry.kind === 'task' ? entry.task.parentTitle : entry.occurrence.parentTitle}
+		class="calendar-task-parent"
+	/>
 	{#if entryProject != null && projectNames[entryProject]}
 		<a href="/projects/{entryProject}" class="calendar-task-project">{projectNames[entryProject]}</a>
 	{/if}
@@ -354,11 +382,13 @@
 {/if}
 
 <p class="text-xs text-gray-500 dark:text-gray-400 mt-3">
-	{filtered
-		? t('views.calendar.filtersNote')
-		: narrow.current
-			? t('views.calendar.legendAgenda')
-			: t('views.calendar.legend')}
+	{undated
+		? t('views.calendar.undatedNote')
+		: filtered
+			? t('views.calendar.filtersNote')
+			: narrow.current || readOnly
+				? t('views.calendar.legendAgenda')
+				: t('views.calendar.legend')}
 </p>
 {#if loadError}<p class="text-xs text-red-700 dark:text-red-400 mt-1">
 		{t('views.calendar.loadFailed')}

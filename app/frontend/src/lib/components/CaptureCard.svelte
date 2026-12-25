@@ -7,7 +7,13 @@
 	import { errMessage } from '#lib/errors.js';
 	import { t } from '#lib/i18n/index.js';
 	import { formatTaskDate } from '#lib/dates.js';
-	import { MAX_TASK_TITLE, parseQuickAdd, taskTitles, type QuickAddResult } from '#lib/quick-add.js';
+	import {
+		MAX_TASK_TITLE,
+		parseQuickAdd,
+		projectChoices,
+		taskTitles,
+		type QuickAddResult
+	} from '#lib/quick-add.js';
 	import { describeRepeat } from '#lib/repeat.js';
 	import type { Label, Project, Task } from '#lib/types.js';
 	import { labelTitle } from '#lib/labels.js';
@@ -35,13 +41,20 @@
 	let suggest = $state<ReturnType<typeof QuickAddSuggestions> | undefined>();
 	const syncSuggest = () => suggest?.sync();
 
-	/** Projects as quick add matches and suggests them. */
-	const projectChoices = $derived(projects.map((p) => ({ id: p.id, name: p.name ?? '' })));
-	/** Each line as it will be created as a task: "tomorrow !3 #label +Project every week" become fields. */
-	const parsedLines = $derived.by(() => {
-		const ctx = { now: new Date(), timeZone: userTimeZone(), labels, projects: projectChoices };
-		return taskTitles(text).map((line) => parseQuickAdd(line, ctx));
+	/** Projects as quick add matches them: an idea may go to any of them, a task only where the user may write. */
+	const choices = $derived(projectChoices(projects));
+	const writable = $derived.by(() => {
+		const ids = new Set(
+			projects.filter((p) => p.access === 'write' || p.access === 'admin').map((p) => p.id)
+		);
+		return choices.filter((c) => ids.has(c.id));
 	});
+	const parse = (known: typeof choices) => {
+		const ctx = { now: new Date(), timeZone: userTimeZone(), labels, projects: known };
+		return taskTitles(text).map((line) => parseQuickAdd(line, ctx));
+	};
+	/** Each line as it will be created as a task: "tomorrow !3 #label +Project every week" become fields. */
+	const parsedLines = $derived(parse(writable));
 	const hasTokens = (r: QuickAddResult) =>
 		!!(r.dueDate || r.priority || r.labelIds.length || r.projectId || r.repeat);
 	const labelTitleById = (id: number) => {
@@ -50,7 +63,7 @@
 	};
 	const projectName = (id: number) => projects.find((p) => p.id === id)?.name ?? '';
 	/** An idea's project: the first `+Project` token in the text, else none (Inbox). */
-	const ideaProject = $derived(parsedLines.find((l) => l.projectId)?.projectId ?? null);
+	const ideaProject = $derived(parse(choices).find((l) => l.projectId)?.projectId ?? null);
 	/** More than one non-empty line: offer one task per line next to a single task. */
 	const multiline = $derived(parsedLines.length > 1);
 
@@ -191,7 +204,7 @@
 				bind:text
 				el={area}
 				{labels}
-				projects={projectChoices}
+				projects={writable}
 				id="quick-add"
 			/>
 		</div>

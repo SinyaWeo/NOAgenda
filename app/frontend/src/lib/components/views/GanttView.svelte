@@ -6,8 +6,9 @@
 	import { CalendarMonthOutline, CloseOutline } from 'flowbite-svelte-icons';
 	import { goto } from '$app/navigation';
 	import { isOverdue } from './util';
+	import ParentTask from '#lib/components/task/ParentTask.svelte';
 	import { taskProjectId } from '#lib/project-groups.js';
-	import { t, locale } from '#lib/i18n/index.js';
+	import { t, fmt, locale } from '#lib/i18n/index.js';
 	import { apiPostAuth } from '#lib/api.js';
 	import {
 		addDependency,
@@ -33,6 +34,7 @@
 	} from '#lib/calendar.js';
 	import {
 		cascade,
+		chartRange,
 		datesFor,
 		dragSpan,
 		spanOf,
@@ -73,8 +75,10 @@
 	const px = $derived(ZOOMS[zoom]);
 	const tz = $derived(userTimeZone());
 
-	/** Tasks on the chart with the days they cover, in a stable order (by their saved dates). */
-	const rows = $derived(
+	const todayKey = $derived(dayKeyOf(new Date(), tz));
+
+	/** Tasks with the days they cover, in a stable order (by their saved dates). */
+	const dated = $derived(
 		tasks
 			.map((task) => ({ task, span: spanOf(task, tz) }))
 			.filter((r): r is { task: Task; span: Span } => r.span !== null)
@@ -85,17 +89,26 @@
 					x.task.id - y.task.id
 			)
 	);
+	const range = $derived(
+		chartRange(
+			dated.map((r) => r.span),
+			todayKey
+		)
+	);
+	/** Tasks on the chart, and those too far from the others to be drawn with them: these are listed below it. */
+	const rows = $derived(dated.filter((r) => range.shows(r.span)));
+	const outside = $derived(dated.filter((r) => !range.shows(r.span)));
 	/** How many rows are drawn (see `partial-list.ts`). Moving a task still pushes the ones below that wait for it. */
 	let limit = $state(LIST_START);
 	const drawn = $derived(rows.slice(0, limit));
 	const rowIndex = $derived(new Map(rows.map((r, i) => [r.task.id, i])));
-	const baseSpans = $derived(new Map(rows.map((r) => [r.task.id, r.span])));
-	const taskById = $derived(new Map(rows.map((r) => [r.task.id, r.task])));
+	const baseSpans = $derived(new Map(dated.map((r) => [r.task.id, r.span])));
+	const taskById = $derived(new Map(dated.map((r) => [r.task.id, r.task])));
 
 	// ---- dependencies and permissions (GET /dependencies)
 	let gantt = $state<DependencyData>(EMPTY_DEPENDENCIES);
 	const idsKey = $derived(
-		rows
+		dated
 			.map((r) => r.task.id)
 			.sort((a, b) => a - b)
 			.join(',')
@@ -143,23 +156,14 @@
 	const spanFor = (id: number): Span | undefined => preview?.get(id) ?? baseSpans.get(id);
 
 	// ---- layout
-	const todayKey = $derived(dayKeyOf(new Date(), tz));
-	const range = $derived.by(() => {
-		let min = todayKey;
-		let max = todayKey;
-		for (const r of rows) {
-			if (r.span.start < min) min = r.span.start;
-			if (r.span.end > max) max = r.span.end;
-		}
-		const from = addDaysKey(min, -7);
-		return { from, days: diffDaysKey(from, addDaysKey(max, 14)) + 1 };
-	});
+	const dayCount = $derived(diffDaysKey(range.from, range.to) + 1);
 	const xOf = (key: DayKey) => diffDaysKey(range.from, key) * px;
-	const width = $derived(range.days * px);
+	const width = $derived(dayCount * px);
 	const height = $derived(HEADER + drawn.length * ROW);
+	const todayShown = $derived(todayKey >= range.from && todayKey <= range.to);
 	const todayX = $derived((diffDaysKey(range.from, todayKey) + 0.5) * px);
 
-	const days = $derived(Array.from({ length: range.days }, (_, i) => addDaysKey(range.from, i)));
+	const days = $derived(Array.from({ length: dayCount }, (_, i) => addDaysKey(range.from, i)));
 	const months = $derived.by(() => {
 		const out: { label: string; x: number; w: number }[] = [];
 		const f = new Intl.DateTimeFormat(locale.current, { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -189,18 +193,27 @@
 	const spanLabel = (s: Span) =>
 		s.start === s.end ? dayLabel(s.start) : `${dayLabel(s.start)} – ${dayLabel(s.end)}`;
 
+	/** With the year, which is what is unusual about a date far away. */
+	const fullSpanLabel = (s: Span) =>
+		s.start === s.end
+			? fmt.day(keyToDate(s.start))
+			: `${fmt.day(keyToDate(s.start))} – ${fmt.day(keyToDate(s.end))}`;
+
 	let scroller: HTMLDivElement | undefined = $state();
 	$effect(() => {
 		// Bring today into view whenever the zoom or the date range changes the layout (not on every save).
 		void zoom;
 		void range.from;
-		if (scroller) scroller.scrollLeft = Math.max(0, todayX - scroller.clientWidth / 3);
+		if (scroller) scroller.scrollLeft = todayShown ? Math.max(0, todayX - scroller.clientWidth / 3) : 0;
 	});
 
 	function box(id: number) {
 		const s = spanFor(id) as Span;
-		const left = xOf(s.start);
-		const w = Math.max((diffDaysKey(s.start, s.end) + 1) * px, 6);
+		// A bar that reaches past the days drawn ends at their edge.
+		const start = s.start < range.from ? range.from : s.start > range.to ? range.to : s.start;
+		const end = s.end > range.to ? range.to : s.end < start ? start : s.end;
+		const left = xOf(start);
+		const w = Math.max((diffDaysKey(start, end) + 1) * px, 6);
 		const top = HEADER + (rowIndex.get(id) ?? 0) * ROW;
 		return { left, right: left + w, width: w, top, mid: top + ROW / 2 };
 	}
@@ -484,14 +497,14 @@
 					>
 						{task.title}
 					</a>
-					{#if pid != null && projectNames[pid]}
-						<a
-							href="/projects/{pid}"
-							class="truncate text-xs leading-tight text-gray-500 dark:text-gray-400 hover:underline"
-						>
-							{projectNames[pid]}
-						</a>
-					{/if}
+					<div class="flex gap-2 min-w-0 text-xs leading-tight">
+						<ParentTask title={task.parentTitle} class="truncate" />
+						{#if pid != null && projectNames[pid]}
+							<a href="/projects/{pid}" class="truncate text-gray-500 dark:text-gray-400 hover:underline">
+								{projectNames[pid]}
+							</a>
+						{/if}
+					</div>
 				</div>
 			{/each}
 		</div>
@@ -701,15 +714,32 @@
 					</button>
 				{/if}
 
-				<div
-					class="absolute top-0 bottom-0 w-px bg-red-500 pointer-events-none"
-					style="left:{todayX}px"
-					title={t('views.gantt.today')}
-				></div>
+				{#if todayShown}
+					<div
+						class="absolute top-0 bottom-0 w-px bg-red-500 pointer-events-none"
+						style="left:{todayX}px"
+						title={t('views.gantt.today')}
+					></div>
+				{/if}
 			</div>
 		</div>
 	</div>
 	<ShowMore total={rows.length} bind:limit />
+	{#if outside.length}
+		<div class="mt-3 text-sm text-gray-700 dark:text-gray-300" data-testid="gantt-outside">
+			<p class="m-0 mb-1">{t('views.gantt.outside', { count: outside.length })}</p>
+			<ul class="m-0 pl-5 list-disc">
+				{#each outside.slice(0, LIST_START) as { task, span } (task.id)}
+					<li>
+						<a href="/tasks/{task.id}" class="text-primary-700 dark:text-primary-400 hover:underline">
+							{task.title}
+						</a>
+						<span class="text-gray-500 dark:text-gray-400">{fullSpanLabel(span)}</span>
+					</li>
+				{/each}
+			</ul>
+		</div>
+	{/if}
 {:else}
 	<div class="text-center {large ? 'py-12' : 'py-10'} text-gray-500 dark:text-gray-400">
 		<CalendarMonthOutline class="{large ? 'w-12 h-12 mb-3' : 'w-10 h-10 mb-2'} mx-auto" />

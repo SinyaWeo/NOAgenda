@@ -72,9 +72,20 @@ export class TaskController {
   }
 
   @Get()
-  async findAll(@Request() req: AuthRequest, @Query() q: TaskListQueryDto): Promise<TaskWithProject[]> {
+  findAll(@Request() req: AuthRequest, @Query() q: TaskListQueryDto): Promise<TaskWithProject[]> {
+    return this.taskService.findAll(this.filterOf(req, q));
+  }
+
+  /** How many tasks the same query lists on all its pages (paging, the numbers on the dashboard). */
+  @Get('count')
+  async count(@Request() req: AuthRequest, @Query() q: TaskListQueryDto): Promise<{ total: number }> {
+    return { total: await this.taskService.count(this.filterOf(req, q)) };
+  }
+
+  private filterOf(req: AuthRequest, q: TaskListQueryDto): TaskFilter {
     const filter: TaskFilter = { userId: req.user.userId };
     if (q.projectId) filter.projectId = q.projectId;
+    if (q.includeSubtasks === 'true') filter.includeSubtasks = true;
     if (q.parentTaskId !== undefined) filter.parentTaskId = q.parentTaskId;
     if (q.status) filter.status = q.status;
     if (q.search) filter.search = q.search;
@@ -90,7 +101,7 @@ export class TaskController {
     if (q.overdue === 'true') filter.overdue = true;
     if (q.inbox === 'true') filter.inbox = true;
     filter.archived = archiveScope(q);
-    return this.taskService.findAll(filter);
+    return filter;
   }
 
   /** Future cycles of repeating tasks in a date range (at most 100 days), for calendars. */
@@ -101,7 +112,7 @@ export class TaskController {
     if (to.getTime() < from.getTime() || to.getTime() - from.getTime() > MAX_OCCURRENCE_RANGE_MS) {
       throw new BadRequestException('Range must be between 0 and 100 days');
     }
-    return this.taskService.occurrences(req.user.userId, from, to, q.projectId);
+    return this.taskService.occurrences(req.user.userId, from, to, q.projectId, q.includeSubtasks === 'true');
   }
 
   @Get(':id')

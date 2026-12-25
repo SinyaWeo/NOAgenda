@@ -9,6 +9,7 @@
 	import { errMessage } from '#lib/errors.js';
 	import {
 		cleanCriteria,
+		criteriaFromParams,
 		criteriaToQuery,
 		describeCriteria,
 		needsClientDueFilter,
@@ -49,7 +50,9 @@
 	let order = $state<'ASC' | 'DESC'>('DESC');
 	let currentPage = $state(1);
 	const limit = 20;
-	let hasMore = $state(false);
+	/** How many tasks match in all; the list and the table show them page by page. */
+	let total = $state(0);
+	const pages = $derived(Math.max(1, Math.ceil(total / limit)));
 
 	// Saved filters / applied criteria
 	let savedFilters = $state<SavedFilter[]>([]);
@@ -63,7 +66,9 @@
 	let saving = $state(false);
 	let selected = $state<number[]>([]); // bulk selection (list view)
 	let bulkBusy = $state(false);
-	let lastFilterParam: string | null | undefined = undefined;
+	/** What the URL asked for when it was last applied (`urlKey`), and whether the view needs every task. */
+	let appliedKey: string | undefined = undefined;
+	let appliedWhole = false;
 	let loadSeq = 0;
 
 	const projectOptions = $derived<ProjectOption[]>(
@@ -81,6 +86,8 @@
 		{ id: 'calendar', label: 'views.mode.calendar' }
 	];
 
+	/** The closest matches of a search first; offered only while there is one. */
+	const RELEVANCE: [string, MessageKey] = ['relevance', 'views.sort.relevance'];
 	const SORT_FIELDS: [string, MessageKey][] = [
 		['createdAt', 'common.field.created'],
 		['dueDate', 'common.field.dueDate'],
@@ -88,6 +95,10 @@
 		['title', 'common.field.title'],
 		['status', 'common.field.status']
 	];
+
+	const sortFields = $derived(criteria.search ? [RELEVANCE, ...SORT_FIELDS] : SORT_FIELDS);
+	/** The direction a first click gives where it is not the ascending one: the newest and the most urgent first. */
+	const FIRST_ORDER: Record<string, 'ASC' | 'DESC'> = { createdAt: 'DESC', priority: 'DESC' };
 
 	const KANBAN_COLS = $derived<KanbanColumn[]>([
 		{ key: null, label: t('views.kanban.noStatus') },
@@ -102,6 +113,9 @@
 			? (page.url.searchParams.get('view') as TaskViewMode)
 			: 'list'
 	);
+
+	/** The board and the chart show all matching tasks (drawn in parts), not one page of them. */
+	const whole = $derived(viewMode === 'kanban' || viewMode === 'gantt');
 
 	/** Navigate to the same page with some query params changed (others, e.g. ?view=, are kept). */
 	function setParams(changes: Record<string, string | null>) {
@@ -139,25 +153,39 @@
 		try {
 			const q = criteriaToQuery(criteria, userTimeZone());
 			if (showArchived) q.set('includeArchived', 'true');
+			const counted = `/tasks/count?${q}`;
+			if (sort === 'relevance' && !criteria.search) {
+				sort = 'createdAt';
+				order = 'DESC';
+			}
 			q.set('sort', sort);
 			q.set('order', order);
 			let rows: Task[];
-			let more: boolean;
-			if (needsClientDueFilter(criteria)) {
+			let found: number;
+			if (whole || needsClientDueFilter(criteria)) {
 				// No server parameter for "no due date": read them all and filter + page here.
-				const all = (await apiGetAll<Task>(`/tasks?${q}`)).filter((t) => !t.dueDate);
+				const undated = needsClientDueFilter(criteria);
+				const all = (await apiGetAll<Task>(`/tasks?${q}`)).filter((t) => !undated || !t.dueDate);
 				const start = (currentPage - 1) * limit;
-				rows = all.slice(start, start + limit);
-				more = all.length > start + limit;
+				rows = whole ? all : all.slice(start, start + limit);
+				found = all.length;
 			} else {
 				q.set('page', String(currentPage));
-				q.set('limit', String(limit + 1));
-				const list = await apiGetAuth<Task[]>(`/tasks?${q}`);
-				more = list.length > limit;
-				rows = list.slice(0, limit);
+				q.set('limit', String(limit));
+				const [list, count] = await Promise.all([
+					apiGetAuth<Task[]>(`/tasks?${q}`),
+					apiGetAuth<{ total: number }>(counted)
+				]);
+				rows = list;
+				found = count.total;
 			}
 			if (seq !== loadSeq) return;
-			hasMore = more;
+			total = found;
+			if (currentPage > pages) {
+				// The page is gone, e.g. a bulk change took its last tasks out of the filter: show the new last one.
+				currentPage = pages;
+				if (!whole) return await loadTasks();
+			}
 			tasks = rows;
 			selected = []; // a new page or filter starts with nothing selected
 		} catch (e: unknown) {
@@ -197,10 +225,22 @@
 		}
 	}
 
-	/** The ?filter= param changed (or this is the first load): apply that saved filter, then load. */
-	async function syncFromUrl(param: string | null) {
-		if (param === lastFilterParam) return;
-		lastFilterParam = param;
+	/** The parameters that choose what is listed: a saved filter, or a search or due preset given in a link. */
+	const urlKey = (filter: string | null, given: FilterCriteria = {}) => JSON.stringify([filter, given]);
+	const NO_PARAMS = { filter: null, search: null, due: null };
+
+	/** The view or those parameters changed (or this is the first load): apply them, then load. */
+	async function syncFromUrl(param: string | null, given: FilterCriteria, all: boolean) {
+		const key = urlKey(param, given);
+		if (key === appliedKey) {
+			if (all !== appliedWhole) {
+				appliedWhole = all;
+				await loadTasks();
+			}
+			return;
+		}
+		appliedKey = key;
+		appliedWhole = all;
 		if (param) {
 			await ensureFilters();
 			const f = savedFilters.find((x) => String(x.id) === param);
@@ -211,12 +251,16 @@
 				showToast(t('views.toast.filterNotFound'), 'error');
 				criteria = {};
 				selectedFilterId = '';
-				lastFilterParam = null;
-				setParams({ filter: null });
+				appliedKey = urlKey(null);
+				setParams(NO_PARAMS);
 			}
 		} else {
-			criteria = {};
+			criteria = given;
 			selectedFilterId = '';
+			if (given.search) {
+				sort = 'relevance';
+				order = 'ASC';
+			}
 		}
 		currentPage = 1;
 		await loadTasks();
@@ -224,7 +268,9 @@
 
 	$effect(() => {
 		const param = page.url.searchParams.get('filter');
-		untrack(() => void syncFromUrl(param));
+		const given = param ? {} : criteriaFromParams(page.url.searchParams);
+		const all = whole;
+		untrack(() => void syncFromUrl(param, given, all));
 	});
 
 	onMount(async () => {
@@ -246,14 +292,14 @@
 
 	function chooseSavedFilter(id: string) {
 		selectedFilterId = id;
-		setParams({ filter: id || null });
+		setParams({ ...NO_PARAMS, filter: id || null });
 	}
 
 	function clearFilter() {
 		showSave = false;
 		showRefine = false;
-		if (lastFilterParam) {
-			setParams({ filter: null }); // the URL change reloads
+		if (appliedKey !== urlKey(null)) {
+			setParams(NO_PARAMS); // the URL change reloads
 		} else {
 			criteria = {};
 			selectedFilterId = '';
@@ -273,9 +319,9 @@
 		selectedFilterId = '';
 		showRefine = false;
 		currentPage = 1;
-		if (lastFilterParam) {
-			lastFilterParam = null; // so the URL change below does not reload a second time
-			setParams({ filter: null });
+		if (appliedKey !== urlKey(null)) {
+			appliedKey = urlKey(null); // so the URL change below does not reload a second time
+			setParams(NO_PARAMS);
 		}
 		void loadTasks();
 	}
@@ -293,8 +339,8 @@
 			saveName = '';
 			showSave = false;
 			selectedFilterId = String(created.id);
-			lastFilterParam = String(created.id); // criteria are already applied: no reload needed
-			setParams({ filter: String(created.id) });
+			appliedKey = urlKey(String(created.id)); // criteria are already applied: no reload needed
+			setParams({ ...NO_PARAMS, filter: String(created.id) });
 			showToast(t('views.toast.filterSaved'), 'success');
 		} catch (e: unknown) {
 			showToast(errMessage(e, t('views.toast.saveFilterFailed')), 'error');
@@ -305,10 +351,11 @@
 
 	async function changeSort(field: string) {
 		if (sort === field) {
+			if (field === 'relevance') return; // it has one direction only
 			order = order === 'ASC' ? 'DESC' : 'ASC';
 		} else {
 			sort = field;
-			order = 'ASC';
+			order = FIRST_ORDER[field] ?? 'ASC';
 		}
 		currentPage = 1;
 		await loadTasks();
@@ -320,7 +367,7 @@
 		}
 	}
 	async function nextPage() {
-		if (hasMore) {
+		if (currentPage < pages) {
 			currentPage += 1;
 			await loadTasks();
 		}
@@ -436,18 +483,18 @@
 	</div>
 {/if}
 
-{#if viewMode !== 'kanban'}
+{#if viewMode === 'list' || viewMode === 'table'}
 	<div class="flex items-center gap-2 mb-4 flex-wrap">
 		<span class="text-sm text-gray-500 dark:text-gray-400">{t('views.sort.label')}</span>
 		<ButtonGroup class="max-w-full overflow-x-auto *:shrink-0 *:whitespace-nowrap *:ring-primary-700!">
-			{#each SORT_FIELDS as [field, label] (field)}
+			{#each sortFields as [field, label] (field)}
 				<Button
 					size="sm"
 					color={sort === field ? 'primary' : 'light'}
 					aria-pressed={sort === field}
 					onclick={() => changeSort(field)}
 				>
-					{t(label)}{#if sort === field}<span aria-hidden="true">
+					{t(label)}{#if sort === field && field !== 'relevance'}<span aria-hidden="true">
 							&nbsp;{order === 'ASC' ? '↑' : '↓'}
 						</span><span class="sr-only">
 							, {t(order === 'ASC' ? 'views.sort.ascending' : 'views.sort.descending')}
@@ -464,9 +511,9 @@
 			<ChevronLeftOutline class="w-4 h-4 mr-1" />{t('views.pager.prev')}
 		</Button>
 		<span class="text-sm text-gray-500 dark:text-gray-400">
-			{t('common.pageOf', { page: currentPage })}
+			{t('views.pager.position', { page: currentPage, pages })}
 		</span>
-		<Button size="sm" color="light" disabled={!hasMore} onclick={nextPage}>
+		<Button size="sm" color="light" disabled={currentPage >= pages} onclick={nextPage}>
 			{t('common.next')}<ChevronRightOutline class="w-4 h-4 ml-1" />
 		</Button>
 	</div>
@@ -577,5 +624,5 @@
 {:else if viewMode === 'gantt'}
 	<GanttView {tasks} large {projectNames} onTasksChange={mergeTasks} />
 {:else if viewMode === 'calendar'}
-	<CalendarView {criteria} {projectNames} />
+	<CalendarView {criteria} {showArchived} {projectNames} />
 {/if}

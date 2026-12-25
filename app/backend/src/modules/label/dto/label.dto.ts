@@ -1,9 +1,8 @@
-import { IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { IsOptional, Matches } from 'class-validator';
+import { VisibleName } from '../../../common/visible-name';
 
 export class CreateLabelDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
+  @VisibleName(100)
   title!: string;
 
   /** CSS hex colour, e.g. #6366f1 */
@@ -14,9 +13,7 @@ export class CreateLabelDto {
 
 export class UpdateLabelDto {
   @IsOptional()
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
+  @VisibleName(100)
   title?: string;
 
   @IsOptional()

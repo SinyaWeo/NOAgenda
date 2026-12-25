@@ -14,7 +14,7 @@ const listProjects = defineTool({
   title: 'List projects',
   description: 'The projects the user can see, with task counts. Archived ones are left out unless you ask for them.',
   input: z.strictObject({
-    search: z.string().trim().min(1).max(100).optional().describe('Text in the name or description'),
+    search: z.string().trim().min(1).max(100).optional().describe('Words that all occur in the name or description'),
     archived: z.literal(true).optional().describe('Only archived projects (without task counts)'),
     page,
     limit: z.int().min(1).max(200).default(100),

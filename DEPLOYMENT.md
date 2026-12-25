@@ -585,6 +585,8 @@ advice, so have them reviewed before you accept real users.
   `uploads/orphaned` and deleted a week later. If you restore a database that needs one of them, it is moved back by itself.
 - **A project comes without its tasks**: `GET /projects/:id` (and `/nodes/:id` of a project) has no `children` any more; ask for
   `GET /tasks?projectId=` or `/nodes/:id/tree`. A task still comes with its subtasks.
+- **Search and names in the API**: `search=` now finds every word anywhere instead of the exact text, and a name or title is saved without
+  the spaces around it; one made of spaces only is refused (400).
 - **Long descriptions in lists**: `GET /tasks`, `/projects`, `/nodes` and the children of an item give the first 500 characters, marked
   `descriptionShortened: true`. Scripts that read whole descriptions must ask for the single item (`GET /tasks/:id`, `/projects/:id`), and must
   never write a shortened one back.

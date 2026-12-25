@@ -7,13 +7,14 @@ export const messages: Record<keyof typeof en, Message> = {
 	'dashboard.stat.inbox': 'Příchozí',
 	'dashboard.stat.projects': 'Projekty',
 	'dashboard.stat.upcoming': 'Nadcházející',
+	'dashboard.stat.upcomingHint': 'Otevřené úkoly s termínem v příštích 7 dnech',
 	'dashboard.stat.overdue': 'Po\u00a0termínu',
 	'dashboard.quickAdd.title': 'Rychlé přidání',
 	'dashboard.quickAdd.hint':
 		'Přidat jako úkol (Ctrl+Enter) vytvoří jeden úkol; z více řádků je první jeho název a celý text (včetně prvního řádku) popis. Přidat jako úkoly vytvoří jeden úkol z každého řádku, Přidat jako nápad uloží celý text jako jeden nápad. Bez +Projektu jde vše do Příchozích.',
 	'dashboard.quickAdd.syntaxTitle': 'Zkratky',
 	'dashboard.quickAdd.syntax':
-		'Termín: dnes, zítra, v pátek, příští týden, za 3 dny, 24.12., 2026-12-24, čas 14:00\nPriorita: !1 (nízká) … !5 (ihned)\nOpakování: denně, každý týden, každé 2 měsíce, každé pondělí\nŠtítek: #štítek, projekt: +Projekt (s mezerami v uvozovkách: #"hluboká práce")\nFunguje i angličtina (tomorrow, next week, every day). Slovo začínající \\ zůstane textem.\nNapište !, # nebo + a vyberte ze seznamu.',
+		'Termín: dnes, zítra, v pátek, příští týden, za 3 dny, do pátku, 5. března, 24.12., 2026-12-24, čas 14:00 nebo v 9 hodin\nPriorita: !1 (nízká) … !5 (ihned)\nOpakování: denně, každý týden, každé 2 měsíce, každé pondělí\nŠtítek: #štítek, projekt: +Projekt (s mezerami v uvozovkách: #"hluboká práce")\nFunguje i angličtina (tomorrow, next week, every day). Slovo začínající \\ zůstane textem.\nNapište !, # nebo + a vyberte ze seznamu.',
 	'dashboard.quickAdd.suggest.priorities': 'Priority',
 	'dashboard.quickAdd.suggest.projects': 'Projekty',
 	'dashboard.quickAdd.suggest.labels': 'Štítky',

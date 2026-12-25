@@ -1,7 +1,9 @@
 import { addDaysKey, dayBounds, dayKeyOf } from '#lib/calendar.js';
-import type { FilterCriteria } from '#lib/types.js';
+import type { DuePreset, FilterCriteria } from '#lib/types.js';
 import { t } from '#lib/i18n/translate.js';
 import type { MessageKey } from '#lib/i18n/messages/index.js';
+
+const DUE_PRESETS: readonly DuePreset[] = ['overdue', 'today', 'week', 'month', 'none'];
 
 /** How many days after today each due preset reaches. */
 const DAYS_AHEAD: Partial<Record<string, number>> = { today: 0, week: 7, month: 30 };
@@ -22,8 +24,11 @@ export function criteriaToQuery(
 	if (criteria.status) q.set('status', criteria.status);
 	if (criteria.priority !== undefined && criteria.priority !== null)
 		q.set('priority', String(criteria.priority));
-	if (criteria.projectId !== undefined && criteria.projectId !== null)
+	if (criteria.projectId !== undefined && criteria.projectId !== null) {
 		q.set('projectId', String(criteria.projectId));
+		// A subtask belongs to the project as much as the task it is part of.
+		q.set('includeSubtasks', 'true');
+	}
 	if (criteria.search && criteria.search.trim()) q.set('search', criteria.search.trim());
 	if (criteria.hideDone) q.set('excludeDone', 'true');
 	if (criteria.due === 'overdue') {
@@ -38,6 +43,15 @@ export function criteriaToQuery(
 		q.set('dueBefore', dayBounds(addDaysKey(today, ahead), timeZone).end.toISOString());
 	}
 	return q;
+}
+
+/** Longest search text the API takes. */
+export const MAX_SEARCH = 100;
+
+/** Criteria given in a link to the task list: `?search=` ("show all results") and `?due=` (the dashboard). */
+export function criteriaFromParams(params: Pick<URLSearchParams, 'get'>): FilterCriteria {
+	const due = DUE_PRESETS.find((d) => d === params.get('due'));
+	return cleanCriteria({ search: params.get('search')?.trim().slice(0, MAX_SEARCH), due });
 }
 
 /** True when the criteria cannot be fully expressed as server params (tasks without a due date). */
@@ -55,7 +69,7 @@ function lookup(key: string, fallback: string): string {
 export type ProjectNameOf = (id: number) => string | null | undefined;
 
 /**
- * Short human-readable chips for the criteria, in the current language, e.g. ["Status: Open", "Due: this week"].
+ * Short human-readable chips for the criteria, in the current language, e.g. ["Status: Open", "Due: next 7 days"].
  * `projectName` comes from `loadFilterProjects`. */
 export function describeCriteria(
 	c: FilterCriteria | null | undefined,

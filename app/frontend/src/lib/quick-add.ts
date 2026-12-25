@@ -112,6 +112,33 @@ const UNITS = new Map<string, Unit>(
 const RELATIVE_DAYS = new Map<string, number>(
 	Object.entries({ today: 0, dnes: 0, tomorrow: 1, zitra: 1, pozitri: 2 })
 );
+/** Weekdays as they follow "do" (by): "do pátku". */
+const WEEKDAYS_AFTER_DO = new Map<string, number>(
+	Object.entries({ pondeli: 1, utery: 2, stredy: 3, ctvrtka: 4, patku: 5, soboty: 6, nedele: 7 })
+);
+/** Months as they stand after a day: "5 March", "5 Mar", "5. března". */
+const MONTHS = new Map<string, number>(
+	[
+		['january', 'jan', 'ledna'],
+		['february', 'feb', 'unora'],
+		['march', 'mar', 'brezna'],
+		['april', 'apr', 'dubna'],
+		['may', 'kvetna'],
+		['june', 'jun', 'cervna'],
+		['july', 'jul', 'cervence'],
+		['august', 'aug', 'srpna'],
+		['september', 'sep', 'sept', 'zari'],
+		['october', 'oct', 'rijna'],
+		['november', 'nov', 'listopadu'],
+		['december', 'dec', 'prosince']
+	].flatMap((names, i) => names.map((name): [string, number] => [name, i + 1]))
+);
+/** Months that may also come first ("March 5"). Not the Czech ones and not "Jan", which is a name too. */
+const MONTH_FIRST =
+	/^(january|feb|february|mar|march|apr|april|may|june?|july?|aug|august|sept?|september|oct|october|nov|november|dec|december)$/;
+/** These also describe a thing ("Weekly report"): they repeat a task only where no plain word follows them. */
+const REPEAT_ADJECTIVES = new Set(['daily', 'weekly', 'monthly', 'yearly', 'annually']);
+const HOURS = new Set(['hodin', 'hodiny', 'hodinu', 'hod', 'h', "o'clock", 'o’clock']);
 const REPEAT_WORDS = new Map<string, Unit>(
 	Object.entries({
 		daily: 'day',
@@ -130,6 +157,8 @@ const IN = new Set(['in', 'za']);
 const ONE = new Set(['a', 'an', 'one', 'jeden', 'jednu']);
 const ON = new Set(['on', 'v', 've']);
 const AT = new Set(['at', 'v', 've', 'o']);
+/** Until when: "by friday". The Czech "do" is read only before Czech words and dates ("things to do tomorrow"). */
+const BY = new Set(['by']);
 
 const isoWeekday = (key: DayKey) => weekdayOfKey(key) || 7;
 
@@ -160,10 +189,26 @@ function validDay(year: number, month: number, day: number): DayKey | null {
 	return p.year === year && p.month === month && p.day === day ? key : null;
 }
 
+/** The first day from `today` on with this day and month (29 February: the next leap year), or null for "31.2.". */
+function nextDay(today: DayKey, month: number, day: number): DayKey | null {
+	const { year } = keyParts(today);
+	for (let y = year; y <= year + 8; y++) {
+		const key = validDay(y, month, day);
+		if (key && key >= today) return key;
+	}
+	return null;
+}
+
 function count(word: string): number | null {
 	if (!/^\d{1,3}$/.test(word)) return null;
 	const n = Number(word);
 	return n >= 1 ? n : null;
+}
+
+function repeatEvery(unit: Unit, every: number): QuickRepeat {
+	if (unit === 'day') return { repeatMode: 'default', repeatAfter: every, repeatWeekdays: null };
+	if (unit === 'week') return { repeatMode: 'weekly', repeatAfter: every, repeatWeekdays: null };
+	return { repeatMode: 'monthly', repeatAfter: unit === 'year' ? 12 * every : every, repeatWeekdays: null };
 }
 
 function stripQuotes(s: string): string {
@@ -175,7 +220,11 @@ export function parseQuickAdd(line: string, ctx: QuickAddContext): QuickAddResul
 	const words = line.match(/\\?[+#]"[^"]*"|\S+/g) ?? [];
 	const used = words.map(() => false);
 	const today = dayKeyOf(ctx.now, ctx.timeZone);
-	const at = (i: number) => norm(words[i] ?? '');
+	/** A word as the lists have it: no case, no accents, no punctuation after it ("tomorrow.", "12.3.,"). */
+	const at = (i: number) =>
+		norm(words[i] ?? '')
+			.replace(/[,;:!?]+$/, '')
+			.replace(/(?<=\p{L})\.+$/u, '');
 
 	// One object, not `let`s: TypeScript does not see assignments made inside the helpers below.
 	const s: {
@@ -199,9 +248,9 @@ export function parseQuickAdd(line: string, ctx: QuickAddContext): QuickAddResul
 		labelIds: []
 	};
 
-	/** "14:00", "9:30", "3pm", "11:15am". */
+	/** "14:00", "9:30", "3pm", "11:15am", also with "hodin" after it. */
 	const parseTime = (i: number): number => {
-		const w = at(i);
+		const w = at(i).replace(/\.$/, '');
 		let m = /^(\d{1,2}):(\d{2})$/.exec(w);
 		let hour: number;
 		let minute: number;
@@ -218,11 +267,63 @@ export function parseQuickAdd(line: string, ctx: QuickAddContext): QuickAddResul
 		}
 		if (hour > 23 || minute > 59) return 0;
 		s.time = { hour, minute };
-		return 1;
+		return HOURS.has(at(i + 1)) ? 2 : 1;
+	};
+
+	/** What is a time only after "at" or "v": "v 9 hodin", "v 14.30", "at 9 o'clock". */
+	const parseTimeAfterAt = (i: number): number => {
+		const m = /^(\d{1,2})(?:\.(\d{2})|(h))?$/.exec(at(i));
+		if (!m) return 0;
+		const named = HOURS.has(at(i + 1));
+		const hour = Number(m[1]);
+		const minute = Number(m[2] ?? 0);
+		if ((!m[2] && !m[3] && !named) || hour > 23 || minute > 59) return 0;
+		s.time = { hour, minute };
+		return named ? 2 : 1;
+	};
+
+	/** A day and month without a year (or with it, in the word at `yearAt`): how many words, or 0. */
+	const takeDay = (day: number, month: number, yearAt: number): number => {
+		const year = /^(\d{4})\.?$/.exec(at(yearAt))?.[1];
+		const inYear =
+			year && Number(year) >= 1900 && Number(year) <= 2200 ? validDay(Number(year), month, day) : null;
+		s.day = inYear ?? nextDay(today, month, day);
+		return inYear ? 1 : 0;
+	};
+
+	/** "12. 3.", "12. 3. 2027", "5 March", "5. března", "March 5th". */
+	const parseSpacedDate = (i: number): number => {
+		const day = /^(\d{1,2})(?:\.|st|nd|rd|th)?$/.exec(at(i))?.[1];
+		if (day) {
+			const month = MONTHS.get(at(i + 1));
+			if (month) {
+				const n = takeDay(Number(day), month, i + 2);
+				return s.day ? 2 + n : 0;
+			}
+			const numbers = /^(\d{1,2})\.(\d{4})?$/.exec(at(i + 1));
+			if (!/^\d{1,2}\.$/.test(at(i)) || !numbers) return 0;
+			if (numbers[2]) {
+				s.day = validDay(Number(numbers[2]), Number(numbers[1]), Number(day));
+				return s.day ? 2 : 0;
+			}
+			const n = takeDay(Number(day), Number(numbers[1]), i + 2);
+			return s.day ? 2 + n : 0;
+		}
+		// "May 5", but not "may 5": that is the verb.
+		if (!MONTH_FIRST.test(at(i)) || (at(i) === 'may' && !words[i].startsWith('M'))) return 0;
+		const after = /^(\d{1,2})(?:st|nd|rd|th)?\.?$/.exec(at(i + 1))?.[1];
+		if (!after) return 0;
+		const n = takeDay(Number(after), MONTHS.get(at(i)) as number, i + 2);
+		return s.day ? 2 + n : 0;
 	};
 
 	const parseDate = (i: number): number => {
 		const w = at(i);
+		const the = w === 'the' ? 1 : 0;
+		if (at(i + the) === 'day' && at(i + the + 1) === 'after' && at(i + the + 2) === 'tomorrow') {
+			s.day = addDaysKey(today, 2);
+			return the + 3;
+		}
 		const relative = RELATIVE_DAYS.get(w);
 		if (relative !== undefined) {
 			s.day = addDaysKey(today, relative);
@@ -257,21 +358,40 @@ export function parseQuickAdd(line: string, ctx: QuickAddContext): QuickAddResul
 			s.day = shift(today, unit, n);
 			return k + 1;
 		}
-		let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(w);
+		let m = /^(\d{4})-(\d{2})-(\d{2})\.?$/.exec(w);
 		if (m) {
 			s.day = validDay(Number(m[1]), Number(m[2]), Number(m[3]));
 			return s.day ? 1 : 0;
 		}
-		m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})?$/.exec(w);
+		m = /^(\d{1,2})\.(\d{1,2})\.(?:(\d{4})\.?)?$/.exec(w);
 		if (m) {
-			const { year } = keyParts(today);
-			let key = validDay(m[3] ? Number(m[3]) : year, Number(m[2]), Number(m[1]));
 			// "12.3." without a year means the next 12 March.
-			if (key && !m[3] && key < today) key = validDay(year + 1, Number(m[2]), Number(m[1]));
-			s.day = key;
+			s.day = m[3]
+				? validDay(Number(m[3]), Number(m[2]), Number(m[1]))
+				: nextDay(today, Number(m[2]), Number(m[1]));
 			return s.day ? 1 : 0;
 		}
-		return 0;
+		return parseSpacedDate(i);
+	};
+
+	/** A day with the word that leads to it: "on friday", "by tomorrow", "do pátku", "do 12.3.". */
+	const parseLedDate = (i: number): number => {
+		const w = at(i);
+		const next = at(i + 1);
+		if (BY.has(w) || (ON.has(w) && (WEEKDAYS.has(next) || (w === 'on' && !IN.has(next))))) {
+			const n = parseDate(i + 1);
+			return n && n + 1;
+		}
+		if (w !== 'do' || at(i - 1) === 'to') return 0;
+		const weekday = WEEKDAYS_AFTER_DO.get(next);
+		if (weekday) {
+			s.day = upcoming(today, weekday);
+			s.step = 7;
+			return 2;
+		}
+		if (!/^(dnes|zitra|pozitri|\d.*)$/.test(next)) return 0;
+		const n = parseDate(i + 1);
+		return n && n + 1;
 	};
 
 	/** "týdně" (weekly) without its accents is also "týdne" (weeks), as in "3 týdne": only then does the number decide. */
@@ -280,11 +400,18 @@ export function parseQuickAdd(line: string, ctx: QuickAddContext): QuickAddResul
 		return word === 'týdně' || (word === 'tydne' && !/^\d+$/.test(words[i - 1] ?? ''));
 	};
 
+	/** The last "daily", "weekly", … of the line that may be its repeat rule. */
+	let adjective = null as { at: number; unit: Unit } | null;
+
 	const parseRepeat = (i: number): number => {
 		const w = at(i);
 		let unit = isWeeklyInCzech(i) ? 'week' : REPEAT_WORDS.get(w);
 		let every = 1;
 		let k = 1;
+		if (unit && REPEAT_ADJECTIVES.has(w)) {
+			adjective = { at: i, unit }; // decided once it is known what follows it
+			return 0;
+		}
 		if (!unit) {
 			if (!EVERY.has(w)) return 0;
 			const c = count(at(i + 1));
@@ -302,16 +429,7 @@ export function parseQuickAdd(line: string, ctx: QuickAddContext): QuickAddResul
 			}
 			k++;
 		}
-		s.repeat =
-			unit === 'day'
-				? { repeatMode: 'default', repeatAfter: every, repeatWeekdays: null }
-				: unit === 'week'
-					? { repeatMode: 'weekly', repeatAfter: every, repeatWeekdays: null }
-					: {
-							repeatMode: 'monthly',
-							repeatAfter: unit === 'year' ? 12 * every : every,
-							repeatWeekdays: null
-						};
+		s.repeat = repeatEvery(unit, every);
 		return k;
 	};
 
@@ -345,13 +463,14 @@ export function parseQuickAdd(line: string, ctx: QuickAddContext): QuickAddResul
 			if (n) return n;
 		}
 		if (!s.day) {
-			const n = parseDate(i);
+			const n = parseDate(i) || parseLedDate(i);
 			if (n) return n;
-			if (ON.has(at(i)) && WEEKDAYS.has(at(i + 1)) && parseDate(i + 1)) return 2;
 		}
 		if (!s.time) {
-			if (parseTime(i)) return 1;
-			if (AT.has(at(i)) && parseTime(i + 1)) return 2;
+			const n = parseTime(i);
+			if (n) return n;
+			const led = AT.has(at(i)) ? parseTime(i + 1) || (at(i) !== 'o' && parseTimeAfterAt(i + 1)) : 0;
+			if (led) return led + 1;
 		}
 		return 0;
 	};
@@ -371,7 +490,14 @@ export function parseQuickAdd(line: string, ctx: QuickAddContext): QuickAddResul
 		i += n;
 	}
 
+	if (!s.repeat && adjective && (adjective.at === words.length - 1 || used[adjective.at + 1])) {
+		s.repeat = repeatEvery(adjective.unit, 1);
+		used[adjective.at] = true;
+	}
+
 	const clock = s.time;
+	// "Every monday" with a day that is no Monday starts on the first one after it.
+	if (s.day && s.repeatWeekday) s.day = upcoming(s.day, s.repeatWeekday);
 	// Without a day it is today, or the weekday a repeat names.
 	if (!s.day && s.repeatWeekday) {
 		s.day = upcoming(today, s.repeatWeekday);
@@ -392,6 +518,8 @@ export function parseQuickAdd(line: string, ctx: QuickAddContext): QuickAddResul
 	const title = words
 		.filter((_, i) => !used[i])
 		.join(' ')
+		// What stood before a date that was taken out: "Call Jan, tomorrow".
+		.replace(used.at(-1) ? /[\s,;]+$/ : /$/, '')
 		.trim();
 	return {
 		title: title || line.trim(),
@@ -481,6 +609,42 @@ export function projectSuggestions<P extends { id: number; name: string }>(
 /** The text that names a label (`#`) or project (`+`) in quick add, quoted when the name has a space. */
 export function nameToken(sign: '#' | '+', name: string): string {
 	return /\s/.test(name) ? `${sign}"${name}"` : `${sign}${name}`;
+}
+
+/**
+ * Projects as quick add knows them: by name, those that share one with the projects above it ("Garden / Shed"),
+ * and by number where even that is the same. So a name always means one project, never silently the first.
+ */
+export function projectChoices(
+	projects: readonly { id: number; name?: string | null; parentId?: number | null }[]
+): { id: number; name: string }[] {
+	const byId = new Map(projects.map((p) => [p.id, p]));
+	const repeated = (names: string[]) => {
+		const seen = new Set<string>();
+		return new Set(names.map(norm).filter((n) => seen.size === seen.add(n).size));
+	};
+	const path = (id: number): string => {
+		const names: string[] = [];
+		const seen = new Set<number>();
+		for (
+			let p = byId.get(id);
+			p && !seen.has(p.id);
+			p = p.parentId != null ? byId.get(p.parentId) : undefined
+		) {
+			seen.add(p.id);
+			names.unshift(p.name ?? '');
+		}
+		return names.join(' / ');
+	};
+	const plain = repeated(projects.map((p) => p.name ?? ''));
+	const named = projects.map((p) => ({
+		id: p.id,
+		name: plain.has(norm(p.name ?? '')) ? path(p.id) : (p.name ?? '')
+	}));
+	const still = repeated(named.map((p) => p.name));
+	return named.map((p) =>
+		p.name && still.has(norm(p.name)) ? { id: p.id, name: `${p.name} (#${p.id})` } : p
+	);
 }
 
 /** Labels the caret's line already names, not counting the token being typed. */

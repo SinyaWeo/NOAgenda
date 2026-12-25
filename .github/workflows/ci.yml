@@ -173,6 +173,10 @@ jobs:
         run: |
           SQL_CMD="mysql --protocol=TCP -h127.0.0.1 -uroot -pci-root-password noagenda_ci -N" \
           BASE_URL=http://127.0.0.1:3000 python3 scripts/trash-smoke.py
+      # Paging, search, a project with its subtasks, sorting, counts and blank names.
+      - name: Lists smoke test
+        working-directory: app/backend
+        run: BASE_URL=http://127.0.0.1:3000 python3 scripts/lists-smoke.py
       - if: failure()
         run: cat app/backend/api.log
 

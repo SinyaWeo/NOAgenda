@@ -1,7 +1,7 @@
 <script lang="ts">
 	import PageTitle from '#lib/components/PageTitle.svelte';
 	import { inRow } from '#lib/focus.js';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { apiDeleteAuth, apiGetAll, apiGetAuth, apiPatchAuth, apiPostAuth, apiPutAuth } from '#lib/api.js';
@@ -113,13 +113,40 @@
 
 	/** How many rows of the list are drawn (see `partial-list.ts`). */
 	let listLimit = $state(LIST_START);
-	const filteredTasks = $derived(
-		tasks.filter((t) => {
-			if (filterStatus && (t.status ?? 'open') !== filterStatus) return false;
-			if (filterPriority && String(t.priority ?? 0) !== filterPriority) return false;
-			return true;
-		})
-	);
+	const passesFilter = (t: Task) =>
+		(!filterStatus || (t.status ?? 'open') === filterStatus) &&
+		(!filterPriority || String(t.priority ?? 0) === filterPriority);
+	const filteredTasks = $derived(tasks.filter(passesFilter));
+
+	/** For the Gantt chart: the tasks with their subtasks, which have dates of their own. Read when it is opened. */
+	let withSubtasks = $state<Task[] | null>(null);
+	/** What the view shown now lists, before and after the filters above it. */
+	const listed = $derived(viewMode === 'gantt' ? (withSubtasks ?? []) : tasks);
+	const chartTasks = $derived((withSubtasks ?? []).filter(passesFilter));
+
+	async function loadChart() {
+		const id = page.params.id;
+		try {
+			const all = await apiGetAll<Task>(`/tasks?projectId=${id}&includeSubtasks=true`);
+			if (id === page.params.id) withSubtasks = all;
+		} catch (e: unknown) {
+			showToast(errMessage(e), 'error');
+		}
+	}
+	$effect(() => {
+		if (viewMode === 'gantt') void untrack(loadChart);
+		else withSubtasks = null;
+	});
+
+	/** Read the tasks again after something was added or changed on the server. */
+	async function reloadTasks() {
+		const id = page.params.id;
+		const [list] = await Promise.all([
+			apiGetAll<Task>(`/tasks?projectId=${id}`),
+			viewMode === 'gantt' ? loadChart() : undefined
+		]);
+		if (id === page.params.id) tasks = list;
+	}
 
 	async function loadProject(id: string, isStale: () => boolean) {
 		newTaskTitle = '';
@@ -195,7 +222,6 @@
 
 	/** Convert an own idea; a task lands in this project (and in `bucketId`, when it was dropped on the board). */
 	async function convertIdea(idea: Pick<Idea, 'id'>, to: IdeaTarget, bucketId?: number) {
-		const id = page.params.id;
 		try {
 			const created = await apiPostAuth<{ type: IdeaTarget; id: number }>(`/ideas/${idea.id}/convert`, {
 				to
@@ -206,7 +232,7 @@
 		} catch (e: unknown) {
 			showToast(errMessage(e, t('ideas.convertFailed')), 'error');
 		}
-		if (to === 'task') tasks = await apiGetAll<Task>(`/tasks?projectId=${id}`).catch(() => tasks);
+		if (to === 'task') await reloadTasks().catch(() => undefined);
 	}
 
 	const relationsUrl = () => `/projects/${page.params.id}/relations`;
@@ -234,7 +260,9 @@
 	/** Tasks saved elsewhere on the page (the Gantt chart): put the new versions in place. */
 	function mergeTasks(updated: Task[]) {
 		const byId = new Map(updated.map((u) => [u.id, u]));
-		tasks = tasks.map((t) => (byId.has(t.id) ? { ...t, ...byId.get(t.id) } : t));
+		const merge = (list: Task[]) => list.map((t) => (byId.has(t.id) ? { ...t, ...byId.get(t.id) } : t));
+		tasks = merge(tasks);
+		if (withSubtasks) withSubtasks = merge(withSubtasks);
 	}
 
 	const bucketsUrl = () => `/projects/${page.params.id}/buckets`;
@@ -262,10 +290,9 @@
 		} catch (e: unknown) {
 			showToast(errMessage(e, t(failed)), 'error');
 		}
-		const id = page.params.id;
 		await Promise.all([
 			apiGetAuth<KanbanBucket[]>(bucketsUrl()).then((b) => (buckets = b)),
-			apiGetAll<Task>(`/tasks?projectId=${id}`).then((t) => (tasks = t))
+			reloadTasks()
 		]).catch(() => undefined);
 	}
 
@@ -303,7 +330,7 @@
 		try {
 			await apiPatchAuth(`/projects/${project.id}/unarchive`, {});
 			project = await apiGetAuth<Project>(`/projects/${project.id}`);
-			tasks = await apiGetAll<Task>(`/tasks?projectId=${project.id}`);
+			await reloadTasks();
 			showToast(t('archive.restored'), 'success');
 		} catch (e: unknown) {
 			showToast(errMessage(e, t('archive.restoreFailed')), 'error');
@@ -314,16 +341,16 @@
 
 	async function quickAdd(e: SubmitEvent) {
 		e.preventDefault();
+		if (!canWrite) return addIdea(); // a reader may file ideas of their own here, but not add tasks
 		if (!newTaskTitle.trim() || addingTask) return;
 		addingTask = true;
-		const id = page.params.id;
 		try {
 			await apiPostAuth('/tasks', {
 				title: newTaskTitle,
-				project: { id: Number(id) }
+				project: { id: Number(page.params.id) }
 			});
 			newTaskTitle = '';
-			tasks = await apiGetAll<Task>(`/tasks?projectId=${id}`);
+			await reloadTasks();
 		} catch (e: unknown) {
 			showToast(errMessage(e, t('views.toast.addTaskFailed')), 'error');
 		} finally {
@@ -374,7 +401,7 @@
 				<h1 class="text-2xl font-bold text-gray-900 dark:text-white m-0">
 					{project.name ?? project.title}
 				</h1>
-				{#if !archived}
+				{#if canWrite}
 					<Button href="/projects/{project.id}/edit" color="light" size="sm">
 						<CogOutline class="w-4 h-4 mr-1" />{t('views.project.settings')}
 					</Button>
@@ -483,14 +510,16 @@
 				<Input
 					type="text"
 					bind:value={newTaskTitle}
-					placeholder={t('views.project.addPlaceholder')}
-					aria-label={t('views.project.addPlaceholder')}
+					placeholder={t(canWrite ? 'views.project.addPlaceholder' : 'views.project.ideaPlaceholder')}
+					aria-label={t(canWrite ? 'views.project.addPlaceholder' : 'views.project.ideaPlaceholder')}
 					maxlength={255}
 					class="basis-full sm:basis-0 sm:flex-1"
 				/>
-				<Button type="submit" disabled={addingTask || !newTaskTitle.trim()}>
-					{addingTask ? t('views.project.adding') : t('views.project.addTask')}
-				</Button>
+				{#if canWrite}
+					<Button type="submit" disabled={addingTask || !newTaskTitle.trim()}>
+						{addingTask ? t('views.project.adding') : t('views.project.addTask')}
+					</Button>
+				{/if}
 				<Button type="button" color="light" disabled={addingTask || !newTaskTitle.trim()} onclick={addIdea}>
 					{t('ideas.inProject.add')}
 				</Button>
@@ -566,7 +595,7 @@
 					</Button>
 				{/if}
 				<span class="text-xs text-gray-500 dark:text-gray-400 ml-auto">
-					{t('views.project.count', { shown: filteredTasks.length, total: tasks.length })}
+					{t('views.project.count', { shown: listed.filter(passesFilter).length, total: listed.length })}
 				</span>
 			</div>
 		{/if}
@@ -584,31 +613,36 @@
 		{#if viewMode === 'kanban'}
 			<BucketKanbanView
 				tasks={filteredTasks}
+				allTasks={tasks}
 				{buckets}
-				onMove={archived ? undefined : moveTaskToBucket}
+				onMove={canWrite ? moveTaskToBucket : undefined}
 				onClearStatus={canWrite ? (id) => updateTaskStatus(id, null) : undefined}
 				onCreate={canManageBuckets ? createBucket : undefined}
 				onUpdate={canManageBuckets ? updateBucket : undefined}
 				onDelete={canManageBuckets ? deleteBucket : undefined}
 				onReorder={canManageBuckets ? reorderBucket : undefined}
 				ideas={visibleIdeas ?? undefined}
-				onConvertIdea={archived
-					? undefined
-					: (ideaId, bucketId) => convertIdea({ id: ideaId }, 'task', bucketId)}
+				onConvertIdea={canWrite
+					? (ideaId, bucketId) => convertIdea({ id: ideaId }, 'task', bucketId)
+					: undefined}
 			/>
 		{:else if viewMode === 'table'}
 			<TableView tasks={filteredTasks} />
 		{:else if viewMode === 'gantt'}
-			<GanttView tasks={filteredTasks} onTasksChange={archived ? undefined : mergeTasks} />
+			{#if withSubtasks}
+				<GanttView tasks={chartTasks} onTasksChange={canWrite ? mergeTasks : undefined} />
+			{:else}
+				<p class="text-gray-500 dark:text-gray-400">{t('common.loading')}</p>
+			{/if}
 		{:else if viewMode === 'calendar'}
-			<CalendarView projectId={project.id} />
+			<CalendarView projectId={project.id} readOnly={!canWrite} />
 		{:else if viewMode === 'mindmap'}
 			<MindmapView projectId={String(project.id)} ideas={showIdeas ? ideas : []} />
 		{:else if tasks.length === 0}
 			<div class="text-center py-12 text-gray-500 dark:text-gray-400">
 				<CheckCircleOutline class="w-12 h-12 mx-auto mb-3" />
 				<p>
-					{#if archived}
+					{#if !canWrite}
 						{t('views.project.emptyArchived')}
 					{:else}
 						{t('views.project.emptyLead')}
@@ -662,7 +696,7 @@
 							class="text-xs rounded-full ps-2 pe-8 py-0.5 font-semibold border-0 cursor-pointer bg-transparent shrink-0"
 							data-status={task.status}
 							value={task.status ?? ''}
-							disabled={archived}
+							disabled={!canWrite}
 							onchange={(e) =>
 								updateTaskStatus(
 									task.id,

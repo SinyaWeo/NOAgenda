@@ -365,6 +365,7 @@ a.text-gray-900 {
 	margin-right: 0.25rem;
 }
 /* The project under a chip (task page): small, muted, its own link. */
+.calendar-task-parent,
 .calendar-task-project {
 	display: block;
 	font-size: 0.65rem;

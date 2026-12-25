@@ -115,13 +115,15 @@ export interface Node {
 	parentId?: number | null;
 	/** Tasks from GET /tasks: the project they belong to, also for subtasks (null: a personal task). */
 	projectId?: number | null;
+	/** Subtasks from GET /tasks: the title of the task they are part of. */
+	parentTitle?: string | null;
 	/**
 	 * Tasks from GET /tasks and /tasks/:id: the deadline they live under (the strictest due date of their project
 	 * and the projects above it; null: none). A task due after it is allowed, the UI warns.
 	 */
 	projectDeadline?: ProjectDeadline | null;
 	bucketId?: number | null;
-	/** Projects from GET /nodes and GET /nodes/:id: the current user's own permission on them. */
+	/** Projects from GET /projects, GET /nodes and GET /nodes/:id: the current user's own permission on them. */
 	access?: Permission;
 	/** Whether the caller may delete or move the project (its owner, or the owner of a project above it). */
 	canRemove?: boolean;
@@ -350,6 +352,9 @@ export interface AppNotification {
 export interface SearchResults {
 	tasks: Node[];
 	projects: Node[];
+	/** There are more than those given. */
+	moreTasks: boolean;
+	moreProjects: boolean;
 }
 
 export interface SessionInfo {
