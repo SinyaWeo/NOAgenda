@@ -60,8 +60,9 @@ load_instance() {
 }
 
 # The INSTANCE a backend container was started with: its alias on the shared network is <INSTANCE>-backend.
+# Nothing when the container is gone: another instance's may be replaced just now, which must not end this script.
 container_instance() {
-  docker inspect -f "{{with index .NetworkSettings.Networks \"$EDGE_NETWORK\"}}{{range .Aliases}}{{println .}}{{end}}{{end}}" "$1" 2>/dev/null \
+  { docker inspect -f "{{with index .NetworkSettings.Networks \"$EDGE_NETWORK\"}}{{range .Aliases}}{{println .}}{{end}}{{end}}" "$1" 2>/dev/null || true; } \
     | sed -n 's/-backend$//p' | head -1
 }
 

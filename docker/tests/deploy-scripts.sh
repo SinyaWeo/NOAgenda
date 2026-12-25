@@ -173,6 +173,11 @@ t_two() { # two instances side by side; pointing a script at the wrong one
   run twoa deploy.sh v1; check "two: first instance" "$code" 0 "$out"
   run twob deploy.sh v1; check "two: second instance" "$code" 0 "$out"
   dc twoa exec -T backend sh -c 'echo real > /app/uploads/real.txt'
+  # Another instance's container is replaced between being listed and being looked at.
+  mkdir -p "$W/gone"
+  printf '#!/bin/bash\n"%s" "$@" || exit\n[[ "$*" != "ps -a --filter label=com.docker.compose.service=backend "* ]] || echo "feedfeedfeed noatest-gone"\n' "$(command -v docker)" > "$W/gone/docker"
+  chmod +x "$W/gone/docker"
+  PATH="$W/gone:$PATH" run twoa backup.sh; check "two: a container that disappears meanwhile does not end a backup" "$code" 0 "$out"
   has "two: the web server asks its own API" "$(docker inspect -f '{{.Config.Env}}' noatest-twoa-frontend-1)" 'API_INTERNAL_URL=http://twoa-backend:3000'
   check "two: ... by a name only its own backend has" "$(docker network inspect noagenda-edge -f '{{range .Containers}}{{println .Name}}{{end}}' \
     | grep -- '-backend-1$' | xargs docker inspect -f '{{index .NetworkSettings.Networks "noagenda-edge" "Aliases"}}' | grep -c twoa-backend)" 1
