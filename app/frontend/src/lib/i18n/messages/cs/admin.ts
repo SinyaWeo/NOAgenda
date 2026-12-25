@@ -271,5 +271,7 @@ export const messages: Record<keyof typeof en, Message> = {
 		'Váš projekt → Nová aplikace → „Web“, způsob ověření „Code“ s tajným klíčem klienta a adresou pro přesměrování výše.',
 	'admin.users.roleOf': 'Role uživatele {username}',
 	'admin.users.col.actions': 'Akce',
-	'admin.users.inviteLink': 'Aktivační odkaz'
+	'admin.users.inviteLink': 'Aktivační odkaz',
+	'admin.quotes.editOne': 'Upravit citát: {text}',
+	'admin.quotes.deleteOne': 'Smazat citát: {text}'
 };

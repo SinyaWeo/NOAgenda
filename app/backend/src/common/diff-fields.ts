@@ -57,8 +57,10 @@ export function diffFields(before: object, change: object): FieldChanges {
   const old = before as Record<string, unknown>;
   for (const [key, value] of Object.entries(change as Record<string, unknown>)) {
     if (IGNORED.has(key) || value === undefined) continue;
-    const a = comparable(old[key]);
-    const b = comparable(value);
+    // No priority is 0 or null.
+    const plain = (v: unknown) => (key === 'priority' && v === 0 ? null : comparable(v));
+    const a = plain(old[key]);
+    const b = plain(value);
     if (a === b || JSON.stringify(a) === JSON.stringify(b)) continue;
     out[key] =
       key in DATE_FLAGS

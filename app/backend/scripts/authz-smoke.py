@@ -1056,7 +1056,7 @@ s, _ = call('POST', '/projects', {'name': 'x', 'parentId': mine['id']}, A); chec
 s, _ = call('PUT', f"/projects/{tp['id']}", {'parentId': sub['id']}, A); check('a project cannot go under its own subproject', s, 400)
 s, _ = call('PUT', f"/projects/{sub['id']}", {'parentId': None}, A); check('the owner moves the subproject to the top level', s, 200)
 s, _ = call('GET', f"/projects/{sub['id']}", None, Bt); check('which ends the inherited access', s, 404)
-s, _ = call('DELETE', f'/team-members/{team_role(A, tm, "alice")["id"]}', None, A); check('a manager cannot remove a manager (not even themselves)', s, 403)
+s, _ = call('DELETE', f'/team-members/{team_role(A, tm, "alice")["id"]}', None, A); check('the last manager cannot leave the team', s, 400)
 s, _ = call('PATCH', f'/admin/teams/{tm}/members/{team_role(A, tm, "bob")["id"]}/role', {'role': 'manager'}, A)
 check('a manager cannot appoint managers', s, 403)
 s, _ = call('GET', '/admin/teams', None, A); check('a manager cannot use the admin team list', s, 403)

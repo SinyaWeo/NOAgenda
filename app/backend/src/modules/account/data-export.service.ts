@@ -159,7 +159,7 @@ export class DataExportService {
     yield ['assignedTasks', this.assigned(q, userId, readable)];
     yield ['textHistory', this.history(pages, readable)];
 
-    yield ['comments', pages('SELECT id, content, nodeId, createdAt FROM comments WHERE authorId = ?', LONG)];
+    yield ['comments', pages('SELECT id, content, nodeId, createdAt, editedAt FROM comments WHERE authorId = ?', LONG)];
     yield [
       'attachments',
       pages('SELECT id, filename, size, nodeId, createdAt FROM attachments WHERE uploaderId = ?', SHORT),

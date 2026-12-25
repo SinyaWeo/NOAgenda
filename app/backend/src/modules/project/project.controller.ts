@@ -40,6 +40,8 @@ type OwnerSummary = Pick<User, 'id' | 'username' | 'name' | 'avatarUrl'>;
 type ProjectView = Node & {
   access?: Permission;
   canRemove?: boolean;
+  /** The project is shared with the caller directly, so they can leave it. */
+  canLeave?: boolean;
   owner?: OwnerSummary;
   archivedRoot?: ArchivedRoot | null;
   /** What the API token may do there, when it is limited to chosen projects. */
@@ -102,6 +104,10 @@ export class ProjectController {
     if (!project) throw new NotFoundException();
     // The caller's permission decides what the UI offers (e.g. managing Kanban buckets).
     project.access = (await this.access.projectPermissions(req.user.userId, [project])).get(project.id);
+    // Whether there is a share of their own to give up (access through a team or a project above stays).
+    if (!req.user.viaApiToken && project.ownerId !== req.user.userId) {
+      project.canLeave = await this.access.hasOwnGrant(req.user.userId, project.id);
+    }
     // Deleting and moving a project are for its owner (or an owner above it), not for a Manager grant.
     project.canRemove = await this.access.ownsProjectTree(req.user.userId, project.id);
     // An archived project (or one inside an archived project) is read-only until that one is restored.
@@ -165,7 +171,7 @@ export class ProjectController {
         safeBody.parentId === null ? null : Number(safeBody.parentId),
       );
     }
-    const updated = await this.projectService.update(id, safeBody, req.user.userId);
+    const updated = await this.projectService.update(id, safeBody, req.user.userId, body.descriptionWas);
     if (!updated) throw new NotFoundException();
     return updated;
   }

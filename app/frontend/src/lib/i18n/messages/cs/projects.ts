@@ -38,6 +38,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'projects.create.teamHint': 'Členové týmu projekt uvidí. Sdílení můžete později změnit v části Sdílet.',
 
 	'projects.edit.title': 'Upravit projekt',
+	'projects.edit.managersOnly': 'Název, popis a data tohoto projektu mohou měnit jen jeho správci.',
 	'projects.edit.saveChanges': 'Uložit změny',
 	'projects.edit.saved': 'Projekt byl uložen',
 	'projects.edit.confirmDelete':
@@ -138,5 +139,12 @@ export const messages: Record<keyof typeof en, Message> = {
 	'projects.relation.blockedBy': 'blokováno projektem',
 	'projects.relation.duplicateOf': 'duplikát projektu',
 	'projects.relation.duplicatedBy': 'má duplikát',
-	'projects.share.team': 'Tým'
+	'projects.share.team': 'Tým',
+	'projects.leave.action': 'Opustit projekt',
+	'projects.leave.confirm':
+		'Opustit projekt „{name}“? Ztratíte přístup, který jste dostali přímo; přístup přes tým zůstane.',
+	'projects.leave.done': 'Opustili jste projekt',
+	'projects.share.confirmRemoveUser':
+		'Odebrat přístup k tomuto projektu uživateli {name}? Přístup přes tým zůstane.',
+	'projects.share.confirmRemoveTeam': 'Odebrat přístup k tomuto projektu týmu {name}?'
 };

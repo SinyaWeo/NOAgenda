@@ -1,6 +1,9 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/PageHeader.svelte';
-	import { t } from '#lib/i18n/index.js';
+	import { userTimeZone } from '#lib/auth.svelte.js';
+	import { addDaysKey } from '#lib/calendar.js';
+	import { dateTimeToIso } from '#lib/dates.js';
+	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { Button, Card, Input, Label, Select } from 'flowbite-svelte';
 	import ActivityLog from '#lib/components/ActivityLog.svelte';
 
@@ -8,29 +11,33 @@
 		'task.created',
 		'task.updated',
 		'task.deleted',
-		'project.created',
-		'project.updated',
-		'project.deleted',
-		'project.owner_changed',
-		'project.share_changed',
-		'project.share_link_created',
-		'project.share_link_revoked',
-		'task.share_link_created',
-		'task.share_link_revoked',
-		'idea.created',
-		'idea.updated',
-		'idea.deleted',
-		'comment.created',
-		'comment.updated',
-		'comment.deleted',
+		'task.restored',
 		'task.assignee_changed',
 		'task.label_changed',
 		'task.checklist_changed',
 		'task.relation_changed',
-		'task.attachment_changed'
+		'task.attachment_changed',
+		'task.share_link_created',
+		'task.share_link_revoked',
+		'project.created',
+		'project.updated',
+		'project.deleted',
+		'project.restored',
+		'project.owner_changed',
+		'project.share_changed',
+		'project.relation_changed',
+		'project.share_link_created',
+		'project.share_link_revoked',
+		'idea.created',
+		'idea.updated',
+		'idea.deleted',
+		'idea.restored',
+		'comment.created',
+		'comment.updated',
+		'comment.deleted'
 	];
 
-	let actorId = $state('');
+	let actor = $state('');
 	let projectId = $state('');
 	let action = $state('');
 	let from = $state('');
@@ -38,19 +45,24 @@
 	/** The filters that are applied (the inputs only take effect on "Apply"). */
 	let applied = $state('');
 
+	const startOfDay = (day: string) => new Date(dateTimeToIso(day, '00:00', userTimeZone()).iso!);
+	const projectInvalid = $derived(!!projectId.trim() && !/^\d+$/.test(projectId.trim()));
+
 	function apply(e?: Event) {
 		e?.preventDefault();
+		if (projectInvalid) return;
 		const q = new URLSearchParams();
-		if (/^\d+$/.test(actorId.trim())) q.set('actorId', actorId.trim());
-		if (/^\d+$/.test(projectId.trim())) q.set('projectId', projectId.trim());
+		if (actor.trim()) q.set('actor', actor.trim());
+		if (projectId.trim()) q.set('projectId', projectId.trim());
 		if (action) q.set('action', action);
-		if (from) q.set('from', new Date(from).toISOString());
-		if (to) q.set('to', new Date(to + 'T23:59:59').toISOString());
+		// Days as the times in the list are shown: in the zone of the user's profile.
+		if (from) q.set('from', startOfDay(from).toISOString());
+		if (to) q.set('to', new Date(startOfDay(addDaysKey(to, 1)).getTime() - 1).toISOString());
 		applied = q.toString();
 	}
 
 	function reset() {
-		actorId = projectId = action = from = to = '';
+		actor = projectId = action = from = to = '';
 		applied = '';
 	}
 </script>
@@ -66,18 +78,30 @@
 		<form onsubmit={apply} class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
 			<div>
 				<Label for="aud-actor" class="mb-1">{t('activity.admin.filterActor')}</Label>
-				<Input id="aud-actor" type="text" inputmode="numeric" bind:value={actorId} />
+				<Input id="aud-actor" type="text" maxlength={255} bind:value={actor} />
 			</div>
 			<div>
 				<Label for="aud-project" class="mb-1">{t('activity.admin.filterProject')}</Label>
-				<Input id="aud-project" type="text" inputmode="numeric" bind:value={projectId} />
+				<Input
+					id="aud-project"
+					type="text"
+					inputmode="numeric"
+					bind:value={projectId}
+					aria-invalid={projectInvalid}
+					aria-describedby={projectInvalid ? 'aud-project-error' : undefined}
+				/>
+				{#if projectInvalid}
+					<p id="aud-project-error" class="text-xs text-red-700 dark:text-red-400 mt-1 mb-0">
+						{t('activity.admin.projectInvalid')}
+					</p>
+				{/if}
 			</div>
 			<div>
 				<Label for="aud-action" class="mb-1">{t('activity.admin.filterAction')}</Label>
-				<Select id="aud-action" bind:value={action}>
+				<Select id="aud-action" placeholder="" bind:value={action}>
 					<option value="">{t('activity.admin.anyAction')}</option>
 					{#each ACTIONS as a (a)}
-						<option value={a}>{a}</option>
+						<option value={a}>{t(`activity.admin.action.${a}` as MessageKey)}</option>
 					{/each}
 				</Select>
 			</div>

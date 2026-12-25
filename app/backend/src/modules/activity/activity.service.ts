@@ -4,6 +4,8 @@ import { LessThan, Repository, SelectQueryBuilder } from 'typeorm';
 import { DomainEvent, DomainEvents } from '../../common/domain-events';
 import { displayTokenName } from '../api-token/token-name';
 import { Node } from '../node/node.entity';
+import { nodeTitles } from '../node/node-sql';
+import { sqlRunner } from '../../common/sql';
 import { NodeService } from '../node/node.service';
 import { Activity } from './activity.entity';
 
@@ -24,6 +26,8 @@ export interface ActivityEntry {
   /** `apiToken`: the name of the API token it was done with, when it was an agent or a script of theirs. */
   actor: { id: number | null; username: string | null; apiToken: string | null; apiTokenId: number | null };
   changes: Record<string, unknown> | null;
+  /** For a move (`changes.parentId`): the names of the places it names, those the reader can open. */
+  parents?: Record<number, string>;
 }
 
 export interface ActivityPage {
@@ -33,6 +37,7 @@ export interface ActivityPage {
 }
 
 export interface AdminActivityFilter {
+  actor?: string;
   actorId?: number;
   projectId?: number;
   nodeId?: number;
@@ -103,6 +108,23 @@ export class ActivityService implements OnModuleInit, OnModuleDestroy {
     const cutoff = new Date(now.getTime() - retentionDays() * 24 * 60 * 60 * 1000);
     const res = await this.repo.delete({ createdAt: LessThan(cutoff) });
     return res.affected ?? 0;
+  }
+
+  /** Add the names of the tasks and projects that moves on this page name, those that `mayName` allows. */
+  async withParents(page: ActivityPage, mayName: (id: number) => Promise<boolean>): Promise<ActivityPage> {
+    const placesOf = (e: ActivityEntry): number[] => {
+      const p = e.changes?.parentId as { from?: unknown; to?: unknown } | undefined;
+      return [p?.from, p?.to].filter((v): v is number => typeof v === 'number');
+    };
+    const ids: number[] = [];
+    for (const id of new Set(page.items.flatMap(placesOf))) if (await mayName(id)) ids.push(id);
+    if (!ids.length) return page;
+    const titles = new Map((await nodeTitles(sqlRunner(this.repo.manager), ids)).map((r) => [r.id, r.title ?? '']));
+    const items = page.items.map((e) => {
+      const known = placesOf(e).filter((id) => titles.has(id));
+      return known.length ? { ...e, parents: Object.fromEntries(known.map((id) => [id, titles.get(id) ?? ''])) } : e;
+    });
+    return { ...page, items };
   }
 
   /** Turn a domain event into a row. Does nothing for updates that changed nothing worth showing. */
@@ -212,6 +234,13 @@ export class ActivityService implements OnModuleInit, OnModuleDestroy {
   admin(filter: AdminActivityFilter, before?: number, limit?: number): Promise<ActivityPage> {
     const qb = this.repo.createQueryBuilder('a').where('1 = 1');
     if (filter.actorId) qb.andWhere('a.actorId = :actorId', { actorId: filter.actorId });
+    if (filter.actor) {
+      // A name (now or when it was written down) or an id.
+      qb.andWhere(
+        '(a.actorName = :actor OR a.actorId IN (SELECT u.id FROM users u WHERE u.username = :actor) OR a.actorId = :actorNo)',
+        { actor: filter.actor, actorNo: /^\d+$/.test(filter.actor) ? Number(filter.actor) : 0 },
+      );
+    }
     if (filter.projectId) qb.andWhere('a.projectId = :projectId', { projectId: filter.projectId });
     if (filter.nodeId) qb.andWhere('a.nodeId = :nodeId', { nodeId: filter.nodeId });
     if (filter.action) qb.andWhere('a.action = :action', { action: filter.action });

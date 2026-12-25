@@ -227,6 +227,15 @@ describe('ProjectUserController', () => {
     expect(notifications.notify).not.toHaveBeenCalled();
   });
 
+  it('anybody may give up their own share, signed in; with a token it still takes a Manager', async () => {
+    service.findOne.mockResolvedValue({ user: { username: 'ann' }, permission: Permission.READ });
+    await controller.remove(3, 7, req);
+    expect(access.assertProject).toHaveBeenLastCalledWith(7, 3, Access.READ);
+    expect(service.remove).toHaveBeenCalledWith(3, 7);
+    await controller.remove(3, 7, authReq(7, { viaApiToken: true }));
+    expect(access.assertProject).toHaveBeenLastCalledWith(7, 3, Access.ADMIN);
+  });
+
   it('update/remove do nothing when access is denied', async () => {
     access.assertProject.mockRejectedValue(new ForbiddenException());
     await expect(controller.remove(3, 9, req)).rejects.toBeInstanceOf(ForbiddenException);

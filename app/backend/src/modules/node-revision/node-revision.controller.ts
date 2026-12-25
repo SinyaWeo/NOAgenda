@@ -25,7 +25,11 @@ export class NodeRevisionController {
     return this.revisions.list(q.nodeId, q.before, q.limit);
   }
 
-  /** Put a revision's title and description back on its node (recorded as a new revision and audit entry). */
+  /**
+   * Put a revision's title and description back on its node (recorded as a new revision and audit entry). A checklist
+   * has no text to show it in, so one is turned into text first: its items become a version of their own. A version
+   * without a text (from when it was a checklist) changes only the title then.
+   */
   @Post(':id/restore')
   async restore(@Param('id', ParseIntPipe) id: number, @Request() req: AuthRequest): Promise<Node> {
     const revision = await this.revisions.findById(id);
@@ -33,9 +37,12 @@ export class NodeRevisionController {
     const node = await this.nodes.findById(revision.nodeId);
     if (!node) throw new NotFoundException();
     await this.access.assertCanModify(req.user.userId, node);
-    const patch: Partial<Node> = { description: revision.description ?? '' };
+    const text = revision.description ?? '';
+    const patch: Partial<Node> = {};
+    if (!node.isChecklist || text) patch.description = text;
     if (revision.title) patch.title = revision.title;
-    const updated = await this.nodes.update(node.id, patch, req.user.userId);
+    if (node.isChecklist && text) await this.nodes.update(node.id, { isChecklist: false }, req.user.userId);
+    const updated = Object.keys(patch).length ? await this.nodes.update(node.id, patch, req.user.userId) : node;
     if (!updated) throw new NotFoundException();
     return updated;
   }

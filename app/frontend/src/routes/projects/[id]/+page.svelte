@@ -27,10 +27,11 @@
 	import { ancestors } from '#lib/project-tree.js';
 	import { searchProjects } from '#lib/relation-search.js';
 	import { announceRecurrence, cycleOf, statusFields } from '#lib/recurrence.js';
+	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { formatTaskDate, isOverdue } from '#lib/dates.js';
-	import { userTimeZone } from '#lib/auth.svelte.js';
+	import { authSession, userTimeZone } from '#lib/auth.svelte.js';
 	import type { KanbanBucket, NodeStatus, Project, RelationKind, Task, TaskRelation } from '#lib/types.js';
 	import { PROJECT_RELATION_KINDS, projectRelationLabel } from '#lib/types-task.js';
 	import ShowMore from '#lib/components/ShowMore.svelte';
@@ -248,9 +249,9 @@
 		}
 	}
 
-	async function deleteRelation(kind: RelationKind, relatedProjectId: number) {
+	async function deleteRelation(kind: RelationKind, relatedProjectId: number, fromId: number) {
 		try {
-			await apiDeleteAuth(`${relationsUrl()}/${kind}/${relatedProjectId}`);
+			await apiDeleteAuth(`/projects/${fromId}/relations/${kind}/${relatedProjectId}`);
 			relations = await apiGetAuth<TaskRelation[]>(relationsUrl());
 		} catch (e: unknown) {
 			showToast(errMessage(e), 'error');
@@ -339,6 +340,23 @@
 		}
 	}
 
+	/** Give up the access that was given to the user by name. */
+	async function leaveProject() {
+		if (!project) return;
+		const name = project.name ?? project.title ?? '';
+		const ok = await confirmDialog(t('projects.leave.confirm', { name }), {
+			confirmLabel: t('projects.leave.action')
+		});
+		if (!ok) return;
+		try {
+			await apiDeleteAuth(`/projects/${project.id}/users/${authSession.user?.id}`);
+			showToast(t('projects.leave.done'), 'success');
+			await goto('/projects');
+		} catch (e: unknown) {
+			showToast(errMessage(e), 'error');
+		}
+	}
+
 	async function quickAdd(e: SubmitEvent) {
 		e.preventDefault();
 		if (!canWrite) return addIdea(); // a reader may file ideas of their own here, but not add tasks
@@ -413,6 +431,9 @@
 					<Button href="/projects/{project.id}/settings/share" color="light" size="sm">
 						<ShareNodesOutline class="w-4 h-4 mr-1" />{t('projects.share.link')}
 					</Button>
+				{/if}
+				{#if !singleUserMode.current && project.canLeave}
+					<Button color="light" size="sm" onclick={leaveProject}>{t('projects.leave.action')}</Button>
 				{/if}
 			</div>
 			{#if project.owner}<p class="text-sm text-gray-500 dark:text-gray-400 mt-1 mb-0">

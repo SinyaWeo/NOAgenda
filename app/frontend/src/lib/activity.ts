@@ -64,8 +64,12 @@ export function describeActivity(e: ActivityEntry, t: Translate): string {
 		}
 		case 'comment.created':
 		case 'comment.updated':
-		case 'comment.deleted':
 			return say(e.action);
+		case 'comment.deleted': {
+			// Named only when somebody else removed it.
+			const author = change(e, 'author')?.from;
+			return author ? say('comment.deletedOf', { author: person(author, t) }) : say(e.action);
+		}
 		case 'task.assignee_changed': {
 			const c = change(e, 'assignee');
 			const from = person(c?.from, t);
@@ -149,20 +153,33 @@ const KNOWN_FIELDS = new Set([
 	'percentDone',
 	'parentId',
 	'isArchived',
+	'isChecklist',
+	'dueHasTime',
+	'startHasTime',
 	'bucketId'
 ]);
+const YES_NO_FIELDS = new Set(['isArchived', 'isChecklist', 'dueHasTime', 'startHasTime']);
+/** Whether a date has a time: told by the date itself when that changed too. */
+const DATE_OF_FLAG: Record<string, string> = { dueHasTime: 'dueDate', startHasTime: 'startDate' };
 
 function fieldKey(field: string): string {
 	return field.startsWith('repeat') ? 'repeat' : field;
 }
 
-function valueText(field: string, v: unknown, t: Translate, dateText: (v: string) => string): string {
+function valueText(
+	e: ActivityEntry,
+	field: string,
+	v: unknown,
+	t: Translate,
+	dateText: (v: string) => string
+): string {
+	if (YES_NO_FIELDS.has(field)) return t(v ? 'activity.yes' : 'activity.no');
 	if (v == null || v === '') return t('activity.noValue');
 	if (field === 'status') return t(k(`common.status.${text(v)}`));
 	if (field === 'priority') return t(k(`common.priority.${text(v)}`));
 	if (DATE_FIELDS.has(field)) return dateText(text(v));
 	if (field === 'percentDone') return `${text(v)} %`;
-	if (field === 'parentId') return `#${text(v)}`;
+	if (field === 'parentId') return e.parents?.[Number(v)] ?? t('activity.hiddenItem');
 	return text(v);
 }
 
@@ -187,11 +204,11 @@ export function changeLines(e: ActivityEntry, t: Translate, dateText: (v: string
 	}
 	if (!e.action.endsWith('.updated') || !e.changes) return [];
 	const keys = Object.keys(e.changes);
-	if (keys.length === 1 && (keys[0] === 'isArchived' || keys[0] === 'parentId')) return [];
+	if (keys.length === 1 && keys[0] === 'isArchived') return [];
 	const lines: string[] = [];
 	const seen = new Set<string>();
 	for (const [field, value] of Object.entries(e.changes)) {
-		if (!isChange(value)) continue;
+		if (!isChange(value) || (field in DATE_OF_FLAG && DATE_OF_FLAG[field] in e.changes)) continue;
 		const label = fieldKey(field);
 		if (seen.has(label)) continue; // several repeat* fields read as one line
 		const name = KNOWN_FIELDS.has(label) || label === 'repeat' ? t(k(`activity.field.${label}`)) : label;
@@ -200,13 +217,10 @@ export function changeLines(e: ActivityEntry, t: Translate, dateText: (v: string
 			lines.push(t('activity.valueChanged', { field: name }));
 			continue;
 		}
-		lines.push(
-			t('activity.change', {
-				field: name,
-				from: valueText(field, value.from, t, dateText),
-				to: valueText(field, value.to, t, dateText)
-			})
-		);
+		const from = valueText(e, field, value.from, t, dateText);
+		const to = valueText(e, field, value.to, t, dateText);
+		// Two places the reader may not open would read the same; so may values that differ only in how they are stored.
+		if (from !== to) lines.push(t('activity.change', { field: name, from, to }));
 	}
 	return lines;
 }

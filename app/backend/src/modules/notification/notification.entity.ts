@@ -8,6 +8,8 @@ export type NotificationType =
   | 'task_assigned'
   | 'task_comment'
   | 'project_added'
+  /** Somebody added them to a team (about no task or project). */
+  | 'team_added'
   | 'project_transferred'
   | 'project_transferred_away'
   | 'task_reminder'
@@ -39,7 +41,7 @@ export class Notification extends BaseEntity {
   @Column({ type: 'int', nullable: true })
   nodeId?: number | null;
 
-  /** JSON: { actor, title, kind: 'task' | 'project' | 'token' | 'webhook' }, used to build the localized text. */
+  /** JSON: { actor, title, kind: 'task' | 'project' | 'team' | 'token' | 'webhook', teamId? }, used to build the localized text. */
   @Column({ type: 'text', nullable: true })
   params?: string | null;
 }

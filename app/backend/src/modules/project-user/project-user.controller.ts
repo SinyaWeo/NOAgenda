@@ -130,7 +130,10 @@ export class ProjectUserController {
     await this.audit(pid, req.user.userId, grant, uid, grant.permission, body.permission, outside);
   }
 
-  /** Any Manager may take access away (that only narrows who sees the project). */
+  /**
+   * Any Manager may take access away (that only narrows who sees the project), and anybody may give up their own,
+   * signed in, also in an archived project.
+   */
   @Delete(':userId')
   async remove(
     @Param('projectId') projectId: number,
@@ -139,7 +142,8 @@ export class ProjectUserController {
   ): Promise<void> {
     const pid = Number(projectId);
     const uid = Number(userId);
-    await this.access.assertProject(req.user.userId, pid, Access.ADMIN);
+    const leaving = uid === req.user.userId && !req.user.viaApiToken;
+    await this.access.assertProject(req.user.userId, pid, leaving ? Access.READ : Access.ADMIN);
     const grant = await this.projectUserService.findOne(pid, uid);
     if (!grant) return;
     await this.projectUserService.remove(pid, uid);

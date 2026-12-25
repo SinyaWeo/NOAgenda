@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import type { RelationKind, TaskRelation } from '#lib/types.js';
-	import { relationKindKey, type RelationCandidateGroup } from '#lib/types-task.js';
+	import { INVERSE_KIND, relationKindKey, type RelationCandidateGroup } from '#lib/types-task.js';
 	import { Button, Select } from 'flowbite-svelte';
 	import CandidatePicker from './CandidatePicker.svelte';
 
@@ -32,7 +32,8 @@
 		texts: { title: MessageKey; empty: MessageKey; remove: MessageKey; selectPlaceholder: MessageKey };
 		canEdit?: boolean;
 		onAdd: (relatedId: number, kind: RelationKind) => Promise<boolean>;
-		onDelete: (kind: RelationKind, relatedId: number) => void;
+		/** `fromId` is the end the relation is told from: this item, or the other one when only that way has a name. */
+		onDelete: (kind: RelationKind, relatedId: number, fromId: number) => void;
 	} = $props();
 
 	let newRelatedId = $state<number | null>(null);
@@ -52,15 +53,20 @@
 			const incoming = rel.node?.id !== nodeId;
 			const other = incoming ? rel.node : rel.relatedNode;
 			if (!other) return [];
-			return [{ rel, incoming, other }];
+			// The same relation as this item would tell it (none for an incoming `subtask`).
+			const kind = incoming ? INVERSE_KIND[rel.kind] : rel.kind;
+			return [{ rel, incoming, other, kind }];
 		})
 	);
 
-	/** Not this item, and not one it already points to with the chosen kind. */
-	const taken = $derived(
-		new Set([nodeId, ...rows.filter((r) => !r.incoming && r.rel.kind === newKind).map((r) => r.other.id)])
-	);
+	/** Not this item, and not one already related that way, whichever end it was made from. */
+	const taken = $derived(new Set([nodeId, ...rows.filter((r) => r.kind === newKind).map((r) => r.other.id)]));
 	const canAdd = $derived(newRelatedId !== null && !taken.has(newRelatedId));
+
+	function remove(row: (typeof rows)[number]) {
+		if (row.kind) onDelete(row.kind, row.other.id, nodeId);
+		else onDelete(row.rel.kind, nodeId, row.other.id);
+	}
 
 	async function submit() {
 		if (!canAdd || newRelatedId === null) return;
@@ -88,11 +94,11 @@
 				>
 					{row.other.title ?? row.other.name ?? fallbackOf(row.other.id)}
 				</a>
-				{#if canEdit && !row.incoming}
+				{#if canEdit}
 					<Button
 						size="xs"
 						color="light"
-						onclick={() => onDelete(row.rel.kind, row.other.id)}
+						onclick={() => remove(row)}
 						aria-label="{t(texts.remove)}: {row.other.title ?? row.other.name ?? fallbackOf(row.other.id)}"
 					>
 						✕

@@ -8,6 +8,10 @@ export class Comment extends BaseEntity {
   @Column({ type: 'text' })
   content!: string;
 
+  /** When its author last changed the text; null: never (`updatedAt` also moves for other reasons). */
+  @Column({ type: 'datetime', nullable: true })
+  editedAt?: Date | null;
+
   @ManyToOne(() => Node, { nullable: false, onDelete: 'CASCADE' })
   node!: Node;
 

@@ -3,6 +3,8 @@
 	import { keepFocus, type FocusKeeper } from '#lib/focus.js';
 	import { pageTitle } from '#lib/page-title.svelte.js';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import TextConflictDialog from '#lib/components/TextConflictDialog.svelte';
+	import { cancelConflict } from '#lib/textConflict.svelte.js';
 	import StepUpDialog from '#lib/components/StepUpDialog.svelte';
 	import MfaEnrollGate from '#lib/components/mfa/MfaEnrollGate.svelte';
 	import { mfaGate } from '#lib/mfa.svelte.js';
@@ -175,6 +177,7 @@
 
 	// A question asked on the page just left ("Delete this project?") must not be answered on the next one.
 	afterNavigate(cancelConfirm);
+	afterNavigate(cancelConflict);
 
 	// Close the drawer after navigating.
 	$effect(() => {
@@ -303,5 +306,6 @@
 	{/if}
 	<ToastContainer />
 	<ConfirmDialog />
+	<TextConflictDialog />
 	<StepUpDialog />
 </ThemeProvider>

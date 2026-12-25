@@ -26,7 +26,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { TaskService, TaskFilter, TaskOccurrence, TaskWithProject } from './task.service';
 import { Node, NodeType } from '../node/node.entity';
-import { Access, NodeAccessService } from '../node/node-access.service';
+import { Access, NodeAccessService, permissionName } from '../node/node-access.service';
 import { TaskAssignee } from '../task-assignee/task-assignee.entity';
 import { TeamService } from '../team/team.service';
 import { UserService } from '../user/user.service';
@@ -121,9 +121,11 @@ export class TaskController {
     const task = await this.taskService.findById(Number(id));
     if (!task) throw new NotFoundException();
     const [withProject] = await this.taskService.withProject([task], req.user.userId);
-    // The archived node that makes this task read-only (itself or one above it), so the UI can say so.
+    // `access`: what the caller may do, so nobody is offered what would be refused.
+    // `archivedRoot`: the archived node that makes this task read-only (itself or one above it), so the UI can say so.
     // `descriptionBy`: who wrote the description, so an agent can tell another person's text from the user's own.
     return Object.assign(withProject, {
+      access: permissionName(await this.access.level(req.user.userId, task.id)),
       archivedRoot: await this.access.archivedRoot(task.id),
       descriptionBy: await this.revisions.descriptionBy(task),
     });
@@ -264,6 +266,7 @@ export class TaskController {
           safeBody,
           req.user.userId,
           cycleDue === undefined ? undefined : cycleDue === null ? null : parseDate(cycleDue),
+          body.descriptionWas,
         )
       : await this.taskService.findById(existing.id);
     if (!task) throw new NotFoundException();

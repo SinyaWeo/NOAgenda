@@ -130,8 +130,8 @@ const listAssignableUsers = defineTool({
   name: 'list_assignable_users',
   title: 'List people to assign',
   description:
-    'People the user can assign tasks to: members of the teams they manage. Give a task or project id to get ' +
-    'only those who have access to it.',
+    'People the user can assign tasks to. For a task in a project give the id of the task or the project: everybody ' +
+    'who has access to it. Without an id: members of the teams the user manages, for personal tasks.',
   multiUserOnly: true,
   input: z.strictObject({ taskOrProjectId: id('A task or project').optional() }),
   run: async ({ taskOrProjectId }, { api }) => ({

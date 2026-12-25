@@ -164,6 +164,24 @@ function copyName(name: string): string {
   return `${kept.trimEnd()}${COPY_SUFFIX}`;
 }
 
+const lines = (text?: string | null) => (text ?? '').replace(/\r\n?/g, '\n');
+
+/**
+ * 409 when somebody changed the description since `was`, the text this edit started from: the later save must not
+ * replace theirs unseen. The answer carries the text it has now. Call it with the row locked.
+ */
+function assertSameText(now: Node, change: Partial<Node>, was: string | undefined): void {
+  if (was === undefined || change.description === undefined) return;
+  const current = lines(now.description);
+  if (current === lines(was) || current === lines(change.description)) return;
+  throw new ConflictException({
+    statusCode: 409,
+    code: 'TEXT_CHANGED',
+    message: 'Somebody else changed this text in the meantime',
+    current: now.description ?? '',
+  });
+}
+
 @Injectable()
 export class NodeService {
   constructor(
@@ -768,7 +786,13 @@ export class NodeService {
    * `cycleDue`: the due date of the cycle being completed (null: it had none), as the caller saw it. Asking again
    * for a cycle that is already completed changes nothing, so a repeated request cannot complete the next one too.
    */
-  async update(id: number, input: Partial<Node>, actorId?: number, cycleDue?: Date | null): Promise<Node | null> {
+  async update(
+    id: number,
+    input: Partial<Node>,
+    actorId?: number,
+    cycleDue?: Date | null,
+    descriptionWas?: string,
+  ): Promise<Node | null> {
     const manager = this.nodeRepository.manager;
     const existing = await this.nodeRepository.findOne({ where: { id } });
     const left = input.parentId !== undefined ? await this.projectIdsOf([id]) : null;
@@ -810,6 +834,7 @@ export class NodeService {
         if (moves) await this.holdPlace(m, [id], data.parentId ?? null);
         const locked = await m.getRepository(Node).findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
         if (!locked) return null;
+        assertSameText(locked, input, descriptionWas);
         if (await this.alreadyCompleted(m, locked, seenDue)) {
           const rest = omit(data, 'status', 'bucketId', 'percentDone');
           await this.writeUpdate(m, locked, rest, checklist);
@@ -840,9 +865,13 @@ export class NodeService {
       ({ before, change, cycle } = result);
       // A repeated tick changed nothing: nothing to announce.
       if (!Object.keys(change).length) return this.findById(id);
-    } else if (checklist || moves) {
+    } else if (checklist || moves || (descriptionWas !== undefined && input.description !== undefined)) {
       change = await inTransaction(manager, async (m) => {
         if (moves) await this.holdPlace(m, [id], data.parentId ?? null);
+        if (descriptionWas !== undefined && input.description !== undefined) {
+          const locked = await m.getRepository(Node).findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+          if (locked) assertSameText(locked, input, descriptionWas);
+        }
         return this.writeUpdate(m, existing, data, checklist);
       });
     } else {

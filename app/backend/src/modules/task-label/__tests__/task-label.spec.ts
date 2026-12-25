@@ -25,7 +25,7 @@ describe('TaskLabelController', () => {
       find: jest.fn(async () => [{ id: 1 }]),
       create: jest.fn((x: object) => x),
       save: jest.fn(async () => ({ id: 9 })),
-      delete: jest.fn(),
+      delete: jest.fn(async () => ({ affected: 1 })),
     };
     events = { emit: jest.fn() };
     tasks = { findById: jest.fn(async () => ({ id: 7 })) };
@@ -89,6 +89,12 @@ describe('TaskLabelController', () => {
     expect(access.assertWrite).toHaveBeenCalledWith(2, 7);
     expect(repo.delete).toHaveBeenCalledWith({ node: { id: 7 }, label: { id: 4 } });
     expect(events.emit).toHaveBeenCalledWith(expect.objectContaining({ undo: { labelId: 4, added: false } }));
+  });
+
+  it('remove records nothing for a label that was not on the task: the entry would name anybody’s label', async () => {
+    repo.delete.mockResolvedValue({ affected: 0 });
+    await controller.remove(7, 4, req);
+    expect(events.emit).not.toHaveBeenCalled();
   });
 
   it('remove is blocked when write is denied', async () => {

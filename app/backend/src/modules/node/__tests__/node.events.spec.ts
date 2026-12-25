@@ -60,6 +60,33 @@ function build(stored: Node[]) {
   };
 }
 
+describe('NodeService.update with the text the edit started from', () => {
+  const edit = async (stored: string | null, was: string | undefined, text: string) => {
+    const { svc, repo, events } = build([task({ description: stored as string })]);
+    const saved = svc.update(5, { description: text }, 2, undefined, was);
+    return { saved, repo, events };
+  };
+
+  it('is refused with the text it has now when somebody changed it since', async () => {
+    const { saved, repo, events } = await edit('theirs', 'old', 'mine');
+    await expect(saved).rejects.toMatchObject({ status: 409, response: { code: 'TEXT_CHANGED', current: 'theirs' } });
+    expect(repo.update).not.toHaveBeenCalled();
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['nobody changed it', 'old', 'old'],
+    ['only line ends differ', 'a\r\nb', 'a\nb'],
+    ['there was none', null, ''],
+    ['they wrote the same', 'mine', 'old'],
+    ['the client does not say', 'theirs', undefined],
+  ])('is saved when %s', async (_name, stored, was) => {
+    const { saved, repo } = await edit(stored, was, 'mine');
+    await saved;
+    expect(repo.update).toHaveBeenCalledWith(5, expect.objectContaining({ description: 'mine' }));
+  });
+});
+
 describe('NodeService announces changes', () => {
   it('create: <type>.created with the node, its owner, and no relations', async () => {
     const { svc, events } = build([]);

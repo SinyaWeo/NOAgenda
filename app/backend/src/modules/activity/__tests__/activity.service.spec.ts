@@ -120,6 +120,26 @@ describe('ActivityService.record', () => {
   });
 });
 
+describe('ActivityService.withParents', () => {
+  const move = (from: number | null, to: number | null) => ({ changes: { parentId: { from, to } } });
+
+  it('adds the names of the places a move names, those the reader may know', async () => {
+    const { svc, repo } = build();
+    repo.manager.query.mockResolvedValue([{ id: 63, title: 'Home' }] as never);
+    const page = { items: [move(63, 66), move(null, 63), { changes: null }], next: null };
+    const out = await svc.withParents(asMock(page), async (id) => id !== 66);
+    expect(repo.manager.query).toHaveBeenCalledWith(expect.any(String), [63]);
+    expect(out.items.map((e) => e.parents)).toEqual([{ 63: 'Home' }, { 63: 'Home' }, undefined]);
+  });
+
+  it('asks for nothing when no entry is a move', async () => {
+    const { svc, repo } = build();
+    const page = { items: [], next: null };
+    await expect(svc.withParents(page, async () => true)).resolves.toBe(page);
+    expect(repo.manager.query).not.toHaveBeenCalled();
+  });
+});
+
 describe('ActivityService retention', () => {
   it('purges what is older than the retention period', async () => {
     const { svc, repo } = build();

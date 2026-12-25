@@ -31,6 +31,8 @@ export const messages = {
 		'Members of the team will see the project. You can change sharing later under Share.',
 
 	'projects.edit.title': 'Edit Project',
+	'projects.edit.managersOnly':
+		'Only its managers can change the name, description and dates of this project.',
 	'projects.edit.saveChanges': 'Save Changes',
 	'projects.edit.saved': 'Project saved',
 	'projects.edit.confirmDelete':
@@ -132,5 +134,12 @@ export const messages = {
 	'projects.relation.blockedBy': 'blocked by',
 	'projects.relation.duplicateOf': 'duplicate of',
 	'projects.relation.duplicatedBy': 'duplicated by',
-	'projects.share.team': 'Team'
+	'projects.share.team': 'Team',
+	'projects.leave.action': 'Leave project',
+	'projects.leave.confirm':
+		'Leave the project “{name}”? You lose the access that was given to you by name; access through a team stays.',
+	'projects.leave.done': 'You have left the project',
+	'projects.share.confirmRemoveUser':
+		'Remove the access of {name} to this project? Access through a team stays.',
+	'projects.share.confirmRemoveTeam': 'Remove the access of the team {name} to this project?'
 } as const;

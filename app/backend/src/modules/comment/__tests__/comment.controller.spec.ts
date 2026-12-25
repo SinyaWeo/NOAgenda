@@ -28,13 +28,21 @@ describe('CommentController', () => {
             assertAdmin: jest.fn(),
             assertCanModify: jest.fn(),
             assertCanUseAsParent: jest.fn(),
+            assert: jest.fn(),
             sanitize: jest.fn((x) => x),
             level: jest.fn(async () => Access.NONE),
           },
         },
         {
           provide: CommentService,
-          useValue: { findAll: jest.fn(), findById: jest.fn(), create: jest.fn(async (c) => ({ id: 1, ...c })) },
+          useValue: {
+            findAll: jest.fn(),
+            findById: jest.fn(),
+            create: jest.fn(async (c) => ({ id: 1, ...c })),
+            update: jest.fn(async (id, c) => ({ id, ...c })),
+            remove: jest.fn(),
+            authorIds: jest.fn(async () => [2, 9]),
+          },
         },
         {
           provide: TaskService,
@@ -70,14 +78,14 @@ describe('CommentController', () => {
     );
   });
 
-  it('notifies the task creator and assignees about a new comment, not the commenter', async () => {
+  it('notifies the task creator, the assignees and whoever commented before', async () => {
     const notifications = asMock<{ notifications: Mocks }>(controller).notifications;
     await controller.create({ content: 'Looks good', taskId: 7 }, authReq(2, { username: 'ann' }));
     await new Promise((r) => setImmediate(r)); // notification runs in the background
     expect(notifications.notify).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'task_comment',
-        recipients: [3, 4, 2],
+        recipients: [3, 4, 2, 2, 9],
         actorId: 2,
         actorName: 'ann',
         nodeId: 7,
@@ -87,14 +95,34 @@ describe('CommentController', () => {
   });
 
   describe('only the author changes a comment', () => {
-    const comment = { id: 5, content: 'x', node: { id: 7 }, author: { id: 3 } };
+    const comment = { id: 5, content: 'x', node: { id: 7 }, author: { id: 3, username: 'cid' } };
     let access: Mocks;
     beforeEach(() => {
       jest.mocked(service.findById).mockResolvedValue(comment as never);
       access = asMock<{ access: Mocks }>(controller).access;
     });
 
+    it('whoever manages the task may remove it, and the history says whose it was', async () => {
+      const events = asMock<{ events: Mocks }>(controller).events;
+      await controller.remove(5, authReq(2));
+      expect(access.assert).toHaveBeenCalledWith(2, 7, Access.ADMIN);
+      expect(service.remove).toHaveBeenCalledWith(5);
+      expect(events.emit).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'comment.deleted', changes: { author: { from: 'cid', to: null } } }),
+      );
+      await controller.remove(5, authReq(3));
+      expect(events.emit).toHaveBeenLastCalledWith(expect.not.objectContaining({ changes: expect.anything() }));
+    });
+
+    it('an edit says when it was made; the same text again changes nothing', async () => {
+      await controller.update(5, { content: 'x' }, authReq(3));
+      expect(service.update).not.toHaveBeenCalled();
+      await controller.update(5, { content: 'y' }, authReq(3));
+      expect(service.update).toHaveBeenCalledWith(5, { content: 'y', editedAt: expect.any(Date) });
+    });
+
     it('someone who cannot see the task gets 404, as for a missing comment', async () => {
+      access.assert.mockRejectedValue(new NotFoundException());
       await expect(controller.findById(5, authReq(2))).rejects.toBeInstanceOf(NotFoundException);
       await expect(controller.update(5, { content: 'y' }, authReq(2))).rejects.toBeInstanceOf(NotFoundException);
       await expect(controller.remove(5, authReq(2))).rejects.toBeInstanceOf(NotFoundException);
@@ -109,7 +137,8 @@ describe('CommentController', () => {
       expect(access.assertWrite).toHaveBeenCalledWith(3, 7);
     });
 
-    it('a reader of the task who is not the author gets 403', async () => {
+    it('anyone else who can read the task gets 403', async () => {
+      access.assert.mockRejectedValue(new ForbiddenException());
       access.level.mockResolvedValue(Access.WRITE);
       await expect(controller.update(5, { content: 'y' }, authReq(2))).rejects.toBeInstanceOf(ForbiddenException);
       await expect(controller.remove(5, authReq(2))).rejects.toBeInstanceOf(ForbiddenException);

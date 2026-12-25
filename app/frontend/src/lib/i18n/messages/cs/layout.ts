@@ -125,5 +125,6 @@ export const messages: Record<keyof typeof en, Message> = {
 	'layout.search.tooShort': 'Napište alespoň {min} znaky.',
 	'layout.search.allTasks': 'Zobrazit všechny nalezené úkoly',
 	'layout.search.allProjects': 'Zobrazit všechny nalezené projekty',
-	'layout.legal.nav': 'Právní dokumenty'
+	'layout.legal.nav': 'Právní dokumenty',
+	'layout.notifications.team_added': '{actor} vás přidal(a) do týmu „{title}“'
 };

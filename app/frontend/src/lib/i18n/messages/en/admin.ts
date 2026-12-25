@@ -256,5 +256,7 @@ export const messages = {
 		'Your project → New application → “Web”, authentication method “Code” with a client secret, and the redirect URI above.',
 	'admin.users.roleOf': 'Role of {username}',
 	'admin.users.col.actions': 'Actions',
-	'admin.users.inviteLink': 'Activation link'
+	'admin.users.inviteLink': 'Activation link',
+	'admin.quotes.editOne': 'Edit quote: {text}',
+	'admin.quotes.deleteOne': 'Delete quote: {text}'
 } as const;

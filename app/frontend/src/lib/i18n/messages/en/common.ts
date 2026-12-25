@@ -64,5 +64,16 @@ export const messages = {
 
 	'common.picker.searching': 'Searching…',
 	'common.picker.failed': 'Search failed. Try again.',
-	'common.picker.noMatches': 'No matches.'
+	'common.picker.noMatches': 'No matches.',
+	'common.discard.question': 'Throw away what you have written?',
+	'common.discard.confirm': 'Discard',
+	'common.textConflict.title': 'Somebody else changed this text',
+	'common.textConflict.intro':
+		'It was changed while you were writing. Which text should stay? The other one can be found in the version history.',
+	'common.textConflict.mine': 'Your text',
+	'common.textConflict.theirs': 'The text saved now',
+	'common.textConflict.empty': '(empty)',
+	'common.textConflict.keepMine': 'Save mine',
+	'common.textConflict.keepTheirs': 'Keep theirs',
+	'common.textConflict.edit': 'Go on editing'
 } as const;

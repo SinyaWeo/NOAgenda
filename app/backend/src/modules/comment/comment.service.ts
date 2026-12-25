@@ -12,7 +12,21 @@ export class CommentService {
 
   async findAll(nodeId?: number): Promise<Comment[]> {
     const where = nodeId ? { node: { id: nodeId } } : {};
-    return this.commentRepository.find({ where, relations: { node: true, author: true } });
+    return this.commentRepository.find({
+      where,
+      relations: { node: true, author: true },
+      order: { createdAt: 'ASC', id: 'ASC' },
+    });
+  }
+
+  /** Everybody who commented on the task. */
+  async authorIds(nodeId: number): Promise<number[]> {
+    const rows = await this.commentRepository
+      .createQueryBuilder('c')
+      .select('DISTINCT c.authorId', 'authorId')
+      .where('c.nodeId = :nodeId AND c.authorId IS NOT NULL', { nodeId })
+      .getRawMany<{ authorId: number }>();
+    return rows.map((r) => Number(r.authorId));
   }
 
   async findById(id: number): Promise<Comment | null> {

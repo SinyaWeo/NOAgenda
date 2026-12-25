@@ -229,5 +229,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.field.search': 'Hledání',
 	'errors.field.repeatAfter': 'Opakovat po',
 	'errors.field.repeatUntil': 'Opakovat do',
-	'errors.field.repeatCount': 'Počet opakování'
+	'errors.field.repeatCount': 'Počet opakování',
+	'errors.server.textChanged': 'Tento text mezitím změnil někdo jiný.',
+	'errors.server.notYourReminder': 'Připomínku může odebrat jen ten, kdo ji nastavil.',
+	'errors.server.blocksInside': 'Položka nemůže blokovat něco, co je v ní.'
 };

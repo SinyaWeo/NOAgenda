@@ -89,9 +89,11 @@ def locked():
     check('the project says that its webhook stopped', [w['stopped'] for w in ok('GET', f'/webhooks?projectId={p}', None, A)], [True])
     sql(f'UPDATE users SET isLocked = 0 WHERE id = {b}'); happens('unlocked'); [r.wait(n + 1) for r, n in zip((own, proj, chat), before)]
     check('and all three work again once unlocked', [len(r.got) for r in (own, proj, chat)], [n + 1 for n in before])
-    team = ok('POST', '/teams', {'name': 'Strict'}, Adm)['id']; ok('POST', '/team-members', {'teamId': team, 'userId': b}, Adm); sql(f'UPDATE teams SET requireMfa = 1 WHERE id = {team}')
+    team = ok('POST', '/teams', {'name': 'Strict'}, Adm)['id']; ok('POST', '/team-members', {'teamId': team, 'userId': b}, Adm)
+    chat.wait(before[2] + 2)  # being added to a team is a message of its own
+    sql(f'UPDATE teams SET requireMfa = 1 WHERE id = {team}')
     seen = len(other.got); happens('no 2FA'); other.wait(seen + 1); time.sleep(1)
-    check('nor does one that still has to set up the two-factor sign-in its team asks for', [len(r.got) for r in (own, proj, chat)], [n + 1 for n in before])
+    check('nor does one that still has to set up the two-factor sign-in its team asks for', [len(r.got) for r in (own, proj, chat)], [before[0] + 1, before[1] + 1, before[2] + 2])
 
 def deleted_project():
     _, A = user('own'); b, Bt = user('mem'); p = shared(A, b, 'read'); r = Receiver(); hook(Bt, r.url); ok('DELETE', f'/projects/{p}', None, A)

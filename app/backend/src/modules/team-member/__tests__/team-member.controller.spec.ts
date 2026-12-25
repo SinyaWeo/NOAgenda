@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { TeamMemberController } from '../team-member.controller';
 import { TeamMemberService } from '../team-member.service';
 import { TeamService } from '../../team/team.service';
+import { NotificationService } from '../../notification/notification.service';
 import { TeamAccessService } from '../../team/team-access.service';
 
 describe('TeamMemberController', () => {
@@ -18,6 +19,7 @@ describe('TeamMemberController', () => {
           useValue: { findAll: jest.fn(), add: jest.fn() },
         },
         { provide: TeamService, useValue: { findAll: jest.fn(), findById: jest.fn() } },
+        { provide: NotificationService, useValue: { notify: jest.fn() } },
         { provide: TeamAccessService, useValue: { assertView: jest.fn(), assertManage: jest.fn() } },
       ],
     }).compile();

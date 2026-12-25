@@ -52,7 +52,10 @@ function build(setRoleResult: unknown = { id: 2, username: 'bob', role: 'admin',
   const sessions = { revokeAllForUser: jest.fn(async () => undefined) };
   const teams = { findAllWithMembers: jest.fn(async () => [{ id: 7, members: [] }]) };
   const teamMembers = { setRole: jest.fn(async (_t: number, id: number, role: TeamRole) => ({ id, role })) };
-  const activity = { admin: jest.fn(async () => ({ items: [], next: null })) };
+  const activity = {
+    admin: jest.fn(async () => ({ items: [], next: null })),
+    withParents: jest.fn(async (page: unknown) => page),
+  };
   const mfa = { adminReset: jest.fn(async () => undefined) };
   return {
     activity,

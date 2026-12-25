@@ -20,5 +20,6 @@ export const messages: Record<keyof typeof en, Message> = {
 	'labels.builtin.idea': 'Nápad',
 	'labels.builtin.question': 'Dotaz',
 	'labels.builtin.waiting': 'Čeká se',
-	'labels.builtin.blocked': 'Blokováno'
+	'labels.builtin.blocked': 'Blokováno',
+	'labels.nameLabel': 'Název štítku'
 };

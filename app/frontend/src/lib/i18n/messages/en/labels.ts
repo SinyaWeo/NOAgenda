@@ -17,5 +17,6 @@ export const messages = {
 	'labels.builtin.idea': 'Idea',
 	'labels.builtin.question': 'Question',
 	'labels.builtin.waiting': 'Waiting',
-	'labels.builtin.blocked': 'Blocked'
+	'labels.builtin.blocked': 'Blocked',
+	'labels.nameLabel': 'Name of the label'
 } as const;

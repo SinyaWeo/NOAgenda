@@ -16,19 +16,23 @@ export interface NotifyEvent {
   actorName?: string;
   /** The task or project it is about; null for one about the user's account (an API token). */
   nodeId: number | null;
+  /** For `team`. */
+  teamId?: number;
   /** `token`: `title` is the token's name; `webhook`: the host it sends to. */
   kind: NotificationKind;
   title: string;
 }
 
-export type NotificationKind = 'task' | 'project' | 'token' | 'webhook';
+export type NotificationKind = 'task' | 'project' | 'team' | 'token' | 'webhook';
 
 /** Where in the app a notification leads (a path for MailService.link). */
 export function notificationPath(n: {
   type?: NotificationType;
   kind: NotificationKind;
   nodeId: number | null;
+  teamId?: number;
 }): string {
+  if (n.kind === 'team') return n.teamId ? `/teams/${n.teamId}` : '/teams';
   if (n.type === 'approval_requested') return '/approvals';
   if (n.type === 'webhook_disabled') {
     return n.nodeId == null ? '/user/settings/webhooks' : `/projects/${n.nodeId}/settings/webhooks`;
@@ -46,6 +50,7 @@ export interface CreatedNotification {
   message: string;
   language: string | null;
   nodeId: number | null;
+  teamId?: number;
   kind: NotificationKind;
 }
 
@@ -137,7 +142,12 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
       );
       const ids = await this.whoCanRead(event, wanted);
       if (!ids.length) return true;
-      const params = JSON.stringify({ actor: event.actorName ?? '', title: event.title, kind: event.kind });
+      const params = JSON.stringify({
+        actor: event.actorName ?? '',
+        title: event.title,
+        kind: event.kind,
+        ...(event.teamId ? { teamId: event.teamId } : {}),
+      });
       // The stored text is written in each recipient's own language: it is what an email, a push
       // message or a data export shows when they are not in the app. (The app itself words known
       // types from `params`, in whatever language is selected at that moment.)
@@ -161,6 +171,7 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
         message: n.message,
         language: languages.get(n.user.id) ?? null,
         nodeId: event.nodeId,
+        ...(event.teamId ? { teamId: event.teamId } : {}),
         kind: event.kind,
       }));
       for (const listener of this.listeners) {

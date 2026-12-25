@@ -12,14 +12,17 @@
 		relations,
 		onAddSubtask,
 		onAddRelation,
-		onDeleteRelation
+		onDeleteRelation,
+		canWrite
 	}: {
 		taskId: number;
 		subtasks: Task[];
 		relations: TaskRelation[];
 		onAddSubtask: (title: string) => Promise<boolean>;
 		onAddRelation: (relatedTaskId: number, kind: RelationKind) => Promise<boolean>;
-		onDeleteRelation: (kind: RelationKind, relatedTaskId: number) => void;
+		onDeleteRelation: (kind: RelationKind, relatedTaskId: number, fromId: number) => void;
+		/** A reader sees the lists without anything to add or remove. */
+		canWrite: boolean;
 	} = $props();
 
 	let newSubtaskTitle = $state('');
@@ -68,18 +71,18 @@
 	{:else}
 		<p class="text-sm text-gray-500 dark:text-gray-400 mb-2">{t('tasks.subtasks.empty')}</p>
 	{/if}
-	<form onsubmit={submitSubtask} class="flex items-center gap-2">
-		<Input
-			type="text"
-			size="sm"
-			bind:value={newSubtaskTitle}
-			placeholder={t('tasks.subtasks.placeholder')}
-			aria-label={t('tasks.subtasks.placeholder')}
-			maxlength={255}
-			class="flex-1"
-		/>
-		<Button type="submit" size="xs">{t('common.add')}</Button>
-	</form>
+	{#if canWrite}<form onsubmit={submitSubtask} class="flex items-center gap-2">
+			<Input
+				type="text"
+				size="sm"
+				bind:value={newSubtaskTitle}
+				placeholder={t('tasks.subtasks.placeholder')}
+				aria-label={t('tasks.subtasks.placeholder')}
+				maxlength={255}
+				class="flex-1"
+			/>
+			<Button type="submit" size="xs">{t('common.add')}</Button>
+		</form>{/if}
 </section>
 
 <section class={SECTION}>
@@ -97,6 +100,7 @@
 			remove: 'tasks.relations.remove',
 			selectPlaceholder: 'tasks.relations.selectPlaceholder'
 		}}
+		canEdit={canWrite}
 		onAdd={onAddRelation}
 		onDelete={onDeleteRelation}
 	/>

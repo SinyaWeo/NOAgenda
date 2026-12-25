@@ -63,6 +63,7 @@
 	async function changeRole(user: User, select: HTMLSelectElement) {
 		const newRole = select.value;
 		saving = user.id;
+		error = '';
 		try {
 			const updated = await apiPatchAuth<User>(`/admin/users/${user.id}/role`, { role: newRole });
 			users = users.map((u) => (u.id === updated.id ? updated : u));
@@ -80,6 +81,7 @@
 	async function toggleLock(user: User) {
 		const locked = !user.isLocked;
 		saving = user.id;
+		error = '';
 		try {
 			const updated = await apiPatchAuth<User>(`/admin/users/${user.id}/lock`, { locked });
 			users = users.map((u) => (u.id === updated.id ? updated : u));
@@ -104,6 +106,7 @@
 
 	async function resendInvite(user: User) {
 		saving = user.id;
+		error = '';
 		try {
 			const res = await apiPostAuth<InviteResult>(`/admin/users/${user.id}/invite`, {});
 			users = users.map((u) => (u.id === user.id ? { ...u, invitedAt: new Date().toISOString() } : u));
@@ -136,6 +139,7 @@
 		)
 			return;
 		saving = user.id;
+		error = '';
 		try {
 			await apiPostAuth(`/admin/users/${user.id}/mfa/reset`, {});
 			users = users.map((u) => (u.id === user.id ? { ...u, totpEnabledAt: null } : u));

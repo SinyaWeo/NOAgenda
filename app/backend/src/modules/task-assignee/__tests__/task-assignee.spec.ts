@@ -10,7 +10,7 @@ import type { NodeAccessService } from '../../node/node-access.service';
 import type { NotificationService } from '../../notification/notification.service';
 import type { UserService } from '../../user/user.service';
 import type { TeamService } from '../../team/team.service';
-import { asMock, authReq, type Mocks } from '../../../common/__tests__/test-utils';
+import { asMock, authReq, locksGranted, type Mocks } from '../../../common/__tests__/test-utils';
 
 import { AddAssigneeDto, AddTaskLabelDto, AddRelationDto } from '../dto/task-links.dto';
 
@@ -28,9 +28,18 @@ describe('TaskAssigneeController', () => {
 
   beforeEach(() => {
     events = { emit: jest.fn() };
-    service = { findByTask: jest.fn(async () => []), add: jest.fn(async () => ({ id: 1 })), remove: jest.fn() };
+    service = {
+      findByTask: jest.fn(async () => []),
+      add: jest.fn(async () => ({ assignee: { id: 1 }, added: true, before: null })),
+      remove: jest.fn(),
+    };
     tasks = { findById: jest.fn(async () => ({ id: 7, title: 'Ship it' })) };
-    access = { assertRead: jest.fn(), assertWrite: jest.fn(), level: jest.fn(async () => 1) };
+    access = {
+      assertRead: jest.fn(),
+      assertWrite: jest.fn(),
+      level: jest.fn(async () => 1),
+      readersOf: jest.fn(async () => new Set([5, 6])),
+    };
     teams = { isSelfOrManagedTeamMember: jest.fn(async () => false) };
     users = {
       assertActive: jest.fn(async () => undefined),
@@ -49,9 +58,14 @@ describe('TaskAssigneeController', () => {
   });
 
   it('findAll asserts read access and returns assignees', async () => {
-    service.findByTask.mockResolvedValue([{ id: 1 }]);
-    await expect(controller.findAll(7, req)).resolves.toEqual([{ id: 1 }]);
+    service.findByTask.mockResolvedValue([{ id: 1, user: { id: 5 } }]);
+    await expect(controller.findAll(7, req)).resolves.toEqual([{ id: 1, user: { id: 5 }, canOpen: true }]);
     expect(access.assertRead).toHaveBeenCalledWith(2, 7);
+  });
+
+  it('findAll says who cannot open the task any more: no access, or a locked account', async () => {
+    service.findByTask.mockResolvedValue([{ user: { id: 9 } }, { user: { id: 6, isLocked: true } }]);
+    expect((await controller.findAll(7, req)).map((a) => a.canOpen)).toEqual([false, false]);
   });
 
   it('findAll throws 404 for a missing task before checking access', async () => {
@@ -122,7 +136,7 @@ describe('TaskAssigneeController', () => {
   });
 
   it('add records who was assigned and who it replaced, for the activity log only', async () => {
-    service.findByTask.mockResolvedValue([{ user: { id: 3, username: 'ann' } }]);
+    service.add.mockResolvedValue({ assignee: { id: 1 }, added: true, before: { id: 3, username: 'ann' } });
     await controller.add(7, { userId: 5 }, req);
     expect(events.emit).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -135,10 +149,11 @@ describe('TaskAssigneeController', () => {
     );
   });
 
-  it('add records nothing when the user was already assigned', async () => {
-    service.findByTask.mockResolvedValue([{ user: { id: 5, username: 'bob' } }]);
+  it('add records and tells nothing when the user was already assigned', async () => {
+    service.add.mockResolvedValue({ assignee: { id: 1 }, added: false, before: null });
     await controller.add(7, { userId: 5 }, req);
     expect(events.emit).not.toHaveBeenCalled();
+    expect(notifications.notify).not.toHaveBeenCalled();
   });
 
   it('add returns the saved assignee', async () => {
@@ -187,24 +202,39 @@ describe('TaskAssigneeService', () => {
     expect(repo.find).toHaveBeenCalledWith({ where: { node: { id: 7 } }, relations: { user: true, node: true } });
   });
 
-  it('add replaces the previous assignee (one per task) and saves the link', async () => {
+  const svcWith = (rows: object[], query = locksGranted()) => {
     const repo: Mocks = {
+      find: jest.fn(async () => rows),
       delete: jest.fn(),
-      findOne: jest.fn(async () => null),
       create: jest.fn((x: object) => x),
       save: jest.fn(async (x: object) => ({ id: 1, ...x })),
     };
-    const res = await new TaskAssigneeService(asMock<Repository<TaskAssignee>>(repo)).add(7, 5);
+    const m = { query, getRepository: () => repo };
+    Object.assign(repo, { manager: { transaction: async (_l: string, work: (m: object) => unknown) => work(m) } });
+    return { repo, svc: new TaskAssigneeService(asMock<Repository<TaskAssignee>>(repo)) };
+  };
+
+  it('add replaces the previous assignee (one per task) and says who it was', async () => {
+    const ann = { id: 3, username: 'ann' };
+    const { repo, svc } = svcWith([{ id: 4, user: ann }]);
+    await expect(svc.add(7, 5)).resolves.toEqual({
+      assignee: { id: 1, node: { id: 7 }, user: { id: 5 } },
+      added: true,
+      before: ann,
+    });
     expect(repo.delete).toHaveBeenCalledTimes(1);
-    expect(repo.create).toHaveBeenCalledWith({ node: { id: 7 }, user: { id: 5 } });
-    expect(res.id).toBe(1);
   });
 
-  it('add is idempotent when the user is already the assignee', async () => {
-    const repo: Mocks = { delete: jest.fn(), findOne: jest.fn(async () => ({ id: 9 })), save: jest.fn() };
-    const res = await new TaskAssigneeService(asMock<Repository<TaskAssignee>>(repo)).add(7, 5);
-    expect(res.id).toBe(9);
+  it('add changes nothing when the user is already the assignee', async () => {
+    const { repo, svc } = svcWith([{ id: 9, user: { id: 5 } }]);
+    await expect(svc.add(7, 5)).resolves.toMatchObject({ assignee: { id: 9 }, added: false, before: null });
     expect(repo.save).not.toHaveBeenCalled();
+    expect(repo.delete).not.toHaveBeenCalled();
+  });
+
+  it('add answers 404 when the task went to the trash in the meantime', async () => {
+    const { svc } = svcWith([], async () => []);
+    await expect(svc.add(7, 5)).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('remove deletes only that task/user pair', async () => {

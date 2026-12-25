@@ -7,6 +7,7 @@
 	import { userTimeZone } from '#lib/auth.svelte.js';
 	import { changedFields } from '#lib/changed-fields.js';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
+	import { saveText } from '#lib/textConflict.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { apiGetAuth, apiPutAuth, apiDeleteAuth } from '#lib/api.js';
 	import { loadOnParamChange } from '#lib/param-loader.svelte.js';
@@ -40,6 +41,8 @@
 	let canRemove = $state(false);
 	/** Sharing is managed (and the share list seen) by Managers and owners only. */
 	let canShare = $state(false);
+	/** The project itself is changed, archived and restored by its Managers; Write is for what is in it. */
+	let isManager = $state(false);
 	/** Copying (a duplicate, a template) needs more than reading. */
 	let canCopy = $state(false);
 	/** Archived itself or inside an archived project: read-only (existing public links can still be revoked). */
@@ -77,7 +80,8 @@
 			canRemove = p.canRemove === true;
 			// Sharing of an archived project (or one inside an archived project) cannot change.
 			archived = !!p.archivedRoot;
-			canShare = p.access === 'admin' && !archived;
+			isManager = p.access === 'admin';
+			canShare = isManager && !archived;
 			canCopy = p.access === 'write' || p.access === 'admin';
 			allProjects = all;
 		}
@@ -92,14 +96,32 @@
 		saving = true;
 		pageLoad.error = '';
 		try {
-			await apiPutAuth(`/projects/${page.params.id}`, {
+			const changes = {
 				...changedFields(loadedTexts, { name, description }),
 				...wholeDayFields({
 					startDate: { day: startDay, loaded: loadedStart },
 					dueDate: { day: dueDay, loaded: loadedDue }
 				}),
 				...(parentId !== loadedParentId ? { parentId: parentId ? Number(parentId) : null } : {})
-			});
+			};
+			const put = (body: object) => apiPutAuth(`/projects/${page.params.id}`, body);
+			if ('description' in changes) {
+				const saved = await saveText(description, loadedTexts.description, (descriptionWas) =>
+					put({ ...changes, descriptionWas })
+				);
+				if (!saved.done) {
+					loadedTexts.description = saved.seen; // the user has seen it and goes on with their own text
+					return;
+				}
+				// The other person's description stays; the rest of the form is still to be saved.
+				if (saved.theirs !== undefined) {
+					loadedTexts.description = description = saved.theirs;
+					const { description: _dropped, ...rest } = changes;
+					if (Object.keys(rest).length) await put(rest);
+				}
+			} else {
+				await put(changes);
+			}
 			showToast(t('projects.edit.saved'), 'success');
 			goto(`/projects/${page.params.id}`);
 		} catch (e: unknown) {
@@ -130,39 +152,45 @@
 
 	{#if pageLoad.error}<Alert color="red" class="mb-4">{pageLoad.error}</Alert>{/if}
 
-	<Card class="max-w-xl mb-6">
-		<form onsubmit={handleSave} class="flex flex-col gap-4">
-			<div>
-				<Label for="proj-name" class="mb-1">
-					{t('common.field.name')} <span class="text-red-700 dark:text-red-400">*</span>
-				</Label>
-				<Input id="proj-name" type="text" bind:value={name} required maxlength={255} />
-			</div>
-			<div>
-				<Label for="proj-desc" class="mb-1">{t('common.field.description')}</Label>
-				<Textarea id="proj-desc" bind:value={description} rows={4} />
-			</div>
-			<ProjectDateFields bind:start={startDay} bind:due={dueDay} />
-			{#if canRemove && (parentOptions.length || parentId)}
+	{#if archived || !isManager}
+		<Alert color="blue" class="max-w-xl mb-6">
+			{t(archived ? 'errors.server.archived' : 'projects.edit.managersOnly')}
+		</Alert>
+	{:else}
+		<Card class="max-w-xl mb-6">
+			<form onsubmit={handleSave} class="flex flex-col gap-4">
 				<div>
-					<Label for="proj-parent" class="mb-1">{t('projects.parent.label')}</Label>
-					<Select id="proj-parent" placeholder="" bind:value={parentId}>
-						<option value="">{t('projects.parent.none')}</option>
-						{#each parentOptions as o (o.id)}
-							<option value={String(o.id)}>{o.label}</option>
-						{/each}
-					</Select>
-					<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-0">{t('projects.parent.hint')}</p>
+					<Label for="proj-name" class="mb-1">
+						{t('common.field.name')} <span class="text-red-700 dark:text-red-400">*</span>
+					</Label>
+					<Input id="proj-name" type="text" bind:value={name} required maxlength={255} />
 				</div>
-			{/if}
-			<div class="flex gap-2">
-				<Button type="submit" disabled={saving}>
-					{saving ? t('common.saving') : t('projects.edit.saveChanges')}
-				</Button>
-				<Button href="/projects/{page.params.id}" color="light">{t('common.cancel')}</Button>
-			</div>
-		</form>
-	</Card>
+				<div>
+					<Label for="proj-desc" class="mb-1">{t('common.field.description')}</Label>
+					<Textarea id="proj-desc" bind:value={description} rows={4} />
+				</div>
+				<ProjectDateFields bind:start={startDay} bind:due={dueDay} />
+				{#if canRemove && (parentOptions.length || parentId)}
+					<div>
+						<Label for="proj-parent" class="mb-1">{t('projects.parent.label')}</Label>
+						<Select id="proj-parent" placeholder="" bind:value={parentId}>
+							<option value="">{t('projects.parent.none')}</option>
+							{#each parentOptions as o (o.id)}
+								<option value={String(o.id)}>{o.label}</option>
+							{/each}
+						</Select>
+						<p class="text-xs text-gray-500 dark:text-gray-400 mt-1 mb-0">{t('projects.parent.hint')}</p>
+					</div>
+				{/if}
+				<div class="flex gap-2">
+					<Button type="submit" disabled={saving}>
+						{saving ? t('common.saving') : t('projects.edit.saveChanges')}
+					</Button>
+					<Button href="/projects/{page.params.id}" color="light">{t('common.cancel')}</Button>
+				</div>
+			</form>
+		</Card>
+	{/if}
 
 	{#if !singleUserMode.current && canShare}
 		<Card class="max-w-xl mb-6">
@@ -202,19 +230,19 @@
 			{t('projects.edit.dangerZone')}
 		</h2>
 		<div class="flex flex-col gap-3">
-			<div class="flex items-center justify-between">
-				<div>
-					<p class="font-medium text-gray-900 dark:text-white m-0">
-						{t('projects.edit.archiveRestore')}
-					</p>
-					<p class="text-sm text-gray-500 dark:text-gray-400 m-0">
-						{t('projects.edit.archiveRestoreDesc')}
-					</p>
-				</div>
-				<Button href="/projects/{page.params.id}/settings/archive" size="sm" color="light">
-					{t('projects.edit.archive')}
-				</Button>
-			</div>
+			{#if isManager}<div class="flex items-center justify-between">
+					<div>
+						<p class="font-medium text-gray-900 dark:text-white m-0">
+							{t('projects.edit.archiveRestore')}
+						</p>
+						<p class="text-sm text-gray-500 dark:text-gray-400 m-0">
+							{t('projects.edit.archiveRestoreDesc')}
+						</p>
+					</div>
+					<Button href="/projects/{page.params.id}/settings/archive" size="sm" color="light">
+						{t('projects.edit.archive')}
+					</Button>
+				</div>{/if}
 			{#if canCopy}
 				<div class="flex items-center justify-between border-t border-gray-100 dark:border-gray-700 pt-3">
 					<div>

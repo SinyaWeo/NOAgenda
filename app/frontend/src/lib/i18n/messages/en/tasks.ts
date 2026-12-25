@@ -193,5 +193,15 @@ export const messages = {
 	'tasks.repeat.history.recent': 'Checklist items done in the latest cycles',
 	'tasks.details.afterProjectDeadline': 'After the project deadline ({date})',
 	'tasks.repeat.untilProjectDeadline': 'Repeats until the project deadline ({date})',
-	'tasks.relations.kind': 'Kind of relation'
+	'tasks.relations.kind': 'Kind of relation',
+	'tasks.detail.readOnly': 'You can read this task but not change it.',
+	'tasks.comments.edit': 'Edit comment',
+	'tasks.comments.edited': 'edited',
+	'tasks.comments.confirmDelete': 'Delete this comment? This cannot be undone.',
+	'tasks.comments.hint': 'Ctrl+Enter posts it.',
+	'tasks.reminders.of': 'for {name}',
+	'tasks.reminders.hintOthers': 'A reminder goes only to the person who set it.',
+	'tasks.details.assigneeLost': 'can no longer open this task',
+	'tasks.history.checklistToText':
+		'Version restored. The checklist is text again; its items are kept in the version history.'
 } as const;

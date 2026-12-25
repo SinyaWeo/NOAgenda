@@ -35,6 +35,12 @@ export class ActivityQueryDto {
 }
 
 export class AdminActivityQueryDto {
+  /** Who did it: a username or a user id. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  actor?: string;
+
   @IsOptional()
   @Type(() => Number)
   @IsInt()

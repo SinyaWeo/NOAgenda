@@ -17,6 +17,7 @@ describe('ActivityController', () => {
       forNode: jest.fn(async () => page),
       forProject: jest.fn(async () => page),
       mine: jest.fn(async () => page),
+      withParents: jest.fn(async (p: unknown) => p),
     };
     access = { assertRead: jest.fn(), assertProject: jest.fn(), level: jest.fn(async () => Access.READ) };
     ctrl = new ActivityController(asMock<ActivityService>(activity), asMock<NodeAccessService>(access));
@@ -59,6 +60,13 @@ describe('ActivityController', () => {
       { from: null, to: open },
       { from: null, to: { kind: 'related', title: null, hidden: true } },
     ]);
+  });
+
+  it('names the places of a move only as far as the reader can open them', async () => {
+    access.level.mockImplementation(async (_user: number, id: number) => (id === 8 ? Access.NONE : Access.READ));
+    await ctrl.list({ projectId: 10 }, authReq(2));
+    const mayName = activity.withParents.mock.calls[0][1] as (id: number) => Promise<boolean>;
+    expect([await mayName(7), await mayName(8)]).toEqual([true, false]);
   });
 
   it("scope=mine is the caller's own feed and checks nothing else", async () => {

@@ -430,7 +430,7 @@ export class ApprovalRiskService {
     const people = parentId === null ? new Set<number>() : await this.readersOf(userId, parentId);
     // A project keeps its own grants wherever it goes; a task's creator and assignees count only at the top.
     const projects = nodes.filter((n) => n.type === NodeType.PROJECT);
-    await this.addProjectPeople(people, projects);
+    for (const id of await this.access.projectPeople(projects)) people.add(id);
     if (parentId === null) {
       await this.addTaskPeople(
         people,
@@ -441,40 +441,12 @@ export class ApprovalRiskService {
     return people;
   }
 
-  /**
-   * Who besides the user can read this task or project now: the owners and people and teams given access to its
-   * project or a project above it, or for a personal task the creator and the assignees of its top-level task.
-   */
+  /** Who besides the user can read this task or project now. */
   private async readersOf(userId: number, id: number): Promise<Set<number>> {
-    const q = sqlRunner(this.nodes.manager);
-    const people = new Set<number>();
-    const projectId = (await projectIdsOf(q, [id])).get(id);
-    if (projectId !== undefined) {
-      await this.addProjectPeople(people, await projectAncestors(q, [projectId]));
-    } else {
-      let top = await this.node(id);
-      for (let depth = 0; top.parentId != null && depth < 64; depth++) top = await this.node(top.parentId);
-      await this.addTaskPeople(people, [top]);
-    }
+    await this.node(id); // 404: with the target gone nothing may pass as unchanged
+    const people = await this.access.readersOf(id);
     people.delete(userId);
     return people;
-  }
-
-  private async addProjectPeople(
-    people: Set<number>,
-    projects: { id: number; ownerId?: number | null }[],
-  ): Promise<void> {
-    if (!projects.length) return;
-    for (const p of projects) if (p.ownerId != null) people.add(p.ownerId);
-    const ids = [...new Set(projects.map((p) => p.id))];
-    const marks = ids.map(() => '?').join(',');
-    const rows = await sqlRunner(this.nodes.manager)<{ userId: number }>(
-      `SELECT userId FROM project_users WHERE projectId IN (${marks})
-       UNION SELECT tm.userId FROM project_teams pt JOIN team_members tm ON tm.teamId = pt.teamId
-        WHERE pt.projectId IN (${marks})`,
-      [...ids, ...ids],
-    );
-    for (const r of rows) people.add(Number(r.userId));
   }
 
   private async addTaskPeople(people: Set<number>, tasks: Node[]): Promise<void> {

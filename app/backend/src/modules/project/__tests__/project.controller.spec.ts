@@ -45,6 +45,7 @@ describe('ProjectController', () => {
             assertCanReparent: jest.fn(),
             assertCanRemove: jest.fn(),
             ownsProjectTree: jest.fn(async () => false),
+            hasOwnGrant: jest.fn(async () => true),
             sanitize: jest.fn((x) => x),
             assertProject: jest.fn(),
             tokenScopes: jest.fn(async () => null),
@@ -82,7 +83,7 @@ describe('ProjectController', () => {
       .spyOn(service, 'findById')
       .mockResolvedValue({ id: 4, name: 'P' } as Awaited<ReturnType<ProjectService['findById']>>);
     const res = await controller.findById(4, { user: { userId: 7 } } as Parameters<ProjectController['findById']>[1]);
-    expect(res).toMatchObject({ id: 4, access: 'admin', canRemove: false, archivedRoot: null });
+    expect(res).toMatchObject({ id: 4, access: 'admin', canRemove: false, canLeave: true, archivedRoot: null });
   });
 
   it('edit, archive and delete use the shared node rules, not an owner-only check', async () => {

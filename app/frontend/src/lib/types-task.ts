@@ -1,14 +1,23 @@
 import type { MessageKey } from '#lib/i18n/index.js';
 import type { RelationKind } from '#lib/types.js';
 
+/** The kinds offered for a new relation. `subtask` is only shown where it exists: a real subtask is made under its parent. */
 export const RELATION_KINDS: RelationKind[] = [
 	'related',
-	'subtask',
 	'blocks',
 	'blocked_by',
 	'duplicate_of',
 	'duplicated_by'
 ];
+
+/** The same relation told from its other end; `subtask` has no such name. */
+export const INVERSE_KIND: Partial<Record<RelationKind, RelationKind>> = {
+	related: 'related',
+	blocks: 'blocked_by',
+	blocked_by: 'blocks',
+	duplicate_of: 'duplicated_by',
+	duplicated_by: 'duplicate_of'
+};
 
 /** Message key for the option label of a relation kind in the "add relation" select. */
 export function relationKindKey(kind: RelationKind): MessageKey {

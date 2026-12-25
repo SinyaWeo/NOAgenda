@@ -53,6 +53,7 @@ describe('NotificationService', () => {
     const n = { type: 'webhook_disabled' as const, kind: 'webhook' as const };
     expect(notificationPath({ ...n, nodeId: null })).toBe('/user/settings/webhooks');
     expect(notificationPath({ ...n, nodeId: 10 })).toBe('/projects/10/settings/webhooks');
+    expect(notificationPath({ type: 'team_added', kind: 'team', nodeId: null, teamId: 3 })).toBe('/teams/3');
   });
 
   describe('notify', () => {

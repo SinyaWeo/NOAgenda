@@ -1,13 +1,24 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { TaskRelation, RelationKind } from './task-relation.entity';
 import { orConflict } from '../../common/db-errors';
+import { sqlRunner } from '../../common/sql';
+import { inTransaction } from '../../common/transaction';
+import { holdAncestors, lockLive } from '../node/node-sql';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import type { Node } from '../node/node.entity';
 
 /** The relation kinds that order two tasks in time. */
 export const DEPENDENCY_KINDS = [RelationKind.BLOCKS, RelationKind.BLOCKED_BY];
+/** The same relation told from the other end; `subtask` has no name there. */
+export const INVERSE_KIND: Partial<Record<RelationKind, RelationKind>> = {
+  [RelationKind.RELATED]: RelationKind.RELATED,
+  [RelationKind.BLOCKS]: RelationKind.BLOCKED_BY,
+  [RelationKind.BLOCKED_BY]: RelationKind.BLOCKS,
+  [RelationKind.DUPLICATE_OF]: RelationKind.DUPLICATED_BY,
+  [RelationKind.DUPLICATED_BY]: RelationKind.DUPLICATE_OF,
+};
 /** Safety cap for the cycle walk (tasks visited). */
 const MAX_WALK = 10000;
 
@@ -53,6 +64,13 @@ export function relationAuditValue(
   return { kind, [idKey]: Number(otherId), title: other?.title ?? other?.name ?? null };
 }
 
+const ALREADY_RELATED = 'These items are already related that way';
+const row = (taskId: number, relatedTaskId: number, kind: RelationKind) => ({
+  node: { id: taskId },
+  relatedNode: { id: relatedTaskId },
+  kind,
+});
+
 @Injectable()
 export class TaskRelationService {
   constructor(
@@ -67,13 +85,26 @@ export class TaskRelationService {
     });
   }
 
+  /**
+   * Store a relation: once, whichever end it is told from (409). Both ends are locked, so that also holds for two
+   * people at once. What is above an item cannot block it: the item would wait for something it is a part of.
+   */
   async create(taskId: number, relatedTaskId: number, kind: RelationKind): Promise<TaskRelation> {
-    const relation = this.repo.create({
-      node: { id: taskId },
-      relatedNode: { id: relatedTaskId },
-      kind,
+    const work = inTransaction(this.repo.manager, async (m) => {
+      const q = sqlRunner(m);
+      if ((await lockLive(q, [taskId, relatedTaskId])).length < 2) throw new NotFoundException();
+      const edge = dependencyEdge(taskId, relatedTaskId, kind);
+      if (edge && ((await holdAncestors(q, edge.toId)) ?? []).includes(edge.fromId)) {
+        throw new BadRequestException('An item cannot block something inside it');
+      }
+      const repo = m.getRepository(TaskRelation);
+      const inverse = INVERSE_KIND[kind];
+      if (inverse && (await repo.existsBy(row(relatedTaskId, taskId, inverse)))) {
+        throw new ConflictException(ALREADY_RELATED);
+      }
+      return repo.save(repo.create(row(taskId, relatedTaskId, kind)));
     });
-    return orConflict(this.repo.save(relation), 'These items are already related that way');
+    return orConflict(work, ALREADY_RELATED);
   }
 
   /** `blocks` / `blocked_by` relations with at least one of their two tasks among `ids`. */
@@ -119,9 +150,11 @@ export class TaskRelationService {
     return false;
   }
 
-  /** Delete the relation; returns how many rows went (0 when there was none). */
+  /** Delete the relation, whichever end it was made from; returns how many rows went (0 when there was none). */
   async remove(taskId: number, relatedTaskId: number, kind: RelationKind): Promise<number> {
-    const result = await this.repo.delete({ node: { id: taskId }, relatedNode: { id: relatedTaskId }, kind });
-    return result.affected ?? 0;
+    const own = await this.repo.delete(row(taskId, relatedTaskId, kind));
+    const inverse = INVERSE_KIND[kind];
+    const other = inverse ? await this.repo.delete(row(relatedTaskId, taskId, inverse)) : null;
+    return (own.affected ?? 0) + (other?.affected ?? 0);
   }
 }

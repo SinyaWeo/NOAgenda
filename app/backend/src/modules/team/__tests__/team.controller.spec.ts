@@ -8,7 +8,8 @@ import { MfaService } from '../../mfa/mfa.service';
 import { UserRole } from '../../user/user-role.enum';
 import type { AuthRequest } from '../../../common/auth-user';
 import { asMock } from '../../../common/__tests__/test-utils';
-import { NodeAccessService } from '../../node/node-access.service';
+import { Access, NodeAccessService } from '../../node/node-access.service';
+import { UserService } from '../../user/user.service';
 
 describe('TeamController', () => {
   let controller: TeamController;
@@ -23,8 +24,10 @@ describe('TeamController', () => {
   };
   const access = {
     assertRead: jest.fn(async () => undefined),
-    level: jest.fn(async (uid: number) => (uid === 6 ? 1 : 0)),
+    level: jest.fn(async () => Access.WRITE),
+    readersOf: jest.fn(async () => new Set([5, 6, 8])),
   };
+  const users = { activeSummaries: jest.fn(async (ids: number[]) => ids.map((id) => ({ id }))) };
   const mfa = { isEnabled: jest.fn(async () => false) };
   const req = asMock<AuthRequest>({ user: { userId: 5, username: 'bob', role: UserRole.USER } });
 
@@ -37,6 +40,7 @@ describe('TeamController', () => {
         { provide: TeamAccessService, useValue: { assertView: jest.fn(), assertManage: jest.fn() } },
         { provide: MfaService, useValue: mfa },
         { provide: NodeAccessService, useValue: access },
+        { provide: UserService, useValue: users },
       ],
     }).compile();
     controller = module.get<TeamController>(TeamController);
@@ -65,9 +69,15 @@ describe('TeamController', () => {
     expect(access.level).not.toHaveBeenCalled();
   });
 
-  it('assignable-users with a node keeps only people who can read it, after checking the caller can', async () => {
+  it('assignable-users with a node gives everybody else who can read it, team or not', async () => {
     const res = await controller.assignableUsers({ nodeId: 40 }, req);
     expect(access.assertRead).toHaveBeenCalledWith(5, 40);
-    expect(res.map((u) => u.id)).toEqual([6]);
+    expect(res.map((u) => u.id)).toEqual([6, 8]);
+  });
+
+  it('assignable-users tells someone who may only read there nothing about who else can', async () => {
+    access.level.mockResolvedValueOnce(Access.READ);
+    await expect(controller.assignableUsers({ nodeId: 40 }, req)).resolves.toEqual([]);
+    expect(access.readersOf).not.toHaveBeenCalled();
   });
 });

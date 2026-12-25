@@ -53,7 +53,7 @@ export interface Team {
 export interface Quote {
 	id: number;
 	text: string;
-	author?: string;
+	author?: string | null;
 	isActive: boolean;
 	createdAt: string;
 	updatedAt: string;
@@ -123,10 +123,12 @@ export interface Node {
 	 */
 	projectDeadline?: ProjectDeadline | null;
 	bucketId?: number | null;
-	/** Projects from GET /projects, GET /nodes and GET /nodes/:id: the current user's own permission on them. */
+	/** Projects from GET /projects, GET /nodes and GET /nodes/:id, tasks from GET /tasks/:id: the current user's own permission. */
 	access?: Permission;
 	/** Whether the caller may delete or move the project (its owner, or the owner of a project above it). */
 	canRemove?: boolean;
+	/** GET /projects/:id: it is shared with the current user by name, so they can give that up. */
+	canLeave?: boolean;
 	/** Projects from GET /projects and /projects/:id: who owns it, when that is not the current user. */
 	owner?: UserSummary;
 	/**
@@ -201,6 +203,8 @@ export interface Comment {
 	/** Null: the account was deleted. */
 	author?: UserSummary | null;
 	createdAt: string;
+	/** When its author last changed it; null: never. */
+	editedAt?: string | null;
 }
 
 /** One line of the audit trail. `changes` is `{ field: { from, to } }` for edits, or a few facts for deletions. */
@@ -220,6 +224,8 @@ export interface ActivityEntry {
 		apiTokenId?: number | null;
 	};
 	changes: Record<string, unknown> | null;
+	/** Names of the places in `changes.parentId`, by id; one that is missing is not for the reader. */
+	parents?: Record<number, string>;
 }
 
 /** A deleted task or project that can still be restored (the top of what was deleted together). */
@@ -272,6 +278,8 @@ export interface Reminder {
 	atTime?: string | null;
 	/** When the notification went out; null while it is still pending. */
 	sentAt?: string | null;
+	/** Whose it is: only they are reminded, and only they can remove it. Null: an old one nobody is named for. */
+	owner?: UserSummary | null;
 }
 
 export interface TaskRelation {
@@ -299,6 +307,8 @@ export interface TaskLabel {
 export interface TaskAssignee {
 	id: number;
 	user?: UserSummary;
+	/** False: they can no longer open the task (access lost, or their account is locked). */
+	canOpen?: boolean;
 }
 
 export type TeamRole = 'member' | 'manager';
@@ -329,6 +339,7 @@ export type NotificationType =
 	| 'task_assigned'
 	| 'task_comment'
 	| 'project_added'
+	| 'team_added'
 	| 'project_transferred'
 	| 'project_transferred_away'
 	| 'task_reminder'

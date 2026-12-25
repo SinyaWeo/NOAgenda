@@ -46,6 +46,18 @@ describe('describeActivity', () => {
 		expect(describeActivity(entry({ action: 'task.created' }), en)).toBe('alice created task “Write docs”');
 	});
 
+	it("says whose comment was removed, when it was somebody else's", () => {
+		const removed = (changes: Record<string, unknown> | null) =>
+			describeActivity(entry({ action: 'comment.deleted', changes }), en);
+		expect(removed(null)).toBe('alice deleted a comment on “Write docs”');
+		expect(removed({ author: { from: 'bob', to: null } })).toBe(
+			'alice deleted a comment by bob on “Write docs”'
+		);
+		expect(removed({ author: { from: { deletedUser: true }, to: null } })).toBe(
+			'alice deleted a comment by Deleted user on “Write docs”'
+		);
+	});
+
 	it('names the API token of an agent, together with its user', () => {
 		const e = entry({ action: 'task.created', actor: { id: 2, username: 'alice', apiToken: 'OpenClaw' } });
 		expect(describeActivity(e, en)).toBe('OpenClaw (API token of alice) created task “Write docs”');
@@ -239,5 +251,35 @@ describe('changeLines', () => {
 		expect(changeLines(e, en, date)).toEqual(['Repeat changed']);
 		expect(changeLines(entry({ changes: { isArchived: { from: false, to: true } } }), en, date)).toEqual([]);
 		expect(changeLines(entry({ action: 'task.created' }), en, date)).toEqual([]);
+	});
+
+	it('names the places of a move, and no more than the reader may know', () => {
+		const moved = (from: number | null, to: number | null, parents: Record<number, string>) =>
+			changeLines(entry({ changes: { parentId: { from, to } }, parents }), en, date);
+		expect(moved(1, 2, { 1: 'Home', 2: 'Work' })).toEqual(['Parent: Home → Work']);
+		expect(moved(null, 2, { 2: 'Work' })).toEqual(['Parent: — → Work']);
+		expect(moved(1, 2, { 2: 'Work' })).toEqual(['Parent: an item you cannot open → Work']);
+		expect(moved(1, 2, {})).toEqual([]);
+	});
+
+	it('says in words whether a date has a time and whether the task is a checklist', () => {
+		const flag = { from: false, to: true };
+		const day = { from: '2026-12-01', to: '2026-12-02T10:00:00.000Z' };
+		expect(changeLines(entry({ changes: { dueHasTime: flag, isChecklist: flag } }), en, date)).toEqual([
+			'Due at a time of day: no → yes',
+			'Checklist: no → yes'
+		]);
+		expect(changeLines(entry({ changes: { dueHasTime: flag } }), cs, date)).toEqual([
+			'Termín s časem: ne → ano'
+		]);
+		// The date itself shows it.
+		expect(changeLines(entry({ changes: { dueDate: day, dueHasTime: flag } }), en, date)).toEqual([
+			'Due date: 2026-12-01 → 2026-12-02'
+		]);
+	});
+
+	it('leaves out what would read the same before and after', () => {
+		const e = entry({ changes: { bucketId: { from: null, to: '' }, status: { from: 'open', to: 'done' } } });
+		expect(changeLines(e, en, date)).toEqual(['Status: Open → Done']);
 	});
 });

@@ -88,9 +88,18 @@
 		}
 	}
 
-	async function removeMember(memberId: number) {
+	const nameOf = (member: TeamMember) =>
+		member.user
+			? member.user.name || member.user.username || t('teams.userFallback', { id: member.user.id })
+			: t('teams.memberFallback', { id: member.id });
+
+	async function removeMember(member: TeamMember) {
+		const ok = await confirmDialog(t('teams.edit.confirmRemove', { name: nameOf(member) }), {
+			confirmLabel: t('common.remove')
+		});
+		if (!ok) return;
 		try {
-			await apiDeleteAuth(`/team-members/${memberId}`);
+			await apiDeleteAuth(`/team-members/${member.id}`);
 			await fetchMembers(page.params.id);
 		} catch (e: unknown) {
 			showToast(errMessage(e), 'error');
@@ -177,9 +186,7 @@
 						: ''}"
 				>
 					<span class="flex-1 text-sm text-gray-800 dark:text-gray-200">
-						{member.user
-							? member.user.name || member.user.username || t('teams.userFallback', { id: member.user.id })
-							: t('teams.memberFallback', { id: member.id })}
+						{nameOf(member)}
 					</span>
 					{#if admin}
 						<Select
@@ -202,7 +209,7 @@
 						</span>
 					{/if}
 					{#if member.role !== 'manager' || admin}
-						<Button size="sm" color="red" outline onclick={() => removeMember(member.id)}>
+						<Button size="sm" color="red" outline onclick={() => removeMember(member)}>
 							{t('common.remove')}
 						</Button>
 					{/if}

@@ -66,8 +66,8 @@ const deleteReminder = defineTool({
   name: 'delete_reminder',
   title: 'Remove a reminder',
   description:
-    'Remove a reminder from a task (ids in get_task_extras). Leave those of other people (mine: false) alone ' +
-    'unless the user asks for it.',
+    'Remove a reminder of the user from a task (ids in get_task_extras). Those of other people (mine: false) can ' +
+    'only be removed by them.',
   needs: 'write',
   destructive: true,
   input: z.strictObject({ taskId: id('The task'), reminderId: id('The reminder') }),
@@ -109,14 +109,13 @@ const removeRelation = defineTool({
   destructive: true,
   input: z.strictObject(relation),
   run: async ({ between, id: ownId, kind, otherId }, { api }) => {
-    const path = (nodeId: number) => `/${between}/${nodeId}/relations`;
-    // It is stored, and removed, from the end it was made from.
-    const found = (await api.get<TaskRelation[]>(path(ownId))).filter((r) => {
+    const path = `/${between}/${ownId}/relations`;
+    const found = (await api.get<TaskRelation[]>(path)).some((r) => {
       const seen = relationView(r, ownId);
       return seen.kind === kind && seen.id === otherId;
     });
-    if (!found.length) throw new McpInputError('There is no such relation');
-    for (const r of found) await api.delete(`${path(r.node.id)}/${r.kind}/${r.relatedNode.id}`);
+    if (!found) throw new McpInputError('There is no such relation');
+    await api.delete(`${path}/${kind}/${otherId}`);
     return { removed: { id: ownId, kind, otherId } };
   },
 });

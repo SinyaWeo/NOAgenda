@@ -30,8 +30,8 @@ export class ProjectService {
     return this.nodeService.create({ ...data, type: NodeType.PROJECT }, actorId);
   }
 
-  async update(id: number, data: Partial<Node>, actorId?: number): Promise<Node | null> {
-    return this.nodeService.update(id, data, actorId);
+  async update(id: number, data: Partial<Node>, actorId?: number, descriptionWas?: string): Promise<Node | null> {
+    return this.nodeService.update(id, data, actorId, undefined, descriptionWas);
   }
 
   async duplicate(id: number, ownerId: number): Promise<Node | null> {

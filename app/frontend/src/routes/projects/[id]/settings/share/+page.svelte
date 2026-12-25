@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { Alert, Button, Card, Input, Select } from 'flowbite-svelte';
 	import UserPicker from '#lib/components/UserPicker.svelte';
+	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import { errMessage } from '#lib/errors.js';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { showToast } from '#lib/toast.svelte.js';
@@ -66,7 +67,17 @@
 			showToast(errMessage(e), 'error');
 		}
 	}
-	async function removeUser(userId: number) {
+	const userName = (m: ProjectMember) =>
+		m.user?.name || m.user?.username || t('projects.share.userFallback', { id: m.user?.id ?? m.id });
+	const teamName = (m: ProjectTeamMember) =>
+		m.team?.name ?? t('projects.share.teamFallback', { id: m.team?.id ?? m.id });
+
+	async function removeUser(member: ProjectMember) {
+		const ok = await confirmDialog(t('projects.share.confirmRemoveUser', { name: userName(member) }), {
+			confirmLabel: t('common.remove')
+		});
+		if (!ok) return;
+		const userId = member.user?.id ?? member.id;
 		try {
 			await apiDeleteAuth(`/projects/${projectId()}/users/${userId}`);
 			await reload();
@@ -87,7 +98,12 @@
 			showToast(errMessage(e), 'error');
 		}
 	}
-	async function removeTeam(teamId: number) {
+	async function removeTeam(member: ProjectTeamMember) {
+		const ok = await confirmDialog(t('projects.share.confirmRemoveTeam', { name: teamName(member) }), {
+			confirmLabel: t('common.remove')
+		});
+		if (!ok) return;
+		const teamId = member.team?.id ?? member.id;
 		try {
 			await apiDeleteAuth(`/projects/${projectId()}/teams/${teamId}`);
 			await reload();
@@ -143,12 +159,10 @@
 						: ''}"
 				>
 					<span class="flex-1 font-medium text-gray-900 dark:text-white">
-						{u.user
-							? u.user.name || u.user.username || t('projects.share.userFallback', { id: u.user.id })
-							: t('projects.share.userFallback', { id: u.id })}
+						{userName(u)}
 					</span>
 					<span class="text-xs text-gray-500 dark:text-gray-400">{permName(u.permission)}</span>
-					<Button size="sm" color="red" outline onclick={() => removeUser(u.user?.id ?? u.id)}>
+					<Button size="sm" color="red" outline onclick={() => removeUser(u)}>
 						{t('common.remove')}
 					</Button>
 				</div>
@@ -203,12 +217,10 @@
 						: ''}"
 				>
 					<span class="flex-1 font-medium text-gray-900 dark:text-white">
-						{tm.team
-							? (tm.team.name ?? t('projects.share.teamFallback', { id: tm.team.id }))
-							: t('projects.share.teamFallback', { id: tm.id })}
+						{teamName(tm)}
 					</span>
 					<span class="text-xs text-gray-500 dark:text-gray-400">{permName(tm.permission)}</span>
-					<Button size="sm" color="red" outline onclick={() => removeTeam(tm.team?.id ?? tm.id)}>
+					<Button size="sm" color="red" outline onclick={() => removeTeam(tm)}>
 						{t('common.remove')}
 					</Button>
 				</div>

@@ -2,6 +2,8 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import { onMount } from 'svelte';
+	import { errMessage } from '#lib/errors.js';
+	import { showToast } from '#lib/toast.svelte.js';
 	import { t } from '#lib/i18n/index.js';
 	import { apiGetAuth, apiPostAuth, apiPutAuth, apiDeleteAuth } from '#lib/api.js';
 	import {
@@ -70,7 +72,7 @@
 		try {
 			const body = {
 				text: formText,
-				author: formAuthor || undefined,
+				author: formAuthor.trim() || null,
 				isActive: formActive
 			};
 			const id = editingId;
@@ -82,8 +84,8 @@
 				quotes = [...quotes, created];
 			}
 			showModal = false;
-		} catch (_) {
-			error = t('admin.quotes.saveFailed');
+		} catch (e: unknown) {
+			showToast(errMessage(e, t('admin.quotes.saveFailed')), 'error');
 		} finally {
 			saving = false;
 		}
@@ -99,8 +101,8 @@
 		try {
 			await apiDeleteAuth(`/quotes/${q.id}`);
 			quotes = quotes.filter((x) => x.id !== q.id);
-		} catch (_) {
-			error = t('admin.quotes.deleteFailed');
+		} catch (e: unknown) {
+			showToast(errMessage(e, t('admin.quotes.deleteFailed')), 'error');
 		}
 	}
 </script>
@@ -158,10 +160,21 @@
 						</TableBodyCell>
 						<TableBodyCell>
 							<div class="flex items-center gap-2">
-								<Button size="xs" color="light" onclick={() => openEdit(q)}>
+								<Button
+									size="xs"
+									color="light"
+									onclick={() => openEdit(q)}
+									aria-label={t('admin.quotes.editOne', { text: q.text })}
+								>
 									<EditOutline class="w-3.5 h-3.5" />
 								</Button>
-								<Button size="sm" color="red" outline onclick={() => remove(q)}>
+								<Button
+									size="sm"
+									color="red"
+									outline
+									onclick={() => remove(q)}
+									aria-label={t('admin.quotes.deleteOne', { text: q.text })}
+								>
 									<TrashBinOutline class="w-3.5 h-3.5" />
 								</Button>
 							</div>

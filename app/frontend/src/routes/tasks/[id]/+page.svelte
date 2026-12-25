@@ -20,6 +20,7 @@
 	import { errMessage } from '#lib/errors.js';
 	import { loadOnParamChange } from '#lib/param-loader.svelte.js';
 	import { goto } from '$app/navigation';
+	import { saveText } from '#lib/textConflict.svelte.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { announceRecurrence, statusFields } from '#lib/recurrence.js';
 	import type {
@@ -46,8 +47,10 @@
 	import { Alert, Button } from 'flowbite-svelte';
 
 	let task = $state<Task | null>(null);
-	/** Archived itself or inside an archived node: read-only until that node is restored (the backend refuses changes). */
-	const readOnly = $derived(!!task?.archivedRoot);
+	/** The user may only read it (the backend refuses changes). */
+	const reader = $derived(task?.access === 'read');
+	/** Nothing can be changed: for a reader, and while it or something above it is archived. */
+	const readOnly = $derived(!!task?.archivedRoot || reader);
 	/** Set while the "Save as template" dialog is open. */
 	let templateSource = $state<{ id: number; name: string } | null>(null);
 	/** Set while the "Public link" dialog is open. */
@@ -56,7 +59,7 @@
 	let canShareLink = $state(false);
 	let comments = $state<Comment[]>([]);
 	let assignees = $state<TaskAssignee[]>([]);
-	/** People the creator may assign this task to (themselves + members of teams they own); the backend enforces who may actually assign. */
+	/** People this task may be assigned to, the user first; empty when they may not assign it. The backend has the last word. */
 	let assignable = $state<UserSummary[]>([]);
 	let taskLabels = $state<TaskLabel[]>([]);
 	let allLabels = $state<Label[]>([]); // the user's own labels: the ones that can be attached
@@ -118,9 +121,11 @@
 		if (isStale()) return; // the user already moved on to another task
 		// Assigning gives access only to a top-level personal task; anywhere else the assignee must
 		// already see the task, so the picker offers only them.
-		const members = await apiGetAuth<UserSummary[]>(
-			`/teams/assignable-users${t.parentId != null ? `?nodeId=${id}` : ''}`
-		).catch((): UserSummary[] => []);
+		const nested = t.parentId != null;
+		// Null: not in single-user mode.
+		const others = await apiGetAuth<UserSummary[]>(
+			`/teams/assignable-users${nested ? `?nodeId=${id}` : ''}`
+		).catch(() => null);
 		if (isStale()) return;
 		task = t;
 		comments = c;
@@ -133,9 +138,11 @@
 		allLabels = mine;
 		canShareLink = shareable;
 		const me = authSession.user;
+		// Whoever may change a task inside something can also take it over; on a top-level one only its creator assigns.
+		const mayAssign = !!others && (others.length > 0 || (nested && t.access !== 'read'));
 		assignable =
-			me && members.length
-				? [{ id: me.id, username: me.username, name: me.name }, ...members.filter((m) => m.id !== me.id)]
+			me && mayAssign
+				? [{ id: me.id, username: me.username, name: me.name }, ...others.filter((m) => m.id !== me.id)]
 				: [];
 	}
 
@@ -277,10 +284,10 @@
 			return false;
 		}
 	}
-	async function deleteRelation(kind: string, relatedTaskId: number) {
+	async function deleteRelation(kind: string, relatedTaskId: number, fromId: number) {
 		const id = page.params.id;
 		try {
-			await apiDeleteAuth(`/tasks/${id}/relations/${kind}/${relatedTaskId}`);
+			await apiDeleteAuth(`/tasks/${fromId}/relations/${kind}/${relatedTaskId}`);
 			relations = await apiGetAuth<TaskRelation[]>(`/tasks/${id}/relations`);
 		} catch (e: unknown) {
 			fail(e);
@@ -302,18 +309,60 @@
 	/** Save some fields of the task; false when it failed (the error is shown as a toast). */
 	async function updateTask(patch: Record<string, unknown>): Promise<boolean> {
 		try {
-			const before = task?.status;
-			task = await apiPutAuth<Task>(`/tasks/${page.params.id}`, patch);
-			announceRecurrence(patch.status, before, task);
-			// Reminders set relative to the due date have moved with it (so has a new cycle's due date).
-			if ('dueDate' in patch || 'status' in patch) {
-				reminders = await apiGetAuth<Reminder[]>(`/tasks/${page.params.id}/reminders`).catch(() => reminders);
-			}
+			await applyUpdate(patch);
 			return true;
 		} catch (e: unknown) {
 			fail(e);
 			return false;
 		}
+	}
+
+	async function applyUpdate(patch: Record<string, unknown>): Promise<void> {
+		const id = page.params.id ?? '';
+		const isStale = () => id !== page.params.id;
+		const before = task?.status;
+		const updated = await apiPutAuth<Task>(`/tasks/${id}`, patch);
+		if (isStale() || !task) return;
+		// The answer does not say what the user may do here or what is archived: that stays as it was.
+		task = { ...task, ...updated };
+		announceRecurrence(patch.status, before, task);
+		if ('parentId' in patch) {
+			// In another place: other people, another deadline, perhaps other rights, or out of the user's reach.
+			try {
+				await loadTask(id, isStale);
+			} catch {
+				if (!isStale()) await goto('/tasks');
+			}
+			return;
+		}
+		// Reminders set relative to the due date have moved with it (so has a new cycle's due date).
+		if ('dueDate' in patch || 'status' in patch) {
+			reminders = await apiGetAuth<Reminder[]>(`/tasks/${id}/reminders`).catch(() => reminders);
+		}
+	}
+
+	/** Save the description, unless somebody else has changed it since: then the user chooses which one stays. */
+	async function saveDescription(description: string, was: string): Promise<boolean | { seen: string }> {
+		const id = page.params.id;
+		try {
+			const saved = await saveText(description, was, (descriptionWas) =>
+				applyUpdate({ description, descriptionWas })
+			);
+			const theirs = saved.done ? saved.theirs : saved.seen;
+			if (theirs !== undefined && task && id === page.params.id) task = { ...task, description: theirs };
+			return saved.done || { seen: saved.seen };
+		} catch (e: unknown) {
+			fail(e);
+			return false;
+		}
+	}
+
+	/** An earlier version was put back; it always is a text, so a checklist has become one too. */
+	async function afterRestore(): Promise<string | void> {
+		const id = page.params.id ?? '';
+		const wasChecklist = task?.isChecklist;
+		await loadTask(id, () => id !== page.params.id);
+		if (wasChecklist && !task?.isChecklist) return t('tasks.history.checklistToText');
 	}
 	const updatePercentDone = (value: number) => updateTask({ percentDone: value });
 	const updateStatus = (status: string) => updateTask(statusFields(task, status));
@@ -339,7 +388,19 @@
 			return false;
 		}
 	}
+	async function editComment(commentId: number, content: string): Promise<boolean> {
+		const id = page.params.id;
+		try {
+			await apiPutAuth(`/comments/${commentId}`, { content });
+			comments = await apiGetAuth<Comment[]>(`/comments?taskId=${id}`);
+			return true;
+		} catch (e: unknown) {
+			fail(e);
+			return false;
+		}
+	}
 	async function deleteComment(commentId: number) {
+		if (!(await confirmDialog(t('tasks.comments.confirmDelete')))) return;
 		try {
 			await apiDeleteAuth(`/comments/${commentId}`);
 			comments = await apiGetAuth<Comment[]>(`/comments?taskId=${page.params.id}`);
@@ -412,14 +473,15 @@
 						{t('tasks.detail.duplicate')}
 					</Button>
 				{/if}
-				<Button
-					color="light"
-					size="sm"
-					disabled={acting}
-					onclick={() => (templateSource = { id: current.id, name: current.title ?? '' })}
-				>
-					{t('templates.save.action')}
-				</Button>
+				<!-- A copy outlives the access to the original, so a reader does not take one; an archived task can be copied. -->
+				{#if !reader}<Button
+						color="light"
+						size="sm"
+						disabled={acting}
+						onclick={() => (templateSource = { id: current.id, name: current.title ?? '' })}
+					>
+						{t('templates.save.action')}
+					</Button>{/if}
 				{#if canShareLink}
 					<Button
 						color="light"
@@ -441,7 +503,14 @@
 			{/snippet}
 		</PageHeader>
 		{#if task.archivedRoot}
-			<ArchivedNotice node={task} root={task.archivedRoot} onRestore={toggleArchive} busy={acting} />
+			<ArchivedNotice
+				node={task}
+				root={task.archivedRoot}
+				onRestore={reader ? undefined : toggleArchive}
+				busy={acting}
+			/>
+		{:else if reader}
+			<Alert color="blue" class="mb-4" data-testid="read-only-notice">{t('tasks.detail.readOnly')}</Alert>
 		{/if}
 
 		<!-- Tabs navigation -->
@@ -470,8 +539,11 @@
 			{/each}
 		</div>
 
-		<!-- An archived task is read-only: a disabled fieldset turns off every control inside (links still work). -->
-		<fieldset disabled={readOnly} class="min-w-0" data-testid="task-body">
+		<!--
+			A disabled fieldset turns off every control inside a read-only task (links still work). The history has only
+			controls for reading, besides "Restore".
+		-->
+		<fieldset disabled={readOnly && activeTab === 'details'} class="min-w-0" data-testid="task-body">
 			<div id="task-panel" role="tabpanel" aria-labelledby="task-tab-{activeTab}">
 				{#if activeTab === 'details'}
 					<TaskDetailsTab
@@ -487,6 +559,8 @@
 						onPercentDone={updatePercentDone}
 						onDefer={deferDueDate}
 						onUpdate={updateTask}
+						onDescription={saveDescription}
+						canWrite={!reader}
 						{subtasks}
 						{relations}
 						onAddSubtask={addSubtask}
@@ -504,7 +578,10 @@
 						taskId={task.id}
 						{comments}
 						currentUserId={authSession.user?.id}
+						canWrite={!reader}
+						canModerate={task.access === 'admin'}
 						onPostComment={postComment}
+						onEditComment={editComment}
 						onDeleteComment={deleteComment}
 					/>
 				{:else}
@@ -518,7 +595,8 @@
 							relations.length,
 							assignees.length
 						].join('-')}
-						onRestored={(restored) => (task = restored)}
+						canWrite={!readOnly}
+						onRestored={afterRestore}
 					/>
 				{/if}
 			</div>
@@ -530,5 +608,9 @@
 
 <SaveTemplateDialog source={templateSource} onclose={() => (templateSource = null)} />
 {#if shareSource}
-	<ShareLinkDialog source={shareSource} canCreate={!readOnly} onclose={() => (shareSource = null)} />
+	<ShareLinkDialog
+		source={shareSource}
+		canCreate={!task?.archivedRoot}
+		onclose={() => (shareSource = null)}
+	/>
 {/if}

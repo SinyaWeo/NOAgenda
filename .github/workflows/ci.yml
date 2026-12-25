@@ -177,6 +177,10 @@ jobs:
       - name: Lists smoke test
         working-directory: app/backend
         run: BASE_URL=http://127.0.0.1:3000 python3 scripts/lists-smoke.py
+      # Comments, assigning, reminders, relations, one text edited by two people, leaving teams and projects.
+      - name: Collaboration smoke test
+        working-directory: app/backend
+        run: BASE_URL=http://127.0.0.1:3000 python3 scripts/collaboration-smoke.py
       - if: failure()
         run: cat app/backend/api.log
 

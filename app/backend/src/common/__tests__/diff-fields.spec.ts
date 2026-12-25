@@ -33,6 +33,11 @@ describe('diffFields', () => {
     expect(matchesShown(day, '2026-05-02')).toBe(false);
   });
 
+  it('no priority is no priority, stored as 0 or as nothing', () => {
+    expect(diffFields({ priority: null }, { priority: 0 })).toEqual({});
+    expect(diffFields({ priority: 0 }, { priority: 3 })).toEqual({ priority: { from: 0, to: 3 } });
+  });
+
   it('notices a change after the shortened part of long text, and shortens only what it shows', () => {
     const base = 'x'.repeat(300);
     const out = diffFields({ description: base }, { description: base + 'y' });

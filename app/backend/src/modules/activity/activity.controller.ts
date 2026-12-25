@@ -38,15 +38,17 @@ export class ActivityController {
     return (await this.access.level(req.user.userId, nodeId)) >= Access.ADMIN;
   }
 
-  /** A link's entry names the item at its other end only to someone who can read that one, like the relation lists. */
+  /** A link's entry names the item at its other end, and a move the places, only to someone who can read that one, like the relation lists. */
   private async readable(userId: number, page: ActivityPage): Promise<ActivityPage> {
     const known = new Map<number, boolean>();
+    const canRead = async (id: number): Promise<boolean> => {
+      if (!known.has(id)) known.set(id, (await this.access.level(userId, id, true)) >= Access.READ);
+      return known.get(id) === true;
+    };
     const end = async (v: unknown): Promise<unknown> => {
       if (typeof v !== 'object' || v === null) return v;
       const { kind, taskId, projectId } = v as { kind?: unknown; taskId?: unknown; projectId?: unknown };
-      const id = Number(taskId ?? projectId);
-      if (!known.has(id)) known.set(id, (await this.access.level(userId, id, true)) >= Access.READ);
-      return known.get(id) ? v : { kind, title: null, hidden: true };
+      return (await canRead(Number(taskId ?? projectId))) ? v : { kind, title: null, hidden: true };
     };
     const items: ActivityEntry[] = [];
     for (const e of page.items) {
@@ -60,7 +62,7 @@ export class ActivityController {
           : e,
       );
     }
-    return { ...page, items };
+    return this.activity.withParents({ ...page, items }, canRead);
   }
 
   /** Entries about links to other items and about sharing name things outside a limited API token's projects. */

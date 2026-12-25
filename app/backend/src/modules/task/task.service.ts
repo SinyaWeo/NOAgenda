@@ -207,9 +207,15 @@ export class TaskService {
     return this.nodeService.setInbox(id, inbox);
   }
 
-  /** `cycleDue`: see NodeService.update. */
-  async update(id: number, data: Partial<Node>, actorId?: number, cycleDue?: Date | null): Promise<Node | null> {
-    return this.nodeService.update(id, this.normalizeTaskPayload(data), actorId, cycleDue);
+  /** `cycleDue` and `descriptionWas`: see NodeService.update. */
+  async update(
+    id: number,
+    data: Partial<Node>,
+    actorId?: number,
+    cycleDue?: Date | null,
+    descriptionWas?: string,
+  ): Promise<Node | null> {
+    return this.nodeService.update(id, this.normalizeTaskPayload(data), actorId, cycleDue, descriptionWas);
   }
 
   /** See NodeService.reschedule; the result carries each task's project like the list does. */

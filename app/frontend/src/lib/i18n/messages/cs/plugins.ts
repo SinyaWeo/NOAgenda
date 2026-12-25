@@ -89,5 +89,6 @@ export const messages: Record<keyof typeof en, Message> = {
 		'V Telegramu otevřete @BotFather, vytvořte bota příkazem /newbot a vložte sem token, který vám dá. Ověří se u Telegramu, uloží se šifrovaně a znovu se nezobrazí.',
 	'plugins.sso.name': 'Jednotné přihlášení (OpenID Connect)',
 	'plugins.sso.description':
-		'Přihlášení přes Google, Microsoft Entra ID, Keycloak nebo jiného poskytovatele OpenID Connect. Poskytovatele přidáte ve Správě → Jednotné přihlášení.'
+		'Přihlášení přes Google, Microsoft Entra ID, Keycloak nebo jiného poskytovatele OpenID Connect. Poskytovatele přidáte ve Správě → Jednotné přihlášení.',
+	'plugins.type.team_added': 'Jsem přidán(a) do týmu'
 };

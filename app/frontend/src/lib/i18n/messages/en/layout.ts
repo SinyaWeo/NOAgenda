@@ -128,5 +128,6 @@ export const messages = {
 	'layout.search.tooShort': 'Type at least {min} characters to search.',
 	'layout.search.allTasks': 'Show all tasks found',
 	'layout.search.allProjects': 'Show all projects found',
-	'layout.legal.nav': 'Legal pages'
+	'layout.legal.nav': 'Legal pages',
+	'layout.notifications.team_added': '{actor} added you to the team "{title}"'
 } as const;

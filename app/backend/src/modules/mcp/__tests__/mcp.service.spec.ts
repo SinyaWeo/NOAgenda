@@ -217,10 +217,10 @@ describe.each<[string, VersionNegotiationMode]>([
     ]);
   });
 
-  it('removes a relation from the end it was made from', async () => {
+  it('removes a relation as it is told from the given end', async () => {
     const row = { node: { id: 2, title: 'B' }, relatedNode: { id: 1, title: 'A' }, kind: 'blocks' };
     answers['GET /tasks/1/relations'] = { body: [row] };
-    answers['DELETE /tasks/2/relations/blocks/1'] = { body: null };
+    answers['DELETE /tasks/1/relations/blocked_by/2'] = { body: null };
     const client = await connect();
     const remove = (kind: string) =>
       client.callTool({ name: 'remove_relation', arguments: { between: 'tasks', id: 1, kind, otherId: 2 } });

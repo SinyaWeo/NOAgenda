@@ -100,6 +100,12 @@ export const userView = (user: Pick<User, 'id' | 'username' | 'name'>) => ({
   name: user.name ?? null,
 });
 
+/** `lostAccess`: they are still assigned, but cannot open the task any more. */
+export const assigneeView = (a: { user: Pick<User, 'id' | 'username' | 'name'>; canOpen?: boolean }) => ({
+  ...userView(a.user),
+  ...(a.canOpen === false ? { lostAccess: true } : {}),
+});
+
 export const labelView = (label: Pick<Label, 'id' | 'title'>) => ({ id: label.id, title: label.title });
 
 export const checklistItemView = (item: Pick<ChecklistItem, 'id' | 'title' | 'done'>) => ({

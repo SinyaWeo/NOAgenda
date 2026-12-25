@@ -2,6 +2,7 @@
   "task_assigned": "{actor} assigned you to \"{title}\"",
   "task_comment": "{actor} commented on \"{title}\"",
   "project_added": "{actor} added you to the project \"{title}\"",
+  "team_added": "{actor} added you to the team \"{title}\"",
   "project_transferred": "{actor} made you the owner of the project \"{title}\"",
   "project_transferred_away": "{actor} transferred your project \"{title}\" to another user; you stay its Manager",
   "task_reminder": "Reminder: \"{title}\"",

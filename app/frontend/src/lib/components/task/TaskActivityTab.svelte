@@ -8,19 +8,21 @@
 	let {
 		taskId,
 		activityVersion,
+		canWrite,
 		onRestored
 	}: {
 		taskId: number;
 		/** Changes whenever something that is recorded in the activity log may have changed. */
 		activityVersion: string;
-		onRestored: (task: Task) => void;
+		canWrite: boolean;
+		onRestored: (task: Task) => Promise<string | void>;
 	} = $props();
 </script>
 
 <!-- Version history -->
 <Card class="mb-4 max-w-none">
 	<h2 class="text-base font-semibold text-gray-900 dark:text-white mb-3">{t('tasks.history.title')}</h2>
-	<TaskVersionHistory {taskId} version={activityVersion} {onRestored} />
+	<TaskVersionHistory {taskId} version={activityVersion} canRestore={canWrite} {onRestored} />
 </Card>
 
 <!-- Activity log -->

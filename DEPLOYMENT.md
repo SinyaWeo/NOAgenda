@@ -687,6 +687,8 @@ Copy `app/backend/.env.example` and `app/frontend/.env.example` first.
 - `app/backend/scripts/files-privacy-smoke.py` — uploaded files, avatars, the storage quota, short descriptions in lists, the data export, and that
   nothing private is left after an account is deleted. Needs `TRUST_PROXY=1`, `USER_STORAGE_QUOTA_MB=1`,
   `ACCOUNT_PURGE_INTERVAL_SECONDS=3`, a way to run SQL and the uploads folder (see the file header).
+- `app/backend/scripts/collaboration-smoke.py` — comments, assigning, reminders, relations, one description edited by two people, leaving a
+  team or a project
 - `app/backend/scripts/validation-account-smoke.py` — input validation, error handling, data export, and the full
   account purge (including that other users' data is untouched). Needs `LOGIN_RATE_LIMIT=100`,
   `DELETION_REQUEST_LIMIT=100` (default 5 per hour per IP), `ACCOUNT_PURGE_INTERVAL_SECONDS=3` and a way to run SQL (see the file header).

@@ -20,7 +20,7 @@ export async function until(read, test, wait = 12000) {
   for (;;) {
     const v = await read();
     if (test(v) || Date.now() > end) return v;
-    await sleep(500);
+    await sleep(wait > 30000 ? 3000 : 500);
   }
 }
 export async function api(method, url, body, token) {
@@ -49,7 +49,8 @@ async function register(prefix) {
     const mail = list.find((m) => m.To[0].Address === email && m.Subject.includes('Confirm'));
     return mail && (await (await fetch(`${MP}/api/v1/message/${mail.ID}`)).json()).Text.match(/verify-email\?token=([0-9a-f]+)/)?.[1];
   }, Boolean);
-  const verified = await api('POST', '/auth/email/verify', { token });
+  // Only so many confirmations a minute: the scripts run one after another and each brings its own accounts.
+  const verified = await until(() => api('POST', '/auth/email/verify', { token }).catch((err) => ({ status: 429, body: err.message })), (r) => r.status !== 429, 70000);
   if (verified.status >= 300) throw new Error(`confirming the email failed: ${JSON.stringify(verified)}`);
   return { username, token: (await api('POST', '/auth/login', { username, password: PW })).body.access_token };
 }

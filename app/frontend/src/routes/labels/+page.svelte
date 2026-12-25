@@ -29,6 +29,7 @@
 	async function createLabel() {
 		if (!newTitle.trim()) return;
 		creating = true;
+		error = '';
 		try {
 			await apiPostAuth('/labels', { title: newTitle, color: newColor });
 			newTitle = '';
@@ -41,6 +42,7 @@
 	}
 
 	async function saveEdit(id: number) {
+		error = '';
 		try {
 			await apiPutAuth(`/labels/${id}`, { title: editTitle, color: editColor });
 			editId = null;
@@ -52,6 +54,7 @@
 
 	async function deleteLabel(id: number) {
 		if (!(await confirmDialog(t('labels.confirmDelete')))) return;
+		error = '';
 		try {
 			await apiDeleteAuth(`/labels/${id}`);
 			await loadLabels();
@@ -140,10 +143,17 @@
 						: ''}"
 				>
 					{#if editId === label.id}
-						<Input type="text" bind:value={editTitle} class="flex-1" />
+						<Input
+							type="text"
+							bind:value={editTitle}
+							aria-label={t('labels.nameLabel')}
+							maxlength={100}
+							class="flex-1"
+						/>
 						<input
 							type="color"
 							bind:value={editColor}
+							aria-label={t('labels.pickColor')}
 							class="w-9 h-9 p-0.5 border border-gray-300 dark:border-gray-600 rounded cursor-pointer bg-white dark:bg-gray-700"
 						/>
 						<Button size="sm" onclick={() => saveEdit(label.id)}>{t('common.save')}</Button>

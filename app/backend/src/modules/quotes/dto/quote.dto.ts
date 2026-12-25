@@ -23,10 +23,11 @@ export class UpdateQuoteDto {
   @MaxLength(5000)
   text?: string;
 
+  /** Empty or null: no author. */
   @IsOptional()
   @IsString()
   @MaxLength(255)
-  author?: string;
+  author?: string | null;
 
   @IsOptional()
   @IsBoolean()

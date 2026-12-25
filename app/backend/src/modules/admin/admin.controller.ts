@@ -71,7 +71,7 @@ export class AdminController {
   @Get('activity')
   async activityLog(@Query() q: AdminActivityQueryDto): Promise<ActivityPage> {
     const { before, limit, ...filter } = q;
-    return this.activity.admin(filter, before, limit);
+    return this.activity.withParents(await this.activity.admin(filter, before, limit), () => Promise.resolve(true));
   }
 
   @Get('users')

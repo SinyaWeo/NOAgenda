@@ -15,8 +15,9 @@ const MAX_FOUND = 30;
 export async function searchTasks(query: string): Promise<RelationCandidateGroup[]> {
 	const q = new URLSearchParams({ limit: String(MAX_FOUND) });
 	if (query) q.set('search', query);
-	q.set('sort', query ? 'title' : 'updatedAt');
-	q.set('order', query ? 'ASC' : 'DESC');
+	// The closest titles first: only so many are shown, and an exact one must be among them.
+	q.set('sort', query ? 'relevance' : 'updatedAt');
+	q.set('order', 'DESC');
 	const number = /^#?(\d+)$/.exec(query)?.[1];
 	const [found, byNumber, names] = await Promise.all([
 		apiGetAuth<Task[]>(`/tasks?${q}`),

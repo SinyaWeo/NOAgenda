@@ -18,6 +18,7 @@ import {
 import { usesLimitedToken } from '../../common/request-context';
 import { TOKEN_LIMITED } from '../../common/token-limit';
 import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator';
+import { UserService } from '../user/user.service';
 import { NoApiTokenGuard } from '../auth/no-api-token.guard';
 import { MfaService } from '../mfa/mfa.service';
 import { TeamService, UserSummary } from './team.service';
@@ -35,6 +36,7 @@ export class TeamController {
     private readonly teamAccess: TeamAccessService,
     private readonly mfa: MfaService,
     private readonly access: NodeAccessService,
+    private readonly users: UserService,
   ) {}
 
   @Get()
@@ -43,20 +45,21 @@ export class TeamController {
   }
 
   /**
-   * Members of the teams the caller manages: who they can assign tasks to. With `nodeId` (a project
-   * task, or the parent of a new one) only those who can already read it: assignment never opens a
-   * project to anyone. Declared before ':id'.
+   * Who the caller can assign tasks to: members of the teams they manage. With `nodeId` (a project task, or the
+   * parent of a new one) everybody who can already read it, as assignment never opens a project to anyone; only for
+   * someone who may assign there, as it says who has access. Locked accounts are left out. Declared before ':id'.
    */
   @Get('assignable-users')
   @LimitedTokens('nodes')
   async assignableUsers(@Query() q: AssignableUsersQueryDto, @Request() req: AuthRequest): Promise<UserSummary[]> {
     if (q.nodeId === undefined && usesLimitedToken()) throw new ForbiddenException(TOKEN_LIMITED);
-    const users = await this.teamService.findAssignableUsers(req.user.userId);
-    if (q.nodeId === undefined) return users;
-    await this.access.assertRead(req.user.userId, q.nodeId);
-    const nodeId = q.nodeId;
-    const levels = await Promise.all(users.map((u) => this.access.level(u.id, nodeId)));
-    return users.filter((_, i) => levels[i] >= Access.READ);
+    const { userId } = req.user;
+    if (q.nodeId === undefined) return this.teamService.findAssignableUsers(userId);
+    await this.access.assertRead(userId, q.nodeId);
+    if ((await this.access.level(userId, q.nodeId)) < Access.WRITE) return [];
+    const readers = await this.access.readersOf(q.nodeId);
+    readers.delete(userId);
+    return this.users.activeSummaries([...readers]);
   }
 
   @Get(':id')

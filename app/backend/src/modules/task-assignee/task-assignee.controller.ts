@@ -25,6 +25,9 @@ import { UserService } from '../user/user.service';
 import { TeamService } from '../team/team.service';
 import { DomainEvents } from '../../common/domain-events';
 
+/** `canOpen`: false for someone who cannot work on the task any more. */
+export type AssigneeView = TaskAssignee & { canOpen: boolean };
+
 @MultiUserOnly()
 @LimitedTokens('nodes')
 @Controller('tasks/:taskId/assignees')
@@ -59,11 +62,14 @@ export class TaskAssigneeController {
   }
 
   @Get()
-  async findAll(@Param('taskId') taskId: number, @Request() req: AuthRequest): Promise<TaskAssignee[]> {
+  async findAll(@Param('taskId') taskId: number, @Request() req: AuthRequest): Promise<AssigneeView[]> {
     const task = await this.taskService.findById(taskId);
     if (!task) throw new NotFoundException();
     await this.access.assertRead(req.user.userId, Number(taskId));
-    return this.taskAssigneeService.findByTask(taskId);
+    // Someone may have lost access since (or their account was locked): said here, so the task can be given to another.
+    const rows = await this.taskAssigneeService.findByTask(taskId);
+    const readers = rows.length ? await this.access.readersOf(Number(taskId)) : new Set<number>();
+    return rows.map((a) => ({ ...a, canOpen: !!a.user && !a.user.isLocked && readers.has(a.user.id) }));
   }
 
   @Post()
@@ -95,12 +101,9 @@ export class TaskAssigneeController {
         throw new BadRequestException('That user has no access to this task');
       }
     }
-    const before = await this.taskAssigneeService.findByTask(taskId);
-    const assignee = await this.taskAssigneeService.add(taskId, body.userId);
-    if (!before.some((a) => a.user?.id === body.userId)) {
-      const to = await this.users.findByIdSafe(body.userId);
-      this.audit(task, req.user.userId, before[0]?.user ?? null, to ?? null);
-    }
+    const { assignee, added, before } = await this.taskAssigneeService.add(Number(taskId), body.userId);
+    if (!added) return assignee; // nothing new to record or to tell anyone
+    this.audit(task, req.user.userId, before, (await this.users.findByIdSafe(body.userId)) ?? null);
     void this.notifications.notify({
       type: 'task_assigned',
       recipients: [body.userId],

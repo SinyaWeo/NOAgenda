@@ -1,7 +1,11 @@
 <script lang="ts">
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { page } from '$app/state';
-	import { apiGetAuth } from '#lib/api.js';
+	import { goto } from '$app/navigation';
+	import { confirmDialog } from '#lib/confirm.svelte.js';
+	import { errMessage } from '#lib/errors.js';
+	import { showToast } from '#lib/toast.svelte.js';
+	import { apiDeleteAuth, apiGetAuth } from '#lib/api.js';
 	import { loadOnParamChange } from '#lib/param-loader.svelte.js';
 	import type { Team, TeamMember, TeamProject } from '#lib/types.js';
 	import { Alert, Button, Card } from 'flowbite-svelte';
@@ -26,6 +30,28 @@
 		projects = p;
 	}
 
+	/** The user's own membership (an admin may look at a team without being in it). */
+	const mine = $derived(members.find((m) => m.user?.id === authSession.user?.id));
+	/** A team always keeps a manager. */
+	const lastManager = $derived(
+		mine?.role === 'manager' && members.filter((m) => m.role === 'manager').length === 1
+	);
+
+	async function leave() {
+		if (!team || !mine) return;
+		const ok = await confirmDialog(t('teams.leave.confirm', { name: team.name }), {
+			confirmLabel: t('teams.leave.action')
+		});
+		if (!ok) return;
+		try {
+			await apiDeleteAuth(`/team-members/${mine.id}`);
+			showToast(t('teams.leave.done'), 'success');
+			await goto('/teams');
+		} catch (e: unknown) {
+			showToast(errMessage(e), 'error');
+		}
+	}
+
 	const pageLoad = loadOnParamChange(() => page.params.id ?? '', loadTeam);
 </script>
 
@@ -38,6 +64,9 @@
 		{#snippet actions()}
 			{#if canManage && team}
 				<Button href="/teams/{team.id}/edit" color="light" size="sm">{t('teams.detail.edit')}</Button>
+			{/if}
+			{#if mine && !lastManager}
+				<Button color="light" size="sm" onclick={leave}>{t('teams.leave.action')}</Button>
 			{/if}
 		{/snippet}
 	</PageHeader>
@@ -121,6 +150,9 @@
 			{/each}
 		{:else}
 			<p class="text-sm text-gray-500 dark:text-gray-400">{t('teams.noMembers')}</p>
+		{/if}
+		{#if lastManager && members.length > 1}
+			<p class="text-xs text-gray-500 dark:text-gray-400 mt-3 mb-0">{t('teams.leave.lastManager')}</p>
 		{/if}
 	</Card>
 {:else}

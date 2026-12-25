@@ -36,7 +36,8 @@ export class QuoteController {
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
   async update(@Param('id') id: number, @Body() body: UpdateQuoteDto): Promise<Quote> {
-    const updated = await this.quoteService.update(id, body);
+    const author = body.author === undefined ? {} : { author: body.author?.trim() || null };
+    const updated = await this.quoteService.update(id, { ...body, ...author });
     if (!updated) throw new NotFoundException();
     return updated;
   }

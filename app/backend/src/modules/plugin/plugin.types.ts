@@ -94,6 +94,7 @@ export const NOTIFICATION_TYPES: readonly NotificationType[] = [
   'task_comment',
   'task_reminder',
   'project_added',
+  'team_added',
   'project_transferred',
   'project_transferred_away',
   'token_paused',

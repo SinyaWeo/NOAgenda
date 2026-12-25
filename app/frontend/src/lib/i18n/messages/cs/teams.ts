@@ -53,5 +53,13 @@ export const messages: Record<keyof typeof en, Message> = {
 	'teams.edit.requireMfa': 'Členové musí používat dvoufázové ověření',
 	'teams.edit.requireMfaHint':
 		'Nejdřív si ho zapněte na svém účtu. Členové bez něj ho budou muset nastavit, než budou moci pokračovat.',
-	'teams.detail.mfaRequired': 'Členové tohoto týmu musí používat dvoufázové ověření.'
+	'teams.detail.mfaRequired': 'Členové tohoto týmu musí používat dvoufázové ověření.',
+	'teams.leave.action': 'Opustit tým',
+	'teams.leave.confirm':
+		'Opustit tým „{name}“? Ztratíte přístup k projektům, které jsou s ním sdílené, pokud ho nemáte i jinak.',
+	'teams.leave.done': 'Opustili jste tým',
+	'teams.leave.lastManager':
+		'Jste jeho poslední správce, takže odejít nemůžete: administrátor musí nejdřív určit jiného.',
+	'teams.edit.confirmRemove':
+		'Odebrat z týmu: {name}? Ztratí přístup k projektům, které jsou s týmem sdílené, pokud ho nemá i jinak.'
 };

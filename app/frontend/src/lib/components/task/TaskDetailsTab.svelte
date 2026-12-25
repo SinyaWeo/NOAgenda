@@ -21,7 +21,7 @@
 		isoToTimeInput,
 		pastProjectDeadline
 	} from '#lib/dates.js';
-	import { userTimeZone } from '#lib/auth.svelte.js';
+	import { authSession, userTimeZone } from '#lib/auth.svelte.js';
 	import { API_BASE, apiGetAuth } from '#lib/api.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { projectOptions } from '#lib/project-tree.js';
@@ -51,6 +51,8 @@
 		onPercentDone,
 		onDefer,
 		onUpdate,
+		onDescription,
+		canWrite,
 		subtasks,
 		relations,
 		onAddSubtask,
@@ -69,7 +71,7 @@
 		/** The user's own labels (only these can be attached). */
 		allLabels: Label[];
 		assignees: TaskAssignee[];
-		/** Who the creator may assign to; empty when the viewer cannot reassign. */
+		/** Whom the viewer may assign the task to; empty when they cannot. */
 		assignable: UserSummary[];
 		onAssign: (userId: number) => void;
 		onAddLabel: (labelId: number) => void;
@@ -79,11 +81,15 @@
 		onDefer: (days: number) => void;
 		/** Save some task fields; resolves to false when the save failed. */
 		onUpdate: (patch: Record<string, unknown>) => Promise<boolean>;
+		/** Save the description; `was` is the text the editing started from. */
+		onDescription: (text: string, was: string) => Promise<boolean | { seen: string }>;
+		/** The task may be changed here: not by a reader, and not while it is archived. */
+		canWrite: boolean;
 		subtasks: Task[];
 		relations: TaskRelation[];
 		onAddSubtask: (title: string) => Promise<boolean>;
 		onAddRelation: (relatedTaskId: number, kind: string) => Promise<boolean>;
-		onDeleteRelation: (kind: string, relatedTaskId: number) => void;
+		onDeleteRelation: (kind: string, relatedTaskId: number, fromId: number) => void;
 		reminders: Reminder[];
 		onAddReminder: (reminder: NewReminder) => Promise<boolean>;
 		onDeleteReminder: (id: number) => void;
@@ -209,11 +215,18 @@
 	]);
 	const onTask = (labelId: number) => taskLabels.some((tl) => tl.label?.id === labelId);
 
-	/** Only the creator may reassign, and only when there is someone to choose. */
-	const canAssign = $derived(assignable.length > 1);
+	/** There is somebody else to choose than whoever has it now. */
+	const canAssign = $derived(assignable.some((u) => !assignees.some((a) => a.user?.id === u.id)));
+	/** The present assignee when they are not among those on offer (they lost access): shown, not to be chosen. */
+	const lostAssignee = $derived(
+		assignees.find((a) => a.user && !assignable.some((u) => u.id === a.user!.id))?.user
+	);
 	const assigneeNames = $derived(
 		assignees
-			.map((a) => a.user?.name || a.user?.username || t('tasks.details.userFallback', { id: a.id }))
+			.map((a) => {
+				const name = a.user?.name || a.user?.username || t('tasks.details.userFallback', { id: a.id });
+				return a.canOpen === false ? `${name} (${t('tasks.details.assigneeLost')})` : name;
+			})
 			.join(', ')
 	);
 
@@ -265,6 +278,11 @@
 	{:else}
 		{fmt.dateTime(rem.reminderDate)}
 	{/if}
+	{#if rem.owner && rem.owner.id !== authSession.user?.id}
+		<span class="text-xs text-gray-500 dark:text-gray-400 not-italic">
+			· {t('tasks.reminders.of', { name: rem.owner.name || rem.owner.username })}
+		</span>
+	{/if}
 	{#if rem.sentAt}<span class="text-xs font-medium tone-green">· {t('tasks.reminders.sent')}</span>{/if}
 {/snippet}
 
@@ -308,7 +326,7 @@
 							multiline
 							label={t('tasks.details.editDescription')}
 							emptyText={t('tasks.details.noDescription')}
-							onSave={(v) => onUpdate({ description: v })}
+							onSave={onDescription}
 						/>
 					</div>
 				{/if}
@@ -348,6 +366,7 @@
 				{onAddSubtask}
 				{onAddRelation}
 				{onDeleteRelation}
+				{canWrite}
 			/>
 
 			{#if task.repeatAfter}
@@ -647,6 +666,9 @@
 							>
 								{#if !assignees.length}<option value="" disabled>
 										{t('tasks.details.unassigned')}
+									</option>{/if}
+								{#if lostAssignee}<option value={lostAssignee.id} disabled>
+										{lostAssignee.name || lostAssignee.username}
 									</option>{/if}
 								{#each assignable as u (u.id)}<option value={u.id}>{u.name || u.username}</option>{/each}
 							</Select>

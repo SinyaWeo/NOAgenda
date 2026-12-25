@@ -4,7 +4,7 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { userTimeZone } from '#lib/auth.svelte.js';
+	import { authSession, userTimeZone } from '#lib/auth.svelte.js';
 	import { dateTimeToIso } from '#lib/dates.js';
 	import { t } from '#lib/i18n/index.js';
 	import type { Reminder } from '#lib/types.js';
@@ -33,6 +33,9 @@
 	let daysBefore = $state(1);
 	let atTime = $state('09:00');
 	let saving = $state(false);
+
+	/** Only whoever set a reminder gets it and may remove it; an old one without a name anybody may. */
+	const isMine = (rem: Reminder) => !rem.owner || rem.owner.id === authSession.user?.id;
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
@@ -65,18 +68,21 @@
 				<span class="flex-1 min-w-0 text-gray-700 dark:text-gray-300">
 					{@render describe(rem)}
 				</span>
-				<button
-					type="button"
-					class="shrink-0 bg-transparent border-0 p-0 leading-none cursor-pointer text-gray-500 dark:text-gray-400 hover:text-red-600"
-					aria-label={t('tasks.reminders.remove')}
-					title={t('tasks.reminders.remove')}
-					onclick={() => onDelete(rem.id)}
-				>
-					✕
-				</button>
+				{#if isMine(rem)}<button
+						type="button"
+						class="shrink-0 bg-transparent border-0 p-0 leading-none cursor-pointer text-gray-500 dark:text-gray-400 hover:text-red-600"
+						aria-label={t('tasks.reminders.remove')}
+						title={t('tasks.reminders.remove')}
+						onclick={() => onDelete(rem.id)}
+					>
+						✕
+					</button>{/if}
 			</li>
 		{/each}
 	</ul>
+	{#if !reminders.every(isMine)}
+		<p class="text-xs text-gray-500 dark:text-gray-400 m-0">{t('tasks.reminders.hintOthers')}</p>
+	{/if}
 {/if}
 <form onsubmit={submit} class="flex flex-col gap-2">
 	<div>

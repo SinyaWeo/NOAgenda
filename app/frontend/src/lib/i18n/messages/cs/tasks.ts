@@ -230,5 +230,15 @@ export const messages: Record<keyof typeof en, Message> = {
 	'tasks.repeat.history.recent': 'Splněné položky checklistu v posledních cyklech',
 	'tasks.details.afterProjectDeadline': 'Po termínu projektu ({date})',
 	'tasks.repeat.untilProjectDeadline': 'Opakuje se do termínu projektu ({date})',
-	'tasks.relations.kind': 'Druh vazby'
+	'tasks.relations.kind': 'Druh vazby',
+	'tasks.detail.readOnly': 'Tento úkol můžete číst, ale ne měnit.',
+	'tasks.comments.edit': 'Upravit komentář',
+	'tasks.comments.edited': 'upraveno',
+	'tasks.comments.confirmDelete': 'Smazat tento komentář? Nejde to vrátit zpět.',
+	'tasks.comments.hint': 'Odešlete ho i pomocí Ctrl+Enter.',
+	'tasks.reminders.of': 'pro: {name}',
+	'tasks.reminders.hintOthers': 'Připomínka přijde jen tomu, kdo ji nastavil.',
+	'tasks.details.assigneeLost': 'úkol už nemůže otevřít',
+	'tasks.history.checklistToText':
+		'Verze obnovena. Z checklistu je zase text; jeho položky zůstaly v historii verzí.'
 };

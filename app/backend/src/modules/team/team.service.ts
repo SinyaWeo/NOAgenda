@@ -49,7 +49,7 @@ export class TeamService {
   async findAssignableUsers(managerId: number): Promise<UserSummary[]> {
     const byId = new Map<number, UserSummary>();
     for (const { user } of await this.managedMembers(managerId)) {
-      if (user && user.id !== managerId) byId.set(user.id, publicUser(user));
+      if (user && !user.isLocked && user.id !== managerId) byId.set(user.id, publicUser(user));
     }
     return [...byId.values()];
   }

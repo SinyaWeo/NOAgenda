@@ -173,6 +173,15 @@ export class TaskCreateDto extends NodeCommonDto {
 
 export class TaskUpdateDto extends NodeCommonDto {
   /**
+   * With `description`: the text the edit started from. If somebody changed it since, nothing is saved and the answer
+   * is 409 with `code: "TEXT_CHANGED"` and the text it has now as `current`.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(20000)
+  descriptionWas?: string;
+
+  /**
    * With `status: "done"` on a repeating task: the due date of the cycle being completed (null: it had none).
    * If that cycle is completed already the request changes nothing, so it is safe to send again.
    */
@@ -212,6 +221,15 @@ export class ProjectCreateDto extends NodeCommonDto {
 }
 
 export class ProjectUpdateDto extends NodeCommonDto {
+  /**
+   * With `description`: the text the edit started from. If somebody changed it since, nothing is saved and the answer
+   * is 409 with `code: "TEXT_CHANGED"` and the text it has now as `current`.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(20000)
+  descriptionWas?: string;
+
   @IsOptional()
   @VisibleName(255)
   name?: string;

@@ -5,6 +5,7 @@ import { TeamMemberService } from '../team-member.service';
 import { TeamRole } from '../team-member.entity';
 import type { TeamService } from '../../team/team.service';
 import type { TeamAccessService } from '../../team/team-access.service';
+import type { NotificationService } from '../../notification/notification.service';
 import { UserRole } from '../../user/user-role.enum';
 import { asMock, authReq } from '../../../common/__tests__/test-utils';
 import type { Repository } from 'typeorm';
@@ -22,10 +23,12 @@ function build(target: { role: TeamRole }, managerCount = 2) {
     assertView: jest.fn(async () => undefined),
     assertAdminAction: jest.fn(async () => undefined),
   };
+  const notifications = { notify: jest.fn(async () => true) };
   const ctrl = new TeamMemberController(
     asMock<TeamMemberService>(service),
-    asMock<TeamService>({ findAll: jest.fn(async () => []) }),
+    asMock<TeamService>({ findAll: jest.fn(async () => []), findById: jest.fn(async () => ({ id: 3, name: 'Ops' })) }),
     asMock<TeamAccessService>(access),
+    asMock<NotificationService>(notifications),
   );
   // The team as locked in the transaction: the target and as many other managers as asked for.
   const others = target.role === TeamRole.MANAGER ? managerCount - 1 : managerCount;
@@ -43,7 +46,7 @@ function build(target: { role: TeamRole }, managerCount = 2) {
     },
   };
   const real = new TeamMemberService(asMock<Repository<TeamMember>>(repo));
-  return { ctrl, service, access, real, repo, member };
+  return { ctrl, service, access, notifications, real, repo, member };
 }
 
 describe('team member rules', () => {
@@ -52,6 +55,27 @@ describe('team member rules', () => {
     await ctrl.remove(9, authReq(2));
     expect(access.assertManage).toHaveBeenCalledWith(expect.objectContaining({ userId: 2 }), 3);
     expect(service.remove).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }));
+  });
+
+  it('anybody may leave by themselves, a manager too, but not with an API token', async () => {
+    for (const role of [TeamRole.MEMBER, TeamRole.MANAGER]) {
+      const { ctrl, service, access } = build({ role });
+      await ctrl.remove(9, authReq(7));
+      expect(access.assertManage).not.toHaveBeenCalled();
+      expect(service.remove).toHaveBeenCalledWith(expect.objectContaining({ id: 9 }));
+    }
+    const { ctrl, service, access } = build({ role: TeamRole.MEMBER });
+    access.assertManage.mockRejectedValueOnce(new ForbiddenException());
+    await expect(ctrl.remove(9, authReq(7, { viaApiToken: true }))).rejects.toBeInstanceOf(ForbiddenException);
+    expect(service.remove).not.toHaveBeenCalled();
+  });
+
+  it('tells whoever was added, naming the team', async () => {
+    const { ctrl, notifications } = build({ role: TeamRole.MEMBER });
+    await ctrl.add({ userId: 7, teamId: 3 }, authReq(2));
+    expect(notifications.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'team_added', recipients: [7], actorId: 2, teamId: 3, title: 'Ops' }),
+    );
   });
 
   it('a manager cannot remove another manager', async () => {

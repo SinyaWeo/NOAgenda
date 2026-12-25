@@ -242,6 +242,7 @@ export class SingleUserService {
     for (const [action, field] of [
       ['task.assignee_changed', 'assignee'],
       ['project.owner_changed', 'owner'],
+      ['comment.deleted', 'author'],
     ]) {
       for (const side of ['from', 'to']) {
         const path = `$.${field}.${side}`;

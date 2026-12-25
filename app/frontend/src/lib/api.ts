@@ -27,13 +27,35 @@ function extractApiErrorMessage(rawText: string, fallback = 'Request failed'): s
 	return rawText;
 }
 
+/** What some answers carry besides the message: which refusal it is, and what there is now (`TEXT_CHANGED`). */
+interface ErrorDetails {
+	code?: string;
+	current?: string;
+}
+
+function errorDetails(rawText: string): ErrorDetails {
+	try {
+		const { code, current } = JSON.parse(rawText) as Record<string, unknown>;
+		return {
+			code: typeof code === 'string' ? code : undefined,
+			current: typeof current === 'string' ? current : undefined
+		};
+	} catch {
+		return {};
+	}
+}
+
 /** Error from a failed API call. `status` is the HTTP status. */
 export class ApiError extends Error {
 	status: number;
-	constructor(message: string, status: number) {
+	code?: string;
+	current?: string;
+	constructor(message: string, status: number, details: ErrorDetails = {}) {
 		super(message);
 		this.name = 'ApiError';
 		this.status = status;
+		this.code = details.code;
+		this.current = details.current;
 	}
 }
 
@@ -74,7 +96,7 @@ export async function apiError(res: Response, fallback?: string): Promise<ApiErr
 						? specific()
 						: (fallback ?? t('errors.requestFailed'));
 	}
-	return new ApiError(message, res.status);
+	return new ApiError(message, res.status, errorDetails(raw));
 }
 
 /**

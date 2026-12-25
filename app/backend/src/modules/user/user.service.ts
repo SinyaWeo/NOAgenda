@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository, QueryFailedError } from 'typeorm';
 import { User } from './user.entity';
 import { UserRole } from './user-role.enum';
-import { marks, sqlRunner } from '../../common/sql';
+import { chunks, marks, sqlRunner } from '../../common/sql';
 import { mfaMissingSql } from '../mfa/mfa-policy';
 import { inTransaction } from '../../common/transaction';
 import { hashPassword } from '../../common/password';
@@ -47,6 +47,20 @@ export class UserService {
       select: { id: true, username: true, name: true, avatarUrl: true },
     });
     return new Map(rows.map((u) => [u.id, { id: u.id, username: u.username, name: u.name, avatarUrl: u.avatarUrl }]));
+  }
+
+  /** Public fields of those of the users whose accounts are not locked, by username. */
+  async activeSummaries(ids: number[]): Promise<Pick<User, 'id' | 'username' | 'name' | 'avatarUrl'>[]> {
+    const out: User[] = [];
+    for (const part of chunks([...new Set(ids)])) {
+      out.push(
+        ...(await this.userRepository.find({
+          where: { id: In(part), isLocked: false },
+          select: { id: true, username: true, name: true, avatarUrl: true },
+        })),
+      );
+    }
+    return out.sort((a, b) => a.username.localeCompare(b.username));
   }
 
   /** Public fields of users whose username or display name contains `q` (the caller is left out). */

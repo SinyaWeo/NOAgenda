@@ -67,5 +67,16 @@ export const messages: Record<keyof typeof en, Message> = {
 
 	'common.picker.searching': 'Hledám…',
 	'common.picker.failed': 'Hledání se nezdařilo. Zkuste to znovu.',
-	'common.picker.noMatches': 'Nic nenalezeno.'
+	'common.picker.noMatches': 'Nic nenalezeno.',
+	'common.discard.question': 'Zahodit, co jste napsali?',
+	'common.discard.confirm': 'Zahodit',
+	'common.textConflict.title': 'Text mezitím změnil někdo jiný',
+	'common.textConflict.intro':
+		'Text se změnil, zatímco jste psali. Který má zůstat? Ten druhý najdete v historii verzí.',
+	'common.textConflict.mine': 'Váš text',
+	'common.textConflict.theirs': 'Text, který je teď uložený',
+	'common.textConflict.empty': '(prázdný)',
+	'common.textConflict.keepMine': 'Uložit můj',
+	'common.textConflict.keepTheirs': 'Nechat jejich',
+	'common.textConflict.edit': 'Pokračovat v úpravách'
 };

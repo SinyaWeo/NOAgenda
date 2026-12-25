@@ -41,8 +41,9 @@ export class TaskLabelService {
 
   async detach(task: LabelledTask, labelId: number, actorId: number): Promise<void> {
     const label = await this.labels.findById(labelId);
-    await this.repo.delete({ node: { id: task.id }, label: { id: labelId } });
-    this.audit(task, actorId, label, null);
+    const gone = await this.repo.delete({ node: { id: task.id }, label: { id: labelId } });
+    // Only a label that was on the task: the entry names it, and any id can be in the path.
+    if (gone.affected) this.audit(task, actorId, label, null);
   }
 
   private audit(task: LabelledTask, actorId: number, from: Label | null, to: Label | null): void {

@@ -45,6 +45,8 @@ const MAX_DEPTH = 32;
 const PROTECTED_NODE_FIELDS = [
   // Not a stored field: which cycle a tick is for, read by PUT /tasks/:id itself.
   'cycleDue',
+  // Nor this one: the text an edit started from (NodeService.update).
+  'descriptionWas',
   'repeatZone',
   'repeatAnchor',
   'id',
@@ -488,6 +490,47 @@ export class NodeAccessService {
     if (!ctx) return false;
     if (ctx.projectId !== null) return this.ownsProjectTree(userId, ctx.projectId);
     return ctx.personalOwner !== null && ctx.personalOwner === userId;
+  }
+
+  /**
+   * Everybody who can read a task or project: the owners of its project and the projects above it and the people and
+   * teams these are shared with, or for a personal task the creator and the assignees of its top-level task.
+   */
+  async readersOf(nodeId: number): Promise<Set<number>> {
+    const ctx = await this.ownerContext(nodeId);
+    if (!ctx) return new Set();
+    const q = sqlRunner(this.nodeRepository.manager);
+    if (ctx.projectId !== null) return this.projectPeople(await projectAncestors(q, [ctx.projectId]));
+    const rows = await q<{ userId: number }>('SELECT userId FROM task_assignees WHERE nodeId = ?', [ctx.personalRoot]);
+    const people = new Set(rows.map((r) => Number(r.userId)));
+    if (ctx.personalOwner !== null) people.add(ctx.personalOwner);
+    return people;
+  }
+
+  /** Whether this very project is shared with the user directly. */
+  async hasOwnGrant(userId: number, projectId: number): Promise<boolean> {
+    const rows = await sqlRunner(this.nodeRepository.manager)<{ one: number }>(
+      'SELECT 1 AS one FROM project_users WHERE userId = ? AND projectId = ? LIMIT 1',
+      [userId, projectId],
+    );
+    return rows.length > 0;
+  }
+
+  /** The owners of these very projects and everybody they are shared with. */
+  async projectPeople(projects: { id: number; ownerId?: number | null }[]): Promise<Set<number>> {
+    const people = new Set<number>();
+    if (!projects.length) return people;
+    for (const p of projects) if (p.ownerId != null) people.add(p.ownerId);
+    const ids = [...new Set(projects.map((p) => p.id))];
+    const marks = ids.map(() => '?').join(',');
+    const rows = await sqlRunner(this.nodeRepository.manager)<{ userId: number }>(
+      `SELECT userId FROM project_users WHERE projectId IN (${marks})
+       UNION SELECT tm.userId FROM project_teams pt JOIN team_members tm ON tm.teamId = pt.teamId
+        WHERE pt.projectId IN (${marks})`,
+      [...ids, ...ids],
+    );
+    for (const r of rows) people.add(Number(r.userId));
+    return people;
   }
 
   /**

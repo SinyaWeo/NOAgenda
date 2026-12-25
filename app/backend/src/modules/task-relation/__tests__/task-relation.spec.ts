@@ -10,7 +10,7 @@ import type { NodeAccessService } from '../../node/node-access.service';
 import { Access } from '../../node/node-access.service';
 import type { TaskService } from '../../task/task.service';
 import { NodeType } from '../../node/node.entity';
-import { asMock, authReq, invalid, type Mocks } from '../../../common/__tests__/test-utils';
+import { asMock, authReq, invalid, locksGranted, type Mocks } from '../../../common/__tests__/test-utils';
 
 const req = authReq(2);
 
@@ -207,8 +207,13 @@ describe('TaskRelationService', () => {
       find: jest.fn(async () => []),
       create: jest.fn((x: object) => x),
       save: jest.fn(async (x: object) => ({ id: 1, ...x })),
-      delete: jest.fn(),
+      delete: jest.fn(async () => ({ affected: 0 })),
+      existsBy: jest.fn(async () => false),
     };
+    const manager = { query: locksGranted(), getRepository: () => repo };
+    Object.assign(repo, {
+      manager: { transaction: async (_level: string, work: (m: object) => unknown) => work(manager) },
+    });
     svc = new TaskRelationService(asMock<Repository<TaskRelation>>(repo));
   });
 
@@ -226,12 +231,20 @@ describe('TaskRelationService', () => {
     expect(repo.save).toHaveBeenCalled();
   });
 
-  it('remove deletes by exact node/related/kind and says how many rows went', async () => {
-    repo.delete.mockResolvedValue({ affected: 1 });
+  it('create refuses a relation that is there already, told from the other end', async () => {
+    repo.existsBy.mockResolvedValue(true);
+    await expect(svc.create(7, 8, RelationKind.BLOCKS)).rejects.toBeInstanceOf(ConflictException);
+    expect(repo.existsBy).toHaveBeenCalledWith({ node: { id: 8 }, relatedNode: { id: 7 }, kind: 'blocked_by' });
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  it('remove takes it away whichever end it was made from, and says how many rows went', async () => {
+    repo.delete.mockResolvedValueOnce({ affected: 1 });
     await expect(svc.remove(7, 8, RelationKind.DUPLICATE_OF)).resolves.toBe(1);
     repo.delete.mockResolvedValue({});
     await expect(svc.remove(7, 8, RelationKind.DUPLICATE_OF)).resolves.toBe(0);
     expect(repo.delete).toHaveBeenCalledWith({ node: { id: 7 }, relatedNode: { id: 8 }, kind: 'duplicate_of' });
+    expect(repo.delete).toHaveBeenCalledWith({ node: { id: 8 }, relatedNode: { id: 7 }, kind: 'duplicated_by' });
   });
 
   it('a duplicate relation is a 409, not a raw database error', async () => {

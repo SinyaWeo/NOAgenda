@@ -13,7 +13,7 @@ import {
   labelView,
   repeatView,
   taskView,
-  userView,
+  assigneeView,
   type Json,
   type TaskJson,
 } from '../mcp-views';
@@ -116,7 +116,7 @@ const getTask = defineTool({
       repeat: repeatView(task, timeZone),
       projectDueDate: projectDueDate(task, timeZone),
       labels: labels.map((l) => labelView(l.label)),
-      ...(singleUser ? {} : { assignee: assignees[0]?.user ? userView(assignees[0].user) : null }),
+      ...(singleUser ? {} : { assignee: assignees[0] ? assigneeView(assignees[0]) : null }),
       ...(checklist ? { checklistItems: checklist.map(checklistItemView) } : {}),
       subtasks: subtasks.slice(0, MAX_SUBTASKS).map((t) => taskView(t, timeZone)),
       ...(subtasks.length > MAX_SUBTASKS ? { moreSubtasks: true } : {}),

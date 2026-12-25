@@ -226,5 +226,8 @@ export const messages = {
 	'errors.field.search': 'Search',
 	'errors.field.repeatAfter': 'Repeat every',
 	'errors.field.repeatUntil': 'Repeat until',
-	'errors.field.repeatCount': 'Number of repeats'
+	'errors.field.repeatCount': 'Number of repeats',
+	'errors.server.textChanged': 'Somebody else changed this text in the meantime.',
+	'errors.server.notYourReminder': 'Only the person who set a reminder can remove it.',
+	'errors.server.blocksInside': 'An item cannot block something inside it.'
 } as const;

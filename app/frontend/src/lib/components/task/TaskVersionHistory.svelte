@@ -17,15 +17,18 @@
 		onRestored,
 		listPath = `/node-revisions?nodeId=${taskId}`,
 		restorePath = (rev) => `/node-revisions/${rev}/restore`,
-		showTitle = true
+		showTitle = true,
+		canRestore = true
 	}: {
 		taskId: number;
 		version?: string | number;
-		onRestored: (result: R) => void;
+		/** Called with the answer; says what happened when "Version restored" is not all of it. */
+		onRestored: (result: R) => Promise<string | void> | string | void;
 		/** API path of the first page (a `before` parameter is appended for the next ones). */
 		listPath?: string;
 		restorePath?: (revisionId: number) => string;
 		showTitle?: boolean;
+		canRestore?: boolean;
 	} = $props();
 
 	const PREVIEW = 240;
@@ -71,8 +74,8 @@
 	async function restore(r: NodeRevision) {
 		busy = r.id;
 		try {
-			onRestored(await apiPostAuth<R>(restorePath(r.id), {}));
-			showToast(t('tasks.history.restored'), 'success');
+			const said = await onRestored(await apiPostAuth<R>(restorePath(r.id), {}));
+			showToast(said || t('tasks.history.restored'), 'success');
 		} catch (e) {
 			showToast(errMessage(e, t('tasks.history.restoreFailed')), 'error');
 		} finally {
@@ -111,11 +114,11 @@
 							{fmt.dateTime(r.createdAt)} · {personName(r.actor, t)}
 						</p>
 					</div>
-					{#if i > 0}
+					{#if i > 0 && canRestore}
 						<Button size="xs" color="light" disabled={busy !== null} onclick={() => restore(r)}>
 							{t('tasks.history.restore')}
 						</Button>
-					{:else}
+					{:else if i === 0}
 						<span class="text-xs text-gray-500 dark:text-gray-400 shrink-0">
 							{t('tasks.history.current')}
 						</span>

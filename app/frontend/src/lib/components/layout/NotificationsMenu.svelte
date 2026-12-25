@@ -10,6 +10,7 @@
 	let { userId }: { userId: number } = $props();
 
 	let notifications = $state<AppNotification[]>([]);
+	let isOpen = $state(false);
 	const unreadCount = $derived(notifications.filter((n) => !n.read).length);
 
 	async function loadNotifications() {
@@ -21,7 +22,8 @@
 	interface Params {
 		actor?: string;
 		title?: string;
-		kind?: 'task' | 'project' | 'token' | 'webhook';
+		kind?: 'task' | 'project' | 'token' | 'webhook' | 'team';
+		teamId?: number;
 	}
 
 	function parseParams(n: AppNotification): Params {
@@ -51,12 +53,17 @@
 		if (n.type === 'webhook_disabled') {
 			return n.nodeId == null ? '/user/settings/webhooks' : `/projects/${n.nodeId}/settings/webhooks`;
 		}
+		if (n.type === 'team_added') {
+			const { teamId } = parseParams(n);
+			return teamId ? `/teams/${teamId}` : '/teams';
+		}
 		if (n.nodeId == null) return null;
 		return `/${parseParams(n).kind === 'project' ? 'projects' : 'tasks'}/${n.nodeId}`;
 	}
 
-	/** Opening a notification marks it read (the link then navigates). */
+	/** Opening a notification marks it read; the link then navigates, so the box must not stay over the page. */
 	async function open(n: AppNotification) {
+		isOpen = false;
 		if (n.read) return;
 		n.read = true;
 		try {
@@ -99,6 +106,7 @@
 <Menu
 	id="notif-btn"
 	kind="panel"
+	bind:isOpen
 	label={unreadCount > 0
 		? t('layout.notifications.withUnread', { count: unreadCount })
 		: t('layout.notifications.title')}

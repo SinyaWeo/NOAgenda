@@ -35,6 +35,8 @@ describe('searchTasks', () => {
 		]);
 		const q = new URLSearchParams(asked().split('?')[1]);
 		expect([q.get('search'), q.get('limit')]).toEqual(['wat er', '30']);
+		// Only so many are listed: the closest titles must be among them.
+		expect(q.get('sort')).toBe('relevance');
 	});
 
 	it('starts with the tasks changed last', async () => {

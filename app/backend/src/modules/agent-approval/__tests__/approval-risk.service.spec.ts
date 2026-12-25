@@ -3,7 +3,7 @@ import type { Repository } from 'typeorm';
 import { asMock } from '../../../common/__tests__/test-utils';
 import { APPROVAL_KINDS, type ApprovalKind } from '../../../common/agent-approval';
 import type { AuthRequest } from '../../../common/auth-user';
-import { Access, type NodeAccessService } from '../../node/node-access.service';
+import { Access, NodeAccessService } from '../../node/node-access.service';
 import type { Node } from '../../node/node.entity';
 import type { TeamService } from '../../team/team.service';
 import type { UserService } from '../../user/user.service';
@@ -86,12 +86,21 @@ function build() {
     ),
     manager: { query: jest.fn(query) },
   };
+  // Who can read what is worked out by the real service, from the same world.
+  const real = new NodeAccessService(
+    asMock<Repository<Node>>({
+      findOne: async ({ where }: { where: Partial<Row> }) => find(where),
+      manager: nodes.manager,
+    }),
+  );
   const visible = (id: number) => byId.has(id) && byId.get(id)!.type !== 'idea';
   const seen = async (_u: number, id: number) => {
     if (!visible(id)) throw new NotFoundException();
   };
   const access = {
     assertWrite: jest.fn(seen),
+    readersOf: jest.fn((id: number) => real.readersOf(id)),
+    projectPeople: jest.fn((p: { id: number }[]) => real.projectPeople(p)),
     assertCanModify: jest.fn(async (u: number, n: Row) => seen(u, n.id)),
     assertCanRemove: jest.fn(async () => undefined),
     assertCanReparent: jest.fn(async (u: number, _ids: number[], parentId: number | null) =>

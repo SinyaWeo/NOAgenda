@@ -74,7 +74,7 @@ export class CommentController {
     return comment;
   }
 
-  /** Announces the new comment to webhooks, and tells the task's creator and assignees (not the commenter). Never throws. */
+  /** Announces the new comment to webhooks, and tells the task's creator, assignees and earlier commenters (not the author). Never throws. */
   private async notifyAboutComment(
     taskId: number,
     actor: { userId: number; username: string },
@@ -101,7 +101,11 @@ export class CommentController {
       const assigned = await this.assignees.findByTask(taskId);
       await this.notifications.notify({
         type: 'task_comment',
-        recipients: [task.createdBy, ...assigned.map((a) => a.user?.id)],
+        recipients: [
+          task.createdBy,
+          ...assigned.map((a) => a.user?.id),
+          ...(await this.commentService.authorIds(taskId)),
+        ],
         actorId: actor.userId,
         actorName: actor.username,
         nodeId: taskId,
@@ -120,21 +124,29 @@ export class CommentController {
     const comment = await this.commentService.findById(id);
     if (!comment) throw new NotFoundException();
     await this.assertAuthor(comment, req.user.userId);
-    const updated = await this.commentService.update(id, { content: body.content });
+    if (body.content === comment.content) return comment;
+    const updated = await this.commentService.update(id, { content: body.content, editedAt: new Date() });
     if (!updated) throw new NotFoundException();
     await this.audit('comment.updated', comment, req.user.userId);
     return updated;
   }
 
-  /** There is no trash for comments, so not with an API token (see NodeTrashController.purge). */
+  /**
+   * The author, or whoever manages the task (ADMIN: the project's owner and Managers, the creator of a personal task),
+   * which the history says. There is no trash for comments, so not with an API token (see NodeTrashController.purge).
+   */
   @Delete(':id')
   @UseGuards(NoApiTokenGuard)
   async remove(@Param('id') id: number, @Request() req: AuthRequest): Promise<void> {
     const comment = await this.commentService.findById(id);
     if (!comment) throw new NotFoundException();
-    await this.assertAuthor(comment, req.user.userId);
+    const own = comment.author?.id === req.user.userId;
+    if (own) await this.assertAuthor(comment, req.user.userId);
+    else await this.access.assert(req.user.userId, comment.node?.id ?? 0, Access.ADMIN);
     await this.commentService.remove(id);
-    await this.audit('comment.deleted', comment, req.user.userId);
+    // The name goes when the account does (AccountService.forgetInHistory).
+    const from = comment.author?.username ?? { deletedUser: true };
+    await this.audit('comment.deleted', comment, req.user.userId, own ? undefined : { author: { from, to: null } });
   }
 
   /**
@@ -148,7 +160,12 @@ export class CommentController {
   }
 
   /** Record a comment edit or removal in the activity log only (webhooks do not get these). Never throws. */
-  private async audit(name: string, comment: Comment, actorId: number): Promise<void> {
+  private async audit(
+    name: string,
+    comment: Comment,
+    actorId: number,
+    changes?: Record<string, unknown>,
+  ): Promise<void> {
     try {
       const taskId = comment.node?.id;
       if (!taskId) return;
@@ -160,6 +177,7 @@ export class CommentController {
         owner: task?.createdBy ?? null,
         actorId,
         title: task?.title ?? null,
+        ...(changes ? { changes } : {}),
         auditOnly: true,
       });
     } catch {

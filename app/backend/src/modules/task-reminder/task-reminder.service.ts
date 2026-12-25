@@ -66,6 +66,10 @@ export class TaskReminderService implements OnModuleInit, OnModuleDestroy {
     return this.repo.save(reminder);
   }
 
+  findOne(taskId: number, id: number): Promise<TaskReminder | null> {
+    return this.repo.findOne({ where: { id, node: { id: taskId } } });
+  }
+
   /** Scoped to the task so a reminder id from another task can't be deleted. */
   async remove(taskId: number, id: number): Promise<void> {
     await this.repo.delete({ id, node: { id: taskId } });

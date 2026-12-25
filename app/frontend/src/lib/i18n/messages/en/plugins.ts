@@ -88,5 +88,6 @@ export const messages = {
 		'In Telegram, open @BotFather, create a bot with /newbot and paste the token it gives you. It is checked with Telegram, kept encrypted and not shown again.',
 	'plugins.sso.name': 'Single sign-on (OpenID Connect)',
 	'plugins.sso.description':
-		'Sign in with Google, Microsoft Entra ID, Keycloak or another OpenID Connect provider. Add the providers under Admin → Single sign-on.'
+		'Sign in with Google, Microsoft Entra ID, Keycloak or another OpenID Connect provider. Add the providers under Admin → Single sign-on.',
+	'plugins.type.team_added': 'I am added to a team'
 } as const;
