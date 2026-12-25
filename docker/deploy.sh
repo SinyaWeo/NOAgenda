@@ -76,8 +76,17 @@ pending="$(grep -c '^ *\[ \]' <<< "$shown" || true)"
 
 back() {
   local restore=""
-  [ "$pending" -eq 0 ] || restore="The release has $pending database change(s), which going back does not undo. If the old version misbehaves, and before
-trying this release again after a failed migration, restore: ENV_FILE=$ENV_FILE COMPOSE_PROJECT=$PROJECT docker/restore.sh ${backup:-<backup>}"
+  if [ "$pending" -gt 0 ]; then
+    restore="The release has $pending database change(s), which going back does not undo."
+    if [ -n "$back_to" ]; then
+      restore+=" The health check does not notice when the earlier version
+cannot work with them: sign in to $INSTANCE now and open a few pages."
+      [ "$pending" -le 3 ] || restore+=" After so many changes that is quite possible: expect to restore."
+    fi
+    restore+="
+If the earlier version misbehaves, and before trying this release again after a failed migration, restore the backup:
+ENV_FILE=$ENV_FILE COMPOSE_PROJECT=$PROJECT docker/restore.sh ${backup:-<backup>}"
+  fi
   if [ -z "$back_to" ]; then
     echo "There is no earlier version to go back to: $INSTANCE is NOT running." >&2
   else

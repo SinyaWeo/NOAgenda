@@ -241,6 +241,16 @@ jobs:
           out=$(npx typeorm schema:log -d dist/data-source.js 2>&1)
           echo "$out"
           echo "$out" | grep -q "Your schema is up to date" || { echo "::error::entities and migrations have drifted: generate a migration"; exit 1; }
+      # The same migrations on a database that already holds data from older versions.
+      - name: Upgrade a database with old data
+        working-directory: app/backend
+        env:
+          NODE_ENV: production
+          DB_DATABASE: noagenda_upgrade
+          SQL_CMD: mysql --protocol=TCP -h127.0.0.1 -uroot -pci-root-password noagenda_upgrade -N
+        run: |
+          mysql --protocol=TCP -h127.0.0.1 -uroot -pci-root-password -e "CREATE DATABASE noagenda_upgrade CHARACTER SET utf8mb4"
+          python3 scripts/upgrade-smoke.py
 
   hardening:
     runs-on: ubuntu-latest

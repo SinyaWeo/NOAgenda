@@ -132,6 +132,61 @@ export function chartRange(spans: readonly Span[], today: DayKey): ChartRange {
 	};
 }
 
+/**
+ * The dependencies that are not part of a circle. The server refuses circles today, but older data may hold them, and
+ * tasks in one would push each other further and further away: no dates can satisfy it.
+ * Two tasks are in one circle when each can be reached from the other (Kosaraju's algorithm, without recursion).
+ */
+export function withoutCircles(dependencies: readonly TaskDependency[]): TaskDependency[] {
+	const next = new Map<number, number[]>();
+	const before = new Map<number, number[]>();
+	const add = (map: Map<number, number[]>, from: number, to: number) => {
+		const list = map.get(from);
+		if (list) list.push(to);
+		else map.set(from, [to]);
+	};
+	for (const d of dependencies) {
+		add(next, d.fromId, d.toId);
+		add(before, d.toId, d.fromId);
+	}
+
+	// Every task after all that can be reached from it, except those in a circle with it.
+	const finished: number[] = [];
+	const seen = new Set<number>();
+	for (const root of next.keys()) {
+		if (seen.has(root)) continue;
+		seen.add(root);
+		const path = [{ id: root, at: 0 }];
+		while (path.length) {
+			const step = path[path.length - 1];
+			const to = next.get(step.id)?.[step.at++];
+			if (to === undefined) {
+				finished.push(step.id);
+				path.pop();
+			} else if (!seen.has(to)) {
+				seen.add(to);
+				path.push({ id: to, at: 0 });
+			}
+		}
+	}
+
+	// Backwards from the last one: whatever is found and has no group yet is in a circle with it.
+	const group = new Map<number, number>();
+	for (const root of finished.reverse()) {
+		if (group.has(root)) continue;
+		group.set(root, root);
+		const open = [root];
+		while (open.length) {
+			for (const id of before.get(open.pop() as number) ?? []) {
+				if (group.has(id)) continue;
+				group.set(id, root);
+				open.push(id);
+			}
+		}
+	}
+	return dependencies.filter((d) => group.get(d.fromId) !== group.get(d.toId));
+}
+
 export interface CascadeResult {
 	/** New spans of every task that moves (the changed ones and the dependents pushed by them). */
 	moved: Map<number, Span>;
@@ -142,7 +197,7 @@ export interface CascadeResult {
 /**
  * Push dependents out of the way: whenever A -> B and B starts on or before the day A ends, B moves to
  * start the day after A ends (keeping its length), and so on down the chain. Tasks without a span are
- * not on the chart and are left alone. Safe on data that loops.
+ * not on the chart and are left alone. Neither do dependencies that form a circle push anything (`withoutCircles`).
  */
 export function cascade(
 	spans: ReadonlyMap<number, Span>,
@@ -153,7 +208,7 @@ export function cascade(
 	const moved = new Map(changed);
 	const blocked = new Set<number>();
 	const out = new Map<number, number[]>();
-	for (const d of dependencies) out.set(d.fromId, [...(out.get(d.fromId) ?? []), d.toId]);
+	for (const d of withoutCircles(dependencies)) out.set(d.fromId, [...(out.get(d.fromId) ?? []), d.toId]);
 	const queue = [...changed.keys()];
 	for (let guard = 0; queue.length && guard < 10000; guard++) {
 		const a = queue.shift() as number;

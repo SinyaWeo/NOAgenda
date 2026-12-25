@@ -8,6 +8,7 @@ import {
 	MAX_CHART_DAYS,
 	spanOf,
 	violated,
+	withoutCircles,
 	type Span
 } from './gantt';
 import { linkProblem, wouldCycle, type TaskDependency } from './dependencies';
@@ -168,11 +169,52 @@ describe('cascade', () => {
 		expect(r.blocked).toEqual([2]);
 	});
 
-	it('skips dependents that are not on the chart, and survives data that loops', () => {
-		const looping = [dep(1, 2), dep(2, 1), dep(1, 9)];
-		const r = cascade(spans, looping, new Map([[1, span('2026-12-05', '2026-12-06')]]), all);
-		expect(r.moved.get(2)).toEqual(span('2026-12-07', '2026-12-08'));
-		expect(r.blocked).toEqual([1]); // the loop comes back to the dragged task, which stays where it was put
+	it('skips dependents that are not on the chart', () => {
+		const r = cascade(spans, [dep(1, 9), dep(1, 2)], new Map([[1, span('2026-12-05', '2026-12-06')]]), all);
+		expect([...r.moved.keys()]).toEqual([1, 2]);
+		expect(r.blocked).toEqual([]);
+	});
+
+	it('tasks in a circle (older data) do not push each other away, only what is outside it pushes and is pushed', () => {
+		// 1 -> 2 <-> 3 -> 4: moving 1 used to send 2 and 3 decades ahead.
+		const deps = [dep(1, 2), dep(2, 3), dep(3, 2), dep(3, 4)];
+		const near = new Map<number, Span>([
+			[1, span('2026-12-01', '2026-12-03')],
+			[2, span('2026-12-04', '2026-12-05')],
+			[3, span('2026-12-04', '2026-12-08')],
+			[4, span('2026-12-09', '2026-12-09')]
+		]);
+		const first = cascade(near, deps, new Map([[1, span('2026-12-02', '2026-12-04')]]), all);
+		expect(Object.fromEntries(first.moved)).toEqual({
+			1: span('2026-12-02', '2026-12-04'),
+			2: span('2026-12-05', '2026-12-06')
+		});
+		const inside = cascade(near, deps, new Map([[3, span('2026-12-05', '2026-12-09')]]), all);
+		expect(Object.fromEntries(inside.moved)).toEqual({
+			3: span('2026-12-05', '2026-12-09'),
+			4: span('2026-12-10', '2026-12-10')
+		});
+		expect(inside.blocked).toEqual([]);
+	});
+});
+
+describe('withoutCircles', () => {
+	const left = (deps: TaskDependency[]) => withoutCircles(deps).map((d) => `${d.fromId}-${d.toId}`);
+
+	it('keeps everything where nothing goes round, also when two ways lead to one task', () => {
+		expect(left([dep(1, 2), dep(1, 3), dep(2, 4), dep(3, 4)])).toEqual(['1-2', '1-3', '2-4', '3-4']);
+	});
+
+	it('leaves out only the dependencies inside a circle, whatever the order they come in', () => {
+		const deps = [dep(1, 2), dep(2, 3), dep(3, 4), dep(4, 2), dep(4, 5), dep(5, 6), dep(6, 5), dep(7, 7)];
+		expect(left(deps)).toEqual(['1-2', '4-5']);
+		expect(left([...deps].reverse())).toEqual(['4-5', '1-2']);
+	});
+
+	it('copes with a very long chain', () => {
+		const chain = Array.from({ length: 20000 }, (_, i) => dep(i, i + 1));
+		expect(withoutCircles(chain)).toHaveLength(20000);
+		expect(withoutCircles([...chain, dep(20000, 0)])).toEqual([]);
 	});
 });
 

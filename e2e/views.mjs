@@ -103,6 +103,32 @@ const tests = {
     ok('...and it can be taken away', await column.getByText('(3)', { exact: true }).waitFor().then(() => true, () => false));
   },
 
+  async longWords() {
+    const { page, token } = await start();
+    const project = await make(token, '/projects', { name: 'Wide words' });
+    const url = `https://example.test/${'path-and-more/'.repeat(8)}page_with_a_name`;
+    for (const title of ['W'.repeat(255), url]) await make(token, '/tasks', { title, status: 'open', projectId: project.id });
+    const bucket = (await api('GET', `/projects/${project.id}/buckets`, undefined, token)).body.find((b) => b.status === 'open');
+    const renamed = await api('PUT', `/projects/${project.id}/buckets/${bucket.id}`, { title: 'M'.repeat(120) }, token);
+    if (renamed.status >= 300) throw new Error(`rename: ${JSON.stringify(renamed)}`);
+    for (const [name, path] of [['project', `/projects/${project.id}?view=kanban`], ['task', '/tasks?view=kanban']]) {
+      await page.goto(`${BASE}${path}`); await cards(page).filter({ hasText: 'WWWW' }).waitFor(); await cards(page).filter({ hasText: 'example.test' }).waitFor();
+      const seen = await page.locator('.board-col').evaluateAll((l) => l.map((c) => ({ width: Math.round(c.getBoundingClientRect().width), cut: [c, ...c.querySelectorAll('.board-col-header, .board-col-body, .board-card')].some((e) => e.scrollWidth > e.clientWidth + 1) })));
+      ok(`${name} board: long words and addresses are broken, every column stays 280 px wide`, seen.length >= 3 && seen.every((c) => c.width === 280 && !c.cut), JSON.stringify(seen));
+    }
+    // The Czech buttons are longer: a usual column name is still not broken in the middle.
+    const other = (await api('GET', `/projects/${project.id}/buckets`, undefined, token)).body.find((b) => b.status === 'in_progress');
+    await api('PUT', `/projects/${project.id}/buckets/${other.id}`, { title: 'Rozpracováno' }, token);
+    // Only this window is in Czech: other tests use the same account.
+    await page.route('**/users/me', async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...(await res.json()), language: 'cs' } }); });
+    await page.evaluate(() => localStorage.setItem('lang', 'cs'));
+    await page.goto(`${BASE}/projects/${project.id}?view=kanban`);
+    const heading = page.getByRole('group', { name: 'Rozpracováno' }).locator('h3');
+    await page.getByRole('group', { name: 'Rozpracováno' }).getByRole('button', { name: 'Upravit' }).waitFor();
+    const lines = await heading.evaluate((h) => { const r = document.createRange(); r.selectNodeContents([...h.childNodes].find((n) => n.textContent.includes('Rozprac'))); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; });
+    ok('a usual name of a column stays in one piece next to its Czech buttons', lines === 1, String(lines));
+  },
+
   async subtasksAndFarDates() {
     const { page, token } = await start();
     const project = await make(token, '/projects', { name: 'Orchard' });

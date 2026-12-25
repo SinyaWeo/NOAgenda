@@ -341,7 +341,7 @@
 				}}
 				ondrop={(e) => onDrop(e, bucket.id)}
 			>
-				<div class="board-col-header">
+				<div class="board-col-header flex-wrap gap-y-1">
 					{#if editingId === bucket.id}
 						<form onsubmit={saveEdit} class="flex flex-col gap-2 w-full">
 							<Input
@@ -377,7 +377,8 @@
 							</div>
 						</form>
 					{:else}
-						<h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300 m-0 flex-1">
+						<!-- Wide enough for a usual name: where the buttons leave less, they go below it. -->
+						<h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300 m-0 flex-1 min-w-28">
 							{bucket.title}
 							<span
 								class="font-normal text-xs {overLimit

@@ -4,7 +4,8 @@ import { MigrationInterface, QueryRunner } from "typeorm";
  * Per-project views go away; Kanban buckets belong to the project and each stands for a task status.
  *
  * - A project with buckets in several views keeps those of its first view (lowest id).
- * - A bucket takes the status most of its tasks have (open when empty); tasks whose status differs leave it.
+ * - A bucket takes the status most of its tasks have; an empty one the status its name usually stands for ("Done"),
+ *   else open. Tasks whose status differs leave it.
  * - Every project gets a bucket for each status it lacks, titled in its owner's language.
  *
  * down() restores the schema with one "Board" view per project holding all its buckets; the original
@@ -26,7 +27,10 @@ export class ProjectBuckets1796100000000 implements MigrationInterface {
                  WHERE n.\`bucketId\` = b.\`id\` AND n.\`status\` IS NOT NULL AND n.\`deletedAt\` IS NULL
                  GROUP BY n.\`status\`
                  ORDER BY COUNT(*) DESC, FIELD(n.\`status\`, 'open', 'in_progress', 'done')
-                 LIMIT 1), 'open')`);
+                 LIMIT 1),
+                CASE WHEN TRIM(b.\`title\`) IN ('In progress', 'Doing', 'Rozpracováno') THEN 'in_progress'
+                     WHEN TRIM(b.\`title\`) IN ('Done', 'Completed', 'Finished', 'Hotovo', 'Dokončeno') THEN 'done'
+                     ELSE 'open' END)`);
 
         await queryRunner.query(`UPDATE \`nodes\` n JOIN \`kanban_buckets\` b ON b.\`id\` = n.\`bucketId\`
             SET n.\`bucketId\` = NULL WHERE n.\`status\` IS NULL OR n.\`status\` <> b.\`status\``);

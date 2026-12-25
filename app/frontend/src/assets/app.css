@@ -202,7 +202,10 @@ a.text-gray-900 {
 	padding-bottom: 1rem;
 }
 .board-col {
+	/* Always this wide: a long word or a web address is broken, it does not stretch the column. */
 	flex: 0 0 280px;
+	min-width: 0;
+	overflow-wrap: anywhere;
 	border: 1px solid #e2e8f0;
 	border-radius: 10px;
 	background: #f8fafc;

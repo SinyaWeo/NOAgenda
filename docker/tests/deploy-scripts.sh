@@ -107,6 +107,7 @@ t_migrate() { # a slow migration, a failing one, and the way back
   check "migrate: ... the version before it runs" "$(app migrate)" '"ok"'
   check "migrate: ... under its own tag" "$(tag migrate)" slow
   has "migrate: ... and it says what to restore" "$out" "restore.sh $W/bk/migrate/db-migrate-"
+  has "migrate: ... and to try signing in" "$out" 'sign in to migrate now'
   check "migrate: ... half a migration is left" "$(sql migrate "SHOW TABLES LIKE 'test_broken'")" test_broken
   ASSUME_YES=1 run migrate restore.sh "$(sed -nE 's/.*restore\.sh (\/.*\.gz)$/\1/p' <<< "$out")"; check "migrate: that restore works" "$code" 0 "$out"
   check "migrate: ... removes what the release added" "$(sql migrate "SHOW TABLES LIKE 'test_broken'")" ""

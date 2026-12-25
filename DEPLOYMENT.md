@@ -317,8 +317,10 @@ docker/deploy.sh                  # latest; or a tag: docker/deploy.sh 1a2b3c4d5
 
 If step 3 or 4 fails, it starts the images that ran before, checks that they are healthy, and says so. This also works for
 `latest`: those images are kept under the local tag `previous-<INSTANCE>`. The tag in use is stored as `IMAGE_TAG` in the env file.
-Migrations only go forward: when the release had any, the script prints the `restore.sh` command with the pre-deploy backup. Run
-it if the old version misbehaves with the changed schema, and before retrying a release whose migration failed half way.
+Migrations only go forward: when the release had any, the script prints the `restore.sh` command with the pre-deploy backup.
+**Sign in and open a few pages after going back:** the health check only asks whether the server and the database answer, so it
+stays green when the old version cannot work with the changed schema. Restore if anything fails, and before retrying a release
+whose migration failed half way. After a jump over many releases (more than a few migrations) expect to need the restore.
 To go back later, run `deploy.sh` with an older tag (and restore if the schema changed in between). Images of older commits that nothing uses are deleted.
 
 **The other two images** (do this every month or so; they get security fixes too):
@@ -432,6 +434,8 @@ affected (its secret is re-encrypted in step 2).
 refuses to start without it). The `EncryptWebhookSecrets` migration then encrypts the existing webhook secrets on
 start. Backups taken before that still hold them as plain text until they age out. Reverting that migration refuses
 unless `SECRETS_ROLLBACK_DECRYPT=true` is set, so secrets are never written back in clear by accident.
+An env file from before the shared proxy also lacks `INSTANCE`; `docker/preflight.sh` and compose say so. Databases made
+before the evening of 2026-11-18 (commit `154d8a5`, which replaced all earlier migrations by a single first one) cannot be upgraded.
 
 ## Plugins
 Plugins are built into the image (no code is downloaded or loaded from disk) and every one is **off** until an admin
