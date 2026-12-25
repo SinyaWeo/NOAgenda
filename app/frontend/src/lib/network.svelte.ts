@@ -63,24 +63,42 @@ export async function readWithin(res: Response): Promise<string> {
 
 /** How often to check whether the API answers again while offline. */
 const PROBE_MS = 30_000;
+/**
+ * Sooner right after the browser says it is back online: the first requests often still fail while the network settles.
+ * Used up once per such event, so a server that answers only sometimes is not asked all the time.
+ */
+const SOON_MS = [500, 1_000, 2_000, 4_000, 8_000];
 
 let backOnline: ((outdated: boolean) => void) | null = null;
 /** Something could not be loaded while offline and had no saved copy. */
 let missed = false;
-let probe: ReturnType<typeof setInterval> | null = null;
+let probe: ReturnType<typeof setTimeout> | null = null;
+let soon: number[] = [];
+
+function stopProbing(): void {
+	if (probe !== null) clearTimeout(probe);
+	probe = null;
+}
+
+/** Ask again after a while, until something answers. */
+function probeLater(): void {
+	if (probe !== null || typeof setTimeout === 'undefined') return;
+	probe = setTimeout(async () => {
+		probe = null;
+		await ping();
+		if (!network.online) probeLater();
+	}, soon.shift() ?? PROBE_MS);
+}
 
 /** A request to the API failed without an answer. */
 export function markOffline(): void {
 	network.online = false;
-	if (probe === null && typeof setInterval !== 'undefined') probe = setInterval(() => void ping(), PROBE_MS);
+	probeLater();
 }
 
 /** A request to the API got an answer. */
 export function markOnline(): void {
-	if (probe !== null) {
-		clearInterval(probe);
-		probe = null;
-	}
+	stopProbing();
 	if (network.online) return;
 	const outdated = missed || network.staleSince !== null;
 	network.online = true;
@@ -122,7 +140,13 @@ export function watchNetwork(onBackOnline: (outdated: boolean) => void): () => v
 	backOnline = onBackOnline;
 	if (!navigator.onLine) markOffline();
 	const goOffline = () => markOffline();
-	const goOnline = () => void ping();
+	const askNow = async () => {
+		stopProbing();
+		soon = [...SOON_MS];
+		await ping();
+		if (!network.online) probeLater();
+	};
+	const goOnline = () => void askNow();
 	window.addEventListener('offline', goOffline);
 	window.addEventListener('online', goOnline);
 	return () => {
