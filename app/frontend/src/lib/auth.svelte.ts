@@ -17,7 +17,7 @@ import { setLocale } from './i18n/locale.svelte';
 import { mfaGate } from './mfa.svelte';
 import { isNetworkError, markStale, network } from './network.svelte';
 import { cacheGet, cachePut, clearOfflineData, lastCacheUser, setCacheUser } from './offline-cache';
-import { flushOutbox, loadOutbox } from './outbox.svelte';
+import { flushOutbox, forgetSending, loadOutbox } from './outbox.svelte';
 import type { User } from './types';
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
@@ -183,6 +183,7 @@ export async function logout(): Promise<void> {
 /** Forget the session and everything the account left on this browser. */
 export function clearAuthSession() {
 	clearToken();
+	forgetSending();
 	void clearOfflineData();
 	loadOutbox(null);
 	setSession('unauthenticated', null);

@@ -4,8 +4,8 @@ import { isOwnPage } from './shell';
 describe('isOwnPage', () => {
 	const files = new Set(['/_app/immutable/entry/start.A.js', '/_app/immutable/entry/app.A.js']);
 	const page = (...names: string[]) =>
-		names.map((n) => `<link href="./_app/immutable/entry/${n}" rel="modulepreload">`).join('') +
-		`<script nonce="x">import("./_app/immutable/entry/${names[0]}")</script>`;
+		names.map((n) => `<link href="/_app/immutable/entry/${n}" rel="modulepreload">`).join('') +
+		`<script nonce="x">import("/_app/immutable/entry/${names[0]}")</script>`;
 
 	it('takes a page of this version', () => {
 		expect(isOwnPage(page('start.A.js', 'app.A.js'), files)).toBe(true);

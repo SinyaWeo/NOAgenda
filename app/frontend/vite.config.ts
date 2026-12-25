@@ -21,6 +21,9 @@ export default defineConfig({
 		// SvelteKit 3 reads its configuration from the plugin (svelte.config.js is no longer supported).
 		sveltekit({
 			adapter: adapter(),
+			// The page the service worker keeps is opened at every address, also deeper ones, so it must not name its files
+			// relative to the one it came from.
+			paths: { relative: false },
 			// Content-Security-Policy. SvelteKit adds nonces/hashes for its own inline scripts.
 			// 'unsafe-inline' for styles is required by Flowbite/Tailwind runtime styles.
 			csp: {

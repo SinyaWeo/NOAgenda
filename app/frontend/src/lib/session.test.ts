@@ -321,13 +321,57 @@ describe('a connection that is there but silent', () => {
 		expect(outbox.outbox.entries).toMatchObject([{ id: keys[0], body: { title: 'Train' } }]);
 	});
 
+	it('does not let a later change to the same item overtake one without an answer', async () => {
+		const sent: unknown[] = [];
+		let silent = true;
+		vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+			sent.push(JSON.parse(String(init.body)));
+			return silent ? never() : json(200, {});
+		});
+		const tick = outbox.apiWriteQueued('PUT', '/ideas/1', { done: true });
+		await vi.advanceTimersByTimeAsync(3_000);
+		silent = false; // the next request would get through
+		const untick = outbox.apiWriteQueued('PUT', '/ideas/1', { done: false });
+		const other = outbox.apiWriteQueued('PUT', '/ideas/2', { done: true });
+		await vi.advanceTimersByTimeAsync(100);
+		await other; // another item does not wait
+		await vi.advanceTimersByTimeAsync(10_000);
+		await Promise.all([tick, untick]);
+		await outbox.flushOutbox();
+		expect(sent).toEqual([{ done: true }, { done: true }, { done: true }, { done: false }]);
+		expect(outbox.outbox.entries).toEqual([]);
+	});
+
+	it('keeps nothing of a change whose session ends while its author is signing out', async () => {
+		storage.set(PENDING, '1');
+		answer = (path) => (path === '/ideas' ? json(401, {}) : new Response(null, { status: 502 }));
+		const write = outbox.apiWriteQueued('POST', '/ideas', { text: 'of A' });
+		expect(await settled(write, 20_000)).toBe(false);
+		expect([...storage.values()].join()).not.toContain('of A');
+	});
+
+	it('works on plain http, where browsers have neither locks nor randomUUID', async () => {
+		vi.stubGlobal('navigator', {});
+		vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+		answer = () => json(201, { id: 5 });
+		await expect(outbox.apiWriteQueued('POST', '/tasks', { title: 'A' })).resolves.toEqual({ id: 5 });
+		answer = never;
+		const write = outbox.apiWriteQueued('POST', '/ideas', { text: 'of A' });
+		await vi.advanceTimersByTimeAsync(1_000);
+		outbox.forgetSending(); // signed out
+		await (await import('./offline-cache')).clearOfflineData();
+		outbox.loadOutbox(null);
+		expect(await settled(write, 20_000)).toBe(false);
+		expect([...storage.values()].join()).not.toContain('of A');
+	});
+
 	it('puts a change that waited for an answer before the later ones', async () => {
 		answer = never;
 		const first = outbox.apiWriteQueued('PATCH', '/tasks/1/checklist/1', { done: true });
 		await vi.advanceTimersByTimeAsync(4_000);
 		network.markOffline(); // something else found out meanwhile
 		answer = offline;
-		await outbox.apiWriteQueued('PATCH', '/tasks/1/checklist/1', { done: false });
+		await outbox.apiWriteQueued('PATCH', '/tasks/1/checklist/2', { done: false });
 		await vi.advanceTimersByTimeAsync(10_000);
 		await first;
 		expect(outbox.outbox.entries.map((e) => e.body)).toEqual([{ done: true }, { done: false }]);

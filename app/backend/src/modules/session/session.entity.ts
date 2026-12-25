@@ -14,6 +14,7 @@ export class UserSession extends BaseEntity {
   tokenHash!: string;
 
   /** Hash of the previous refresh token: presenting it again means it was stolen/replayed. */
+  @Index('IDX_user_sessions_prevTokenHash')
   @Column({ nullable: true, length: 64 })
   prevTokenHash?: string;
 

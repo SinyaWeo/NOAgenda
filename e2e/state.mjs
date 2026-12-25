@@ -385,8 +385,11 @@ const tests = {
       await page.goto(`${relay.origin}/user/login`); await signIn(page, username, relay.origin);
       await page.waitForFunction(() => !!navigator.serviceWorker.controller); await sleep(1000);
       await page.close(); relay.silent = true;
-      const next = await ctx.newPage(); await next.goto(`${relay.origin}/dashboard`, { waitUntil: 'commit', timeout: 20000 }).catch(() => {});
-      ok('the app opens without a connection right after the first visit', await next.locator('#user-menu-btn').waitFor({ timeout: 20000 }).then(() => true, () => false));
+      // Also deeper addresses than the one the page was saved from, such as a link in an email.
+      for (const path of ['/dashboard', '/projects/5', '/user/settings/profile']) {
+        const next = await ctx.newPage(); await next.goto(`${relay.origin}${path}`, { waitUntil: 'commit', timeout: 20000 }).catch(() => {});
+        ok(`the app opens without a connection right after the first visit (${path})`, await next.locator('#user-menu-btn').waitFor({ timeout: 20000 }).then(() => true, () => false)); await next.close();
+      }
     } finally {
       relay.close();
     }

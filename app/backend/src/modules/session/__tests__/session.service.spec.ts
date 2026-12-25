@@ -40,7 +40,9 @@ function fakeRepo() {
     }),
     delete: jest.fn(async (where: number | Row) => {
       const w: Row = typeof where === 'number' ? { id: where } : where;
+      const before = rows.length;
       for (let i = rows.length - 1; i >= 0; i--) if (matches(rows[i], w)) rows.splice(i, 1);
+      return { affected: before - rows.length };
     }),
   };
 }
@@ -137,6 +139,7 @@ describe('SessionService refresh-token rotation', () => {
     const s = await svc.create(1, CHECKED);
     await svc.revokeByRefreshToken(s.refreshToken);
     expect(repo.rows).toHaveLength(0);
+    expect(repo.delete).toHaveBeenCalledTimes(1);
   });
 
   it('... also by the token before the last: the new one may not have arrived yet', async () => {

@@ -92,7 +92,7 @@ export class JobQueue {
 
   /**
    * Queue a job of `owner`. When there is no room, jobs of owners with trouble go first (`setTrouble`), so that nobody
-   * else loses anything because of them; else it is dropped itself.
+   * else loses anything because of them; then those of whoever keeps more than this one; else it is dropped itself.
    */
   push(owner: string, job: Job): void {
     const own = this.waiting.get(owner) ?? [];
@@ -162,21 +162,26 @@ export class JobQueue {
   }
 
   /**
-   * Whether one more job fits in all, if need be in place of those of owners with trouble; for one of them only in
-   * place of somebody who keeps more.
+   * Whether one more job fits in all, if need be in place of those of owners with trouble (for one of them only in place
+   * of one who keeps more), or of anybody who keeps more than this owner: a few with much must not fill it for all.
    */
   private makeRoom(owner: string, load: Load): boolean {
     const fits = () => this.queued < this.limits.maxQueued && this.held.with(load) <= this.limits.maxBytes;
-    const mine = () => (this.hasTrouble(owner) ? (this.heldBy.get(owner)?.bytes ?? 0) + load.bytes + JOB_BYTES : 0);
-    while (!fits()) if (!this.giveUpOne(mine())) return false;
+    const trouble = this.hasTrouble(owner);
+    const mine = () => (this.heldBy.get(owner)?.bytes ?? 0) + load.bytes + JOB_BYTES;
+    while (!fits()) {
+      const troubled = [...this.trouble.keys()].filter((o) => this.hasTrouble(o));
+      if (this.giveUpOne(troubled, trouble ? mine() : 0)) continue;
+      if (trouble || !this.giveUpOne(this.heldBy.keys(), mine())) return false;
+    }
     return true;
   }
 
-  /** Drop the newest job of the owner with trouble who keeps the most, if that is more than `least`. */
-  private giveUpOne(least: number): boolean {
+  /** Drop the newest waiting job of the one of `owners` who keeps the most, if that is more than `least`. */
+  private giveUpOne(owners: Iterable<string>, least: number): boolean {
     let most: string | undefined;
-    for (const owner of this.trouble.keys()) {
-      if (!this.hasTrouble(owner) || (!this.waiting.has(owner) && !this.later.has(owner))) continue;
+    for (const owner of owners) {
+      if (!this.waiting.has(owner) && !this.later.has(owner)) continue;
       if (most === undefined || (this.heldBy.get(owner)?.bytes ?? 0) > (this.heldBy.get(most)?.bytes ?? 0))
         most = owner;
     }

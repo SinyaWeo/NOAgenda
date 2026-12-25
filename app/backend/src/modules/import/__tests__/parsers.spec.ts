@@ -367,6 +367,11 @@ describe('parseGenericCsv', () => {
       'Monday, January 5, 2026',
       'Mon, 05 Jan 2026 14:00:00 GMT',
       '2026-01-05 14:00:00+01:00',
+      '2026-01-05 14:00:00.123456+00',
+      '2026-01-05 14:00:00 +0000 UTC',
+      '2026-01-05T14:00:00+00',
+      '5 Jan 2026 14:00 EST',
+      'Jan 5, 2026 9:30 AM PST',
     ])
       expect([v, ...read(v)]).toEqual([v, NodeStatus.DONE, {}]);
     for (const v of [
@@ -405,6 +410,26 @@ describe('parseGenericCsv', () => {
       'Wed, 05 Dec 2131 14:00:00 GMT',
     ])
       expect([v, ...read(v)]).toEqual([v, NodeStatus.IN_PROGRESS, { doneLater: 1 }]);
+  });
+
+  it('a plan is told from a completed day by the other rows, in every way to write it', () => {
+    jest.useFakeTimers({ now: new Date('2027-03-01T12:00:00Z') });
+    try {
+      for (const [known, plan] of [
+        ['25/11/2026', '01/12/2027'],
+        ['25/11/26', '01/12/27'],
+        ['25-11-2026', '01-12-2027'],
+      ]) {
+        const { root, skipped } = withSkips(parseGenericCsv, `title,completed\nA,${known}\nB,${plan}`);
+        expect([plan, root.children.map((c) => c.status), skipped]).toEqual([
+          plan,
+          [NodeStatus.DONE, NodeStatus.OPEN],
+          { doneLater: 1 },
+        ]);
+      }
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('today counts as completed, wherever the user is', () => {
@@ -574,6 +599,8 @@ describe('dates people write in spreadsheets', () => {
   it('tells day/month from month/day by the dates that read only one way', () => {
     expect(slashOrder(['05/12/2027', '13/12/2027'])).toBe('day');
     expect(slashOrder(['05/12/2027', '12/13/2027'])).toBe('month');
+    expect(slashOrder(['5/12/27', '12/13/27'])).toBe('month');
+    expect(slashOrder(['13-12-2027'])).toBe('day');
     expect(slashOrder(['05/12/2027', ''])).toBeNull();
     expect(slashOrder(['13/12/2027', '12/13/2027'])).toBeNull();
     expect([isAmbiguousDate('05/12/2027'), isAmbiguousDate('05/05/2027'), isAmbiguousDate('13/12/2027')]).toEqual([

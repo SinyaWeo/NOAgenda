@@ -93,7 +93,8 @@ t_tags() { # latest, a typo, a dead backend, a dead web UI
   touch -d '400 days ago' "$old" "$W/bk/tags/uploads-tags-20250101-030000.tar.gz" "$other"
   find "$W/bk/tags" -type f -exec touch -d '400 days ago' {} +
   local newest; newest="$(find "$W/bk/tags" -name 'db-tags-*.sql.gz' ! -name '*20250101*' | sort | tail -1)"
-  BACKUP_RESERVE_MB=99999999 run tags backup.sh
+  ln -s "$W/bk/tags" "$W/bk/link-tags" # the directory may be a link to a bigger disk
+  BK="$W/bk/link-tags" BACKUP_RESERVE_MB=99999999 run tags backup.sh
   has "tags: ... after deleting expired backups to make room" "$out" 'deleted backups older than 14 days first'
   check "tags: ... these, not the newest complete one or another instance's" \
     "$([ -e "$old" ] && echo old) $([ -e "$other" ] && echo other) $([ -s "$newest" ] && echo newest) $(find "$W/bk/tags" -name 'uploads-*' | wc -l)" " other newest 1"
@@ -154,7 +155,8 @@ t_restore() { # what a restore refuses, and what it does when it breaks half way
   check "restore: nothing was touched so far" "$(sql restore "$late") $(app restore)" '1 "ok"'
 
   { gzip -dc "$db" | head -n 200; echo 'THIS IS NOT SQL;'; } | gzip > "$W/broken.sql.gz"
-  ASSUME_YES=1 run restore restore.sh "$W/broken.sql.gz"; check "restore: a dump that breaks half way fails" "$code" 1 "$out"
+  ln -s "$W/bk/restore" "$W/bk/link-restore"
+  BK="$W/bk/link-restore" ASSUME_YES=1 run restore restore.sh "$W/broken.sql.gz"; check "restore: a dump that breaks half way fails" "$code" 1 "$out"
   check "restore: ... and the earlier state is put back" "$(sql restore "$late")" 1 "$out"
 
   ASSUME_YES=1 run restore restore.sh "$db" "$up"; check "restore: a good backup is restored" "$code" 0 "$out"
@@ -205,7 +207,8 @@ t_two() { # two instances side by side; pointing a script at the wrong one
   BK="$W/bk/shared" run twob backup.sh; wait "$p"; first=$?
   check "two: backups at the same moment both succeed" "$first $code" "0 0" "$out"
   check "two: ... in files of their own" "$(find "$W/bk/shared" -name '*.gz' -printf '%f\n' | sed -E 's/-[0-9]{8}.*//' | sort | tr '\n' ' ')" "db-twoa db-twob uploads-twoa uploads-twob "
-  out="$(BACKUP_DIR="$W/bk/shared" "$D/verify-backup.sh" 2>&1)"; code=$?
+  ln -s "$W/bk/shared" "$W/bk/link-shared"
+  out="$(BACKUP_DIR="$W/bk/link-shared" "$D/verify-backup.sh" 2>&1)"; code=$?
   check "two: verify-backup without a file checks every instance" "$code $(grep -c '^OK' <<< "$out")" "0 2" "$out"
 
   PROJECT=noatest-twoa run twob backup.sh; has "two: env file of one, project of the other: backup refused" "$out" "^Refusing: "

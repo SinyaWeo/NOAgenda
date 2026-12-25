@@ -100,6 +100,7 @@ ensure_backup_dir() {
 }
 
 # The time in the name of a backup, as a find pattern: "db-app-<time>" must not match those of an instance "app-2".
+# (Look in the backup directory with find -H: it may be a link to a bigger disk.)
 BACKUP_STAMP='[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]'
 
 # prune_backups <dir> <days>: deletes this instance's backups older than that, and those from before the names had an instance
@@ -109,9 +110,9 @@ prune_backups() {
   while IFS= read -r db; do
     stamp="${db#"db-$INSTANCE-"}"; stamp="${stamp%.sql.gz}"
     if [ -f "$dir/uploads-$INSTANCE-$stamp.tar.gz" ]; then newest="$stamp"; fi
-  done < <(find "$dir" -maxdepth 1 -type f -name "db-$INSTANCE-$BACKUP_STAMP.sql.gz" -printf '%f\n' | sort)
+  done < <(find -H "$dir" -maxdepth 1 -type f -name "db-$INSTANCE-$BACKUP_STAMP.sql.gz" -printf '%f\n' | sort)
   [ -n "$newest" ] || return 0
-  find "$dir" -maxdepth 1 -type f \( -name "db-$INSTANCE-$BACKUP_STAMP.sql.gz" -o -name "uploads-$INSTANCE-$BACKUP_STAMP.tar.gz" \
+  find -H "$dir" -maxdepth 1 -type f \( -name "db-$INSTANCE-$BACKUP_STAMP.sql.gz" -o -name "uploads-$INSTANCE-$BACKUP_STAMP.tar.gz" \
     -o -name "db-$BACKUP_STAMP.sql.gz" -o -name "uploads-$BACKUP_STAMP.tar.gz" \) -mtime +"$days" \
     ! -name "db-$INSTANCE-$newest.sql.gz" ! -name "uploads-$INSTANCE-$newest.tar.gz" -print -delete
 }
@@ -122,7 +123,7 @@ prune_backups() {
 check_room() {
   local reserve="${BACKUP_RESERVE_MB:-1024}" free last dump files need pruned
   [[ "$reserve" =~ ^[0-9]+$ ]] || die "BACKUP_RESERVE_MB must be a number of megabytes, not '$reserve'."
-  last="$(find "$1" -maxdepth 1 -name "db-$INSTANCE-$BACKUP_STAMP.sql.gz" -printf '%T@ %s\n' | sort -n | tail -1 | cut -d' ' -f2)"
+  last="$(find -H "$1" -maxdepth 1 -name "db-$INSTANCE-$BACKUP_STAMP.sql.gz" -printf '%T@ %s\n' | sort -n | tail -1 | cut -d' ' -f2)"
   if [ -n "$last" ]; then dump=$((last * 5 / 4 / 1024))
   else dump="$(db_sql "SELECT COALESCE(CEIL(SUM(data_length) / 1024), 0) FROM information_schema.tables WHERE table_schema = DATABASE()")"; fi
   files="$(uploads_sh ro 'du -sk /app/uploads' < /dev/null | cut -f1)"

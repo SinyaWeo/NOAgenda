@@ -65,7 +65,7 @@ backup=""
 db_table_count
 if [ "$TABLES" -gt 0 ]; then
   "$HERE/backup.sh" "$BACKUP_DIR"
-  backup="$(find "$BACKUP_DIR" -maxdepth 1 -name "db-$INSTANCE-[0-9]*.sql.gz" -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)"
+  backup="$(find -H "$BACKUP_DIR" -maxdepth 1 -name "db-$INSTANCE-$BACKUP_STAMP.sql.gz" -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)"
 fi
 "${DC[@]}" up -d --no-build --wait mariadb
 

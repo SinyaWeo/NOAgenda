@@ -1,9 +1,10 @@
-import { ApiError, apiFetchAuth, apiSendAuth } from './api';
+import { ApiError, apiFetchAuth, apiSendAuth, signOutPending } from './api';
 import { t } from './i18n/translate';
 import { needsMfaEnrollment } from './mfa.svelte';
 import { isNetworkError, network, silenceLimit } from './network.svelte';
 import {
 	isQueueable,
+	newKey,
 	parseOutbox,
 	parseTexts,
 	replayOutcome,
@@ -129,7 +130,32 @@ function exclusive<T>(fn: () => Promise<T>, owner = userId): Promise<T> {
 
 /** The changes this window is sending itself, with the account each belongs to. */
 const sending = new Map<string, number>();
+/** Those among them whose author has signed out here. */
+const forgotten = new Set<string>();
+/** The last change under way to each item, so that a later one does not overtake it (`takeTurn`). */
+const turns = new Map<string, Promise<void>>();
 let lastCreated = 0;
+
+/** Signing out: what is being sent right now must not be kept or sent again. */
+export function forgetSending(): void {
+	for (const [id, owner] of sending) if (owner === userId) forgotten.add(id);
+}
+
+/**
+ * Wait until this window's earlier changes to the same item have an answer or a place in the queue: a tick that got no
+ * answer would be sent again after the later one that took it back. Returns what lets the next one go.
+ */
+async function takeTurn(path: string): Promise<() => void> {
+	const before = turns.get(path);
+	let end: () => void = () => undefined;
+	const mine = new Promise<void>((resolve) => (end = resolve));
+	turns.set(path, mine);
+	await before;
+	return () => {
+		if (turns.get(path) === mine) turns.delete(path);
+		end();
+	};
+}
 
 const sendingKey = (owner: number, id: string) => `${SENDING_PREFIX}${owner}.${id}`;
 const sendingLock = (id: string) => `noa-outbox-sending-${id}`;
@@ -220,7 +246,7 @@ export const apiWriteQueued = <T>(method: QueueMethod, path: string, body: unkno
 export function prepareWrite<T>(method: QueueMethod, path: string, body: unknown): PreparedWrite<T> {
 	// The same key for the first try and every repeat: if the first try reached the server but its answer
 	// was lost, the queued copy then returns that result instead of creating another.
-	const id = crypto.randomUUID();
+	const id = newKey();
 	lastCreated = Math.max(Date.now(), lastCreated + 1); // keeps their order
 	const entry: OutboxEntry = { id, method, path, body, createdAt: lastCreated };
 	const headers = headersFor(method, id);
@@ -234,16 +260,26 @@ export function prepareWrite<T>(method: QueueMethod, path: string, body: unknown
 	 * (Without Web Locks another window may have taken it over, which looks the same.)
 	 */
 	const givenUp = () =>
-		release && navigator.locks
+		forgotten.has(id) ||
+		signOutPending() ||
+		(release && navigator.locks
 			? localStorage.getItem(sendingKey(owner, id)) === null
-			: userId !== owner && userId !== null;
-	const never = () => {
+			: userId !== owner && userId !== null);
+	let next: () => void = () => undefined;
+	const leave = () => {
 		drop();
+		forgotten.delete(id);
+		next();
+	};
+	const never = () => {
+		leave();
 		return new Promise<never>(() => undefined);
 	};
 	const send = async (): Promise<T | Queued> => {
 		let ended = false;
 		try {
+			// Each creation is a thing of its own; only changes to the same item have an order.
+			if (method !== 'POST') next = await takeTurn(path);
 			if (givenUp()) return await never();
 			syncOutbox();
 			if (network.online && outbox.entries.length) await flushOutbox();
@@ -269,7 +305,7 @@ export function prepareWrite<T>(method: QueueMethod, path: string, body: unknown
 			if (!ended && userId === owner) showToast(t('offline.queued'), 'info');
 			return QUEUED;
 		} finally {
-			drop();
+			leave();
 		}
 	};
 	return { send, drop };

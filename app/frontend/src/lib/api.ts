@@ -128,13 +128,16 @@ export async function apiError(res: Response, fallback?: string): Promise<ApiErr
  */
 export function sessionExpired(): Error {
 	clearToken();
-	void clearOfflineData({ keepQueue: true });
+	// While signing out nothing stays: whoever does was asked about the changes not sent yet.
+	const signingOut = signOutPending();
+	void clearOfflineData({ keepQueue: !signingOut });
 	if (typeof window !== 'undefined') {
 		const here = window.location.pathname + window.location.search;
 		const onLogin = window.location.pathname.startsWith('/user/login');
-		window.location.href = onLogin
-			? '/user/login'
-			: `/user/login?reason=expired&redirect=${encodeURIComponent(here)}`;
+		window.location.href =
+			onLogin || signingOut
+				? '/user/login'
+				: `/user/login?reason=expired&redirect=${encodeURIComponent(here)}`;
 	}
 	return new ApiError(t('errors.sessionExpired'), 401);
 }

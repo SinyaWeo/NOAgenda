@@ -81,7 +81,8 @@ describe('JobQueue', () => {
       const big = () => ({ bytes: 20_000 });
       expect([1, 2, 3].map(() => queue.push('ben', slow('b'), big()))).toEqual([true, true, false]);
       expect([1, 2, 3].map(() => queue.push('ann', slow('a'), big()))).toEqual([true, true, false]);
-      expect(queue.push('eve', slow('e'), big())).toBe(false); // 84,000 are taken
+      expect(queue.push('eve', slow('e'), big())).toBe(true); // 84,000 are taken: in place of one of theirs
+      expect(queue.push('eve', slow('e'), big())).toBe(false);
       expect(queue.push('eve', slow('e'), { bytes: 10 })).toBe(true);
     });
 
@@ -126,7 +127,6 @@ describe('JobQueue', () => {
     queue.push('ben', slow('ben0'), big());
     queue.push('ben', slow('ben1'), big(), lost);
     jobs.pushLater('cy', { run: slow('cy'), load: big(), dropped: lost }, 60_000);
-    expect(queue.push('ann', slow('ann0'), big())).toBe(false); // nobody has trouble yet
     jobs.setTrouble('ben', 1, true);
     jobs.setTrouble('cy', 1, true);
     expect(queue.push('ann', slow('ann1'), big())).toBe(true);
@@ -139,6 +139,19 @@ describe('JobQueue', () => {
     }
     expect(started).toEqual(['ben0', 'ann1', 'ann2']);
     expect([jobs.size, jobs.bytes]).toEqual([0, 0]);
+  });
+
+  it('a few owners who keep much do not fill it for everybody else', () => {
+    const { queue, slow } = build({ concurrency: 1, maxQueued: 1000, maxBytes: 200_000, maxBytesPerOwner: 150_000 });
+    const lost = jest.fn();
+    const fill = (owner: string, n: number, dropped = jest.fn()) =>
+      Array.from({ length: n }, () => queue.push(owner, slow(owner), { bytes: 10_000 }, dropped)).filter(Boolean)
+        .length;
+    fill('ben', 10, lost);
+    fill('cy', 10, lost);
+    expect(fill('ann', 3)).toBe(3);
+    expect(lost.mock.calls.length).toBeGreaterThan(0);
+    expect(fill('ann', 100)).toBeLessThan(10); // up to an equal share, not more
   });
 
   it('among owners with trouble the one who keeps the most gives way', () => {

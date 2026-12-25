@@ -17,11 +17,11 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ $# -eq 0 ]; then
   dir="${BACKUP_DIR:-$DEFAULT_BACKUP_DIR}"
   # "db-app-20261115-031500.sql.gz" -> "db-app"; the names sort by time within an instance.
-  mapfile -t names < <(find "$dir" -maxdepth 1 -name 'db-*.sql.gz' -printf '%f\n' 2>/dev/null | sed -E 's/-?[0-9]{8}-[0-9]{6}\.sql\.gz$//' | sort -u)
+  mapfile -t names < <(find -H "$dir" -maxdepth 1 -name 'db-*.sql.gz' -printf '%f\n' 2>/dev/null | sed -E 's/-?[0-9]{8}-[0-9]{6}\.sql\.gz$//' | sort -u)
   [ "${#names[@]}" -gt 0 ] || { echo "No backup found in $dir (set BACKUP_DIR, or give a file)." >&2; exit 2; }
   status=0
   for name in "${names[@]}"; do
-    newest="$(find "$dir" -maxdepth 1 -regextype posix-extended -regex ".*/$name-[0-9]{8}-[0-9]{6}\.sql\.gz" | sort | tail -1)"
+    newest="$(find -H "$dir" -maxdepth 1 -regextype posix-extended -regex ".*/$name-[0-9]{8}-[0-9]{6}\.sql\.gz" | sort | tail -1)"
     [ -n "$newest" ] || continue
     "${BASH_SOURCE[0]}" "$newest" || status=1
   done

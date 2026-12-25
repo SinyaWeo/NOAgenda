@@ -13,14 +13,17 @@ const SLASHES = /^(\d{1,2})\/(\d{1,2})\/\d{4}(?:\s|$)/;
 const DAY_AND_TIME =
   /^(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})|(\d{1,2})\/(\d{1,2})\/(\d{4}))(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s?([ap])\.?m\.?)?)?$/i;
 
+/** The same day in the forms only `rewriteDay` reads: 05/12/27, 05-12-2027. */
+const TWO_NUMBERS = /^(\d{1,2})(?:\/(\d{1,2})\/(?:\d{4}|\d{2})|-(\d{1,2})-\d{4})(?![\d:])/;
+
 /** What comes first in dates like 05/12/2027 ('day' or 'month'), told by those that can be read only one way. */
 export function slashOrder(values: string[]): 'day' | 'month' | null {
   let days = 0;
   let months = 0;
   for (const v of values) {
-    const m = SLASHES.exec(v.trim());
+    const m = TWO_NUMBERS.exec(v.trim());
     if (m && +m[1] > 12) days++;
-    else if (m && +m[2] > 12) months++;
+    else if (m && +(m[2] ?? m[3]) > 12) months++;
   }
   return days === months ? null : days > months ? 'day' : 'month';
 }
@@ -88,9 +91,12 @@ const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', '
 const MONTH = `(${MONTHS.join('|')})[a-z]*\\.?`;
 /** "Saturday, " or "Sat " in front of a day. */
 const WEEKDAY = /^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+/i;
-/** What may follow a day: the end, or a time with its zone ("9:30 AM", "14:00:00 GMT", "14:00+01:00"). */
+/**
+ * What may follow a day: the end, or a time with its zone ("9:30 AM", "14:00:00 GMT", "14:00+01:00", "14:00:00.123+00",
+ * "14:00:00 +0000 UTC"). Of a zone that only has a name ("EST") the day is enough.
+ */
 const TIME_AFTER =
-  /^(?:,?\s+(?:at\s+)?(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:\s?([ap])\.?m\.?)?(?:\s?(z|gmt|utc|[+-]\d{2}:?\d{2}))?)?$/i;
+  /^(?:(?:,?\s+(?:at\s+)?|t)(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:\s?([ap])\.?m\.?)?(?:\s?(z|gmt|utc|[+-]\d{2}(?::?\d{2})?))?(?:\s\(?([a-z]{2,4}t|utc|gmt|msk)\)?)?)?$/i;
 /** Days as other tools write them, and where the year, month and day are. Two numbers with slashes or dashes: see `dayFirst`. */
 const OTHER_DAYS: { pattern: RegExp; parts: readonly [number, number, number] | null }[] = [
   { pattern: /^(\d{4})[/-](\d{1,2})[/-](\d{1,2})/, parts: [1, 2, 3] },
@@ -116,10 +122,11 @@ export function rewriteDay(value: string, dayFirst: boolean): string | null {
     const two = (v: string | number) => String(v).padStart(2, '0');
     const day = `${y.length === 2 ? `20${y}` : y}-${two(named || mo)}-${two(d)}`;
     if (!after[1]) return day;
-    const [, hour, minute, second = '00', half, zone] = after;
+    const [, hour, minute, second = '00', half, zone, zoneName] = after;
+    if (!zone && zoneName) return day;
     if (!zone) return `${day} ${hour}:${minute}:${second}${half ? ` ${half}m` : ''}`;
     if (half) return day;
-    return `${day}T${two(hour)}:${minute}:${second}${/\d/.test(zone) ? zone : 'Z'}`;
+    return `${day}T${two(hour)}:${minute}:${second}${/\d/.test(zone) ? (zone.length === 3 ? `${zone}:00` : zone) : 'Z'}`;
   }
   return null;
 }

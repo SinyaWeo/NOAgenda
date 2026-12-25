@@ -69,6 +69,10 @@ export function replayOutcome(
 	return 'dropped';
 }
 
+/** A key nobody else has. (`crypto.randomUUID` exists only on https and localhost.) */
+export const newKey = (): string =>
+	Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+
 /** The queue with one more change, in the order they were made: one that waited for an answer comes in late. */
 export const withEntry = (entries: readonly OutboxEntry[], entry: OutboxEntry): OutboxEntry[] =>
 	[...entries, entry].sort((a, b) => a.createdAt - b.createdAt);
