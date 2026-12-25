@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PageTitle from '#lib/components/PageTitle.svelte';
 	import { appName } from '#lib/appName.svelte.js';
+	import ConfirmLinkForm from '#lib/components/ConfirmLinkForm.svelte';
 	import { errMessage } from '#lib/errors.js';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
@@ -50,11 +51,8 @@
 				<p class="font-semibold">{t('auth.verify.invalidTitle')}</p>
 				<p class="text-sm mt-1">{t('auth.verify.invalidBody', { message })}</p>
 			</Alert>
-			<p class="text-sm text-center">
-				<a href="/user/login" class="text-primary-700 dark:text-primary-400 underline hover:no-underline">
-					{t('auth.verify.requestNew')}
-				</a>
-			</p>
+			<Button href="/user/login" class="w-full mb-4">{t('auth.goToSignIn')}</Button>
+			<ConfirmLinkForm />
 		{/if}
 	</Card>
 </main>

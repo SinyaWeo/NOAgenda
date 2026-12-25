@@ -16,6 +16,7 @@ import { ConflictException, Injectable, Logger, OnModuleDestroy, OnModuleInit } 
 import { DataSource } from 'typeorm';
 import type { User } from '../user/user.entity';
 import { MailService } from '../mail/mail.service';
+import { confirmationRequired } from '../email-verification/email-verification.service';
 import { Translator } from '../../i18n/translator.service';
 import { mailGreeting } from '../../i18n/mail-greeting';
 import { safeTimeZone } from '../../common/zoned-time';
@@ -39,6 +40,11 @@ export function unlinkUploads(files: string[]): void {
 const PURGE_INTERVAL_S = Number(process.env.ACCOUNT_PURGE_INTERVAL_SECONDS || 3600);
 
 export const LAST_ADMIN = 'You are the only administrator. Make someone else an administrator first.';
+
+/** Why an account may be purged by itself; each takes the time now. */
+const DELETION_DUE = 'isDeletionRequested = 1 AND deletionScheduledAt <= ?';
+const UNCONFIRMED = "isEmailConfirmed = 0 AND invitedAt IS NULL AND role <> 'admin' AND confirmBy <= ?";
+type PurgeCondition = { onlyIfDue?: boolean; onlyIfUnconfirmed?: boolean };
 
 /** The fields of an account needed to write to its owner. */
 export type AccountOwner = Pick<User, 'id' | 'email' | 'username' | 'language' | 'timezone' | 'isEmailConfirmed'>;
@@ -73,7 +79,10 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    const sweep = () => this.purgeDue().catch((e) => this.logger.error(`Account purge failed: ${e.message}`));
+    const sweep = () =>
+      this.purgeDue()
+        .then(() => this.purgeUnconfirmed())
+        .catch((e) => this.logger.error(`Account purge failed: ${e.message}`));
     setTimeout(sweep, Math.min(30, PURGE_INTERVAL_S) * 1000).unref(); // shortly after boot
     this.timer = setInterval(sweep, PURGE_INTERVAL_S * 1000);
     this.timer.unref();
@@ -174,15 +183,26 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
 
   /** Purge every account whose grace period has ended. Returns how many were deleted. */
   async purgeDue(): Promise<number> {
-    const due: { id: number }[] = await this.ds.query(
-      'SELECT id FROM users WHERE isDeletionRequested = 1 AND deletionScheduledAt IS NOT NULL AND deletionScheduledAt <= ?',
-      [new Date()],
-    );
+    const due: { id: number }[] = await this.ds.query(`SELECT id FROM users WHERE ${DELETION_DUE}`, [new Date()]);
+    return this.purgeAll(due, { onlyIfDue: true }, 'grace period over');
+  }
+
+  /**
+   * Purge the accounts whose address nobody confirmed in time (`User.confirmBy`): nobody has ever signed in to them,
+   * and the address may be a stranger's. Only where confirming is still required.
+   */
+  async purgeUnconfirmed(): Promise<number> {
+    if (!confirmationRequired(this.mail)) return 0;
+    const due: { id: number }[] = await this.ds.query(`SELECT id FROM users WHERE ${UNCONFIRMED}`, [new Date()]);
+    return this.purgeAll(due, { onlyIfUnconfirmed: true }, 'never confirmed');
+  }
+
+  private async purgeAll(due: { id: number }[], only: PurgeCondition, why: string): Promise<number> {
     let done = 0;
     for (const { id } of due) {
       try {
-        await this.purgeUser(id, { onlyIfDue: true });
-        this.logger.log(`Deleted account #${id} (grace period over)`);
+        await this.purgeUser(id, only);
+        this.logger.log(`Deleted account #${id} (${why})`);
         done++;
       } catch (e) {
         this.logger.error(`Could not delete account #${id}: ${(e as Error).message}`);
@@ -203,15 +223,16 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
    * With `transferProjectsTo`, the projects they own (trashed ones included) are first handed to that
    * user in the same transaction, so they survive with all their tasks, files (which go to the new owner) and
    * comments (without their author); the user's personal tasks, ideas, and comments and uploads elsewhere are still
-   * deleted. Returns the transferred projects. `onlyIfDue` checks the request
-   * once more under the lock, so a user who cancels at the last moment keeps the account.
+   * deleted. Returns the transferred projects. `onlyIfDue` and `onlyIfUnconfirmed` check the reason
+   * once more under the lock, so a user who cancels or confirms at the last moment keeps the account.
    */
   async purgeUser(
     userId: number,
-    opts: { transferProjectsTo?: number; onlyIfDue?: boolean } = {},
+    opts: { transferProjectsTo?: number } & PurgeCondition = {},
   ): Promise<TransferredProject[]> {
     const files: string[] = [];
     let transferred: TransferredProject[] = [];
+    const condition = opts.onlyIfDue ? DELETION_DUE : opts.onlyIfUnconfirmed ? UNCONFIRMED : '';
 
     await inTransaction(this.ds, async (m) => {
       const q = sqlRunner(m);
@@ -219,13 +240,11 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
       transferred = [];
 
       const [user] = await q<{ id: number; username: string; avatarUrl: string | null }>(
-        `SELECT id, username, avatarUrl FROM users WHERE id = ?${
-          opts.onlyIfDue ? ' AND isDeletionRequested = 1 AND deletionScheduledAt <= ?' : ''
-        } FOR UPDATE`,
-        opts.onlyIfDue ? [userId, new Date()] : [userId],
+        `SELECT id, username, avatarUrl FROM users WHERE id = ?${condition ? ` AND ${condition}` : ''} FOR UPDATE`,
+        condition ? [userId, new Date()] : [userId],
       );
       if (!user) {
-        if (opts.onlyIfDue) throw new ConflictException('The request was cancelled meanwhile');
+        if (condition) throw new ConflictException('The request was cancelled meanwhile');
         return;
       }
 

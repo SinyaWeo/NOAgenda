@@ -14,6 +14,8 @@ export interface User {
 	isLocked?: boolean;
 	/** Set when an admin created the account and sent it an activation invite. */
 	invitedAt?: string | null;
+	/** Until when a new account waits for its address to be confirmed; null once it is in use. */
+	confirmBy?: string | null;
 	isDeletionRequested: boolean;
 	deletionScheduledAt?: string;
 	/** When two-factor authentication was switched on; null/absent = off. */

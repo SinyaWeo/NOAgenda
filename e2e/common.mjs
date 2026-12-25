@@ -64,7 +64,8 @@ export async function signIn(page, username, base = BASE) {
 }
 export async function start(name = 'main', options = {}) {
   const a = await account(name);
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'en-US', ...options });
+  // In UTC, as the accounts are: elsewhere the app asks about the time zone (first-hour.mjs tests that).
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, locale: 'en-US', timezoneId: 'UTC', ...options });
   const page = await ctx.newPage(); page.setDefaultTimeout(15000);
   await page.goto(`${BASE}/user/login`);
   await signIn(page, a.username);

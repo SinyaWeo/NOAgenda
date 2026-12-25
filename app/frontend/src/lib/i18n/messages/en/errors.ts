@@ -14,6 +14,8 @@ export const messages = {
 	'errors.server.nameCharacters': 'A name must not contain line breaks or invisible characters.',
 	'errors.server.tooManyWebhooks': 'You can have at most 20 webhooks here. Delete one first.',
 	'errors.server.usernameOrEmailTaken': 'Username or email is already in use',
+	'errors.server.canSignIn': 'This account can sign in already.',
+	'errors.validation.noAt': '{field} must not contain @',
 	'errors.server.registrationClosed': 'Registration is closed',
 	'errors.server.inviteRequired': 'A valid invite code is required to register',
 	'errors.server.termsRequired': 'You must accept the Terms of Service and Privacy Policy to register',

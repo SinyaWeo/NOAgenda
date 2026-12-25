@@ -3,6 +3,12 @@ import type { messages as en } from '../en/layout';
 
 // Messages for the "layout" area. Keys are prefixed "layout." (see ../README.md).
 export const messages: Record<keyof typeof en, Message> = {
+	'layout.zone.title': 'Časové pásmo',
+	'layout.zone.question':
+		'Vaše dny se počítají v UTC, ale toto zařízení je v pásmu {zone}. Termíny a připomínky se mohou o hodiny lišit.',
+	'layout.zone.use': 'Použít {zone}',
+	'layout.zone.keep': 'Nechat UTC',
+	'layout.zone.changed': 'Vaše časové pásmo je teď {zone}.',
 	'layout.title.dashboard': 'Přehled',
 	'layout.title.newProject': 'Nový projekt',
 	'layout.title.projects': 'Projekty',

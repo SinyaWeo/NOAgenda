@@ -38,18 +38,23 @@ const USER = {
   lockedUntil: undefined as Date | undefined,
 };
 
-type TestUser = typeof USER & { language?: string; totpEnabledAt?: Date | null; isLocked?: boolean };
+type TestUser = typeof USER & {
+  language?: string;
+  totpEnabledAt?: Date | null;
+  confirmBy?: Date | null;
+  isLocked?: boolean;
+};
 
 function build(over: { user?: TestUser | null; verificationRequired?: boolean } = {}) {
   const user: TestUser | null = over.user === undefined ? { ...USER } : over.user;
   const users = {
-    findByUsername: jest.fn(async () => user),
+    findByLogin: jest.fn(async () => user),
     findByEmail: jest.fn(async () => user),
     findById: jest.fn(async () => user),
     recordFailedLogin: jest.fn(),
     resetLoginState: jest.fn(),
     setPasswordHash: jest.fn(),
-    update: jest.fn(),
+    update: jest.fn(async (_id: number, _data: Record<string, unknown>) => undefined),
     markInvited: jest.fn(async () => undefined),
   };
   const jwt = {
@@ -79,6 +84,7 @@ function build(over: { user?: TestUser | null; verificationRequired?: boolean } 
   const verification = {
     required: over.verificationRequired ?? false,
     dropMailedLinks: jest.fn(async () => undefined),
+    correct: jest.fn(async (_user: unknown, _email: string) => true),
   };
   const accounts = { cancelDeletionAfterReset: jest.fn(async () => undefined) };
   const mail = {
@@ -165,7 +171,7 @@ describe('AuthService.login', () => {
     });
 
     it('other spellings of the name the database also accepts do not give new attempts', async () => {
-      const { svc, users, sessions } = build(); // findByUsername answers with ann whatever is typed
+      const { svc, users, sessions } = build(); // findByLogin answers with ann whatever is typed
       pw.verifyPassword.mockImplementation(async (plain: string) => plain === 'right');
       for (const name of ['ann', 'ánn', 'ànn', 'ANN', 'ann\u200b'])
         for (let i = 0; i < MAX_FAILED_LOGINS; i++) await svc.login(name, 'guess', ATTACKER).catch(() => undefined);
@@ -208,11 +214,28 @@ describe('AuthService.login', () => {
     expect(users.resetLoginState).toHaveBeenCalledWith(7);
   });
 
+  it('keeps an account that is used although nobody confirmed it', async () => {
+    const { svc, users } = build({ user: { ...USER, isEmailConfirmed: false, confirmBy: new Date() } });
+    await svc.login('ann', 'right');
+    expect(users.update).toHaveBeenCalledWith(7, { confirmBy: null });
+  });
+
+  it('an address is corrected only with the right password, and wrong ones count', async () => {
+    const { svc, users, verification } = build({ user: { ...USER, isEmailConfirmed: false } });
+    await expect(svc.correctEmail('ann', 'right', 'new@example.com')).resolves.toBe(true);
+    expect(verification.correct).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }), 'new@example.com');
+    pw.verifyPassword.mockResolvedValue(false);
+    await expect(svc.correctEmail('ann', 'bad', 'x@example.com')).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(verification.correct).toHaveBeenCalledTimes(1);
+    expect(users.recordFailedLogin).toHaveBeenCalledTimes(1);
+  });
+
   it('blocks unverified addresses with a machine-readable code only after the password is right', async () => {
     const { svc, sessions } = build({ user: { ...USER, isEmailConfirmed: false }, verificationRequired: true });
     const err: ForbiddenException = await svc.login('ann', 'right').catch((e) => e);
     expect(err).toBeInstanceOf(ForbiddenException);
-    expect((err.getResponse() as { code: string }).code).toBe('EMAIL_NOT_VERIFIED');
+    // The address too: a mistake in it is why no link arrived.
+    expect(err.getResponse()).toMatchObject({ code: 'EMAIL_NOT_VERIFIED', email: 'ann@example.com' });
     expect(sessions.create).not.toHaveBeenCalled();
 
     pw.verifyPassword.mockResolvedValue(false);
@@ -459,7 +482,11 @@ describe('AuthService password reset', () => {
     });
     await svc.resetPassword('rawtoken', 'new-password-1');
     expect(resets.findOne).toHaveBeenCalledWith(expect.objectContaining({ where: { token: sha256('rawtoken') } }));
-    expect(users.update).toHaveBeenCalledWith(7, { password: 'new-password-1', isEmailConfirmed: true });
+    expect(users.update).toHaveBeenCalledWith(7, {
+      password: 'new-password-1',
+      isEmailConfirmed: true,
+      confirmBy: null,
+    });
     expect(users.resetLoginState).toHaveBeenCalledWith(7);
     expect(resets.delete).toHaveBeenCalledWith({ user: { id: 7 } });
     expect(sessions.revokeAllForUser).toHaveBeenCalledWith(7);
@@ -468,6 +495,51 @@ describe('AuthService password reset', () => {
     expect(oidc.unlinkAll.mock.invocationCallOrder[0]).toBeLessThan(
       sessions.revokeAllForUser.mock.invocationCallOrder[0],
     );
+  });
+
+  describe('an invitation', () => {
+    const invited = (over: object = {}) => ({
+      id: 1,
+      user: { id: 7, username: 'ivy', invitedAt: new Date(), isEmailConfirmed: false, ...over },
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    const profile = { timezone: 'Europe/Prague', acceptTerms: true };
+    afterEach(() => delete process.env.REQUIRE_TERMS_ACCEPTANCE);
+
+    it('gives the account the time zone and the accepted terms of whoever activates it', async () => {
+      const { svc, resets, users } = build();
+      resets.findOne.mockResolvedValue(invited());
+      await svc.resetPassword('raw', 'new-password-1', profile);
+      expect(users.update).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ timezone: 'Europe/Prague', termsAcceptedAt: expect.any(Date) }),
+      );
+    });
+
+    it('an ordinary reset changes neither', async () => {
+      const { svc, resets, users } = build();
+      resets.findOne.mockResolvedValue(invited({ isEmailConfirmed: true }));
+      await svc.resetPassword('raw', 'new-password-1', profile);
+      expect(Object.keys(users.update.mock.calls[0][1])).toEqual(['password', 'isEmailConfirmed', 'confirmBy']);
+    });
+
+    it('needs the terms where they are required, and the link stays usable after a refusal', async () => {
+      process.env.REQUIRE_TERMS_ACCEPTANCE = 'true';
+      const { svc, resets, users } = build();
+      resets.findOne.mockResolvedValue(invited());
+      await expect(svc.resetPassword('raw', 'new-password-1')).rejects.toBeInstanceOf(BadRequestException);
+      expect(resets.delete).not.toHaveBeenCalled();
+      expect(users.update).not.toHaveBeenCalled();
+    });
+
+    it('a link says for whom it is without being used up; a dead one is refused', async () => {
+      const { svc, resets } = build();
+      resets.findOne.mockResolvedValue(invited());
+      await expect(svc.checkResetToken('raw')).resolves.toEqual({ username: 'ivy', invite: true });
+      expect(resets.delete).not.toHaveBeenCalled();
+      resets.findOne.mockResolvedValue({ ...invited(), expiresAt: new Date(Date.now() - 1) });
+      await expect(svc.checkResetToken('raw')).rejects.toBeInstanceOf(BadRequestException);
+    });
   });
 
   it('stops everything that works without a session, once no session is left', async () => {

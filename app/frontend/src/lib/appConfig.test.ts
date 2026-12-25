@@ -3,7 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const apiFetch = vi.fn();
 vi.mock('./api', () => ({ apiFetch: (...a: unknown[]) => apiFetch(...a) }));
 
-import { isMultiUserPage, loadAppConfig, singleUserMode, ssoProviders } from './appConfig.svelte';
+import {
+	isMultiUserPage,
+	loadAppConfig,
+	mailEnabled,
+	singleUserMode,
+	ssoProviders
+} from './appConfig.svelte';
 
 const answer = (body: unknown, ok = true) => ({ ok, json: async () => body });
 
@@ -27,6 +33,15 @@ describe('loadAppConfig', () => {
 		await loadAppConfig();
 		expect(apiFetch).toHaveBeenCalledWith('/auth/config');
 		expect(singleUserMode.current).toBe(true);
+	});
+
+	it('takes from /auth/config whether the server can send email', async () => {
+		apiFetch.mockResolvedValue(answer({ mailEnabled: false }));
+		await loadAppConfig();
+		expect(mailEnabled.current).toBe(false);
+		apiFetch.mockResolvedValue(answer({ mailEnabled: true }));
+		await loadAppConfig();
+		expect(mailEnabled.current).toBe(true);
 	});
 
 	it('stays in multi-user mode when the flag is missing or the call fails', async () => {

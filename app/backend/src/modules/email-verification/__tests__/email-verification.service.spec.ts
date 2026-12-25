@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Mocks } from '../../../common/__tests__/test-utils';
 import { asMock } from '../../../common/__tests__/test-utils';
-import { EmailVerificationService } from '../email-verification.service';
+import { EmailVerificationService, LINKS_WINDOW_MS } from '../email-verification.service';
+import type { User } from '../../user/user.entity';
 import { realTranslator } from '../../../i18n/__tests__/fake-i18n';
 
 const HOUR = 60 * 60 * 1000;
@@ -146,7 +147,10 @@ describe('EmailVerificationService.verify', () => {
     const { svc, tokens, users, mail } = build();
     tokens.findOne.mockResolvedValue(record('old@x.com'));
     await svc.verify('tok');
-    expect(users.update).toHaveBeenCalledWith(1, { email: 'old@x.com', isEmailConfirmed: true });
+    expect(users.update).toHaveBeenCalledWith(
+      { id: 1, email: 'old@x.com' },
+      { email: 'old@x.com', isEmailConfirmed: true, confirmBy: null },
+    );
     expect(mail.send).not.toHaveBeenCalled();
   });
 
@@ -155,7 +159,10 @@ describe('EmailVerificationService.verify', () => {
     tokens.findOne.mockResolvedValue(record('new@x.com'));
     await svc.verify('tok');
     await settle();
-    expect(users.update).toHaveBeenCalledWith(1, { email: 'new@x.com', isEmailConfirmed: true });
+    expect(users.update).toHaveBeenCalledWith(
+      { id: 1, email: 'old@x.com' },
+      { email: 'new@x.com', isEmailConfirmed: true, confirmBy: null },
+    );
     expect(resets.delete).toHaveBeenCalledWith({ user: { id: 1 } }); // mailed to the old address
     const msg = mail.send.mock.calls[0][0];
     expect(msg.to).toBe('old@x.com');
@@ -190,5 +197,75 @@ describe('EmailVerificationService.passwordChanged', () => {
     const [msg] = mail.send.mock.calls[0];
     expect(msg.to).toBe('old@x.com');
     expect(msg.subject).toBe('Your Acme password was changed');
+  });
+});
+
+describe('EmailVerificationService: accounts nobody confirmed yet', () => {
+  const eve = asMock<User>({ ...ann, isEmailConfirmed: false, confirmBy: new Date() });
+  afterEach(() => jest.useRealTimers());
+
+  it('at most two links go to one address in five minutes, whoever asks', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+    const { svc, users, mail } = build();
+    users.findOne.mockResolvedValue(eve);
+    await Promise.all(Array.from({ length: 5 }, () => svc.resend('old@x.com')));
+    expect(mail.send).toHaveBeenCalledTimes(2);
+    jest.advanceTimersByTime(LINKS_WINDOW_MS + 1);
+    await svc.resend('OLD@x.com');
+    expect(mail.send).toHaveBeenCalledTimes(3);
+  });
+
+  it('a link the mail server refused does not count', async () => {
+    const { svc, users, mail } = build();
+    users.findOne.mockResolvedValue(eve);
+    mail.send.mockResolvedValue(false);
+    for (let i = 0; i < 4; i++) {
+      await svc.resend('old@x.com');
+      await settle();
+    }
+    expect(mail.send).toHaveBeenCalledTimes(4);
+  });
+
+  it('corrects a mistyped address: older links die, the new one goes to the new address, the wait starts again', async () => {
+    const { svc, users, tokens, resets, mail } = build();
+    await expect(svc.correct(eve, 'new@x.com')).resolves.toBe(true);
+    expect(users.update).toHaveBeenCalledWith(
+      { id: 1, isEmailConfirmed: false },
+      { email: 'new@x.com', confirmBy: expect.any(Date) },
+    );
+    expect(tokens.delete).toHaveBeenCalledWith({ user: { id: 1 } });
+    expect(resets.delete).toHaveBeenCalledWith({ user: { id: 1 } });
+    expect(mail.send.mock.calls.map(([m]) => m.to)).toEqual(['new@x.com']);
+  });
+
+  it('says when the address got enough links just now', async () => {
+    const { svc } = build();
+    expect([await svc.correct(eve, 'old@x.com'), await svc.correct(eve, 'old@x.com')]).toEqual([true, true]);
+    await expect(svc.correct(eve, 'old@x.com')).resolves.toBe(false);
+  });
+
+  it("refuses somebody else's address, a confirmed account, and one confirmed at this very moment", async () => {
+    const { svc, users, mail } = build();
+    users.findOne.mockResolvedValue({ id: 2, email: 'new@x.com' });
+    await expect(svc.correct(eve, 'new@x.com')).rejects.toBeInstanceOf(ConflictException);
+    users.findOne.mockResolvedValue(null);
+    await expect(svc.correct({ ...eve, isEmailConfirmed: true }, 'new@x.com')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    users.update.mockResolvedValue({ affected: 0 });
+    await expect(svc.correct(eve, 'new@x.com')).rejects.toBeInstanceOf(BadRequestException);
+    expect(mail.send).not.toHaveBeenCalled();
+  });
+
+  it('a link made before the address was corrected confirms nothing', async () => {
+    const { svc, users, tokens } = build();
+    tokens.findOne.mockResolvedValue({ id: 5, email: 'old@x.com', expiresAt: new Date(Date.now() + HOUR), user: ann });
+    users.update.mockResolvedValue({ affected: 0 });
+    await expect(svc.verify('tok')).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('nobody has to confirm without mail, so nothing is due then', () => {
+    expect(build({ mailEnabled: false }).svc.confirmBy()).toBeNull();
+    expect(build().svc.confirmBy()!.getTime()).toBeGreaterThan(Date.now() + 6 * 24 * HOUR);
   });
 });

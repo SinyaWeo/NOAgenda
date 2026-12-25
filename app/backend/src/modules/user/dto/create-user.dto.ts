@@ -1,13 +1,10 @@
-import { SingleLine } from '../../../common/single-line';
+import { IsUsername } from '../../../common/username';
 import { MaxBytes } from '../../../common/max-bytes';
 import { IsTimeZone } from '../../../common/is-time-zone';
 import { IsString, IsEmail, IsNotEmpty, MinLength, MaxLength, IsOptional, IsBoolean, IsIn } from 'class-validator';
 
 export class CreateUserDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(255)
-  @SingleLine()
+  @IsUsername()
   username!: string;
 
   @IsEmail()

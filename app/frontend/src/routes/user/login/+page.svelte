@@ -16,16 +16,20 @@
 	import { safeRedirect } from '#lib/redirect.js';
 	import { waitingOnDevice } from '#lib/outbox.svelte.js';
 	import { startSso } from '#lib/sso.js';
+	import { takeSignInNote } from '#lib/sign-in-note.js';
+	import ConfirmLinkForm from '#lib/components/ConfirmLinkForm.svelte';
 	import { EyeOutline, EyeSlashOutline } from 'flowbite-svelte-icons';
 
-	let username = $state('');
+	/** Whoever has just got an account comes here to sign in to it. */
+	const note = takeSignInNote();
+	let username = $state(note?.username ?? '');
 	let password = $state('');
 	let error = $state('');
 	let loading = $state(false);
 	let showPassword = $state(false);
-	let needsVerification = $state(false);
-	let resendEmail = $state('');
-	let resendStatus = $state('');
+	/** The right password of an account whose address is not confirmed: the link can be sent again, or elsewhere. */
+	let unconfirmed = $state<{ username: string; password: string } | null>(null);
+	let unconfirmedEmail = $state('');
 	/** Set after the right password when the account has 2FA on: the code step is shown. */
 	let mfaToken = $state<string | null>(null);
 	/** The single sign-on provider being opened (its button shows progress). */
@@ -33,6 +37,8 @@
 
 	/** Changes made offline that a session which ended left on this device. */
 	const waiting = waitingOnDevice();
+	const back = page.url.searchParams.get('redirect');
+	const registerPath = back ? `/user/register?redirect=${encodeURIComponent(back)}` : '/user/register';
 	const expired = page.url.searchParams.get('reason') === 'expired';
 
 	// Someone who is already signed in has no business on this page.
@@ -67,8 +73,7 @@
 		event.preventDefault();
 		loading = true;
 		error = '';
-		needsVerification = false;
-		resendStatus = '';
+		unconfirmed = null;
 		try {
 			const response = await apiFetch('/auth/login', {
 				method: 'POST',
@@ -80,7 +85,10 @@
 					.clone()
 					.json()
 					.catch(() => ({}));
-				if (data.code === 'EMAIL_NOT_VERIFIED') needsVerification = true;
+				if (data.code === 'EMAIL_NOT_VERIFIED') {
+					unconfirmed = { username, password };
+					unconfirmedEmail = data.email ?? '';
+				}
 				// Same wording as everywhere else: friendly 429, validation arrays joined, no raw 5xx text.
 				throw await apiError(response, t('auth.loginFailed'));
 			}
@@ -120,17 +128,6 @@
 			ssoBusy = null;
 		}
 	}
-
-	async function resendVerification(event: Event) {
-		event.preventDefault();
-		resendStatus = '';
-		const res = await apiFetch('/auth/email/resend', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ email: resendEmail })
-		});
-		resendStatus = res.ok ? t('auth.resend.ok') : t('auth.resend.failed');
-	}
 </script>
 
 <main class="min-h-dvh flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
@@ -157,6 +154,9 @@
 		{#if expired && !error}
 			<Alert color="yellow" class="mb-4">{t('auth.sessionExpired')}</Alert>
 		{/if}
+		{#if note && !error}
+			<Alert color="green" class="mb-4" data-testid="account-ready">{t('auth.login.ready')}</Alert>
+		{/if}
 		{#if waiting}
 			<Alert color="yellow" class="mb-4" data-testid="waiting-changes">
 				{t('offline.waitingSignIn', { count: waiting })}
@@ -166,23 +166,8 @@
 			<Alert color="red" class="mb-4">{error}</Alert>
 		{/if}
 
-		{#if needsVerification}
-			<form onsubmit={resendVerification} class="flex flex-col gap-2 mb-4">
-				<Label for="resend-email">{t('auth.resend.label')}</Label>
-				<div class="flex gap-2">
-					<Input
-						id="resend-email"
-						autocomplete="email"
-						type="email"
-						bind:value={resendEmail}
-						placeholder={t('auth.emailPlaceholder')}
-						required
-						class="flex-1"
-					/>
-					<Button type="submit" color="light" class="shrink-0">{t('auth.resend.button')}</Button>
-				</div>
-				{#if resendStatus}<p class="text-xs text-gray-500 dark:text-gray-400">{resendStatus}</p>{/if}
-			</form>
+		{#if unconfirmed}
+			<ConfirmLinkForm account={unconfirmed} bind:email={unconfirmedEmail} />
 		{/if}
 
 		{#if mfaToken}
@@ -222,7 +207,7 @@
 
 			<form onsubmit={handleLogin} class="flex flex-col gap-4">
 				<div>
-					<Label for="login-username" class="mb-1">{t('common.field.username')}</Label>
+					<Label for="login-username" class="mb-1">{t('auth.login.name')}</Label>
 					<Input id="login-username" type="text" autocomplete="username" bind:value={username} required />
 				</div>
 				<div>
@@ -279,7 +264,7 @@
 		{#if registrationEnabled}
 			<p class="text-sm text-center text-gray-500 dark:text-gray-400 mt-4">
 				{t('auth.noAccount')}
-				<a href="/user/register" class="text-primary-700 dark:text-primary-400 underline hover:no-underline">
+				<a href={registerPath} class="text-primary-700 dark:text-primary-400 underline hover:no-underline">
 					{t('auth.register')}
 				</a>
 			</p>

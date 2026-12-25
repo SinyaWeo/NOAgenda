@@ -17,6 +17,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.server.nameCharacters': 'Jméno nesmí obsahovat zalomení řádků ani neviditelné znaky.',
 	'errors.server.tooManyWebhooks': 'Tady může být nejvýše 20 webhooků. Nejprve některý smažte.',
 	'errors.server.usernameOrEmailTaken': 'Uživatelské jméno nebo e‑mail už se používá',
+	'errors.server.canSignIn': 'S tímto účtem se už můžete přihlásit.',
+	'errors.validation.noAt': '{field}: nesmí obsahovat @',
 	'errors.server.registrationClosed': 'Registrace je uzavřena',
 	'errors.server.inviteRequired': 'K registraci je potřeba platný pozvánkový kód',
 	'errors.server.termsRequired':

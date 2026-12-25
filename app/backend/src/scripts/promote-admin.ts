@@ -3,6 +3,9 @@
  *
  *   node dist/scripts/promote-admin.js <username>          # or --demote <username>
  *   docker compose exec backend node dist/scripts/promote-admin.js alice
+ *
+ * The address of a promoted account counts as confirmed: whoever runs this vouches for it, and a server whose mail does
+ * not work yet would otherwise keep its first administrator out. An invitation that is still pending stays one.
  */
 import dataSource from '../data-source';
 
@@ -17,10 +20,11 @@ async function main() {
   await dataSource.initialize();
   try {
     const role = demote ? 'user' : 'admin';
-    const res: { affectedRows?: number } = await dataSource.query('UPDATE users SET role = ? WHERE username = ?', [
-      role,
-      username,
-    ]);
+    const res: { affectedRows?: number } = await dataSource.query(
+      `UPDATE users SET role = ?${demote ? '' : ', isEmailConfirmed = IF(invitedAt IS NULL, 1, isEmailConfirmed), confirmBy = NULL'}
+        WHERE username = ?`,
+      [role, username],
+    );
     if (!res.affectedRows) {
       console.error(`No user named "${username}".`);
       process.exitCode = 1;

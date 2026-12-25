@@ -1,6 +1,12 @@
 // Messages for the "layout" area. Keys are prefixed "layout." (see ../README.md).
 export const messages = {
 	// Browser tab titles
+	'layout.zone.title': 'Time zone',
+	'layout.zone.question':
+		'Your days are counted in UTC, but this device is in {zone}. Dates and reminders can be off by hours.',
+	'layout.zone.use': 'Use {zone}',
+	'layout.zone.keep': 'Keep UTC',
+	'layout.zone.changed': 'Your time zone is now {zone}.',
 	'layout.title.dashboard': 'Dashboard',
 	'layout.title.newProject': 'New project',
 	'layout.title.projects': 'Projects',

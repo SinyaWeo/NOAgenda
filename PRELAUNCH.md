@@ -129,8 +129,10 @@ docker/deploy.sh                 # latest; or a tag: docker/deploy.sh <12-char c
 - [ ] **Testing the certificate setup?** (Caddy mode only; with Apache, certbot has its own `--test-cert`.) Let's Encrypt limits repeated requests for the same domain. While experimenting,
       temporarily add `acme_ca https://acme-staging-v02.api.letsencrypt.org/directory` inside the `{ }` global options
       block at the top of `docker/Caddyfile` (add the block if absent), then remove it for the real certificate.
-- [ ] Register your own account, then make it the admin:
-      `docker compose -f docker/docker-compose.prod.yml --env-file docker/.env.production exec backend node dist/scripts/promote-admin.js <username>`
+- [ ] Create your own admin account; the command prints a link where you choose its password (it works with sign-ups closed too):
+      `docker compose -f docker/docker-compose.prod.yml --env-file docker/.env.production exec backend node dist/scripts/create-admin.js <username> <email>`
+      (Registered already? `promote-admin.js <username>` instead.)
+- [ ] The mail settings work: `... exec backend node dist/scripts/test-mail.js <your address>`, and the message arrives, not as spam.
 - [ ] **From your laptop:** `docker/preflight.sh remote https://your.domain` shows **0 failures**
       (a warning about `[bracketed]` placeholders means section 4 is not finished).
 
@@ -188,6 +190,7 @@ An untested backup is a hope, not a backup.
 | See logs | `docker compose -f docker/docker-compose.prod.yml --env-file docker/.env.production logs -f backend` |
 | Someone is locked out | The lock lasts 15 minutes, or they can reset their password (that clears it) |
 | Make/unmake an admin | `... exec backend node dist/scripts/promote-admin.js <username>` (`--demote <username>`) |
+| Someone forgot their password and mail does not work | `... exec backend node dist/scripts/reset-link.js <username>` prints a link to pass on (1 hour) |
 | A user asks for their data / deletion | They can do both themselves in Settings (export, delete account with a 7-day grace period) |
 | Stop sign-ups quickly | Set `REGISTRATION_ENABLED=false`, redeploy the backend: `up -d backend` |
 | Rotate the JWT secret | Change `JWT_SECRET`, `up -d backend`. Everyone is signed out once |

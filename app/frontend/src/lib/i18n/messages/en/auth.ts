@@ -9,9 +9,16 @@ export const messages = {
 	'auth.stepUp.confirm': 'Confirm',
 	'auth.loadAccountFailed': 'Unable to load your account',
 	'auth.unknownError': 'Unknown error',
+	'auth.login.name': 'Username or email',
+	'auth.login.ready': 'Your account is ready. Sign in.',
+	'auth.resend.correct': 'We send the confirmation link to this address. Correct it if it is wrong.',
+	'auth.resend.sent': 'We sent a link to {email}. Older links no longer work.',
+	'auth.resend.wait':
+		'We have just sent two links to {email}. Look into the spam folder too, or try again in 5 minutes.',
 	'auth.resend.label': 'Send the confirmation link again',
-	'auth.resend.button': 'Resend',
-	'auth.resend.ok': 'If that address belongs to an unverified account, we sent a new link.',
+	'auth.resend.button': 'Send',
+	'auth.resend.ok':
+		'If that address belongs to an unconfirmed account, a link is on its way (at most two in 5 minutes).',
 	'auth.resend.failed': 'Could not send the email. Try again in a minute.',
 	'auth.emailPlaceholder': 'you@example.com',
 	'auth.signIn': 'Sign in',
@@ -54,6 +61,20 @@ export const messages = {
 	'auth.register.submitting': 'Registering…',
 	'auth.register.haveAccount': 'Already have an account?',
 
+	'auth.register.confirmDays': {
+		one: 'An account that is not confirmed within {count} day is deleted.',
+		other: 'An account that is not confirmed within {count} days is deleted.'
+	},
+	'auth.register.usernameHint': 'Without @. You sign in with it or with your email address.',
+	'auth.reset.noMail':
+		'This server cannot send email, so it cannot send you a reset link. Ask your administrator for one.',
+	'auth.link.for': 'Account: {username}',
+	'auth.link.otherAccount':
+		'You are signed in as {current}, but this link is for {username}. Sign out to continue.',
+	'auth.link.signOut': 'Sign out and continue',
+	'auth.link.stay': 'Stay signed in',
+	'auth.link.requestNew': 'Request a new link',
+	'auth.activate.newLink': 'You can also have a link sent to you:',
 	'auth.reset.title': 'Reset your password',
 	'auth.reset.failed': 'Request failed',
 	'auth.reset.sent': "If an account exists for that address, we've sent reset instructions.",
@@ -89,8 +110,8 @@ export const messages = {
 	'auth.verify.okTitle': 'Email confirmed',
 	'auth.verify.okBody': 'Thanks! You can sign in now.',
 	'auth.verify.invalidTitle': 'Link not valid',
-	'auth.verify.invalidBody': '{message} It may have expired or already been used.',
-	'auth.verify.requestNew': 'Sign in to request a new link',
+	'auth.verify.invalidBody':
+		'{message} If you have opened it before, your address is probably confirmed: try signing in.',
 
 	'auth.profile.loadFailed': 'Failed to load profile.',
 	'auth.profile.avatar': 'Avatar',

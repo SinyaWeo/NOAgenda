@@ -3,6 +3,7 @@
 	import { errMessage } from '#lib/errors.js';
 	import { apiPost } from '#lib/api.js';
 	import { Alert, Button, Card, Input, Label } from 'flowbite-svelte';
+	import { mailEnabled } from '#lib/appConfig.svelte.js';
 	import { t } from '#lib/i18n/index.js';
 	import { CaretLeftSolid } from 'flowbite-svelte-icons';
 
@@ -52,6 +53,8 @@
 					{t('auth.backToSignIn')}
 				</a>
 			</p>
+		{:else if mailEnabled.current === false}
+			<Alert color="yellow" data-testid="no-mail">{t('auth.reset.noMail')}</Alert>
 		{:else}
 			<form onsubmit={handleRequest} class="flex flex-col gap-4">
 				<div>

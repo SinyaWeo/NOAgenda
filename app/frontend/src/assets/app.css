@@ -64,6 +64,14 @@
 	}
 }
 
+/* Example text in fields: muted, so that it does not look typed (it came out in the text color). */
+::placeholder {
+	color: var(--color-gray-500);
+}
+.dark ::placeholder {
+	color: var(--color-gray-400);
+}
+
 /* Base text color. Popper-based components (Dropdown, Popover, Tooltip, Modal) render
    outside the layout's coloured wrapper and inherit from <body>, so without this they get
    the browser's default dark text in dark mode. */

@@ -19,9 +19,10 @@ import type { Response } from 'express';
 import { AuthService, AuthResult, MfaChallenge } from './auth.service';
 import { LoginCodeDto, LoginDto } from './dto/login.dto';
 import { RequestPasswordResetDto } from './dto/request-password-reset.dto';
-import { ResetPasswordDto } from './dto/reset-password.dto';
-import { VerifyEmailDto, ResendVerificationDto } from './dto/email-verification.dto';
-import { EmailVerificationService } from '../email-verification/email-verification.service';
+import { ResetPasswordDto, ResetTokenDto } from './dto/reset-password.dto';
+import { CorrectEmailDto, VerifyEmailDto, ResendVerificationDto } from './dto/email-verification.dto';
+import { CONFIRM_DAYS, EmailVerificationService } from '../email-verification/email-verification.service';
+import { MailService } from '../mail/mail.service';
 import { SessionMeta } from '../session/session.service';
 import { registrationPolicy, adminAllowsRegistration } from '../user/registration';
 import { AppSettingsService } from '../app-settings/app-settings.service';
@@ -38,6 +39,8 @@ const isProd = () => process.env.NODE_ENV === 'production';
 const cookiePath = () => process.env.REFRESH_COOKIE_PATH || '/auth';
 /** Per-IP login attempts per minute (account lockout is separate). Raised only for automated tests. */
 const loginLimit = Number(process.env.LOGIN_RATE_LIMIT || 10);
+/** Corrections of a mistyped address per hour per IP: as many as registrations, which send a letter too. */
+const correctionLimit = Number(process.env.REGISTRATION_RATE_LIMIT || 10);
 const refreshDays = () => Number(process.env.REFRESH_TOKEN_TTL_DAYS || 30);
 
 function readCookie(req: AuthRequest, name: string): string | undefined {
@@ -67,6 +70,7 @@ export class AuthController {
     private readonly emailVerification: EmailVerificationService,
     private readonly appSettings: AppSettingsService,
     private readonly oidc: OidcService,
+    private readonly mail: MailService,
   ) {}
 
   private meta(req: AuthRequest): SessionMeta {
@@ -113,6 +117,9 @@ export class AuthController {
       publicShareLinks: shareLinksEnabled(await this.appSettings.get(PUBLIC_SHARE_LINKS_KEY)),
       mcpEnabled: !isDemoMode() && mcpEnabled(await this.appSettings.get(MCP_ENABLED_KEY)),
       emailVerificationRequired: this.emailVerification.required,
+      confirmDays: CONFIRM_DAYS,
+      // Without it nobody gets a reset link: the page says so instead of promising one.
+      mailEnabled: this.mail.enabled,
       termsAcceptanceRequired: process.env.REQUIRE_TERMS_ACCEPTANCE === 'true',
       registrationEnabled: policy.enabled,
       inviteRequired: policy.inviteRequired,
@@ -218,11 +225,20 @@ export class AuthController {
     await this.authService.requestPasswordReset(body.email);
   }
 
+  /** Is this link still good, and for whom? Asked when the page opens; the link stays usable. */
+  @Post('password/check')
+  @Throttle({ default: { ttl: 60000, limit: 20 } })
+  @HttpCode(HttpStatus.OK)
+  checkPasswordReset(@Body() body: ResetTokenDto): Promise<{ username: string; invite: boolean }> {
+    return this.authService.checkResetToken(body.token);
+  }
+
   @Post('password/reset')
   @Throttle({ default: { ttl: 60000, limit: 5 } })
   @HttpCode(HttpStatus.NO_CONTENT)
   async resetPassword(@Body() body: ResetPasswordDto) {
-    return this.authService.resetPassword(body.token, body.password);
+    const { token, password, ...profile } = body;
+    return this.authService.resetPassword(token, password, profile);
   }
 
   @Post('email/verify')
@@ -230,6 +246,14 @@ export class AuthController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async verifyEmail(@Body() body: VerifyEmailDto) {
     await this.emailVerification.verify(body.token);
+  }
+
+  /** For somebody who cannot sign in because their address is not confirmed: correct it, with the password. */
+  @Post('email/correct')
+  @Throttle({ default: { ttl: 3600000, limit: correctionLimit } })
+  @HttpCode(HttpStatus.OK)
+  async correctEmail(@Body() body: CorrectEmailDto, @Request() req: AuthRequest): Promise<{ sent: boolean }> {
+    return { sent: await this.authService.correctEmail(body.username, body.password, body.email, this.meta(req)) };
   }
 
   @Post('email/resend')

@@ -27,6 +27,20 @@ export class UserService {
     return this.withPassword().where('u.username = :username', { username }).getOne();
   }
 
+  /**
+   * The account somebody means at sign-in: by username, or else by email address. The username wins, because older ones
+   * may look like somebody's address. Spaces around it are ignored, except by a name that was saved with them.
+   */
+  async findByLogin(login: string): Promise<User | null> {
+    const typed = login.trim();
+    return this.withPassword()
+      .addSelect('CASE WHEN u.username = :login THEN 0 WHEN u.username = :typed THEN 1 ELSE 2 END', 'preferred')
+      .where('u.username = :login OR u.username = :typed OR u.email = :typed', { login, typed })
+      .orderBy('preferred', 'ASC')
+      .limit(1)
+      .getOne();
+  }
+
   async findByEmail(email: string): Promise<User | null> {
     return this.withPassword().where('u.email = :email', { email }).getOne();
   }
@@ -141,11 +155,11 @@ export class UserService {
 
   /**
    * The account that is to own projects: existing, not locked, and not an invitation nobody has accepted yet
-   * (such an account can be deleted again, and its projects with it).
+   * nor waiting for its address to be confirmed (such an account can be deleted again, and its projects with it).
    */
   async activeOwner(id: number): Promise<User> {
     const user = await this.findById(id);
-    if (!user || user.isLocked || (user.invitedAt && !user.isEmailConfirmed))
+    if (!user || user.isLocked || (!user.isEmailConfirmed && (user.invitedAt || user.confirmBy)))
       throw new BadRequestException('The new project owner must be an active user');
     return user;
   }

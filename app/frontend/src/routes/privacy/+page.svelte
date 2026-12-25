@@ -169,7 +169,10 @@
 
 	<h2>5. How long we keep it</h2>
 	<ul>
-		<li>Account data and content: until you delete your account.</li>
+		<li>
+			Account data and content: until you delete your account. If this site asks new users to confirm their
+			email address, an account that signed up and was never confirmed is deleted after 7 days.
+		</li>
 		<li>
 			When you ask to delete your account it is scheduled for deletion after a <strong>
 				7-day grace period

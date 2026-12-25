@@ -47,6 +47,9 @@ const MFA_PURPOSE = 'mfa-login';
 /** Keep a used challenge's id at least as long as the challenge itself could still verify. */
 const MFA_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
+/** An account an admin created that nobody has activated yet. */
+const invitePending = (user: User): boolean => !!user.invitedAt && !user.isEmailConfirmed;
+
 /** Same text for unknown user, wrong password and locked account, so none can be told apart. */
 const INVALID_CREDENTIALS = 'Invalid credentials, or the account is temporarily locked';
 
@@ -94,14 +97,42 @@ export class AuthService {
     return { access_token, expires_in: exp - iat };
   }
 
-  async login(username: string, password: string, meta: SessionMeta = {}): Promise<AuthResult | MfaChallenge> {
-    const user = await this.userService.findByUsername(username);
+  /** `login` is a username or an email address. */
+  async login(login: string, password: string, meta: SessionMeta = {}): Promise<AuthResult | MfaChallenge> {
+    const user = await this.checkPassword(login, password, meta);
+
+    // Only reachable with the correct password, so this does not disclose accounts.
+    this.assertMaySignIn(user);
+
+    if (needsRehash(user.password)) {
+      await this.userService.setPasswordHash(user.id, await hashPassword(password));
+    }
+    // With 2FA on, the failures are forgotten only after the right code (`loginWithCode`): otherwise whoever has the
+    // password could enter it again before each lockout and try codes for ever.
+    if (!user.totpEnabledAt) await this.forgetFailures(user, meta.ip);
+
+    return this.openSessionOrChallenge(user, meta);
+  }
+
+  /**
+   * Somebody whose address is not confirmed yet corrects it (or asks for the link again): with the password, checked
+   * and counted like a sign-in. Returns whether a link was sent (`EmailVerificationService.correct`).
+   */
+  async correctEmail(login: string, password: string, email: string, meta: SessionMeta = {}): Promise<boolean> {
+    const user = await this.checkPassword(login, password, meta);
+    if (user.isLocked) throw new ForbiddenException('Account is locked');
+    return this.emailVerification.correct(user, email);
+  }
+
+  /** The account with this password, or 401. Wrong ones count towards the lockouts. */
+  private async checkPassword(login: string, password: string, meta: SessionMeta): Promise<User> {
+    const user = await this.userService.findByLogin(login);
 
     // Always do one bcrypt comparison, user or no user, so timing does not reveal which usernames exist.
     const passwordOk = await verifyPassword(password, user?.password);
 
     // Counted per account, not per spelling: the database finds "ann" under "Ann" and "ánn" too.
-    const who = user ? accountKey(user.id) : username;
+    const who = user ? accountKey(user.id) : login;
     // 1) This address has already failed too often for this account: refuse, even a correct password.
     const addressLocked = this.throttle.isLocked(who, meta.ip);
     // 2) Many addresses together have been guessing at this account: it is locked, EXCEPT for an
@@ -122,18 +153,7 @@ export class AuthService {
       }
       throw new UnauthorizedException(INVALID_CREDENTIALS);
     }
-
-    // Only reachable with the correct password, so this does not disclose accounts.
-    this.assertMaySignIn(user);
-
-    if (needsRehash(user.password)) {
-      await this.userService.setPasswordHash(user.id, await hashPassword(password));
-    }
-    // With 2FA on, the failures are forgotten only after the right code (`loginWithCode`): otherwise whoever has the
-    // password could enter it again before each lockout and try codes for ever.
-    if (!user.totpEnabledAt) await this.forgetFailures(user, meta.ip);
-
-    return this.openSessionOrChallenge(user, meta);
+    return user;
   }
 
   private isAccountLocked(user: User): boolean {
@@ -158,11 +178,17 @@ export class AuthService {
   private assertMaySignIn(user: User): void {
     if (user.isLocked) throw new ForbiddenException('Account is locked');
     if (this.emailVerification.required && !user.isEmailConfirmed) {
-      throw new ForbiddenException({ code: 'EMAIL_NOT_VERIFIED', message: 'Please verify your email address first' });
+      throw new ForbiddenException({
+        code: 'EMAIL_NOT_VERIFIED',
+        message: 'Please verify your email address first',
+        email: user.email, // theirs: a mistake in it is why no link arrived
+      });
     }
   }
 
   private async openSessionOrChallenge(user: User, meta: SessionMeta): Promise<AuthResult | MfaChallenge> {
+    // In use from now on (confirming was switched off): never delete it for not having been confirmed.
+    if (user.confirmBy) await this.userService.update(user.id, { confirmBy: null });
     if (user.totpEnabledAt) {
       // No session yet: only a short-lived token that says "the first step (password or SSO) was right".
       const mfaToken = this.jwtService.sign(
@@ -370,7 +396,8 @@ export class AuthService {
     return { delivered, link };
   }
 
-  async resetPassword(token: string, newPassword: string): Promise<void> {
+  /** The live reset link or invitation behind a token, or 400. */
+  private async findResetToken(token: string): Promise<PasswordResetToken> {
     const record = await this.resetTokenRepository.findOne({
       where: { token: sha256(token) },
       relations: { user: true },
@@ -379,12 +406,37 @@ export class AuthService {
       if (record) await this.resetTokenRepository.delete(record.id);
       throw new BadRequestException('Invalid or expired reset token');
     }
+    return record;
+  }
+
+  /** For whom a reset link is, before a password is typed. `invite`: it activates an account an admin created. */
+  async checkResetToken(token: string): Promise<{ username: string; invite: boolean }> {
+    const { user } = await this.findResetToken(token);
+    return { username: user.username, invite: invitePending(user) };
+  }
+
+  async resetPassword(
+    token: string,
+    newPassword: string,
+    { timezone, acceptTerms }: { timezone?: string; acceptTerms?: boolean } = {},
+  ): Promise<void> {
+    const record = await this.findResetToken(token);
+    const invite = invitePending(record.user);
+    if (invite && process.env.REQUIRE_TERMS_ACCEPTANCE === 'true' && !acceptTerms)
+      throw new BadRequestException('You must accept the Terms of Service and Privacy Policy to register');
     // Claim the token first. The delete is atomic, so of two concurrent requests with the same
     // token only one gets affected=1 (single use), and a crash after this point cannot leave a
     // still-valid token behind.
     const claimed = await this.resetTokenRepository.delete(record.id);
     if (!claimed?.affected) throw new BadRequestException('Invalid or expired reset token');
-    await this.userService.update(record.user.id, { password: newPassword, isEmailConfirmed: true });
+    await this.userService.update(record.user.id, {
+      password: newPassword,
+      isEmailConfirmed: true,
+      confirmBy: null,
+      // The first thing an invited person does here: what the sign-up form asks everybody else.
+      ...(invite && timezone ? { timezone } : {}),
+      ...(invite && acceptTerms ? { termsAcceptedAt: new Date() } : {}),
+    });
     await this.userService.resetLoginState(record.user.id);
     this.throttle.clearUser(accountKey(record.user.id));
     await this.resetTokenRepository.delete({ user: { id: record.user.id } }); // any other outstanding tokens

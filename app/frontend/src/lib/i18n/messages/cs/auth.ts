@@ -12,9 +12,15 @@ export const messages: Record<keyof typeof en, Message> = {
 	'auth.stepUp.confirm': 'Potvrdit',
 	'auth.loadAccountFailed': 'Účet se nepodařilo načíst',
 	'auth.unknownError': 'Neznámá chyba',
+	'auth.login.name': 'Uživatelské jméno nebo e‑mail',
+	'auth.login.ready': 'Váš účet je připravený. Přihlaste se.',
+	'auth.resend.correct': 'Potvrzovací odkaz posíláme na tuto adresu. Pokud je špatně, opravte ji.',
+	'auth.resend.sent': 'Na {email} jsme poslali odkaz. Starší odkazy už neplatí.',
+	'auth.resend.wait':
+		'Na {email} jsme před chvílí poslali dva odkazy. Podívejte se i do spamu, nebo to zkuste za 5 minut.',
 	'auth.resend.label': 'Poslat potvrzovací odkaz znovu',
-	'auth.resend.button': 'Poslat znovu',
-	'auth.resend.ok': 'Pokud adresa patří k neověřenému účtu, poslali jsme nový odkaz.',
+	'auth.resend.button': 'Poslat',
+	'auth.resend.ok': 'Pokud adresa patří k nepotvrzenému účtu, odkaz je na cestě (nejvýš dva za 5 minut).',
 	'auth.resend.failed': 'E‑mail se nepodařilo odeslat. Zkuste to za chvíli znovu.',
 	'auth.emailPlaceholder': 'vy@example.com',
 	'auth.signIn': 'Přihlásit se',
@@ -56,6 +62,22 @@ export const messages: Record<keyof typeof en, Message> = {
 	'auth.register.submitting': 'Registrace…',
 	'auth.register.haveAccount': 'Už máte účet?',
 
+	'auth.register.confirmDays': {
+		one: 'Účet, který nepotvrdíte do {count} dne, se smaže.',
+		few: 'Účet, který nepotvrdíte do {count} dnů, se smaže.',
+		many: 'Účet, který nepotvrdíte do {count} dne, se smaže.',
+		other: 'Účet, který nepotvrdíte do {count} dnů, se smaže.'
+	},
+	'auth.register.usernameHint': 'Bez znaku @. Přihlásíte se jím nebo svým e‑mailem.',
+	'auth.reset.noMail':
+		'Tento server neumí posílat e‑maily, takže vám odkaz pro obnovení hesla nepošle. Požádejte o něj správce.',
+	'auth.link.for': 'Účet: {username}',
+	'auth.link.otherAccount':
+		'Jste přihlášeni jako {current}, ale tento odkaz je pro účet {username}. Chcete-li pokračovat, odhlaste se.',
+	'auth.link.signOut': 'Odhlásit se a pokračovat',
+	'auth.link.stay': 'Zůstat přihlášeni',
+	'auth.link.requestNew': 'Požádat o nový odkaz',
+	'auth.activate.newLink': 'Odkaz si můžete také nechat poslat:',
 	'auth.reset.title': 'Obnovení hesla',
 	'auth.reset.failed': 'Požadavek se nezdařil',
 	'auth.reset.sent': 'Pokud pro tuto adresu existuje účet, poslali jsme pokyny k obnovení hesla.',
@@ -91,8 +113,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'auth.verify.okTitle': 'E‑mail potvrzen',
 	'auth.verify.okBody': 'Děkujeme! Nyní se můžete přihlásit.',
 	'auth.verify.invalidTitle': 'Neplatný odkaz',
-	'auth.verify.invalidBody': '{message} Možná vypršel nebo už byl použit.',
-	'auth.verify.requestNew': 'Přihlaste se a vyžádejte si nový odkaz',
+	'auth.verify.invalidBody':
+		'{message} Pokud jste ho už otevřeli, je adresa nejspíš potvrzená: zkuste se přihlásit.',
 
 	'auth.profile.loadFailed': 'Profil se nepodařilo načíst.',
 	'auth.profile.avatar': 'Avatar',

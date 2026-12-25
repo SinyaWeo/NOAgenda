@@ -22,9 +22,20 @@ describe('SingleLine names', () => {
     },
   );
 
-  it.each(['ann', 'Jiří Dvořák', 'ann.b@corp', '田中 太郎', '😀'])('accepts %j', async (name) => {
+  it.each(['ann', 'Jiří Dvořák', 'ann.b', '田中 太郎', '😀'])('accepts %j', async (name) => {
     expect(await failed(CreateUserDto, { ...account, username: name })).toEqual([]);
     expect(await failed(UpdateUserDto, { name })).toEqual([]);
+  });
+
+  it('a username is never blank, comes without the spaces around it, and does not look like an address', async () => {
+    for (const cls of [CreateUserDto, AdminCreateUserDto]) {
+      const rest = cls === CreateUserDto ? account : { email: account.email };
+      for (const username of ['', '   ', '\u00a0', 'ann@example.com'])
+        expect(await failed(cls, { ...rest, username })).toEqual(['username']);
+      expect(plainToInstance(cls as new () => { username: string }, { ...rest, username: ' ann ' }).username).toBe(
+        'ann',
+      );
+    }
   });
 
   it('a name can still be left out or cleared', async () => {

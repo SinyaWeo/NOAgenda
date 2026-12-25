@@ -1,0 +1,14 @@
+import { confirmDialog } from './confirm.svelte';
+import { t } from './i18n/index';
+import { outbox } from './outbox.svelte';
+
+/** Changes made offline and not sent yet are deleted at sign-out: ask first. True when signing out may go on. */
+export async function maySignOut(): Promise<boolean> {
+	const pending = outbox.entries.length;
+	return (
+		!pending ||
+		(await confirmDialog(t('offline.logoutConfirm', { count: pending }), {
+			confirmLabel: t('offline.logoutAnyway')
+		}))
+	);
+}

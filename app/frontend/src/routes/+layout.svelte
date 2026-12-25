@@ -25,7 +25,9 @@
 	import { network, watchNetwork } from '#lib/network.svelte.js';
 	import { flushOutbox, outbox, syncOutbox, syncRefused } from '#lib/outbox.svelte.js';
 	import { showToast } from '#lib/toast.svelte.js';
-	import { cancelConfirm, confirmDialog } from '#lib/confirm.svelte.js';
+	import { cancelConfirm } from '#lib/confirm.svelte.js';
+	import { maySignOut } from '#lib/sign-out.js';
+	import ZoneQuestion from '#lib/components/layout/ZoneQuestion.svelte';
 	import OfflineBanner from '#lib/components/layout/OfflineBanner.svelte';
 	import { isAdmin } from '#lib/roles.js';
 	import ToastContainer from '#lib/components/Toast.svelte';
@@ -62,6 +64,14 @@
 	const isPublicRoute = $derived(
 		isSharedView || PUBLIC_ROUTES.includes(currentPath.replace(/\/+$/, '') || '/')
 	);
+	// These are about an account that is perhaps not the one signed in here, so they too stand on their own.
+	const ACCOUNT_LINKS = [
+		'/user/register',
+		'/user/get-password-reset',
+		'/user/password-reset',
+		'/user/verify-email'
+	];
+	const standsAlone = $derived(isSharedView || ACCOUNT_LINKS.includes(currentPath.replace(/\/+$/, '')));
 
 	// Browser-tab titles while a page has not given its own (`PageTitle.svelte`, also part of `PageHeader`).
 	const TITLES: [string, MessageKey][] = [
@@ -209,15 +219,7 @@
 	});
 
 	async function logout() {
-		// Changes made offline and not sent yet are deleted with the session: ask first.
-		const pending = outbox.entries.length;
-		if (
-			pending &&
-			!(await confirmDialog(t('offline.logoutConfirm', { count: pending }), {
-				confirmLabel: t('offline.logoutAnyway')
-			}))
-		)
-			return;
+		if (!(await maySignOut())) return;
 		signingOut = true; // an explicit logout should not be remembered as a "come back here" redirect
 		try {
 			await signOut();
@@ -235,7 +237,7 @@
 <p class="sr-only" role="status">{lateTitle}</p>
 
 <ThemeProvider theme={{ card: { base: 'p-5' } }}>
-	{#if isSharedView}
+	{#if standsAlone}
 		{@render children?.()}
 	{:else if user !== null && mfaGate.current}
 		<!-- 2FA is required for this account and not set up yet: nothing else works until it is. -->
@@ -281,6 +283,7 @@
 					</div>
 				</header>
 				<OfflineBanner />
+				{#key user.id}<ZoneQuestion {user} />{/key}
 
 				<!-- Page content -->
 				<div

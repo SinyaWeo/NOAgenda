@@ -22,6 +22,12 @@ export const ssoProviders = $state<{ current: SsoProvider[] }>({ current: [] });
 /** Days between asking for the deletion of an account and the deletion; null until known. `deletionGraceDays.current`. */
 export const deletionGraceDays = $state<{ current: number | null }>({ current: null });
 
+/** False when the server sends no email, so nobody can get a reset link. `mailEnabled.current`; null until known. */
+export const mailEnabled = $state<{ current: boolean | null }>({ current: null });
+
+/** The settings above are the server's, not only their defaults. */
+export const appConfigLoaded = $state<{ current: boolean }>({ current: false });
+
 /** Load the public instance settings the whole app needs. Failure keeps the defaults. */
 export async function loadAppConfig(): Promise<void> {
 	try {
@@ -34,6 +40,7 @@ export async function loadAppConfig(): Promise<void> {
 			mcpEnabled?: boolean;
 			ssoProviders?: SsoProvider[];
 			deletionGraceDays?: number;
+			mailEnabled?: boolean;
 		} = await res.json();
 		singleUserMode.current = cfg.singleUserMode === true;
 		demoMode.current = cfg.demoMode === true;
@@ -41,6 +48,8 @@ export async function loadAppConfig(): Promise<void> {
 		mcpServer.current = cfg.mcpEnabled === true;
 		deletionGraceDays.current = cfg.deletionGraceDays ?? null;
 		ssoProviders.current = Array.isArray(cfg.ssoProviders) ? cfg.ssoProviders : [];
+		mailEnabled.current = cfg.mailEnabled ?? null;
+		appConfigLoaded.current = true;
 	} catch {
 		// keep the defaults
 	}

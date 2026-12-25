@@ -8,6 +8,7 @@
 	import { Alert, Card } from 'flowbite-svelte';
 	import { ExclamationCircleOutline, CaretRightSolid } from 'flowbite-svelte-icons';
 	import CaptureCard from '#lib/components/CaptureCard.svelte';
+	import FirstSteps from '#lib/components/FirstSteps.svelte';
 	import InboxList from '#lib/components/InboxList.svelte';
 	import CalendarView from '#lib/components/views/CalendarView.svelte';
 	import { errMessage } from '#lib/errors.js';
@@ -26,6 +27,8 @@
 	let overdueCount = $state(0);
 	let overdueTasks = $state<Task[]>([]);
 	let loading = $state(true);
+	/** No project and no task yet. */
+	let nothingYet = $state(false);
 	let quote = $state<Quote | null>(null);
 	let inbox = $state<ReturnType<typeof InboxList> | undefined>();
 	let inboxCount = $state(0); // reported by the Inbox preview, which loads the items anyway
@@ -73,6 +76,8 @@
 			overdueTasks = overdue;
 			overdueCount = overdueTotal.total;
 			upcomingCount = upcoming.total;
+			// Asked only of accounts without a project: most are not new.
+			nothingYet = !p.length && (await apiGetAuth<{ total: number }>('/tasks/count')).total === 0;
 		} catch (e: unknown) {
 			// Do not pretend an empty dashboard: say that loading failed.
 			error = errMessage(e, t('dashboard.loadFailed'));
@@ -150,6 +155,8 @@
 				{/if}
 			</div>
 		</div>
+
+		{#if nothingYet && inboxCount === 0}<FirstSteps />{/if}
 
 		{#if quote?.text}
 			<blockquote

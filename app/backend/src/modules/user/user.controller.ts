@@ -84,7 +84,11 @@ export class UserController {
     if (process.env.REQUIRE_TERMS_ACCEPTANCE === 'true' && acceptTerms !== true) {
       throw new BadRequestException('You must accept the Terms of Service and Privacy Policy to register');
     }
-    const user = await this.userService.create({ ...data, ...(acceptTerms ? { termsAcceptedAt: new Date() } : {}) });
+    const user = await this.userService.create({
+      ...data,
+      ...(acceptTerms ? { termsAcceptedAt: new Date() } : {}),
+      confirmBy: this.emailVerification.confirmBy(),
+    });
     // Not awaited: registration must not fail or stall on mail delivery.
     void this.emailVerification.send(user).catch(() => undefined);
     return this.strip(user);

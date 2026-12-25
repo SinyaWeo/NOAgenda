@@ -26,13 +26,14 @@ describe('findUsers', () => {
 });
 
 describe('possibleOwners', () => {
-	it('leaves out the current owner, locked accounts and invitations nobody has accepted', () => {
+	it('leaves out the current owner, locked accounts and accounts nobody uses yet', () => {
 		const users = [
 			user(1),
 			user(2, { isLocked: true }),
 			user(3, { invitedAt: '2026-12-01T00:00:00Z', isEmailConfirmed: false }),
 			user(4, { invitedAt: '2026-12-01T00:00:00Z' }),
-			user(5, { isEmailConfirmed: false })
+			user(5, { isEmailConfirmed: false }),
+			user(6, { isEmailConfirmed: false, confirmBy: '2026-12-08T00:00:00Z' })
 		];
 		expect(possibleOwners(users, 1).map((u) => u.id)).toEqual([4, 5]);
 	});

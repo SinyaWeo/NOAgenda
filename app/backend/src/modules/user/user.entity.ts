@@ -45,6 +45,13 @@ export class User extends BaseEntity {
   @Column({ nullable: true, type: 'datetime' })
   invitedAt?: Date | null;
 
+  /**
+   * Until when a self-registered account waits for its address to be confirmed; then it is deleted
+   * (AccountService.purgeUnconfirmed). Null once confirmed or signed in, and for every other account.
+   */
+  @Column({ nullable: true, type: 'datetime' })
+  confirmBy?: Date | null;
+
   /** Consecutive failed logins; reset on success. Drives the account lockout. */
   @Column({ default: 0 })
   failedLoginAttempts!: number;

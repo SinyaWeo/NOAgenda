@@ -1,7 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
-import * as nodemailer from 'nodemailer';
+import type { Transporter } from 'nodemailer';
+import { frontendLink } from '../../common/frontend-link';
 import { isStopping, pause, track } from '../../common/background';
 import { AppSettingsService } from '../app-settings/app-settings.service';
+import { mailFrom, smtpTransport } from './smtp';
 
 export interface MailMessage {
   to: string;
@@ -30,28 +32,20 @@ function isTemporary(err: { code?: string; responseCode?: number }): boolean {
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
-  private readonly transport?: nodemailer.Transporter;
+  private readonly transport?: Transporter;
   private readonly from: string;
 
   constructor(private readonly appSettings: AppSettingsService) {
-    this.from = process.env.MAIL_FROM || 'NOAgenda <no-reply@localhost>';
-    if (process.env.SMTP_HOST) {
-      this.transport = nodemailer.createTransport({
-        host: process.env.SMTP_HOST,
-        port: Number(process.env.SMTP_PORT || 587),
-        secure: process.env.SMTP_SECURE === 'true',
-        auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
-      });
-    } else if (process.env.NODE_ENV === 'production') {
+    this.from = mailFrom();
+    this.transport = smtpTransport();
+    if (!this.transport && process.env.NODE_ENV === 'production') {
       this.logger.warn('SMTP_HOST is not set: password reset and verification emails cannot be delivered.');
     }
   }
 
   /** Absolute link to a frontend page (PUBLIC_URL, else the CORS origin, else local dev). */
   link(path: string, query: Record<string, string> = {}): string {
-    const base = (process.env.PUBLIC_URL || process.env.CORS_ORIGIN || 'http://localhost:5173').replace(/\/+$/, '');
-    const qs = new URLSearchParams(query).toString();
-    return `${base}${path}${qs ? '?' + qs : ''}`;
+    return frontendLink(path, query);
   }
 
   /** The configured app name, for subjects and wording. */

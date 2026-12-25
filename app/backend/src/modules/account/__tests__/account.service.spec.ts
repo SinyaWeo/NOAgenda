@@ -38,6 +38,7 @@ function build(handler: Handler = () => undefined) {
     transaction: jest.fn(async (_level: string, fn: (m: Manager) => Promise<unknown>) => fn(manager)),
   };
   const mail = {
+    enabled: true,
     send: jest.fn(async (_mail: { to: string; subject: string; text: string }) => true),
     appName: jest.fn(async () => 'Acme'),
     link: jest.fn((path: string) => `https://app${path}`),
@@ -136,6 +137,27 @@ describe('AccountService', () => {
       expect(sql).toMatch(/isDeletionRequested = 1/);
       expect(sql).toMatch(/deletionScheduledAt <= \?/);
       expect(params?.[0]).toBeInstanceOf(Date);
+    });
+  });
+
+  describe('purgeUnconfirmed', () => {
+    it('only takes self-registered accounts nobody confirmed in time, checked again under the lock', async () => {
+      const { svc, calls, ds } = build(() => []);
+      await svc.purgeUnconfirmed();
+      const [sql] = ds.query.mock.calls[0];
+      for (const part of ['isEmailConfirmed = 0', 'invitedAt IS NULL', "role <> 'admin'", 'confirmBy <= ?'])
+        expect(sql).toContain(part);
+      calls.length = 0;
+      await expect(svc.purgeUser(9, { onlyIfUnconfirmed: true })).rejects.toThrow(/cancelled meanwhile/);
+      expect(calls[0].sql).toMatch(/confirmBy <= \? FOR UPDATE$/);
+      expect(calls).toHaveLength(1);
+    });
+
+    it('does nothing where addresses need no confirming', async () => {
+      const { svc, mail, ds } = build();
+      mail.enabled = false;
+      expect(await svc.purgeUnconfirmed()).toBe(0);
+      expect(ds.query).not.toHaveBeenCalled();
     });
   });
 

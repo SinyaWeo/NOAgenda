@@ -73,8 +73,18 @@ MAIL_FROM=NOAgenda <no-reply@your-domain>
   (turn off with `REQUIRE_EMAIL_VERIFICATION=false`).
 - **Without it**, nothing is delivered (messages are only written to the backend log) and verification is
   **not** enforced. Password reset will not work for users, so set SMTP before opening registration.
+- **Try it before anybody signs up**: the command sends one message and prints what the mail server answered.
+  ```bash
+  docker compose -f docker/docker-compose.prod.yml --env-file docker/.env.production \
+    exec backend node dist/scripts/test-mail.js you@example.com
+  ```
+- Somebody who mistyped their address corrects it on the sign-in page, with their password. An account that signed up
+  while confirming was required and is not confirmed within 7 days is deleted, and its name and address are free again
+  (never an invited one, an administrator's, or one that has been signed in to).
+- Without working mail, `node dist/scripts/reset-link.js <username>` (run the same way) prints a password reset link to
+  pass on by hand.
 - **Enabling SMTP on an existing install:** accounts created earlier are unverified. They cannot sign in until
-  they confirm, but the login page has a "resend confirmation link" form. To exempt existing users run
+  they confirm, but the sign-in page then offers to send the link. They are never deleted for it. To exempt existing users run
   `UPDATE users SET isEmailConfirmed = 1;` once.
 - Your mail provider will usually require SPF/DKIM for your sending domain, or mail lands in spam.
 
@@ -93,7 +103,15 @@ There is no default admin. Register an account in the UI, then promote it:
 docker compose -f docker/docker-compose.prod.yml --env-file docker/.env.production \
   exec backend node dist/scripts/promote-admin.js <username>
 ```
-(`--demote <username>` reverses it.) The user must log in again to get a token carrying the new role.
+(`--demote <username>` reverses it.) It works at once, also in a session that is open. Promoting also confirms the account's
+email address, so mail that does not work yet does not keep the first administrator out.
+
+With sign-ups closed from the start (`REGISTRATION_ENABLED=false`), create the account instead. This prints a link where
+its password is chosen, valid for 72 hours:
+```bash
+docker compose -f docker/docker-compose.prod.yml --env-file docker/.env.production \
+  exec backend node dist/scripts/create-admin.js <username> <email>
+```
 
 ### Two-factor authentication
 Every user can switch on two-factor authentication (an authenticator app, plus 10 single-use recovery codes) under
@@ -692,6 +710,9 @@ Copy `app/backend/.env.example` and `app/frontend/.env.example` first.
 - `app/backend/scripts/everyday-pages-smoke.py` — ideas shared with a team their author leaves, one idea converted several times at once, what a move
   opens or closes, the archive, the trash, calendar links of projects that are gone, and who may be given a project (that part needs a way to run
   SQL, see the file header)
+- `app/backend/scripts/first-hour-smoke.py` — signing up, correcting a mistyped address, signing in by name or address, invitations, accounts
+  nobody confirms, and the operator's scripts (`create-admin`, `promote-admin`, `reset-link`, `test-mail`). Needs a mail sink, a way to run
+  SQL and `ACCOUNT_PURGE_INTERVAL_SECONDS=3` (see the file header)
 - `app/backend/scripts/validation-account-smoke.py` — input validation, error handling, data export, and the full
   account purge (including that other users' data is untouched). Needs `LOGIN_RATE_LIMIT=100`,
   `DELETION_REQUEST_LIMIT=100` (default 5 per hour per IP), `ACCOUNT_PURGE_INTERVAL_SECONDS=3` and a way to run SQL (see the file header).

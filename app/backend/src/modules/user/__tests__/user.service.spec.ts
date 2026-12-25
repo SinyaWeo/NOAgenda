@@ -56,6 +56,7 @@ describe('UserService', () => {
       null,
       { id: 5, isLocked: true },
       { id: 5, isLocked: false, invitedAt: new Date(), isEmailConfirmed: false },
+      { id: 5, isLocked: false, confirmBy: new Date(), isEmailConfirmed: false },
     ])('refuses %j', async (row) => {
       jest.spyOn(service, 'findById').mockResolvedValue(row && asMock<User>(row));
       await expect(service.activeOwner(5)).rejects.toBeInstanceOf(BadRequestException);

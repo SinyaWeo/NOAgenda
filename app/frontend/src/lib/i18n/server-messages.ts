@@ -42,6 +42,7 @@ const EXACT: Record<string, MessageKey> = {
 	'At most 20 webhooks are allowed here: delete one first': 'errors.server.tooManyWebhooks',
 	'Username or email is already in use': 'errors.server.usernameOrEmailTaken',
 	'Email is already in use': 'errors.server.usernameOrEmailTaken',
+	'This account can sign in already': 'errors.server.canSignIn',
 	'Registration is closed': 'errors.server.registrationClosed',
 	'A valid invite code is required to register': 'errors.server.inviteRequired',
 	'You must accept the Terms of Service and Privacy Policy to register': 'errors.server.termsRequired',
@@ -294,6 +295,7 @@ const PATTERNS: [RegExp, (m: RegExpExecArray) => [MessageKey, Params]][] = [
 		/^(\w+) must not contain line breaks or invisible characters$/,
 		(m) => ['errors.validation.characters', { field: fieldLabel(m[1]) }]
 	],
+	[/^(\w+) must not contain @$/, (m) => ['errors.validation.noAt', { field: fieldLabel(m[1]) }]],
 	[/^(\w+) must be text$/, (m) => ['errors.validation.string', { field: fieldLabel(m[1]) }]],
 	[/^(\w+) is too long$/, (m) => ['errors.validation.tooLong', { field: fieldLabel(m[1]) }]],
 	[/^(\w+) has an unknown value$/, (m) => ['errors.validation.unknownValue', { field: fieldLabel(m[1]) }]],
