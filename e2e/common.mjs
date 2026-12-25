@@ -105,6 +105,8 @@ export async function run(tests, name) {
     let i = 0;
     for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: path.join(ARTIFACTS, `${name}-${i++}.png`) }).catch(() => {});
   }
+  // An answer still being made up for a page must not end the process with an error of its own.
+  for (const c of browser.contexts()) for (const p of c.pages()) await p.unrouteAll({ behavior: 'ignoreErrors' });
   await browser.close();
   console.log(`\n${score.pass}/${score.pass + score.fail} passed`);
   process.exit(score.fail ? 1 : 0);

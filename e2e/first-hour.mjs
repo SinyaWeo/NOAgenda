@@ -179,6 +179,7 @@ const tests = {
     await page.goto(`${BASE}/user/register`);
     await fillSignUp(page, 'nomail', 'nomail@example.com');
     ok('signing up without mail ends with "your account is ready"', await seen(page.getByTestId('account-ready')) && (await page.locator('#login-username').inputValue()) === 'nomail');
+    await page.unrouteAll({ behavior: 'ignoreErrors' }); // the sign-in page may still be asking for the config
     await ctx.close();
   },
 };
