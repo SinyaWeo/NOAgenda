@@ -99,6 +99,22 @@ ensure_backup_dir() {
   die "Cannot write to the backup directory $1. Create it once: sudo install -d -m 700 -o $(id -un) $1"
 }
 
+# check_room <dir>: ends the script when a backup would leave less than BACKUP_RESERVE_MB free on that disk. Expected are the
+# size of the last dump and a quarter (without one: the size of the tables) and that of all uploaded files.
+check_room() {
+  local reserve="${BACKUP_RESERVE_MB:-1024}" free last dump files need
+  [[ "$reserve" =~ ^[0-9]+$ ]] || die "BACKUP_RESERVE_MB must be a number of megabytes, not '$reserve'."
+  free="$(df -Pk "$1" | awk 'NR == 2 { print $4 }')"
+  last="$(find "$1" -maxdepth 1 -name "db-$INSTANCE-[0-9]*.sql.gz" -printf '%T@ %s\n' | sort -n | tail -1 | cut -d' ' -f2)"
+  if [ -n "$last" ]; then dump=$((last * 5 / 4 / 1024))
+  else dump="$(db_sql "SELECT COALESCE(CEIL(SUM(data_length) / 1024), 0) FROM information_schema.tables WHERE table_schema = DATABASE()")"; fi
+  files="$(uploads_sh ro 'du -sk /app/uploads' < /dev/null | cut -f1)"
+  need=$((dump + files))
+  [ $((free - need)) -ge $((reserve * 1024)) ] || die "Not enough room for a backup in $1: $((free / 1024)) MB are free, it needs about $((need / 1024 + 1)) MB, and $reserve MB
+must stay free, because a full disk stops the database. Nothing was changed. Make room, keep fewer days (KEEP_DAYS) or use a
+directory on another disk (BACKUP_DIR)."
+}
+
 # db_sql <statement>: runs it as root in the instance's database, plain rows on stdout.
 db_sql() {
   # shellcheck disable=SC2016 # expanded inside the container

@@ -126,6 +126,7 @@ export const messages = {
 	'tasks.attachments.confirmRemove': 'Delete the file “{name}”? This cannot be undone.',
 	'tasks.toast.fileDeleted': 'File deleted',
 	'tasks.attachments.upload': 'Upload file',
+	'tasks.attachments.uploading': 'Uploading “{name}”…',
 	'tasks.comments.title': 'Comments',
 	'tasks.comments.empty': 'No comments yet.',
 	'tasks.comments.placeholder': 'Add a comment…',

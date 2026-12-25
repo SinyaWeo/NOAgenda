@@ -133,10 +133,15 @@ describe('saved copies', () => {
 		await cachePut('/tasks', [{ id: 1 }]);
 		storage.set('noa.outbox.1', '[]');
 		storage.set('noa.outbox.2', '[]');
+		storage.set('noa.outboxSending.1.k', '{}');
+		storage.set('noa.outboxSending.2.k', '{}');
 		storage.delete('noa.lastUserId');
 		await setCacheUser(2);
 		expect(await cacheGet('/tasks', 1)).toBeNull();
-		expect([...storage.keys()].filter((k) => k.startsWith('noa.outbox'))).toEqual(['noa.outbox.2']);
+		expect([...storage.keys()].filter((k) => k.startsWith('noa.outbox'))).toEqual([
+			'noa.outbox.2',
+			'noa.outboxSending.2.k'
+		]);
 	});
 
 	it('are deleted when a session ends by itself, but not the changes waiting to be sent', async () => {

@@ -19,11 +19,13 @@
 		# trusted, so a visitor still cannot forge their address.
 		trusted_proxies static private_ranges
 
-		# Slow-client protection (slowloris): bounded header/body/idle times.
+		# Slow-client protection (slowloris): bounded header and idle times. The other two cover a whole transfer, also one
+		# that is making progress, so they leave room for the largest upload (10 MB) and a big data export on a slow
+		# line. The backend allows an upload a little longer (UPLOAD_LIMIT_MS in main.ts), so this one answers.
 		timeouts {
 			read_header 10s
-			read_body 2m
-			write 2m
+			read_body 10m
+			write 30m
 			idle 2m
 		}
 	}

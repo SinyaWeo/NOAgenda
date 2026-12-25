@@ -27,7 +27,7 @@ import { Public } from '../../common/decorators/public.decorator';
 import { AllowWithoutMfa } from '../../common/decorators/allow-without-mfa.decorator';
 import { isDemoMode } from '../../common/demo-users';
 
-/** Registrations per hour per IP. Raised only for automated tests (the smoke scripts register many users). */
+/** Registrations per hour from one address, which a whole office or class may share. */
 const registrationLimit = Number(process.env.REGISTRATION_RATE_LIMIT || 10);
 @Controller('users')
 export class UserController {

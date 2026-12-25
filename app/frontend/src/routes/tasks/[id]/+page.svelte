@@ -413,10 +413,13 @@
 			fail(e);
 		}
 	}
+	/** Name of the file on its way to the server: one at a time, so a slow one is not sent twice. */
+	let uploading = $state<string | null>(null);
 	async function uploadAttachment(e: Event) {
 		const input = e.target as HTMLInputElement;
 		const file = input.files?.[0];
-		if (!file) return;
+		if (!file || uploading !== null) return;
+		uploading = file.name;
 		const id = page.params.id ?? '';
 		const fd = new FormData();
 		fd.append('file', file);
@@ -432,6 +435,7 @@
 		} catch (e: unknown) {
 			fail(e);
 		} finally {
+			uploading = null;
 			input.value = '';
 		}
 	}
@@ -575,6 +579,7 @@
 						onAddReminder={addReminder}
 						onDeleteReminder={deleteReminder}
 						{attachments}
+						{uploading}
 						onDownload={downloadAttachment}
 						onUpload={uploadAttachment}
 						onDeleteAttachment={deleteAttachment}

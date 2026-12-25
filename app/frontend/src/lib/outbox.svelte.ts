@@ -1,7 +1,7 @@
 import { ApiError, apiFetchAuth, apiSendAuth } from './api';
 import { t } from './i18n/translate';
 import { needsMfaEnrollment } from './mfa.svelte';
-import { isNetworkError, network } from './network.svelte';
+import { isNetworkError, network, silenceLimit } from './network.svelte';
 import {
 	isQueueable,
 	parseOutbox,
@@ -28,6 +28,8 @@ async function isBusy(res: Response): Promise<boolean> {
  * `outbox.refused`: texts of tasks and ideas the server would not take, kept until the user dismisses them.
  * `outbox.stuck`: there is a connection, but the server cannot save the first change right now (it is retried).
  *
+ * A change is on this device before it is sent the first time (`holdWhileSending`) and leaves with its answer.
+ *
  * Sent at most once: every change gets its own key before its first try, sent as `Idempotency-Key`, so the
  * server answers a repeat with what it created the first time (`IdempotencyService`) — e.g. when the answer was
  * lost while the connection came back. Windows of the app (an installed app and a browser tab) share the queue
@@ -41,6 +43,8 @@ export const outbox = $state<{ entries: OutboxEntry[]; refused: string[]; stuck:
 
 const STORAGE_PREFIX = 'noa.outbox.';
 const REFUSED_PREFIX = 'noa.outboxRefused.';
+/** One key per change being sent right now (`<user>.<change>`), so its text is on this device whatever happens. */
+const SENDING_PREFIX = 'noa.outboxSending.';
 /** How long to wait before sending again when the server answers that it cannot right now. */
 const RETRY_MS = 30_000;
 let userId: number | null = null;
@@ -77,10 +81,20 @@ export function dismissRefused(): void {
 
 /** Changes waiting on this device whoever they belong to, for the sign-in page. */
 export function waitingOnDevice(): number {
-	if (typeof localStorage === 'undefined') return 0;
-	return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i))
-		.filter((key) => key?.startsWith(STORAGE_PREFIX))
-		.reduce((sum, key) => sum + parseOutbox(localStorage.getItem(key as string)).length, 0);
+	return storedKeys(STORAGE_PREFIX).reduce(
+		(sum, key) => sum + parseOutbox(localStorage.getItem(key)).length,
+		storedKeys(SENDING_PREFIX).length
+	);
+}
+
+/** Changes of this window that no answer has confirmed yet: those that wait and those being sent. */
+export const unconfirmed = (): number => outbox.entries.length + sending.size;
+
+function storedKeys(prefix: string): string[] {
+	if (typeof localStorage === 'undefined') return [];
+	return Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter(
+		(key): key is string => key?.startsWith(prefix) ?? false
+	);
 }
 
 /** Load the queue of the signed-in account (null: nobody, empty queue). */
@@ -89,6 +103,7 @@ export function loadOutbox(id: number | null): void {
 	outbox.stuck = false;
 	syncOutbox();
 	syncRefused();
+	if (id !== null) void adoptUnfinished(id);
 }
 
 /** Read the stored texts of refused changes again (another window may have added or dismissed some). */
@@ -107,6 +122,65 @@ function exclusive<T>(fn: () => Promise<T>): Promise<T> {
 	return navigator.locks.request(`noa-outbox-${userId}`, fn);
 }
 
+/** The changes this window is sending itself. */
+const sending = new Set<string>();
+let lastCreated = 0;
+
+const sendingLock = (id: string) => `noa-outbox-sending-${id}`;
+
+/**
+ * Keep a change on this device while it is being sent: closing the window during a request that gets no answer must
+ * not lose it. Held by a lock, so another window can tell it from one whose window is gone (`adoptUnfinished`).
+ * Returns what ends that. Without room in the browser's storage it is sent all the same.
+ */
+function holdWhileSending(entry: OutboxEntry): () => void {
+	if (userId === null || typeof localStorage === 'undefined') return () => undefined;
+	const key = `${SENDING_PREFIX}${userId}.${entry.id}`;
+	try {
+		localStorage.setItem(key, JSON.stringify(entry));
+	} catch {
+		return () => undefined;
+	}
+	sending.add(entry.id);
+	let release: () => void = () => undefined;
+	const done = new Promise<void>((resolve) => (release = resolve));
+	if (typeof navigator !== 'undefined' && navigator.locks)
+		void navigator.locks.request(sendingLock(entry.id), () => done);
+	return () => {
+		localStorage.removeItem(key);
+		sending.delete(entry.id);
+		release();
+	};
+}
+
+/** Changes a window was sending when it was closed: put them in the queue. The server may have some; their key tells it. */
+async function adoptUnfinished(id: number): Promise<void> {
+	const found = storedKeys(`${SENDING_PREFIX}${id}.`)
+		.flatMap((key) => parseOutbox(`[${localStorage.getItem(key) ?? ''}]`).map((entry) => ({ key, entry })))
+		.sort((a, b) => a.entry.createdAt - b.entry.createdAt);
+	let adopted = false;
+	for (const { key, entry } of found) {
+		if (sending.has(entry.id)) continue;
+		const take = () =>
+			exclusive(async () => {
+				// Finished meanwhile, or another account signed in.
+				if (userId !== id || localStorage.getItem(key) === null) return;
+				syncOutbox();
+				const known = outbox.entries.some((e) => e.id === entry.id);
+				if (!known && !store(STORAGE_PREFIX, [...outbox.entries, entry])) return;
+				localStorage.removeItem(key);
+				syncOutbox();
+				adopted = true;
+			});
+		if (typeof navigator === 'undefined' || !navigator.locks) await take();
+		else
+			await navigator.locks.request(sendingLock(entry.id), { ifAvailable: true }, async (lock) => {
+				if (lock) await take();
+			});
+	}
+	if (adopted && network.online) await flushOutbox();
+}
+
 /** Answer of `apiWriteQueued` when the change was queued instead of sent. */
 export const QUEUED = Object.freeze({ queued: true as const });
 export type Queued = typeof QUEUED;
@@ -117,39 +191,60 @@ export const isQueued = (v: unknown): v is Queued => v === QUEUED;
 const headersFor = (method: QueueMethod, key: string): Record<string, string> =>
 	method === 'POST' ? { 'Idempotency-Key': key } : {};
 
+/** A change that is already kept on this device, and is sent by `send` or forgotten by `drop`. */
+export interface PreparedWrite<T> {
+	send: () => Promise<T | Queued>;
+	drop: () => void;
+}
+
 /**
  * Send a change that may wait for a connection (see `outbox.ts`): online it is sent as usual and its answer
- * returned; without a connection it is queued and `QUEUED` is returned. Changes queued earlier are sent
- * first, so the order is kept. When the browser cannot store it, it fails like any other change without a
- * connection, so the caller keeps what the user typed.
+ * returned; without a connection, or when no answer comes, it is queued and `QUEUED` is returned. Changes queued
+ * earlier are sent first, so the order is kept. When the browser cannot store it, it fails like any other change
+ * without a connection, so the caller keeps what the user typed.
  */
-export async function apiWriteQueued<T>(
-	method: QueueMethod,
-	path: string,
-	body: unknown
-): Promise<T | Queued> {
+export const apiWriteQueued = <T>(method: QueueMethod, path: string, body: unknown): Promise<T | Queued> =>
+	prepareWrite<T>(method, path, body).send();
+
+/**
+ * The same in two steps, for several changes sent one after another: prepare them all first, so that those whose turn
+ * has not come yet are not lost either when the window is closed.
+ */
+export function prepareWrite<T>(method: QueueMethod, path: string, body: unknown): PreparedWrite<T> {
 	// The same key for the first try and every repeat: if the first try reached the server but its answer
 	// was lost, the queued copy then returns that result instead of creating another.
 	const id = crypto.randomUUID();
-	if (!isQueueable(method, path, body)) return apiSendAuth<T>(method, path, body, headersFor(method, id));
-	syncOutbox();
-	if (network.online && outbox.entries.length) await flushOutbox();
-	// Nothing waiting: just try (offline, fetch fails at once). Else queue behind the earlier changes.
-	if (!outbox.entries.length) {
+	lastCreated = Math.max(Date.now(), lastCreated + 1); // keeps their order
+	const entry: OutboxEntry = { id, method, path, body, createdAt: lastCreated };
+	const headers = headersFor(method, id);
+	if (!isQueueable(method, path, body))
+		return { send: () => apiSendAuth<T>(method, path, body, headers), drop: () => undefined };
+	const drop = holdWhileSending(entry);
+	const send = async (): Promise<T | Queued> => {
 		try {
-			return await apiSendAuth<T>(method, path, body, headersFor(method, id));
-		} catch (err) {
-			if (!(err instanceof ApiError && err.status === 0)) throw err;
+			syncOutbox();
+			if (network.online && outbox.entries.length) await flushOutbox();
+			// Nothing waiting: just try (offline, fetch fails at once). Else queue behind the earlier changes.
+			if (!outbox.entries.length) {
+				try {
+					return await apiSendAuth<T>(method, path, body, headers);
+				} catch (err) {
+					if (!(err instanceof ApiError && err.status === 0)) throw err;
+				}
+			}
+			await exclusive(async () => {
+				syncOutbox();
+				const entries = [...outbox.entries, entry];
+				if (!store(STORAGE_PREFIX, entries)) throw new ApiError(t('offline.storageFull'), 0);
+				outbox.entries = entries;
+			});
+			showToast(t('offline.queued'), 'info');
+			return QUEUED;
+		} finally {
+			drop();
 		}
-	}
-	await exclusive(async () => {
-		syncOutbox();
-		const entries = [...outbox.entries, { id, method, path, body, createdAt: Date.now() }];
-		if (!store(STORAGE_PREFIX, entries)) throw new ApiError(t('offline.storageFull'), 0);
-		outbox.entries = entries;
-	});
-	showToast(t('offline.queued'), 'info');
-	return QUEUED;
+	};
+	return { send, drop };
 }
 
 let flushing: Promise<number> | null = null;
@@ -178,7 +273,8 @@ export function flushOutbox(): Promise<number> {
 					const res = await apiFetchAuth(entry.path, {
 						method: entry.method,
 						headers: { 'Content-Type': 'application/json', ...headersFor(entry.method, entry.id) },
-						body: JSON.stringify(entry.body)
+						body: JSON.stringify(entry.body),
+						giveUpAfter: silenceLimit()
 					});
 					status = res.status;
 					needsMfaSetup = await needsMfaEnrollment(res);

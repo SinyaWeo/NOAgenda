@@ -10,6 +10,57 @@ export const network = $state<{ online: boolean; staleSince: number | null }>({
 	staleSince: null
 });
 
+/**
+ * How long a request may stay without any answer (or, once it has begun, without its next part) before it counts as "no
+ * connection": a train or a hotel Wi-Fi is often connected and silent. Shorter while that is known already, so
+ * every page does not wait for it again.
+ */
+const SILENCE_MS = 10_000;
+const SILENCE_AGAIN_MS = 3_000;
+export const silenceLimit = (): number => (network.online ? SILENCE_MS : SILENCE_AGAIN_MS);
+
+/** The same kind of error as fetch() throws without a connection. */
+const silence = () => new TypeError('No answer from the network');
+
+/** `work`, or that error when it takes longer than `ms` (0: no limit); `stop` may then end it. */
+export async function within<T>(ms: number, work: Promise<T>, stop?: (reason: Error) => void): Promise<T> {
+	if (!ms) return work;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const limit = new Promise<never>((_, reject) => {
+		timer = setTimeout(() => {
+			const reason = silence();
+			reject(reason);
+			stop?.(reason);
+		}, ms);
+	});
+	try {
+		return await Promise.race([work, limit]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/** fetch() that gives up when no answer has begun after `ms` (0: waits as long as it takes). */
+export function fetchWithin(url: string, init: RequestInit, ms: number): Promise<Response> {
+	if (!ms) return fetch(url, init);
+	const controller = new AbortController();
+	const signal = init.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal;
+	return within(ms, fetch(url, { ...init, signal }), (reason) => controller.abort(reason));
+}
+
+/** The text of an answer; the same error when it stops coming in the middle. */
+export async function readWithin(res: Response): Promise<string> {
+	if (!res.body) return '';
+	const reader = res.body.getReader();
+	const decoder = new TextDecoder();
+	let text = '';
+	for (;;) {
+		const part = await within(SILENCE_MS, reader.read(), () => void reader.cancel().catch(() => undefined));
+		if (part.done) return text + decoder.decode();
+		text += decoder.decode(part.value, { stream: true });
+	}
+}
+
 /** How often to check whether the API answers again while offline. */
 const PROBE_MS = 30_000;
 
@@ -55,7 +106,7 @@ export function isNetworkError(e: unknown): boolean {
 
 async function ping(): Promise<void> {
 	try {
-		await fetch(`${API_BASE}/info`, { cache: 'no-store' });
+		await fetchWithin(`${API_BASE}/info`, { cache: 'no-store' }, SILENCE_MS);
 		markOnline();
 	} catch {
 		// still offline

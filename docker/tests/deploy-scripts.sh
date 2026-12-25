@@ -85,6 +85,11 @@ t_tags() { # latest, a typo, a dead backend, a dead web UI
   run tags deploy.sh v1x; check "tags: a tag that does not exist fails" "$code" 1 "$out"
   check "tags: ... and is not kept" "$(tag tags)" "$before"
   run tags backup.sh; check "tags: ... and backups go on" "$code" 0 "$out"
+  before="$(find "$W/bk/tags" -type f | sort)"
+  BACKUP_RESERVE_MB=99999999 run tags backup.sh; check "tags: a backup that would fill the disk is not made" "$code" 1 "$out"
+  has "tags: ... and it says how much room is missing" "$out" 'Not enough room .* MB are free, it needs about [0-9]+ MB'
+  BACKUP_RESERVE_MB=99999999 run tags deploy.sh v1; check "tags: ... nor does a deploy go on without one" "$code" 1 "$out"
+  check "tags: ... and nothing changed" "$(find "$W/bk/tags" -type f | sort) $(app tags)" "$before \"ok\""
 }
 
 t_images() { # old commit images are cleaned up, the one in use is not

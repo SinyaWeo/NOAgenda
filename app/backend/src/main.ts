@@ -9,6 +9,9 @@ import { validateJwtSecret, validateSecretsKey } from './common/env-check';
 import { RequestGate, stopGracefully } from './common/shutdown';
 import { join } from 'path';
 
+/** Node ends a request that is still arriving after 5 minutes: too short for a file on a slow line (see docker/Caddyfile). */
+const UPLOAD_LIMIT_MS = 11 * 60_000;
+
 async function bootstrap() {
   const isProd = process.env.NODE_ENV === 'production';
 
@@ -56,6 +59,7 @@ async function bootstrap() {
     new NumericParamPipe(),
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
   );
+  app.getHttpServer().requestTimeout = UPLOAD_LIMIT_MS;
   await app.listen(Number(process.env.PORT ?? 3000));
 }
 void bootstrap();

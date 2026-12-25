@@ -20,6 +20,36 @@ async function capture(page, text) {
 }
 const toast = async (page) => (await page.locator('.toast-stack').innerText()).replace(/\s+/g, ' ');
 
+/** The app under another address, where the service worker can change (`release`) or nothing is answered any more (`silent`). */
+async function relayed() {
+  const relay = { release: '', silent: false, close: () => { proxy.close(); proxy.closeAllConnections(); } };
+  const proxy = createServer((req, res) => {
+    if (relay.silent) return;
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const headers = { ...req.headers, host: new URL(BASE).host, 'accept-encoding': 'identity' };
+      delete headers['if-none-match']; delete headers['if-modified-since'];
+      const up = httpsRequest(BASE + req.url, { method: req.method, headers, rejectUnauthorized: false }, (r) => {
+        const out = [];
+        r.on('data', (c) => out.push(c));
+        r.on('end', () => {
+          const h = { ...r.headers };
+          for (const k of ['content-length', 'transfer-encoding', 'strict-transport-security']) delete h[k];
+          const worker = req.url === '/service-worker.js';
+          res.writeHead(r.statusCode, worker ? { ...h, 'cache-control': 'no-cache' } : h);
+          res.end(worker ? Buffer.concat([...out, Buffer.from(relay.release)]) : Buffer.concat(out));
+        });
+      });
+      up.on('error', () => { res.writeHead(502); res.end(); });
+      up.end(Buffer.concat(chunks));
+    });
+  });
+  await new Promise((r) => proxy.listen(0, '127.0.0.1', r));
+  relay.origin = `http://localhost:${proxy.address().port}`;
+  return relay;
+}
+
 const tests = {
   async lateAnswer() {
     const { page, token } = await start();
@@ -169,30 +199,7 @@ const tests = {
 
   async update() {
     // A proxy in front of the stack serves a changed service worker, as a new release would.
-    let release = '';
-    const proxy = createServer((req, res) => {
-      const chunks = [];
-      req.on('data', (c) => chunks.push(c));
-      req.on('end', () => {
-        const headers = { ...req.headers, host: new URL(BASE).host, 'accept-encoding': 'identity' };
-        delete headers['if-none-match']; delete headers['if-modified-since'];
-        const up = httpsRequest(BASE + req.url, { method: req.method, headers, rejectUnauthorized: false }, (r) => {
-          const out = [];
-          r.on('data', (c) => out.push(c));
-          r.on('end', () => {
-            const h = { ...r.headers };
-            for (const k of ['content-length', 'transfer-encoding', 'strict-transport-security']) delete h[k];
-            const worker = req.url === '/service-worker.js';
-            res.writeHead(r.statusCode, worker ? { ...h, 'cache-control': 'no-cache' } : h);
-            res.end(worker ? Buffer.concat([...out, Buffer.from(release)]) : Buffer.concat(out));
-          });
-        });
-        up.on('error', () => { res.writeHead(502); res.end(); });
-        up.end(Buffer.concat(chunks));
-      });
-    });
-    await new Promise((r) => proxy.listen(0, '127.0.0.1', r));
-    const origin = `http://localhost:${proxy.address().port}`;
+    const relay = await relayed(), { origin } = relay;
     try {
       const { username } = await account('main');
       const ctx = await browser.newContext({ locale: 'en-US' }); const page = await ctx.newPage(); page.setDefaultTimeout(15000);
@@ -200,7 +207,7 @@ const tests = {
       await page.waitForFunction(() => !!navigator.serviceWorker.controller); await page.reload(); await box(page).waitFor();
       const other = await ctx.newPage(); await other.goto(`${origin}/dashboard`); await box(other).waitFor(); await sleep(1000);
       await box(other).fill('Half an hour of typing');
-      release = '\n// next release';
+      relay.release = '\n// next release';
       await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
       await page.evaluate(() => { window.beforeUpdate = true; });
       await page.locator('.toast-stack button', { hasText: 'Reload' }).click();
@@ -208,7 +215,7 @@ const tests = {
       const said = await until(() => toast(other), (t) => /another window/.test(t));
       ok('...while another one keeps its text and says so', (await box(other).inputValue()) === 'Half an hour of typing' && /another window/.test(said), said);
     } finally {
-      proxy.close(); proxy.closeAllConnections();
+      relay.close();
     }
   },
   async longTrash() {
@@ -277,6 +284,64 @@ const tests = {
     ok('a change that met another one on the server waits', (await queued(page)) === 1 && (await page.getByTestId('outbox-refused').count()) === 0);
     const sent = await until(() => titles(token), (t) => t.includes('Sent to a busy server'), 45000);
     ok('...and is sent again', sent.filter((t) => t === 'Sent to a busy server').length === 1);
+  },
+
+  async silentConnection() {
+    // Connected, but nothing is answered: a train, a hotel Wi-Fi.
+    const relay = await relayed();
+    try {
+      const { username, token } = await account('main');
+      const title = `Seen before ${Date.now()}`; await task(token, title);
+      const ctx = await browser.newContext({ locale: 'en-US', timezoneId: 'UTC' }); const page = await ctx.newPage(); page.setDefaultTimeout(25000);
+      await page.goto(`${relay.origin}/user/login`); await signIn(page, username, relay.origin);
+      await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+      const list = () => page.locator('main').getByText(title).first();
+      await page.goto(`${relay.origin}/tasks`); await list().waitFor(); await sleep(1000);
+      await page.locator('a[href="/dashboard"]').first().click(); await box(page).waitFor(); await sleep(1000);
+      relay.silent = true;
+      await page.locator('a[href="/tasks"]').first().click();
+      ok('without answers the saved list is shown', await list().waitFor().then(() => true, () => false));
+      ok('...and the page says it is offline', await page.getByTestId('offline-banner').isVisible());
+      const opened = Date.now();
+      await page.goto(`${relay.origin}/tasks`, { waitUntil: 'commit' });
+      ok('...opening the app again works too', (await list().waitFor().then(() => true, () => false)) && Date.now() - opened < 22000, `${Date.now() - opened} ms`);
+      relay.silent = false;
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      ok('...until answers come again', await page.getByTestId('offline-banner').waitFor({ state: 'detached' }).then(() => true, () => false));
+    } finally {
+      relay.close();
+    }
+  },
+
+  async closedWhileSending() {
+    const { page, ctx, token } = await start();
+    const mark = Date.now().toString(36), lines = [`Close one ${mark}`, `Close two ${mark}`];
+    await box(page).waitFor(); await page.waitForLoadState('networkidle');
+    let asked = 0;
+    await page.route('**/api/tasks', (r) => { if (r.request().method() !== 'POST') return r.continue(); asked++; });
+    await box(page).fill(lines.join('\n')); await page.getByRole('button', { name: 'Add as Tasks', exact: true }).click();
+    await until(async () => asked, (n) => n === 1);
+    await page.close();
+    const next = await ctx.newPage(); await next.goto(`${BASE}/dashboard`);
+    const mine = async () => (await titles(token)).filter((t) => t.endsWith(mark)).sort();
+    const saved = await until(mine, (t) => t.length >= 2); await sleep(1000);
+    ok('tasks whose window was closed while they were being sent are sent by the next one, once', (await mine()).join() === lines.join(), saved.join());
+    ok('...and nothing of them stays on the device', await next.evaluate(() => !Object.keys(localStorage).some((k) => k.startsWith('noa.outbox'))));
+  },
+
+  async slowUpload() {
+    const { page, token } = await start();
+    const id = await task(token, 'With a file');
+    let sent = 0;
+    await page.route('**/attachments/upload**', async (r) => { sent++; await sleep(2500); await r.continue(); });
+    await page.goto(`${BASE}/tasks/${id}`);
+    await page.getByRole('button', { name: /Edit attachments/ }).first().click();
+    const input = page.locator('input[type=file]'); await input.waitFor({ state: 'attached' });
+    await input.setInputFiles({ name: 'plan.txt', mimeType: 'text/plain', buffer: Buffer.from('a plan') });
+    await page.getByTestId('uploading').getByText('Uploading “plan.txt”').waitFor();
+    ok('an upload says that it is under way, and a second one has to wait', await input.isDisabled());
+    await page.getByRole('button', { name: 'plan.txt', exact: true }).or(page.getByText('plan.txt', { exact: true })).first().waitFor();
+    ok('...until it is done', (await until(() => page.getByTestId('uploading').innerText(), (t) => !t)) === '' && (await input.isEnabled()) && sent === 1);
   },
 };
 

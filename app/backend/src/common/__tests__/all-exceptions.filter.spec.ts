@@ -34,6 +34,34 @@ describe('AllExceptionsFilter', () => {
     expect(JSON.stringify(body)).not.toMatch(/SQL|driver says/);
   });
 
+  it.each([
+    [
+      'the database refuses connections',
+      Object.assign(new Error('connect 10.0.0.1'), { code: 'ECONNREFUSED', fatal: true }),
+      503,
+    ],
+    [
+      'a query loses its connection',
+      new QueryFailedError(
+        'SELECT 1',
+        [],
+        Object.assign(new Error('10.0.0.1'), { code: 'PROTOCOL_CONNECTION_LOST', fatal: true }),
+      ),
+      503,
+    ],
+    ['the disk for files is full', Object.assign(new Error('write 10.0.0.1'), { code: 'ENOSPC' }), 507],
+    ['the disk of the database is full', dbError('ER_RECORD_FILE_FULL'), 507],
+    [
+      'some other server refuses a connection',
+      Object.assign(new Error('connect 10.0.0.1'), { code: 'ECONNREFUSED' }),
+      500,
+    ],
+  ])('when %s says so, without details', (_, error, expected) => {
+    const { status, body } = run(error);
+    expect(status).toBe(expected);
+    expect(JSON.stringify(body)).not.toMatch(/10\.0|SELECT|driver says/);
+  });
+
   it('answers a generic 500 for unknown errors, with no message or stack leaked', () => {
     const { status, body } = run(new Error('connection string postgres://user:pass@host'));
     expect(status).toBe(500);

@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Api from './api';
+import type * as Network from './network.svelte';
 import type * as Outbox from './outbox.svelte';
 
 /** The rules that end a session in this browser: a sign-out made offline, and a server that cannot answer. */
 const storage = new Map<string, string>();
 const calls: string[] = [];
+const keys: (string | null)[] = [];
 let answer: (path: string) => Response | Promise<Response>;
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
@@ -19,6 +21,7 @@ let outbox: typeof Outbox;
 beforeEach(async () => {
 	storage.clear();
 	calls.length = 0;
+	keys.length = 0;
 	vi.stubGlobal('localStorage', {
 		get length() {
 			return storage.size;
@@ -28,9 +31,10 @@ beforeEach(async () => {
 		setItem: (k: string, v: string) => void storage.set(k, v),
 		removeItem: (k: string) => void storage.delete(k)
 	});
-	vi.stubGlobal('fetch', async (url: string) => {
+	vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
 		const path = new URL(url).pathname;
 		calls.push(path);
+		keys.push(new Headers(init?.headers).get('Idempotency-Key'));
 		return answer(path);
 	});
 	vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -193,5 +197,139 @@ describe('changes waiting to be sent', () => {
 		await vi.advanceTimersByTimeAsync(30_000);
 		expect(storage.has(QUEUE)).toBe(false);
 		expect(outbox.outbox.stuck).toBe(false);
+	});
+});
+
+describe('a connection that is there but silent', () => {
+	const never = () => new Promise<Response>(() => undefined);
+	const SENDING = 'noa.outboxSending.1.';
+	const sendingKeys = () => [...storage.keys()].filter((k) => k.startsWith(SENDING));
+	const settled = async (work: Promise<unknown>, ms: number) => {
+		let done = false;
+		void work.then(
+			() => (done = true),
+			() => (done = true)
+		);
+		await vi.advanceTimersByTimeAsync(ms);
+		return done;
+	};
+	let network: typeof Network;
+
+	beforeEach(async () => {
+		network = await import('./network.svelte');
+		storage.set('access_token', 't');
+		outbox.loadOutbox(1);
+		vi.useFakeTimers();
+	});
+
+	it('ends a read after 10 seconds as if there was none, and later ones sooner', async () => {
+		answer = never;
+		const first = api.apiGetAuth('/tasks');
+		expect(await settled(first, 9_900)).toBe(false);
+		expect(await settled(first, 200)).toBe(true);
+		await expect(first).rejects.toBeInstanceOf(TypeError);
+		expect(network.network.online).toBe(false);
+		expect(await settled(api.apiGetAuth('/tasks'), 3_100)).toBe(true);
+	});
+
+	it('also when an answer stops in the middle, but not while it is only slow', async () => {
+		let part: (text: string) => void = () => undefined;
+		answer = () =>
+			new Response(
+				new ReadableStream({ start: (c) => void (part = (x) => c.enqueue(new TextEncoder().encode(x))) })
+			);
+		const read = api.apiGetAuth('/tasks');
+		expect(await settled(read, 9_000)).toBe(false);
+		part('[');
+		expect(await settled(read, 9_000)).toBe(false);
+		expect(await settled(read, 1_100)).toBe(true);
+		await expect(read).rejects.toBeInstanceOf(TypeError);
+		expect(network.network.online).toBe(false);
+	});
+
+	it('never cuts off a change that cannot be repeated safely', async () => {
+		answer = never;
+		expect(await settled(api.apiPutAuth('/projects/1', { name: 'x' }), 120_000)).toBe(false);
+	});
+
+	it('does not ask twice to renew the session, and takes the late answer', async () => {
+		let finish: (res: Response) => void = () => undefined;
+		answer = () => new Promise((r) => (finish = r));
+		const first = api.refreshAccessToken();
+		expect(await settled(first, 10_100)).toBe(true);
+		expect(await first).toBe('offline');
+		const second = api.refreshAccessToken();
+		await vi.advanceTimersByTimeAsync(3_100);
+		expect(await second).toBe('offline');
+		expect(calls.filter((c) => c === '/auth/refresh')).toHaveLength(1);
+		finish(json(200, { access_token: 'late' }));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(api.getToken()).toBe('late');
+		expect(network.network.online).toBe(true);
+	});
+
+	it('keeps a change on the device from the first moment, and queues it with the same key', async () => {
+		answer = never;
+		const write = outbox.apiWriteQueued('POST', '/tasks', { title: 'Train' });
+		expect(sendingKeys()).toHaveLength(1);
+		expect(outbox.unconfirmed()).toBe(1);
+		expect(outbox.waitingOnDevice()).toBe(1);
+		await vi.advanceTimersByTimeAsync(10_100);
+		expect(outbox.isQueued(await write)).toBe(true);
+		expect(sendingKeys()).toEqual([]);
+		expect(outbox.outbox.entries).toMatchObject([{ id: keys[0], body: { title: 'Train' } }]);
+	});
+
+	it('leaves nothing behind once a change is saved or refused', async () => {
+		answer = () => json(201, { id: 5 });
+		await expect(outbox.apiWriteQueued('POST', '/tasks', { title: 'A' })).resolves.toEqual({ id: 5 });
+		answer = () => json(400, { message: 'no' });
+		await expect(outbox.apiWriteQueued('POST', '/tasks', { title: 'B' })).rejects.toMatchObject({
+			status: 400
+		});
+		outbox.prepareWrite('POST', '/tasks', { title: 'C' }).drop();
+		expect([...storage.keys()].filter((k) => k.startsWith('noa.outbox'))).toEqual([]);
+	});
+
+	it('what a closed window was sending is sent later, in order and with its key', async () => {
+		vi.useRealTimers();
+		const entry = (id: string, createdAt: number) =>
+			JSON.stringify({ id, method: 'POST', path: '/tasks', body: { title: id }, createdAt });
+		storage.set(`${SENDING}second`, entry('second', 2));
+		storage.set(`${SENDING}first`, entry('first', 1));
+		storage.set('noa.outboxSending.2.other', entry('other', 1));
+		answer = () => json(201, { id: 5 });
+		outbox.loadOutbox(1);
+		await vi.waitFor(() => expect(keys).toEqual(['first', 'second']));
+		await vi.waitFor(() =>
+			expect([...storage.keys()].filter((k) => k.startsWith('noa.outbox'))).toEqual([
+				'noa.outboxSending.2.other'
+			])
+		);
+	});
+
+	it('but not what this window is still sending', async () => {
+		answer = never;
+		void outbox.apiWriteQueued('POST', '/tasks', { title: 'Train' });
+		await vi.advanceTimersByTimeAsync(0);
+		outbox.loadOutbox(1); // the account was read again
+		await vi.advanceTimersByTimeAsync(100);
+		expect(sendingKeys()).toHaveLength(1);
+		expect(outbox.outbox.entries).toEqual([]);
+	});
+});
+
+describe('a server that cannot answer right now', () => {
+	it('is named as such, also when only the proxy answers', async () => {
+		const text = async (status: number, body: string) =>
+			(await api.apiError(new Response(body, { status }))).message;
+		expect(await text(502, '<html>Bad Gateway</html>')).toMatch(/not available/);
+		expect(
+			await text(507, '{"message":"The server has no room left to save this. Tell its administrator."}')
+		).toMatch(/no room left/);
+		expect(await text(503, '{"message":"The server is restarting. Try again in a moment."}')).toMatch(
+			/restarting/
+		);
+		expect(await text(500, '{"message":"Internal server error"}')).toMatch(/on our side/);
 	});
 });

@@ -5,6 +5,8 @@
 #
 # Env: ENV_FILE (default docker/.env.production), COMPOSE_FILE, COMPOSE_PROJECT,
 #      KEEP_DAYS (default 14; older backups of this instance are deleted).
+#      BACKUP_RESERVE_MB  free space that must be left afterwards (default 1024): a full disk stops the database, so
+#                       a backup that does not fit is not started.
 #      BACKUP_RCLONE_REMOTE  optional rclone destination for an off-server copy (e.g. b2:bucket/noagenda).
 #                       Remote retention is yours to set (bucket lifecycle rule); KEEP_DAYS only prunes local files.
 #      BACKUP_PING_URL  optional "dead man's switch" (healthchecks.io, Uptime Kuma, ...): GET <url> after a
@@ -37,6 +39,8 @@ ensure_backup_dir "$BACKUP_DIR"
 check_target
 take_lock
 [ -n "$("${DC[@]}" ps -q mariadb)" ] || die "The database of $INSTANCE (project $PROJECT) is not running."
+
+check_room "$BACKUP_DIR"
 
 ts="$(date +%Y%m%d-%H%M%S)"
 while [ -e "$BACKUP_DIR/db-$INSTANCE-$ts.sql.gz" ]; do sleep 1; ts="$(date +%Y%m%d-%H%M%S)"; done

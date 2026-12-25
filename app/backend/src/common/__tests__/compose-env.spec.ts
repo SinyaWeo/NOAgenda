@@ -12,8 +12,6 @@ const NOT_PASSED: Record<string, string> = {
   DB_MIGRATIONS_RUN: 'the default (on in production) is right',
   DB_SYNCHRONIZE: 'must stay off in production',
   DELETION_REQUEST_LIMIT: 'for the tests',
-  LOGIN_RATE_LIMIT: 'for the tests',
-  REGISTRATION_RATE_LIMIT: 'for the tests',
 };
 
 const SRC = join(__dirname, '..', '..');

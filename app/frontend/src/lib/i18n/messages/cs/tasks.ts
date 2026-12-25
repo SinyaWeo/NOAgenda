@@ -126,6 +126,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'tasks.attachments.confirmRemove': 'Smazat soubor „{name}“? Tuto akci nelze vrátit.',
 	'tasks.toast.fileDeleted': 'Soubor smazán',
 	'tasks.attachments.upload': 'Nahrát soubor',
+	'tasks.attachments.uploading': 'Nahrává se „{name}“…',
 	'tasks.comments.title': 'Komentáře',
 	'tasks.comments.empty': 'Zatím žádné komentáře.',
 	'tasks.comments.placeholder': 'Přidat komentář…',

@@ -359,6 +359,10 @@ Review and commit the generated file. Local development still auto-syncs (`NODE_
 ```bash
 docker/backup.sh          # DB dump + uploads into /var/backups/noagenda, keeps 14 days (KEEP_DAYS)
 ```
+A full disk stops the database, so a backup that would leave less than 1 GB free (`BACKUP_RESERVE_MB`) is not made: the script says
+so, pings `/fail` and leaves the app alone. A deploy, which backs up first, then stops too. Make room, keep fewer days (`KEEP_DAYS`)
+or use a directory on another disk (`BACKUP_DIR`).
+
 The files are `db-<INSTANCE>-<time>.sql.gz` and `uploads-<INSTANCE>-<time>.tar.gz`, so several instances can share the directory (`BACKUP_DIR`
 or the first argument changes it). It must exist and belong to the user that runs the scripts:
 `sudo install -d -m 700 -o <user> /var/backups/noagenda`.
@@ -651,6 +655,7 @@ advice, so have them reviewed before you accept real users.
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | `.env.production` | Outgoing mail (see above) |
 | `REQUIRE_EMAIL_VERIFICATION` | `.env.production` | Default: on if `SMTP_HOST` is set |
 | `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL_DAYS` | `.env.production` | Defaults `15m` / `30` |
+| `LOGIN_RATE_LIMIT`, `REGISTRATION_RATE_LIMIT` | `.env.production` | Sign-ins per minute and registrations per hour from one internet address. An office or a class shares one: raise them before many people start together. Defaults `30` / `10` |
 | `MAX_FAILED_LOGINS`, `LOCKOUT_MINUTES` | `.env.production` | Failures per address+account before that address is locked, and the lock length. Defaults `5` / `15` |
 | `ACCOUNT_LOCK_THRESHOLD` | `.env.production` | Failures across all addresses before the account itself is locked (default `20`) |
 | `ADMIN_STEP_UP_MINUTES` | `.env.production` | How long a password re-entry allows admin changes from that session (default `15`) |
@@ -672,6 +677,7 @@ advice, so have them reviewed before you accept real users.
 | `MARIADB_BUFFER_POOL` | `.env.production` | InnoDB buffer pool size (default `256M`; `128M` on a 1 GB server) |
 | `BACKUP_DIR` | environment of the `docker/*.sh` scripts | Where backups are written and looked for (default `/var/backups/noagenda`) |
 | `HEALTH_TIMEOUT`, `UPDATE_DB` | environment of `deploy.sh` | Seconds to wait for the new version (default `180`); `1` also updates the MariaDB image |
+| `BACKUP_RESERVE_MB` | environment of `backup.sh` | Free space that must be left after a backup, else none is made (default `1024`) |
 | `BACKUP_RCLONE_REMOTE` | environment of `backup.sh` | rclone destination for an off-server copy of each backup |
 | `REGISTRATION_INVITE_CODE`, `REGISTRATION_ENABLED` | `.env.production` | Soft launch: require an invite code to sign up, or (`false`) close sign-ups entirely (existing users unaffected) |
 | `OPERATOR_NAME`, `CONTACT_EMAIL`, `REQUIRE_TERMS_ACCEPTANCE` | `.env.production` | Legal pages and consent (see above) |

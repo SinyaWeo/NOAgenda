@@ -88,6 +88,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.server.alreadyInTeam': 'Tento uživatel už v týmu je',
 	'errors.server.teamNameTaken': 'Tým s tímto názvem už máte',
 	'errors.server.restarting': 'Server se restartuje. Zkuste to za chvíli znovu.',
+	'errors.server.unavailable': 'Server teď není dostupný. Zkuste to za chvíli znovu.',
+	'errors.server.diskFull': 'Na serveru už není místo, proto se to neuložilo. Dejte vědět jeho správci.',
 	'errors.server.onlyAdminLeft': 'Je to poslední správce. Nejdřív jmenujte správcem někoho dalšího.',
 	'errors.server.lastAdmin': 'Jste jediný správce. Nejdřív jmenujte správcem někoho dalšího.',
 	'errors.server.onlyManagerOf':

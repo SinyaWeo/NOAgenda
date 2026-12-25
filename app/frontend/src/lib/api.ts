@@ -1,10 +1,20 @@
 // Centralized API utility for SvelteKit frontend
 // Set your backend base URL here or use an environment variable
 import { t } from './i18n/translate';
-import { localizeServerMessage } from './i18n/server-messages';
+import { knownServerMessage, localizeServerMessage } from './i18n/server-messages';
 import { needsStepUp, requestStepUp } from './stepUp.svelte';
 import { mfaGate, needsMfaEnrollment } from './mfa.svelte';
-import { isNetworkError, markMissed, markOffline, markOnline, markStale } from './network.svelte';
+import {
+	fetchWithin,
+	isNetworkError,
+	markMissed,
+	markOffline,
+	markOnline,
+	markStale,
+	readWithin,
+	silenceLimit,
+	within
+} from './network.svelte';
 import { cacheGet, cachePut, clearOfflineData } from './offline-cache';
 
 /** Where the admin re-enters their password (see `StepUpDialog.svelte`). */
@@ -93,6 +103,13 @@ export async function apiError(res: Response, fallback?: string): Promise<ApiErr
 		case 429:
 			message = t('errors.rateLimited');
 			break;
+		// The server is restarting, its database is away or its disk is full; or the proxy cannot reach it.
+		case 502:
+		case 503:
+		case 504:
+		case 507:
+			message = knownServerMessage(server) ?? t('errors.server.unavailable');
+			break;
 		default:
 			message =
 				res.status >= 500
@@ -136,13 +153,27 @@ function isApiUrl(path: string): boolean {
 	}
 }
 
-export async function apiFetch(path: string, options: RequestInit = {}) {
+export interface ApiRequest extends RequestInit {
+	/**
+	 * After how many ms without any answer to give up as if there was no connection (0: never). Reads do after
+	 * `silenceLimit()`; a change does not, because it may still be saved: only one that can be repeated safely may set it.
+	 */
+	giveUpAfter?: number;
+}
+
+export async function apiFetch(path: string, options: ApiRequest = {}) {
+	const isRead = !options.method || options.method === 'GET';
+	const { giveUpAfter = isRead ? silenceLimit() : 0, ...init } = options;
 	const url = ABSOLUTE.test(path) ? path : `${API_BASE}${path.startsWith('/') ? path : '/' + path}`;
 	try {
-		const response = await fetch(url, {
-			credentials: 'include', // send cookies if needed
-			...options
-		});
+		const response = await fetchWithin(
+			url,
+			{
+				credentials: 'include', // send cookies if needed
+				...init
+			},
+			giveUpAfter
+		);
 		// 4xx are normal outcomes (validation, permission, expired token that is retried): callers handle
 		// them. Only server errors are worth a console line.
 		if (response.status >= 500) console.error('API error:', response.status, response.statusText, url);
@@ -157,7 +188,10 @@ export async function apiFetch(path: string, options: RequestInit = {}) {
 }
 
 async function readBody<T>(res: Response): Promise<T> {
-	const text = await res.text();
+	return parseBody<T>(await res.text());
+}
+
+function parseBody<T>(text: string): T {
 	return text ? JSON.parse(text) : ({} as T);
 }
 
@@ -174,19 +208,23 @@ async function call<T>(
 	method: string,
 	path: string,
 	body?: unknown,
-	extraHeaders: Record<string, string> = {}
+	extraHeaders: Record<string, string> = {},
+	giveUpAfter?: number
 ): Promise<T> {
-	const init: RequestInit = { method, headers: { ...extraHeaders } };
+	const init: ApiRequest = { method, headers: { ...extraHeaders }, giveUpAfter };
 	if (body !== undefined) {
 		init.headers = { ...extraHeaders, 'Content-Type': 'application/json' };
 		init.body = JSON.stringify(body);
 	}
 	const offlineCopy = auth && method === 'GET';
 	let res: Response;
+	let text: string | undefined;
 	try {
 		res = auth ? await apiFetchAuth(path, init) : await apiFetch(path, init);
+		if (method === 'GET' && res.ok) text = await readWithin(res);
 	} catch (err) {
 		if (!isNetworkError(err)) throw err;
+		markOffline(); // also when the answer broke off in the middle
 		if (offlineCopy) {
 			const saved = await cacheGet<T>(path);
 			if (saved) {
@@ -200,7 +238,7 @@ async function call<T>(
 	}
 	if (auth && res.status === 401) throw sessionExpired();
 	if (!res.ok) throw await apiError(res);
-	const data = await readBody<T>(res);
+	const data = text === undefined ? await readBody<T>(res) : parseBody<T>(text);
 	if (offlineCopy) void cachePut(path, data);
 	return data;
 }
@@ -289,6 +327,23 @@ export function switchAccount(): ApiError {
 export type RefreshResult = 'ok' | 'rejected' | 'offline' | 'unavailable';
 
 let refreshInFlight: Promise<RefreshResult> | null = null;
+/**
+ * When a refresh that gets no answer is given up. Callers stop waiting long before (`silenceLimit`), but the request goes on:
+ * its answer carries the new cookie, and asking again with the old one would look like a stolen session.
+ */
+const REFRESH_LIMIT_MS = 60_000;
+
+/** The refresh under way; `offline` when it stays without an answer. */
+async function awaitRefresh(refresh: Promise<RefreshResult>): Promise<RefreshResult> {
+	try {
+		return await within(silenceLimit(), refresh);
+	} catch (err) {
+		if (!isNetworkError(err)) throw err;
+		markOffline();
+		return 'offline';
+	}
+}
+
 let lastRefreshFailure = 0;
 let lastRefreshTrouble = 0;
 
@@ -318,7 +373,7 @@ function setSignOutPending(pending: boolean): void {
  * means there is no valid session: `offline` and `unavailable` say nothing about it.
  */
 export async function refreshAccessToken(): Promise<RefreshResult> {
-	if (refreshInFlight) return refreshInFlight;
+	if (refreshInFlight) return awaitRefresh(refreshInFlight);
 	if (signOutPending()) {
 		await finishSignOut();
 		return 'rejected';
@@ -329,7 +384,11 @@ export async function refreshAccessToken(): Promise<RefreshResult> {
 	refreshInFlight = (async (): Promise<RefreshResult> => {
 		let res: Response;
 		try {
-			res = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' });
+			res = await fetchWithin(
+				`${API_BASE}/auth/refresh`,
+				{ method: 'POST', credentials: 'include' },
+				REFRESH_LIMIT_MS
+			);
 		} catch (err) {
 			if (isNetworkError(err)) markOffline();
 			return 'offline';
@@ -355,7 +414,7 @@ export async function refreshAccessToken(): Promise<RefreshResult> {
 	})().finally(() => {
 		refreshInFlight = null;
 	});
-	return refreshInFlight;
+	return awaitRefresh(refreshInFlight);
 }
 
 /**
@@ -365,7 +424,7 @@ export async function refreshAccessToken(): Promise<RefreshResult> {
 export async function endServerSession(): Promise<void> {
 	setSignOutPending(true);
 	// A refresh under way would set a new cookie after this one is dropped.
-	if (refreshInFlight) await refreshInFlight;
+	if (refreshInFlight) await awaitRefresh(refreshInFlight);
 	await finishSignOut();
 }
 
@@ -373,7 +432,11 @@ export async function endServerSession(): Promise<void> {
 export async function finishSignOut(): Promise<void> {
 	if (!signOutPending()) return;
 	try {
-		const res = await fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' });
+		const res = await fetchWithin(
+			`${API_BASE}/auth/logout`,
+			{ method: 'POST', credentials: 'include' },
+			silenceLimit()
+		);
 		if (res.ok) setSignOutPending(false);
 	} catch {
 		// still offline
@@ -385,7 +448,7 @@ export async function finishSignOut(): Promise<void> {
  * expired, silently refreshes it from the cookie and retries once. When that cannot be decided right now, the
  * answer is not a 401 (which ends the session) but a 503, or a network error without a connection.
  */
-export async function apiFetchAuth(path: string, options: RequestInit = {}) {
+export async function apiFetchAuth(path: string, options: ApiRequest = {}) {
 	const isAuthEndpoint = path.startsWith('/auth/');
 	const send = async () => {
 		// Never act for another account than the one on the screen.
@@ -450,11 +513,14 @@ export const apiGetAuth = <T>(path: string) => call<T>(true, 'GET', path);
 export const apiPostAuth = <T>(path: string, body: unknown) => call<T>(true, 'POST', path, body);
 export const apiPutAuth = <T>(path: string, body: unknown) => call<T>(true, 'PUT', path, body);
 export const apiPatchAuth = <T>(path: string, body: unknown) => call<T>(true, 'PATCH', path, body);
-/** A signed-in change with extra request headers (e.g. `Idempotency-Key`, see `outbox.svelte.ts`). */
+/**
+ * A signed-in change that can be repeated safely, with its request headers (e.g. `Idempotency-Key`, see
+ * `outbox.svelte.ts`): without an answer it is given up like one without a connection.
+ */
 export const apiSendAuth = <T>(
 	method: string,
 	path: string,
 	body: unknown,
 	headers: Record<string, string>
-) => call<T>(true, method, path, body, headers);
+) => call<T>(true, method, path, body, headers, silenceLimit());
 export const apiDeleteAuth = async (path: string): Promise<void> => void (await call(true, 'DELETE', path));

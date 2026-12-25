@@ -14,9 +14,9 @@ const PREFIX = 'noa-data-';
 export const MAX_ENTRIES = 300;
 /** Who used this browser last (to drop their data when someone else signs in). */
 const LAST_USER_KEY = 'noa.lastUserId';
-/** localStorage keys (followed by the user id) that hold a user's data: the offline queue and what the server
- * refused of it (`outbox.svelte.ts`). */
-export const USER_STORAGE_PREFIXES = ['noa.outbox.', 'noa.outboxRefused.'];
+/** localStorage keys (followed by the user id, some with more after a dot) that hold a user's data: the offline queue, what
+ * is being sent right now, and what the server refused (`outbox.svelte.ts`). */
+export const USER_STORAGE_PREFIXES = ['noa.outbox.', 'noa.outboxSending.', 'noa.outboxRefused.'];
 const SAVED_AT = 'x-noa-saved-at';
 
 /**
@@ -75,7 +75,7 @@ async function forget(prefixes: readonly string[], match: (id: string) => boolea
 		const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
 		for (const key of keys) {
 			const prefix = prefixes.find((p) => key?.startsWith(p));
-			if (key && prefix && match(key.slice(prefix.length))) localStorage.removeItem(key);
+			if (key && prefix && match(key.slice(prefix.length).split('.')[0])) localStorage.removeItem(key);
 		}
 	}
 	if (typeof caches === 'undefined') return;

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { giveBack } from '#lib/draft.js';
-	import { apiWriteQueued, isQueued } from '#lib/outbox.svelte.js';
+	import { apiWriteQueued, isQueued, prepareWrite, type PreparedWrite } from '#lib/outbox.svelte.js';
 	import { userTimeZone } from '#lib/auth.svelte.js';
 	import { Button, Card, Textarea } from 'flowbite-svelte';
 	import QuickAddSuggestions from '#lib/components/QuickAddSuggestions.svelte';
@@ -120,10 +120,12 @@
 		let queued = false;
 		// What is typed from now on is the next one.
 		text = '';
+		// All of them are kept on this device from now on, also those whose turn comes later.
+		let writes: PreparedWrite<Task>[] = [];
 		try {
-			for (const { line, description } of items) {
+			writes = items.map(({ line, description }) => {
 				const target = line.projectId;
-				const created = await apiWriteQueued<Task>('POST', '/tasks', {
+				return prepareWrite<Task>('POST', '/tasks', {
 					title: line.title,
 					...(description ? { description } : {}),
 					...(target ? { project: { id: target } } : { inbox: true }),
@@ -138,13 +140,17 @@
 							}
 						: {})
 				});
+			});
+			for (const [i, write] of writes.entries()) {
+				const created = await write.send();
 				done++;
-				if (!target) toInbox = true;
+				if (!items[i].line.projectId) toInbox = true;
 				if (isQueued(created)) queued = true;
 			}
 			// Queued: apiWriteQueued has already said it waits for a connection.
 			if (!queued) showToast(toInbox ? t('dashboard.quickAdd.addedToInbox') : t('dashboard.quickAdd.added'));
 		} catch (e: unknown) {
+			for (const write of writes.slice(done)) write.drop();
 			text = giveBack(remaining(done), text, '\n');
 			showToast(errMessage(e, t('dashboard.quickAdd.failed')), 'error');
 		} finally {

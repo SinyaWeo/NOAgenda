@@ -5,6 +5,39 @@ export const BUSY = 'Someone else was changing this at the same moment. Try agai
 /** Tells this 409 from the others: the same request may work a moment later. */
 const TRY_AGAIN = { status: HttpStatus.CONFLICT, message: BUSY, code: 'BUSY' };
 
+export const UNAVAILABLE = 'The server is not available at the moment. Try again shortly.';
+export const DISK_FULL = 'The server has no room left to save this. Tell its administrator.';
+
+/** The database is away: restarting, unreachable, or out of connections. Nothing is wrong with the request. */
+const NO_DATABASE = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'EPIPE',
+  'ETIMEDOUT',
+  'EHOSTUNREACH',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'PROTOCOL_CONNECTION_LOST',
+  'PROTOCOL_ENQUEUE_AFTER_FATAL_ERROR',
+  'ER_SERVER_SHUTDOWN',
+  'ER_CON_COUNT_ERROR',
+]);
+/** No room for a file, or in the database. */
+const FULL = new Set(['ENOSPC', 'EDQUOT', 'ER_DISK_FULL', 'ER_RECORD_FILE_FULL']);
+
+/** What an error outside anybody's control means for the caller; undefined when it is something else. */
+function outage(exception: unknown): { status: number; message: string } | undefined {
+  const cause: unknown = exception instanceof QueryFailedError ? exception.driverError : exception;
+  if (typeof cause !== 'object' || cause === null) return undefined;
+  const { code, fatal } = cause as { code?: unknown; fatal?: unknown };
+  if (typeof code !== 'string') return undefined;
+  if (FULL.has(code)) return { status: HttpStatus.INSUFFICIENT_STORAGE, message: DISK_FULL };
+  // `fatal` is how the driver marks an error of the connection: the same codes from elsewhere mean something else.
+  return fatal === true && NO_DATABASE.has(code)
+    ? { status: HttpStatus.SERVICE_UNAVAILABLE, message: UNAVAILABLE }
+    : undefined;
+}
+
 /** MariaDB/MySQL error codes we can explain to the client instead of answering 500. */
 const DB_ERRORS: Record<string, { status: number; message: string; code?: string }> = {
   ER_DUP_ENTRY: { status: HttpStatus.CONFLICT, message: 'An item with the same unique value already exists' },
@@ -69,6 +102,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
 
     const req = host.switchToHttp().getRequest();
+    const known = outage(exception);
+    if (known) {
+      // One line: during an outage every request ends here, and where in the code it was says nothing.
+      this.logger.error(`${req?.method} ${req?.url} failed: ${(exception as Error)?.message}`);
+      return res.status(known.status).json({ statusCode: known.status, message: known.message });
+    }
     this.logger.error(
       `${req?.method} ${req?.url} failed: ${(exception as Error)?.message}`,
       (exception as Error)?.stack,

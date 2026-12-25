@@ -54,12 +54,25 @@ async function cacheFirst(request: Request): Promise<Response> {
 	return cached ?? fetch(request);
 }
 
+/** How long an app page may stay without an answer (a connection that is there but silent) before the shell opens. */
+const PAGE_WAIT_MS = 4_000;
+
 /**
- * App pages: always from the network when it answers, keeping the latest good page as the shell. Offline,
+ * App pages: from the network when it answers in time, keeping the latest good page as the shell. Offline,
  * the shell is served for any route and the client-side router renders the right page. The cached page
  * keeps its headers, so its Content-Security-Policy nonce still matches its inline script.
  */
 async function page(request: Request, pathname: string): Promise<Response> {
+	const answer = fromNetwork(request, pathname);
+	// These have their own content: the shell cannot stand in for them just because they are slow.
+	if (SSR_PAGES.has(pathname)) return answer;
+	const slow = new Promise<null>((resolve) => setTimeout(() => resolve(null), PAGE_WAIT_MS));
+	return (await Promise.race([answer, slow])) ?? (await shell()) ?? answer;
+}
+
+const shell = () => caches.match(SHELL_KEY, { cacheName: CACHE });
+
+async function fromNetwork(request: Request, pathname: string): Promise<Response> {
 	try {
 		const res = await fetch(request);
 		const isHtml = res.headers.get('content-type')?.includes('text/html') ?? false;
@@ -69,8 +82,8 @@ async function page(request: Request, pathname: string): Promise<Response> {
 		}
 		return res;
 	} catch (err) {
-		const shell = await caches.match(SHELL_KEY, { cacheName: CACHE });
-		if (shell) return shell;
+		const saved = await shell();
+		if (saved) return saved;
 		throw err;
 	}
 }

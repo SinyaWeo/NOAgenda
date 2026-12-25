@@ -65,6 +65,8 @@ const EXACT: Record<string, MessageKey> = {
 	'The new project owner must be an active user': 'errors.server.ownerInactive',
 	'Step-up needs a signed-in session': 'errors.server.stepUpRequired',
 	'The server is restarting. Try again in a moment.': 'errors.server.restarting',
+	'The server is not available at the moment. Try again shortly.': 'errors.server.unavailable',
+	'The server has no room left to save this. Tell its administrator.': 'errors.server.diskFull',
 	'This is the only administrator left. Make someone else an administrator first.':
 		'errors.server.onlyAdminLeft',
 	'You are the only administrator. Make someone else an administrator first.': 'errors.server.lastAdmin',
@@ -321,6 +323,12 @@ const PATTERNS: [RegExp, (m: RegExpExecArray) => [MessageKey, Params]][] = [
 		(m) => ['errors.validation.unknownField', { field: fieldLabel(m[1]) }]
 	]
 ];
+
+/** Our own text for a message the server is known to send as it is; null for any other (e.g. the page of a proxy). */
+export function knownServerMessage(message: string): string | null {
+	const trimmed = message.trim();
+	return Object.hasOwn(EXACT, trimmed) ? t(EXACT[trimmed]) : null;
+}
 
 /** One server message (or several joined with ", ") in the current language. */
 export function localizeServerMessage(message: string): string {

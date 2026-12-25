@@ -85,6 +85,8 @@ export const messages = {
 	'errors.server.alreadyInTeam': 'That user is already in the team',
 	'errors.server.teamNameTaken': 'You already have a team with that name',
 	'errors.server.restarting': 'The server is restarting. Try again in a moment.',
+	'errors.server.unavailable': 'The server is not available at the moment. Try again shortly.',
+	'errors.server.diskFull': 'The server has no room left to save this. Tell its administrator.',
 	'errors.server.onlyAdminLeft':
 		'This is the only administrator left. Make someone else an administrator first.',
 	'errors.server.lastAdmin': 'You are the only administrator. Make someone else an administrator first.',

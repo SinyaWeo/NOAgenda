@@ -71,6 +71,7 @@
 		onAddReminder,
 		onDeleteReminder,
 		attachments,
+		uploading,
 		onDownload,
 		onUpload,
 		onDeleteAttachment
@@ -103,6 +104,8 @@
 		onAddReminder: (reminder: NewReminder) => Promise<boolean>;
 		onDeleteReminder: (id: number) => void;
 		attachments: Attachment[];
+		/** Name of the file being uploaded; null: none. */
+		uploading: string | null;
 		onDownload: (id: number, filename: string) => void;
 		onUpload: (e: Event) => void;
 		onDeleteAttachment: (attachment: Attachment) => void;
@@ -825,16 +828,23 @@
 					{#if editing === 'attachments'}
 						<div class="{PANEL_BOX} flex flex-wrap items-center gap-2">
 							<label
-								class="inline-flex items-center gap-2 cursor-pointer px-3 py-1.5 text-xs font-medium border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+								class="inline-flex items-center gap-2 cursor-pointer has-disabled:cursor-default has-disabled:opacity-50 px-3 py-1.5 text-xs font-medium border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
 							>
 								{t('tasks.attachments.upload')}
-								<input type="file" onchange={onUpload} class="sr-only" />
+								<input type="file" onchange={onUpload} disabled={uploading !== null} class="sr-only" />
 							</label>
 							<Button size="xs" color="light" onclick={() => (editing = null)}>
 								{t('common.close')}
 							</Button>
 						</div>
 					{/if}
+					<p
+						role="status"
+						class="m-0 text-xs text-gray-500 dark:text-gray-400 break-words"
+						data-testid="uploading"
+					>
+						{#if uploading !== null}{t('tasks.attachments.uploading', { name: uploading })}{/if}
+					</p>
 				</dd>
 			</div>
 		</dl>

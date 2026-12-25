@@ -37,8 +37,8 @@ const COOKIE_NAME = 'noa_rt';
 const isProd = () => process.env.NODE_ENV === 'production';
 // The cookie is only sent to the auth endpoints. Behind the /api proxy prefix set REFRESH_COOKIE_PATH=/api/auth.
 const cookiePath = () => process.env.REFRESH_COOKIE_PATH || '/auth';
-/** Per-IP login attempts per minute (account lockout is separate). Raised only for automated tests. */
-const loginLimit = Number(process.env.LOGIN_RATE_LIMIT || 10);
+/** Sign-ins per minute from one address, which a whole office or class may share. Guessing a password is stopped by the lockout. */
+const loginLimit = Number(process.env.LOGIN_RATE_LIMIT || 30);
 /** Corrections of a mistyped address per hour per IP: as many as registrations, which send a letter too. */
 const correctionLimit = Number(process.env.REGISTRATION_RATE_LIMIT || 10);
 const refreshDays = () => Number(process.env.REFRESH_TOKEN_TTL_DAYS || 30);
