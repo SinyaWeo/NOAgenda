@@ -30,6 +30,8 @@
 	/** The right password of an account whose address is not confirmed: the link can be sent again, or elsewhere. */
 	let unconfirmed = $state<{ username: string; password: string } | null>(null);
 	let unconfirmedEmail = $state('');
+	/** Whether they may correct it here: only while nobody has used the account yet. */
+	let correctable = $state(false);
 	/** Set after the right password when the account has 2FA on: the code step is shown. */
 	let mfaToken = $state<string | null>(null);
 	/** The single sign-on provider being opened (its button shows progress). */
@@ -88,6 +90,7 @@
 				if (data.code === 'EMAIL_NOT_VERIFIED') {
 					unconfirmed = { username, password };
 					unconfirmedEmail = data.email ?? '';
+					correctable = data.correctable === true;
 				}
 				// Same wording as everywhere else: friendly 429, validation arrays joined, no raw 5xx text.
 				throw await apiError(response, t('auth.loginFailed'));
@@ -167,7 +170,7 @@
 		{/if}
 
 		{#if unconfirmed}
-			<ConfirmLinkForm account={unconfirmed} bind:email={unconfirmedEmail} />
+			<ConfirmLinkForm account={unconfirmed} fixed={!correctable} bind:email={unconfirmedEmail} />
 		{/if}
 
 		{#if mfaToken}

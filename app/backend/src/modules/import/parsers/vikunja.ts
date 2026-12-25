@@ -1,17 +1,21 @@
 import { BadRequestException } from '@nestjs/common';
 import { NodeStatus, RepeatMode } from '../../node/node.entity';
-import { IMPORT_UNREADABLE, type ImportNode, type ImportParser } from '../import.types';
+import { IMPORT_UNREADABLE, type ImportNode, type ImportParser, type Skip } from '../import.types';
 import { htmlToText } from '../html-text';
 import { arr, assertItemCount, isObject, nestByParent, num, parseJson, statusFromName, str } from './common';
 import { parseExportDate } from './dates';
 
 const DAY = 86400;
 
-function repeatOf(t: Record<string, unknown>): ImportNode['repeat'] {
+function repeatOf(t: Record<string, unknown>, skip: Skip): ImportNode['repeat'] {
   const after = num(t.repeat_after) ?? 0;
   const mode = num(t.repeat_mode) ?? 0;
   if (mode === 1) return { mode: RepeatMode.MONTHLY, after: 1 };
-  if (after < DAY || after % DAY !== 0) return null;
+  if (after <= 0) return null;
+  if (after % DAY !== 0) {
+    skip('repeat');
+    return null;
+  }
   return { mode: mode === 2 ? RepeatMode.FROM_CURRENT_DATE : RepeatMode.DEFAULT, after: after / DAY };
 }
 
@@ -83,12 +87,14 @@ export const parseVikunja: ImportParser = (content, timeZone, skip) => {
       const pct = num(t.percent_done);
       const end = parseExportDate(str(t.end_date), timeZone);
       const start = parseExportDate(str(t.start_date), timeZone);
-      const due = parseExportDate(str(t.due_date), timeZone) ?? end;
+      const ownDue = parseExportDate(str(t.due_date), timeZone);
+      const due = ownDue ?? end;
       const column = columnOf.get(id);
       // A task is done when Vikunja says so, whatever its column is called.
       const started = column !== undefined && buckets[column].status === NodeStatus.IN_PROGRESS;
       const attachments = arr(t.attachments).length;
       if (attachments && !byId.has(id)) skip('attachments', attachments);
+      if (ownDue && end && end.getTime() !== ownDue.getTime() && !byId.has(id)) skip('endDate');
       byId.set(id, {
         type: 'task',
         title: str(t.title),
@@ -102,7 +108,7 @@ export const parseVikunja: ImportParser = (content, timeZone, skip) => {
         due,
         startTimed: !!start,
         dueTimed: !!due,
-        repeat: repeatOf(t),
+        repeat: repeatOf(t, skip),
         labels: arr(t.labels)
           .filter(isObject)
           .map((l) => ({

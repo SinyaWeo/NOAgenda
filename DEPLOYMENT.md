@@ -78,7 +78,8 @@ MAIL_FROM=NOAgenda <no-reply@your-domain>
   docker compose -f docker/docker-compose.prod.yml --env-file docker/.env.production \
     exec backend node dist/scripts/test-mail.js you@example.com
   ```
-- Somebody who mistyped their address corrects it on the sign-in page, with their password. An account that signed up
+- Somebody who mistyped their address at sign-up corrects it on the sign-in page, with their password, as long as the account was never
+  used. For an older account the page only sends the link again, to the address it has. An account that signed up
   while confirming was required and is not confirmed within 7 days is deleted, and its name and address are free again
   (never an invited one, an administrator's, or one that has been signed in to).
 - Without working mail, `node dist/scripts/reset-link.js <username>` (run the same way) prints a password reset link to
@@ -305,7 +306,8 @@ docker/deploy.sh                  # latest; or a tag: docker/deploy.sh 1a2b3c4d5
 ```
 `deploy.sh` works in steps, so that a bad release costs as little as possible:
 1. It pulls the images. A tag that does not exist ends here, with nothing changed.
-2. It backs up (if the database has any data), then checks that the new image starts and which migrations are pending. An image that cannot start ends here,
+2. It starts the database if it is not running and backs up (if the database has any data; when it cannot be read, say after a changed password, the
+   script stops instead of going on without a backup), then checks that the new image starts and which migrations are pending. An image that cannot start ends here,
    while the old version keeps serving.
 3. If there are migrations, it stops the backend and runs them, however long they take. A release without migrations skips this.
 4. It starts the new version and waits until the health checks of the backend **and** the web UI pass (`HEALTH_TIMEOUT`, 180 s).
@@ -363,7 +365,7 @@ copied there (a failure counts as a failed backup and pings `BACKUP_PING_URL/fai
 ```bash
 docker/restore.sh /var/backups/noagenda/db-app-<ts>.sql.gz /var/backups/noagenda/uploads-app-<ts>.tar.gz
 ```
-It checks both files first, asks you to type the instance's name, backs up the current state, and puts that back if the restore fails half way
+It checks both files first, asks you to type the instance's name, backs up the current state (and stops if it cannot read the database), and puts that back if the restore fails half way
 (`SKIP_BACKUP=1` when the current database is too broken for that). The database is emptied before loading, so nothing a
 newer release added stays behind. A backup named after another instance needs `OTHER_INSTANCE=1`.
 `docker/verify-backup.sh` proves that the newest backup of every instance can be restored, in a throwaway container; run it weekly from cron.
@@ -470,7 +472,9 @@ advice, so have them reviewed before you accept real users.
   When an **admin deletes an account and transfers its projects**, the files the user added there go to the new owner and their
   comments stay as "Deleted user".
   Teams survive their creator. A user who is the **only manager of a team** (one-person teams included) cannot
-  request deletion, and an admin cannot delete them, until the team is deleted or an admin appoints another manager.
+  request deletion, and an admin cannot delete them, until the team is deleted or an admin appoints another manager. When that becomes true only
+  after the request (or they become the last administrator who can sign in), the deletion is cancelled when it is due and they are told, in the app and by email.
+  Switching to single-user mode cancels the remaining account's scheduled deletion.
   Collaborators lose any project its owner deletes. A background sweep runs hourly
   (`ACCOUNT_PURGE_INTERVAL_SECONDS`). Backups still contain the data until they age out (see backup retention).
 

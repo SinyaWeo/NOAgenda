@@ -3,11 +3,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { inTransaction } from '../../common/transaction';
 import { Activity } from '../activity/activity.entity';
+import { Node } from '../node/node.entity';
 import type { KeptItem } from '../node/node-checklist';
 import { ChecklistItem, MAX_CHECKLIST_ITEMS } from './checklist-item.entity';
 import type { AddChecklistItemDto, UpdateChecklistItemDto } from './dto/checklist-item.dto';
 
 export const CHECKLIST_FULL = `A checklist can hold at most ${MAX_CHECKLIST_ITEMS} items`;
+export const NOT_A_CHECKLIST = 'This task is not a checklist';
 export const ORDER_MISMATCH = 'The order must list every item of the checklist once';
 
 /** A checklist write answers with the item and where the whole list stands, so the UI can offer to complete the task. */
@@ -35,31 +37,58 @@ export class ChecklistItemService {
   }
 
   async add(nodeId: number, dto: AddChecklistItemDto): Promise<ChecklistWriteResult> {
-    const count = await this.repo.countBy({ nodeId });
-    if (count >= MAX_CHECKLIST_ITEMS) throw new BadRequestException(CHECKLIST_FULL);
-    let position = dto.position;
-    if (position === undefined) {
-      const last = await this.repo.findOne({ where: { nodeId }, order: { position: 'DESC' } });
-      position = (last?.position ?? 0) + 1;
-    }
-    const item = await this.repo.save(this.repo.create({ nodeId, title: dto.title.trim(), position, done: false }));
-    return this.result(nodeId, item);
+    return this.change(nodeId, async (repo) => {
+      const count = await repo.countBy({ nodeId });
+      if (count >= MAX_CHECKLIST_ITEMS) throw new BadRequestException(CHECKLIST_FULL);
+      let position = dto.position;
+      if (position === undefined) {
+        const last = await repo.findOne({ where: { nodeId }, order: { position: 'DESC' } });
+        position = (last?.position ?? 0) + 1;
+      }
+      return repo.save(repo.create({ nodeId, title: dto.title.trim(), position, done: false }));
+    });
   }
 
-  async update(item: ChecklistItem, dto: UpdateChecklistItemDto): Promise<ChecklistWriteResult> {
-    if (dto.title !== undefined) item.title = dto.title.trim();
-    if (dto.position !== undefined) item.position = dto.position;
-    if (dto.done !== undefined && dto.done !== item.done) {
-      item.done = dto.done;
-      item.doneAt = dto.done ? new Date() : null;
-    }
-    const saved = await this.repo.save(item);
-    return this.result(item.nodeId, saved);
+  async update(nodeId: number, id: number, dto: UpdateChecklistItemDto): Promise<ChecklistWriteResult> {
+    return this.change(nodeId, async (repo) => {
+      const item = await repo.findOneBy({ id, nodeId });
+      if (!item) throw new NotFoundException();
+      if (dto.title !== undefined) item.title = dto.title.trim();
+      if (dto.position !== undefined) item.position = dto.position;
+      if (dto.done !== undefined && dto.done !== item.done) {
+        item.done = dto.done;
+        item.doneAt = dto.done ? new Date() : null;
+      }
+      return repo.save(item);
+    });
   }
 
   async remove(item: ChecklistItem): Promise<ChecklistWriteResult> {
-    await this.repo.delete({ id: item.id, nodeId: item.nodeId });
-    return this.result(item.nodeId, null);
+    return this.change(item.nodeId, async (repo) => {
+      await repo.delete({ id: item.id, nodeId: item.nodeId });
+      return null;
+    });
+  }
+
+  /**
+   * Change the items while the task is locked and still a checklist: one added while the list is being turned into text
+   * (which locks the task too) would be in neither.
+   */
+  private async change(
+    nodeId: number,
+    work: (repo: Repository<ChecklistItem>) => Promise<ChecklistItem | null>,
+  ): Promise<ChecklistWriteResult> {
+    const item = await inTransaction(this.repo.manager, async (m) => {
+      const task = await m.getRepository(Node).findOne({
+        where: { id: nodeId },
+        select: { id: true, isChecklist: true },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!task) throw new NotFoundException();
+      if (!task.isChecklist) throw new BadRequestException(NOT_A_CHECKLIST);
+      return work(m.getRepository(ChecklistItem));
+    });
+    return this.result(nodeId, item);
   }
 
   /** Renumber the items in the given order (which must name each of them exactly once). */

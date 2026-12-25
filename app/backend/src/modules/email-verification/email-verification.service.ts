@@ -1,31 +1,24 @@
 import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { QueryFailedError, Repository } from 'typeorm';
+import { IsNull, Not, QueryFailedError, Repository } from 'typeorm';
 import { User } from '../user/user.entity';
 import { EmailVerificationToken } from '../auth/email-verification-token.entity';
 import { PasswordResetToken } from '../auth/password-reset-token.entity';
 import { MailService } from '../mail/mail.service';
+import { confirmationRequired } from '../../common/confirmation';
 import { randomToken, sha256 } from '../../common/tokens';
 import { Translator } from '../../i18n/translator.service';
 import { mailGreeting } from '../../i18n/mail-greeting';
 
 export const EMAIL_CHANGE_NEEDS_MAIL = 'The address cannot be changed while this server cannot send email';
+/** Said to somebody with an account in use: only its owner, signed in, or an administrator changes its address. */
+export const ADDRESS_IS_FIXED = 'The address of this account cannot be changed here. Ask your administrator.';
 const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 /** An account whose address nobody confirms is deleted after this many days. */
 export const CONFIRM_DAYS = 7;
 /** At most this many confirmation links to one address in `LINKS_WINDOW_MS`, whoever asks: the first and one more. */
 const MAX_LINKS = 2;
 export const LINKS_WINDOW_MS = 5 * 60 * 1000;
-
-/**
- * Whether login requires a verified address. Defaults to on when email can be
- * delivered and off otherwise (so a server without SMTP is not locked out).
- * Override with REQUIRE_EMAIL_VERIFICATION=true|false.
- */
-export function confirmationRequired(mail: Pick<MailService, 'enabled'>): boolean {
-  const v = process.env.REQUIRE_EMAIL_VERIFICATION;
-  return v ? v === 'true' : mail.enabled; // empty/unset => follow whether mail can be delivered
-}
 
 @Injectable()
 export class EmailVerificationService {
@@ -216,27 +209,35 @@ export class EmailVerificationService {
     })().catch((e: Error) => this.logger.warn(`Notice to user ${user.id} failed: ${e.message}`));
   }
 
-  /** Resend for an unverified account. Callers always answer 204, whatever happens here. */
+  /**
+   * Resend for an unverified account. Callers always answer 204, whatever happens here. Not for an invitation (its own
+   * link confirms the address and has a password chosen), nor while a change to another address waits: anyone can ask
+   * for this, and a new link would cancel it.
+   */
   async resend(email: string): Promise<void> {
     const user = await this.users.findOne({ where: { email } });
-    if (!user || user.isEmailConfirmed || !this.takeTurn(user.email)) return;
+    if (!user || user.isEmailConfirmed || user.invitedAt) return;
+    if (await this.pendingEmail(user)) return;
+    if (!this.takeTurn(user.email)) return;
     await this.issue(user);
   }
 
   /**
    * The owner (they gave the password) of an account that waits to be confirmed says which address it should have, for
-   * instance because the first one was mistyped. Links to the old address stop working. Returns whether a link was
-   * sent: not when that address got enough of them just now.
+   * instance because the first one was mistyped. Links to the old address stop working. Only an account nobody has used
+   * yet (`confirmBy`): for an older one the password alone must not be enough to take the address over, so it only gets
+   * the link sent again. Returns whether a link was sent: not when that address got enough of them just now.
    */
   async correct(user: User, email: string): Promise<boolean> {
     if (user.isEmailConfirmed || !this.required) throw new BadRequestException('This account can sign in already');
     if (email !== user.email) {
+      if (!user.confirmBy) throw new BadRequestException(ADDRESS_IS_FIXED);
       const taken = await this.users.findOne({ where: { email } });
       if (taken && taken.id !== user.id) throw new ConflictException('Email is already in use');
-      const change = { email, ...(user.confirmBy ? { confirmBy: this.confirmBy() } : {}) };
+      const change = { email, confirmBy: this.confirmBy() };
       let changed: { affected?: number };
       try {
-        changed = await this.users.update({ id: user.id, isEmailConfirmed: false }, change);
+        changed = await this.users.update({ id: user.id, isEmailConfirmed: false, confirmBy: Not(IsNull()) }, change);
       } catch (err) {
         if (err instanceof QueryFailedError && err.driverError?.code === 'ER_DUP_ENTRY')
           throw new ConflictException('Email is already in use');

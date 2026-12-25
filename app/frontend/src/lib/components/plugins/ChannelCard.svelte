@@ -264,6 +264,12 @@
 				</p>
 			{/if}
 
+			{#if plugin.droppedAt}
+				<p class="text-xs m-0 tone-yellow" data-testid="channel-dropped">
+					{t('plugins.channels.dropped', { date: fmt.dateTime(plugin.droppedAt) })}
+				</p>
+			{/if}
+
 			<div class="flex flex-wrap gap-2 pt-3 border-t border-gray-100 dark:border-gray-700">
 				{#if linked}
 					<Button type="submit" size="sm" disabled={busy}>

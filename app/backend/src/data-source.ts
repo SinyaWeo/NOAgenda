@@ -23,4 +23,6 @@ export default new DataSource({
   database: process.env.DB_DATABASE,
   entities: [join(__dirname, '**', '*.entity.{js,ts}')],
   migrations: [join(__dirname, 'migrations', '*.{js,ts}')],
+  // One transaction each: MariaDB ends a transaction at the first ALTER, so in one for all a later data change is not safe.
+  migrationsTransactionMode: 'each',
 });

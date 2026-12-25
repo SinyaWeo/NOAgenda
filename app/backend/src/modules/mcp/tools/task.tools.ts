@@ -206,9 +206,16 @@ const updateTask = defineTool({
     bucketId: bucketId.optional(),
     inbox: z.literal(false).optional().describe('false takes it out of the Inbox'),
     isChecklist: checklistMode.optional(),
+    cycleDue: date
+      .nullable()
+      .optional()
+      .describe(
+        'With status "done" on a repeating task: the due date you saw, so that sending this again does not complete ' +
+          'the next one too',
+      ),
   }),
   run: async (input, ctx) => {
-    const { taskId, projectId, parentTaskId, toPersonal, startDate, dueDate, repeat: rule, ...rest } = input;
+    const { taskId, projectId, parentTaskId, toPersonal, startDate, dueDate, repeat: rule, cycleDue, ...rest } = input;
     if ([projectId, parentTaskId, toPersonal].filter((v) => v !== undefined).length > 1) {
       throw new McpInputError('Give only one of projectId, parentTaskId and toPersonal');
     }
@@ -220,7 +227,8 @@ const updateTask = defineTool({
       ...(parentId !== undefined ? { parentId } : {}),
     };
     if (!Object.values(changes).some((v) => v !== undefined)) throw new McpInputError('Nothing to change');
-    return taskView(await ctx.api.put<TaskJson>(`/tasks/${taskId}`, changes), ctx.timeZone);
+    const cycle = cycleDue === undefined ? {} : { cycleDue: dateFields({ dueDate: cycleDue }, ctx.timeZone).dueDate };
+    return taskView(await ctx.api.put<TaskJson>(`/tasks/${taskId}`, { ...changes, ...cycle }), ctx.timeZone);
   },
 });
 

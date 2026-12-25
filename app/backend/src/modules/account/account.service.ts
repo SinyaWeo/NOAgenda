@@ -16,7 +16,8 @@ import { ConflictException, Injectable, Logger, OnModuleDestroy, OnModuleInit } 
 import { DataSource } from 'typeorm';
 import type { User } from '../user/user.entity';
 import { MailService } from '../mail/mail.service';
-import { confirmationRequired } from '../email-verification/email-verification.service';
+import { confirmationRequired } from '../../common/confirmation';
+import { workingAdminSql } from '../../common/working-admin';
 import { Translator } from '../../i18n/translator.service';
 import { mailGreeting } from '../../i18n/mail-greeting';
 import { safeTimeZone } from '../../common/zoned-time';
@@ -40,6 +41,9 @@ export function unlinkUploads(files: string[]): void {
 const PURGE_INTERVAL_S = Number(process.env.ACCOUNT_PURGE_INTERVAL_SECONDS || 3600);
 
 export const LAST_ADMIN = 'You are the only administrator. Make someone else an administrator first.';
+
+/** The account cannot go now: it is the last administrator, or the only manager of a team. */
+export class DeletionBlocked extends ConflictException {}
 
 /** Why an account may be purged by itself; each takes the time now. */
 const DELETION_DUE = 'isDeletionRequested = 1 AND deletionScheduledAt <= ?';
@@ -71,6 +75,7 @@ export interface TransferredProject {
 export class AccountService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(AccountService.name);
   private timer?: NodeJS.Timeout;
+  private readonly stopped: ((userId: number) => void)[] = [];
 
   constructor(
     private readonly ds: DataSource,
@@ -111,7 +116,7 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
 
   private assertNoOrphanedTeams(names: string[]): void {
     if (names.length) {
-      throw new ConflictException(
+      throw new DeletionBlocked(
         `You are the only manager of: ${names.join(', ')}. Delete the team or ask an admin to appoint another manager first.`,
       );
     }
@@ -124,11 +129,10 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
   private async assertAdminRemains(q: SqlRunner, userId: number, staying: boolean): Promise<void> {
     const [last] = await q<{ id: number }>(
       `SELECT me.id FROM users me WHERE me.id = ? AND me.role = 'admin' AND NOT EXISTS (
-         SELECT 1 FROM users o WHERE o.id <> me.id AND o.role = 'admin' AND o.isLocked = 0
-            AND NOT (o.invitedAt IS NOT NULL AND o.isEmailConfirmed = 0)${staying ? ' AND o.isDeletionRequested = 0' : ''})`,
+         SELECT 1 FROM users o WHERE o.id <> me.id AND ${workingAdminSql('o')}${staying ? ' AND o.isDeletionRequested = 0' : ''})`,
       [userId],
     );
-    if (last) throw new ConflictException(LAST_ADMIN);
+    if (last) throw new DeletionBlocked(LAST_ADMIN);
   }
 
   /** Schedule the deletion and tell the owner, who can still cancel it. */
@@ -166,7 +170,7 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Not awaited: mail trouble must not block the change. */
-  private tell(user: AccountOwner, what: 'scheduled' | 'cancelled', extra: Record<string, string>): void {
+  private tell(user: AccountOwner, what: 'scheduled' | 'cancelled' | 'stopped', extra: Record<string, string>): void {
     void (async () => {
       const args = { app: await this.mail.appName(), greeting: mailGreeting(this.translator, user), ...extra };
       await this.mail.send({
@@ -175,6 +179,30 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
         text: this.translator.t(user.language, `email.deletion.${what}.body`, args),
       });
     })().catch((e: Error) => this.logger.warn(`Deletion notice to user ${user.id} failed: ${e.message}`));
+  }
+
+  /**
+   * A deletion that is due but blocked is over, and the owner is told: left waiting it would delete everything on the day
+   * the reason happens to go, perhaps years later.
+   */
+  private async stopDeletion(userId: number, why: string): Promise<void> {
+    try {
+      const users: AccountOwner[] = await this.ds.query(
+        'SELECT id, email, username, language, timezone, isEmailConfirmed FROM users WHERE id = ?',
+        [userId],
+      );
+      await this.cancelDeletion(userId);
+      this.logger.warn(`The deletion of account #${userId} was cancelled: ${why}`);
+      for (const listener of this.stopped) listener(userId);
+      if (users[0]) this.tell(users[0], 'stopped', { link: this.mail.link('/user/settings/deletion') });
+    } catch (e) {
+      this.logger.error(`Could not cancel the deletion of account #${userId}: ${(e as Error).message}`);
+    }
+  }
+
+  /** Be told whose deletion was cancelled because it could not be carried out. */
+  onDeletionStopped(listener: (userId: number) => void): void {
+    this.stopped.push(listener);
   }
 
   async cancelDeletion(userId: number): Promise<void> {
@@ -206,6 +234,7 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
         done++;
       } catch (e) {
         this.logger.error(`Could not delete account #${id}: ${(e as Error).message}`);
+        if (e instanceof DeletionBlocked && only.onlyIfDue) await this.stopDeletion(id, e.message);
       }
     }
     return done;

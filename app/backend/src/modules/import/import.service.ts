@@ -88,6 +88,7 @@ export class ImportService {
       parentId,
       startDate: plan.startDate,
       imported: true,
+      onLabelsLeftOut: (count) => (skipped.newLabels = count),
     });
     return {
       id: root.id,

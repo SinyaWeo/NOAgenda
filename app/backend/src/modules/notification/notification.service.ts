@@ -3,6 +3,7 @@ import { track } from '../../common/background';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DeepPartial, Repository } from 'typeorm';
 import { Notification, NotificationType } from './notification.entity';
+import { AccountService } from '../account/account.service';
 import { UserService } from '../user/user.service';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import { Translator } from '../../i18n/translator.service';
@@ -23,7 +24,7 @@ export interface NotifyEvent {
   title: string;
 }
 
-export type NotificationKind = 'task' | 'project' | 'team' | 'token' | 'webhook';
+export type NotificationKind = 'task' | 'project' | 'team' | 'token' | 'webhook' | 'account';
 
 /** Where in the app a notification leads (a path for MailService.link). */
 export function notificationPath(n: {
@@ -34,6 +35,7 @@ export function notificationPath(n: {
 }): string {
   if (n.kind === 'team') return n.teamId ? `/teams/${n.teamId}` : '/teams';
   if (n.type === 'approval_requested') return '/approvals';
+  if (n.kind === 'account') return '/user/settings/deletion';
   if (n.type === 'webhook_disabled') {
     return n.nodeId == null ? '/user/settings/webhooks' : `/projects/${n.nodeId}/settings/webhooks`;
   }
@@ -76,9 +78,14 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
     private readonly users: UserService,
     private readonly translator: Translator,
     private readonly access: NodeAccessService,
+    private readonly accounts: AccountService,
   ) {}
 
   onModuleInit() {
+    this.accounts.onDeletionStopped((userId) => {
+      const about = { nodeId: null, kind: 'account', title: '' } as const;
+      void this.notify({ type: 'deletion_stopped', recipients: [userId], actorId: null, ...about });
+    });
     const cleanup = () =>
       this.removeOldRead().catch((e: Error) => this.logger.warn(`Notification cleanup failed: ${e.message}`));
     void cleanup();

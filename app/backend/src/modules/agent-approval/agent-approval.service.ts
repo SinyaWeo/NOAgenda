@@ -22,6 +22,7 @@ import {
 } from '../../common/agent-approval';
 import { canonicalBody, sealTicket } from '../../common/approval-ticket';
 import type { AuthRequest, AuthUser } from '../../common/auth-user';
+import { ApiToken } from '../api-token/api-token.entity';
 import { McpApi, McpApiError } from '../mcp/mcp-api';
 import { NotificationService } from '../notification/notification.service';
 import { AgentProposal, type ProposalResult, type ProposalStatus, type ProposalSummary } from './agent-proposal.entity';
@@ -57,6 +58,7 @@ export interface TokenProposalView {
 }
 
 export const PROPOSAL_DECIDED = 'This proposal has been answered already';
+export const TOKEN_IS_STOPPED = 'This API token is paused. Resume it first, then approve this.';
 export const PROPOSAL_EXPIRED = 'This proposal has expired';
 export const PROPOSAL_CHANGED = 'Something it is about has changed since it was asked; reject it or ask again';
 
@@ -80,6 +82,7 @@ export class AgentApprovalService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     @InjectRepository(AgentProposal) private readonly repo: Repository<AgentProposal>,
+    @InjectRepository(ApiToken) private readonly tokens: Repository<ApiToken>,
     private readonly risks: ApprovalRiskService,
     private readonly notifications: NotificationService,
     private readonly http: HttpAdapterHost,
@@ -180,6 +183,9 @@ export class AgentApprovalService implements OnModuleInit, OnModuleDestroy {
     await this.assertOpen(p);
     if (p.apiTokenId === null) throw new ConflictException(PROPOSAL_DECIDED);
     if ((await this.changed([p])).has(p.id)) throw new ConflictException(PROPOSAL_CHANGED);
+    // It would be refused as the token, and the proposal used up.
+    const token = await this.tokens.findOneBy({ id: p.apiTokenId });
+    if (token && (token.pausedAt || token.suspendedAt)) throw new ConflictException(TOKEN_IS_STOPPED);
     const taken = await this.repo.update({ id: p.id, status: 'pending' }, { status: 'running', decidedAt: new Date() });
     if (!taken.affected) throw new ConflictException(PROPOSAL_DECIDED);
     const result = await this.carryOut(p);

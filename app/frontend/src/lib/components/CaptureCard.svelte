@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { giveBack } from '#lib/draft.js';
 	import { apiWriteQueued, isQueued } from '#lib/outbox.svelte.js';
 	import { userTimeZone } from '#lib/auth.svelte.js';
 	import { Button, Card, Textarea } from 'flowbite-svelte';
@@ -117,6 +118,8 @@
 		let done = 0;
 		let toInbox = false;
 		let queued = false;
+		// What is typed from now on is the next one.
+		text = '';
 		try {
 			for (const { line, description } of items) {
 				const target = line.projectId;
@@ -139,11 +142,10 @@
 				if (!target) toInbox = true;
 				if (isQueued(created)) queued = true;
 			}
-			text = '';
 			// Queued: apiWriteQueued has already said it waits for a connection.
 			if (!queued) showToast(toInbox ? t('dashboard.quickAdd.addedToInbox') : t('dashboard.quickAdd.added'));
 		} catch (e: unknown) {
-			text = remaining(done);
+			text = giveBack(remaining(done), text, '\n');
 			showToast(errMessage(e, t('dashboard.quickAdd.failed')), 'error');
 		} finally {
 			adding = false;
@@ -156,17 +158,19 @@
 	async function addIdea() {
 		const value = text.trim();
 		if (!value || adding) return;
+		const project = ideaProject;
 		adding = true;
+		text = '';
 		try {
 			const created = await apiWriteQueued('POST', '/ideas', {
 				text: value,
-				...(ideaProject ? { projectId: ideaProject } : { inbox: true })
+				...(project ? { projectId: project } : { inbox: true })
 			});
-			text = '';
 			if (!isQueued(created))
-				showToast(ideaProject ? t('dashboard.quickAdd.ideaAdded') : t('dashboard.quickAdd.addedToInbox'));
+				showToast(project ? t('dashboard.quickAdd.ideaAdded') : t('dashboard.quickAdd.addedToInbox'));
 			onadded?.();
 		} catch (e: unknown) {
+			text = giveBack(value, text, '\n');
 			showToast(errMessage(e, t('dashboard.quickAdd.ideaFailed')), 'error');
 		} finally {
 			adding = false;

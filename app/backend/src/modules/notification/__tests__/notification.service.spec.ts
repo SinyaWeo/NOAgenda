@@ -1,3 +1,4 @@
+import { AccountService } from '../../account/account.service';
 import type { Mocks } from '../../../common/__tests__/test-utils';
 import type { TestingModule } from '@nestjs/testing';
 import { Test } from '@nestjs/testing';
@@ -10,6 +11,7 @@ import { Translator } from '../../../i18n/translator.service';
 import { realTranslator } from '../../../i18n/__tests__/fake-i18n';
 
 describe('NotificationService', () => {
+  const onDeletionStopped = jest.fn();
   let service: NotificationService;
   let module: TestingModule;
 
@@ -24,6 +26,7 @@ describe('NotificationService', () => {
           },
         },
         { provide: Translator, useValue: realTranslator() },
+        { provide: AccountService, useValue: { onDeletionStopped } },
         { provide: NodeAccessService, useValue: { level: jest.fn(async () => Access.READ) } },
         {
           provide: getRepositoryToken(Notification),
@@ -37,6 +40,18 @@ describe('NotificationService', () => {
       ],
     }).compile();
     service = module.get<NotificationService>(NotificationService);
+  });
+
+  it('tells whose deletion could not be carried out, and leads to where it can be asked for again', async () => {
+    service.onModuleInit();
+    const tell = onDeletionStopped.mock.calls[0][0] as (userId: number) => void;
+    tell(3);
+    await new Promise((r) => setImmediate(r));
+    const { save } = module.get(getRepositoryToken(Notification)) as Mocks;
+    expect(save).toHaveBeenCalledWith([expect.objectContaining({ type: 'deletion_stopped' })]);
+    expect(notificationPath({ type: 'deletion_stopped', kind: 'account', nodeId: null })).toBe(
+      '/user/settings/deletion',
+    );
   });
 
   it('should be defined', () => {

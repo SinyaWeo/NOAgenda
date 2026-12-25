@@ -243,10 +243,15 @@ export class TaskService {
     return this.nodeService.update(id, { position });
   }
 
-  async bulkUpdate(ids: number[], data: Partial<Node>, userId?: number): Promise<Node[]> {
+  async bulkUpdate(
+    ids: number[],
+    data: Partial<Node>,
+    userId?: number,
+    cycleDues?: Map<number, Date | null>,
+  ): Promise<Node[]> {
     const normalizedData = this.normalizeTaskPayload(data);
     if (!Object.keys(normalizedData).length) throw new BadRequestException('No fields to update');
-    return this.nodeService.updateMany(ids, normalizedData, userId);
+    return this.nodeService.updateMany(ids, normalizedData, userId, cycleDues);
   }
 
   async remove(id: number, actorId?: number): Promise<void> {

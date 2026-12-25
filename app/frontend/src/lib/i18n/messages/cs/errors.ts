@@ -18,6 +18,10 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.server.tooManyWebhooks': 'Tady může být nejvýše 20 webhooků. Nejprve některý smažte.',
 	'errors.server.usernameOrEmailTaken': 'Uživatelské jméno nebo e‑mail už se používá',
 	'errors.server.canSignIn': 'S tímto účtem se už můžete přihlásit.',
+	'errors.server.addressFixed': 'Adresu tohoto účtu tady změnit nelze. Obraťte se na správce.',
+	'errors.server.resumeTokenFirst':
+		'Tento API token je pozastavený. Nejdřív ho obnovte, potom požadavek schvalte.',
+	'errors.server.passwordChanged': 'Heslo se mezitím změnilo. Přihlaste se prosím znovu.',
 	'errors.validation.noAt': '{field}: nesmí obsahovat @',
 	'errors.server.registrationClosed': 'Registrace je uzavřena',
 	'errors.server.inviteRequired': 'K registraci je potřeba platný pozvánkový kód',
@@ -164,6 +168,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.server.notChecklist': 'Tento úkol není checklist.',
 	'errors.server.checklistOrder':
 		'Checklist se mezitím změnil. Načtěte stránku znovu a zkuste to ještě jednou.',
+	'errors.server.checklistTooLong': 'Tento seznam je na převod do jednoho textu příliš dlouhý.',
 	'errors.server.onlyTasksChecklist': 'Checklist může být jen úkol.',
 	'errors.server.checklistBulk': 'Režim checklistu přepínejte u každého úkolu zvlášť.',
 	'errors.server.taskRelationType': 'Úkol lze propojit jen s jiným úkolem.',

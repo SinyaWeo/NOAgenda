@@ -100,6 +100,7 @@ check('an unknown field is refused', tool(W, 'create_task', title='x', ownerId=b
 ok, rep = tool(W, 'create_task', title='Water plants', dueDate='2030-07-01', repeat={'mode': 'weekly', 'every': 1, 'weekdays': [4, 1]})
 ok, r = tool(R, 'get_task', taskId=rep['id']); check('a repeat rule', (ok, r['repeat']['mode'], r['repeat']['weekdays']), (True, 'weekly', '1,4'))
 ok, r = tool(W, 'update_task', taskId=rep['id'], status='done'); check('completing it starts the next cycle', (r['status'], r['dueDate']), ('open', '2030-07-04'))
+ok, r = tool(W, 'update_task', taskId=rep['id'], status='done', cycleDue='2030-07-01'); check('...once, when it is asked again for the same one', (ok, r['dueDate']), (True, '2030-07-04'))
 ok, r = tool(W, 'update_task', taskId=rep['id'], repeat=None); check('repeating is switched off', (ok, 'repeats' in r), (True, False))
 ok, r = tool(W, 'update_task', taskId=rep['id'], projectId=p['id']); check('move into a project', (ok, r['projectId']), (True, p['id']))
 ok, r = tool(W, 'update_task', taskId=rep['id'], toPersonal=True); check('...and out again', (ok, r['projectId']), (True, None))

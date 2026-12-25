@@ -10,14 +10,14 @@ import { SingleUserService } from '../single-user.service';
 
 type Row = Record<string, unknown>;
 type Handler = (sql: string, params: unknown[]) => Row[] | undefined;
-const ADMIN = { id: 1, username: 'alice', role: 'admin', isLocked: 0 };
+const ADMIN = { id: 1, username: 'alice', works: 1 };
 const ACTOR = { id: 1, username: 'alice' };
 
 function build(handler: Handler = () => undefined, settings: Record<string, string> = {}) {
   const calls: { sql: string; params: unknown[] }[] = [];
   const run = async (sql: string, params: unknown[] = []) => {
     calls.push({ sql, params });
-    if (sql.startsWith('SELECT id, username, role, isLocked FROM users')) return params[0] === 1 ? [ADMIN] : [];
+    if (sql.startsWith('SELECT u.id, u.username')) return params[0] === 1 ? [ADMIN] : [];
     return handler(sql, params) ?? [];
   };
   const manager = { query: jest.fn(run) };
@@ -154,11 +154,8 @@ describe('SingleUserService.enable', () => {
     await expect(build().svc.enable({ userId: 2, confirmUsername: 'bob' }, ACTOR)).rejects.toBeInstanceOf(
       NotFoundException,
     );
-    for (const user of [
-      { ...ADMIN, role: 'user' },
-      { ...ADMIN, isLocked: 1 },
-    ]) {
-      const { svc } = build((sql) => (sql.startsWith('SELECT id, username, role') ? [user] : undefined));
+    for (const user of [{ ...ADMIN, works: 0 }]) {
+      const { svc } = build((sql) => (sql.startsWith('SELECT u.id, u.username') ? [user] : undefined));
       const s = svc as unknown as { target: (q: unknown, id: number) => Promise<unknown> };
       await expect(s.target(async () => [user], 1)).rejects.toThrow('The sole user must be an active admin');
     }

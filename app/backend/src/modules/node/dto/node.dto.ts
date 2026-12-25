@@ -18,10 +18,14 @@ import {
   IsArray,
   ValidateIf,
 } from 'class-validator';
+import { MayBeLeftOut } from '../../../common/may-be-left-out';
 import { VisibleName } from '../../../common/visible-name';
 import { IsSaneDate } from '../../../common/is-sane-date';
 import { NodeStatus, NodeType, RepeatMode } from '../node.entity';
 import { Permission } from '../../project-user/project-user.entity';
+
+/** The longest description there can be: a checklist turned into text may be longer than one typed in. */
+const MAX_STORED_TEXT = 65535;
 
 /** `{ id: 5 }` reference, the shape the UI uses for `project`. */
 export class IdRefDto {
@@ -166,7 +170,7 @@ export class TaskCreateDto extends NodeCommonDto {
   inbox?: boolean;
 
   /** Checklist mode: the body is a list of items instead of the description (switching converts one into the other). */
-  @IsOptional()
+  @MayBeLeftOut()
   @IsBoolean()
   isChecklist?: boolean;
 }
@@ -178,7 +182,7 @@ export class TaskUpdateDto extends NodeCommonDto {
    */
   @IsOptional()
   @IsString()
-  @MaxLength(20000)
+  @MaxLength(MAX_STORED_TEXT)
   descriptionWas?: string;
 
   /**
@@ -189,7 +193,7 @@ export class TaskUpdateDto extends NodeCommonDto {
   @IsDateString()
   cycleDue?: string | null;
 
-  @IsOptional()
+  @MayBeLeftOut()
   @VisibleName(255)
   title?: string;
 
@@ -199,7 +203,7 @@ export class TaskUpdateDto extends NodeCommonDto {
   inbox?: boolean;
 
   /** Checklist mode: the body is a list of items instead of the description (switching converts one into the other). */
-  @IsOptional()
+  @MayBeLeftOut()
   @IsBoolean()
   isChecklist?: boolean;
 }
@@ -227,10 +231,10 @@ export class ProjectUpdateDto extends NodeCommonDto {
    */
   @IsOptional()
   @IsString()
-  @MaxLength(20000)
+  @MaxLength(MAX_STORED_TEXT)
   descriptionWas?: string;
 
-  @IsOptional()
+  @MayBeLeftOut()
   @VisibleName(255)
   name?: string;
 }
@@ -239,21 +243,21 @@ export class NodeCreateDto extends NodeCommonDto {
   @IsEnum(NodeType)
   type!: NodeType;
 
-  @IsOptional()
+  @MayBeLeftOut()
   @VisibleName(255)
   name?: string;
 
-  @IsOptional()
+  @MayBeLeftOut()
   @VisibleName(255)
   title?: string;
 }
 
 export class NodeUpdateDto extends NodeCommonDto {
-  @IsOptional()
+  @MayBeLeftOut()
   @VisibleName(255)
   name?: string;
 
-  @IsOptional()
+  @MayBeLeftOut()
   @VisibleName(255)
   title?: string;
 }
@@ -264,6 +268,17 @@ export class NodeMoveDto {
   @IsInt()
   @Min(1)
   parentId!: number | null;
+}
+
+/** The cycle of a repeating task that a bulk completion is meant for, as `cycleDue` in `TaskUpdateDto`. */
+export class BulkCycleDto {
+  @IsInt()
+  @Min(1)
+  id!: number;
+
+  @ValidateIf((o: BulkCycleDto) => o.cycleDue !== null)
+  @IsDateString()
+  cycleDue!: string | null;
 }
 
 export class BulkTaskUpdateDto {
@@ -277,6 +292,14 @@ export class BulkTaskUpdateDto {
   @ValidateNested()
   @Type(() => TaskUpdateDto)
   data!: TaskUpdateDto;
+
+  /** With `status: "done"`: which cycle of each repeating task is completed, so the request can be sent again safely. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => BulkCycleDto)
+  cycles?: BulkCycleDto[];
 }
 
 /** New dates for one task (both always sent; null clears the date). */

@@ -56,13 +56,16 @@
 
 	async function more() {
 		if (next == null) return;
+		const asked = `${endpoint} ${version}`;
+		const current = () => asked === `${endpoint} ${version}`;
 		loadingMore = true;
 		try {
 			const p = await apiGetAuth<ActivityPage>(url(next));
+			if (!current()) return; // for the filter before
 			items = [...items, ...p.items];
 			next = p.next;
 		} catch (_) {
-			failed = true;
+			if (current()) failed = true;
 		} finally {
 			loadingMore = false;
 		}

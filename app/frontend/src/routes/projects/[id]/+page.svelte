@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { giveBack } from '#lib/draft.js';
 	import PageTitle from '#lib/components/PageTitle.svelte';
 	import { inRow } from '#lib/focus.js';
+	import { showSaved } from '#lib/keep-control.js';
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -24,7 +26,7 @@
 	import type { Idea, IdeaTarget } from '#lib/types-misc.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { singleUserMode } from '#lib/appConfig.svelte.js';
-	import { ancestors } from '#lib/project-tree.js';
+	import { ancestors, liveProjects } from '#lib/project-tree.js';
 	import { searchProjects } from '#lib/relation-search.js';
 	import { announceRecurrence, cycleOf, statusFields } from '#lib/recurrence.js';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
@@ -179,11 +181,12 @@
 		const text = newTaskTitle.trim();
 		if (!text || addingTask) return;
 		addingTask = true;
+		newTaskTitle = '';
 		try {
 			const created = await apiPostAuth<Idea>('/ideas', { text, projectId: Number(page.params.id) });
 			ideas = [created, ...ideas];
-			newTaskTitle = '';
 		} catch (e: unknown) {
+			newTaskTitle = giveBack(text, newTaskTitle);
 			showToast(errMessage(e, t('ideas.inProject.addFailed')), 'error');
 		} finally {
 			addingTask = false;
@@ -282,17 +285,23 @@
 		}
 	}
 
-	/** Run a bucket change, then refresh buckets and tasks (a status change moves tasks too); failures show as a toast. */
-	async function changeBuckets(fn: () => Promise<unknown>, failed: MessageKey) {
+	/**
+	 * Run a bucket change, then refresh buckets and tasks (a status change moves tasks too). Failures show as a toast;
+	 * returns whether it was saved.
+	 */
+	async function changeBuckets(fn: () => Promise<unknown>, failed: MessageKey): Promise<boolean> {
+		let saved = true;
 		try {
 			await fn();
 		} catch (e: unknown) {
+			saved = false;
 			showToast(errMessage(e, t(failed)), 'error');
 		}
 		await Promise.all([
 			apiGetAuth<KanbanBucket[]>(bucketsUrl()).then((b) => (buckets = b)),
 			reloadTasks()
 		]).catch(() => undefined);
+		return saved;
 	}
 
 	const createBucket = (title: string, status: NodeStatus) =>
@@ -358,16 +367,16 @@
 	async function quickAdd(e: SubmitEvent) {
 		e.preventDefault();
 		if (!canWrite) return addIdea(); // a reader may file ideas of their own here, but not add tasks
-		if (!newTaskTitle.trim() || addingTask) return;
+		const title = newTaskTitle.trim();
+		if (!title || addingTask) return;
 		addingTask = true;
+		newTaskTitle = '';
 		try {
-			await apiPostAuth('/tasks', {
-				title: newTaskTitle,
-				project: { id: Number(page.params.id) }
-			});
-			newTaskTitle = '';
-			await reloadTasks();
+			await apiPostAuth('/tasks', { title, project: { id: Number(page.params.id) } });
+			// The task is there even if the list cannot be read again just now.
+			await reloadTasks().catch((e: unknown) => showToast(errMessage(e), 'error'));
 		} catch (e: unknown) {
+			newTaskTitle = giveBack(title, newTaskTitle);
 			showToast(errMessage(e, t('views.toast.addTaskFailed')), 'error');
 		} finally {
 			addingTask = false;
@@ -487,7 +496,7 @@
 							nodeId={project.id}
 							{relations}
 							kinds={PROJECT_RELATION_KINDS}
-							search={async (q) => searchProjects(allProjects, q)}
+							search={async (q) => searchProjects(liveProjects(allProjects), q)}
 							labelOf={projectRelationLabel}
 							hrefOf={(id) => `/projects/${id}`}
 							fallbackOf={(id) => t('projects.relations.fallback', { id })}
@@ -624,7 +633,7 @@
 				ideas={visibleIdeas}
 				onDone={setIdeaDone}
 				onConvert={(idea, to) => convertOwnIdea(idea, to)}
-				projects={allProjects.filter((p) => !p.isArchived && p.id !== project?.id)}
+				projects={liveProjects(allProjects).filter((p) => p.id !== project?.id)}
 				onMove={moveIdea}
 			/>
 		{/if}
@@ -717,9 +726,10 @@
 							value={task.status ?? ''}
 							disabled={!canWrite}
 							onchange={(e) =>
-								updateTaskStatus(
-									task.id,
-									((e.target as HTMLSelectElement).value || null) as NodeStatus | null
+								showSaved(
+									e.currentTarget,
+									updateTaskStatus(task.id, (e.currentTarget.value || null) as NodeStatus | null),
+									() => task.status ?? ''
 								)}
 							aria-label={t('views.changeStatus')}
 						>

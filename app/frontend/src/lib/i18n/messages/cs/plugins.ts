@@ -58,6 +58,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'plugins.channels.testOk': 'Zkušební zpráva odeslána. Podívejte se do chatu.',
 	'plugins.channels.testFailed': 'Zkušební zprávu se nepodařilo doručit: {error}',
 	'plugins.channels.lastOk': 'Poslední doručení proběhlo v pořádku ({when}).',
+	'plugins.channels.dropped':
+		'Některé zprávy byly {date} vynechány: čekalo jich příliš mnoho. Poznámka zmizí po uložení nastavení.',
 	'plugins.channels.lastError': 'Poslední doručení se nezdařilo ({when}): {error}',
 	'plugins.channels.disconnect': 'Odpojit',
 	'plugins.channels.confirmDisconnect': 'Odpojit {name}? Uložená adresa bude smazána.',
@@ -80,6 +82,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'plugins.type.project_transferred_away': 'Můj projekt je předán někomu jinému',
 	'plugins.type.token_paused': 'Můj API token se pozastavil na limitu změn',
 	'plugins.type.approval_requested': 'Můj API token žádá o mé schválení',
+	'plugins.type.deletion_stopped': 'Můj účet nešlo smazat, jak jsem žádal(a)',
 	'plugins.type.webhook_disabled': 'Můj webhook přestal fungovat a byl vypnut',
 	'plugins.telegram.name': 'Telegram',
 	'plugins.telegram.description':

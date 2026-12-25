@@ -15,7 +15,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Alert, Button, Card, Input, Label, Select, Textarea } from 'flowbite-svelte';
-	import { descendantIds, projectOptions } from '#lib/project-tree.js';
+	import { descendantIds, liveProjects, projectOptions } from '#lib/project-tree.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { publicShareLinks, singleUserMode } from '#lib/appConfig.svelte.js';
 	import { t } from '#lib/i18n/index.js';
@@ -47,17 +47,19 @@
 	let canCopy = $state(false);
 	/** Archived itself or inside an archived project: read-only (existing public links can still be revoked). */
 	let archived = $state(false);
-	/** Every project the user can see; the picker offers those they may write to, minus this one and its subprojects. */
+	/** Every project the user can see; the picker offers those they may write to, minus this one, its subprojects and archived ones. */
 	let allProjects = $state<Project[]>([]);
 	const parentOptions = $derived.by(() => {
 		const id = Number(page.params.id);
 		const below = descendantIds(allProjects, id);
+		const live = new Set(liveProjects(allProjects).map((p) => p.id));
 		return projectOptions(
 			allProjects.filter(
 				(p) =>
 					p.id !== id &&
 					!below.has(p.id) &&
-					(p.access === 'write' || p.access === 'admin' || String(p.id) === loadedParentId)
+					((live.has(p.id) && (p.access === 'write' || p.access === 'admin')) ||
+						String(p.id) === loadedParentId)
 			)
 		);
 	});

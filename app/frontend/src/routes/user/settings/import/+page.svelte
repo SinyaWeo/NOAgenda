@@ -19,7 +19,10 @@
 		| 'overLimit'
 		| 'startAfterDue'
 		| 'column'
-		| 'ambiguousDate';
+		| 'ambiguousDate'
+		| 'newLabels'
+		| 'repeat'
+		| 'endDate';
 	interface ImportResult {
 		id: number;
 		name: string;
@@ -42,7 +45,10 @@
 		overLimit: 'settings.import.skipped.overLimit',
 		startAfterDue: 'settings.import.skipped.startAfterDue',
 		column: 'settings.import.skipped.column',
-		ambiguousDate: 'settings.import.skipped.ambiguousDate'
+		ambiguousDate: 'settings.import.skipped.ambiguousDate',
+		newLabels: 'settings.import.skipped.newLabels',
+		repeat: 'settings.import.skipped.repeat',
+		endDate: 'settings.import.skipped.endDate'
 	};
 
 	const SOURCES: { value: Source; label: MessageKey; help: MessageKey; accept: string }[] = [

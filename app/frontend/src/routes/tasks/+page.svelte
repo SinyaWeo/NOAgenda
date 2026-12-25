@@ -20,7 +20,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { showToast } from '#lib/toast.svelte.js';
-	import { announceRecurrence, statusFields } from '#lib/recurrence.js';
+	import { cycleOf, announceRecurrence, statusFields } from '#lib/recurrence.js';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import type { FilterCriteria, NodeStatus, Project, SavedFilter, Task } from '#lib/types.js';
 	import type { KanbanColumn, ProjectOption, TaskViewMode } from '#lib/types-views.js';
@@ -205,7 +205,12 @@
 		bulkBusy = true;
 		const count = selected.length;
 		try {
-			await apiPostAuth('/tasks/bulk', { ids: selected, data });
+			// Which cycle of each repeating task is meant: sent twice, it completes only that one.
+			const cycles = tasks.flatMap((task) => {
+				const cycle = selected.includes(task.id) ? cycleOf(task, data.status) : {};
+				return 'cycleDue' in cycle ? [{ id: task.id, cycleDue: cycle.cycleDue }] : [];
+			});
+			await apiPostAuth('/tasks/bulk', { ids: selected, data, ...(cycles.length ? { cycles } : {}) });
 			showToast(t('views.bulk.done', { count }), 'success');
 			await loadTasks();
 		} catch (e: unknown) {

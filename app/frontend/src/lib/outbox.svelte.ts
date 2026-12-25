@@ -13,6 +13,13 @@ import {
 } from './outbox';
 import { showToast } from './toast.svelte';
 
+/** Somebody else was changing the same thing at that moment: nothing was saved, and the same change may work now. */
+async function isBusy(res: Response): Promise<boolean> {
+	if (res.status !== 409) return false;
+	const body: unknown = await res.json().catch(() => null);
+	return typeof body === 'object' && body !== null && 'code' in body && body.code === 'BUSY';
+}
+
 /**
  * Changes made offline that wait for a connection (`outbox.entries`, oldest first). Kept per account in
  * localStorage, so they survive a reload and an expired session; deleted at sign-out and when another account
@@ -166,6 +173,7 @@ export function flushOutbox(): Promise<number> {
 				}
 				let status: number | 'network';
 				let needsMfaSetup = false;
+				let busy = false;
 				try {
 					const res = await apiFetchAuth(entry.path, {
 						method: entry.method,
@@ -174,13 +182,14 @@ export function flushOutbox(): Promise<number> {
 					});
 					status = res.status;
 					needsMfaSetup = await needsMfaEnrollment(res);
+					busy = await isBusy(res);
 				} catch (err) {
 					// Another account signed in: the page starts over, the queue stays as it is.
 					if (err instanceof ApiError) break;
 					if (!isNetworkError(err)) throw err;
 					status = 'network';
 				}
-				const outcome = replayOutcome(status, needsMfaSetup);
+				const outcome = replayOutcome(status, needsMfaSetup, busy);
 				// Without a connection, coming back online sends them; a busy server has to be asked again.
 				outbox.stuck = outcome === 'retry' && network.online;
 				if (outbox.stuck) retry = setTimeout(() => void flushOutbox(), RETRY_MS);

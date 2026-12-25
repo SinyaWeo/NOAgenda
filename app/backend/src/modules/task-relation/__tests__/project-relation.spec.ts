@@ -26,7 +26,6 @@ describe('ProjectRelationController', () => {
       findByTask: jest.fn(async () => []),
       create: jest.fn(async () => ({ id: 1 })),
       remove: jest.fn(),
-      wouldCreateCycle: jest.fn(async () => false),
     };
     // 20 is a task; everything else is a project.
     nodes = {
@@ -119,15 +118,10 @@ describe('ProjectRelationController', () => {
     expect(service.create).not.toHaveBeenCalled();
   });
 
-  it('refuses a project related to itself, and a dependency cycle', async () => {
+  it('refuses a project related to itself', async () => {
     await expect(controller.create(7, { relatedProjectId: 7, kind: RelationKind.RELATED }, req)).rejects.toBeInstanceOf(
       BadRequestException,
     );
-    service.wouldCreateCycle.mockResolvedValue(true);
-    await expect(controller.create(7, { relatedProjectId: 8, kind: RelationKind.BLOCKED_BY }, req)).rejects.toThrow(
-      /cycle/,
-    );
-    expect(service.wouldCreateCycle).toHaveBeenCalledWith(8, 7);
     expect(service.create).not.toHaveBeenCalled();
   });
 

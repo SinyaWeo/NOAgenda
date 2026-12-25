@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { giveBack } from '#lib/draft.js';
 	import { t, fmt } from '#lib/i18n/index.js';
 	import InlineText from '#lib/components/InlineText.svelte';
 	import type { Comment } from '#lib/types.js';
@@ -43,9 +44,11 @@
 	async function submitComment(e: Event) {
 		e.preventDefault();
 		if (!newComment.trim() || addingComment) return;
+		const content = newComment;
 		addingComment = true;
+		newComment = '';
 		try {
-			if (await onPostComment(newComment)) newComment = '';
+			if (!(await onPostComment(content))) newComment = giveBack(content, newComment, '\n');
 		} finally {
 			addingComment = false;
 		}

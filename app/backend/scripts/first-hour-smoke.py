@@ -122,4 +122,36 @@ code, out = script('test-mail', at('mailtest')); check('test-mail sends', (code,
 code, out = script('test-mail', at('mailtest'), SMTP_PORT='1'); check('...and says why when it cannot', (code, 'ECONNREFUSED' in out), (1, True))
 check('...or that no mail server is set', script('test-mail', at('mailtest'), SMTP_HOST='')[0], 1)
 
+# --- a password reset ends what the old password started
+from concurrent.futures import ThreadPoolExecutor
+register(f'may{run}', at('may')); verify(link(at('may')))
+def reset_link(name): return re.search(r'token=([0-9a-f]{64})', script('reset-link', name)[1]).group(1)
+alive = 0
+for i in range(3):
+    old_pw, new_pw = (PW, PW + 'n') if i % 2 == 0 else (PW + 'n', PW); t = reset_link(f'may{run}')
+    with ThreadPoolExecutor(12) as ex:
+        tries = [ex.submit(lambda d: (time.sleep(d), login(f'may{run}', old_pw))[1], d / 40) for d in range(11)]
+        time.sleep(0.12); s, _ = call('POST', '/auth/password/reset', {'token': t, 'password': new_pw}); answers = [x.result() for x in tries]
+    alive += sum(1 for c, r in answers if c == 200 and call('GET', '/users/me', None, r['access_token'])[0] == 200)
+    if i == 0: check('signing in while the password is reset: some come first', (s, any(c == 200 for c, _ in answers)), (204, True))
+check('...and no session with the old password is left', alive, 0)
+
+# --- who may correct an address, and what a stranger can ask for
+register(f'zed{run}', at('zed')); sql(f"UPDATE users SET confirmBy = NULL WHERE username = 'zed{run}'")
+s, r = login(f'zed{run}'); check('an account in use, its address not confirmed: nothing to correct', (s, r.get('correctable')), (403, False))
+check('...the password alone does not change its address', (correct(f'zed{run}', at('evil'))[0], row(f'zed{run}', 'email')), (400, at('zed')))
+check('...but sends the link again', correct(f'zed{run}', at('zed')), (200, {'sent': True}))
+register(f'yan{run}', at('yan')); check('a new account may correct it', login(f'yan{run}')[1].get('correctable'), True)
+sql(f"UPDATE users SET invitedAt = NOW(), confirmBy = NULL WHERE username = 'yan{run}'"); had = len(mails(at('yan')))
+call('POST', '/auth/email/resend', {'email': at('yan')}); time.sleep(1); check('nobody gets a confirmation link for an invitation', len(mails(at('yan'))), had)
+
+# --- a deletion that cannot be carried out
+tok = login(at('ann'))[1]['access_token']; call('POST', '/teams', {'name': 'Only ann'}, tok)
+sql(f"UPDATE users SET isDeletionRequested = 1, deletionScheduledAt = NOW() - INTERVAL 1 DAY WHERE username = 'ann{run}'")
+for _ in range(40):
+    if row(f'ann{run}', 'isDeletionRequested') == '0': break
+    time.sleep(0.25)
+time.sleep(1); check('the only manager of a team is not deleted, and not later either', row(f'ann{run}', 'isDeletionRequested, deletionScheduledAt IS NULL'), '0\t1')
+check('...and is told', ([n['type'] for n in call('GET', '/notifications', None, tok)[1]], any('was not deleted' in m['Subject'] for m in mails(at('ann')))), (['deletion_stopped'], True))
+
 print(f'\n{sum(results)}/{len(results)} passed'); sys.exit(0 if all(results) else 1)

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { errMessage } from '#lib/errors.js';
+	import { showSaved } from '#lib/keep-control.js';
 	import { t, fmt, locale, type MessageKey } from '#lib/i18n/index.js';
 	import type {
 		Attachment,
@@ -74,8 +76,8 @@
 		/** Whom the viewer may assign the task to; empty when they cannot. */
 		assignable: UserSummary[];
 		onAssign: (userId: number) => void;
-		onAddLabel: (labelId: number) => void;
-		onRemoveLabel: (labelId: number) => void;
+		onAddLabel: (labelId: number) => void | Promise<void>;
+		onRemoveLabel: (labelId: number) => void | Promise<void>;
 		onStatus: (status: string) => void;
 		onPercentDone: (value: number) => void;
 		onDefer: (days: number) => void;
@@ -125,8 +127,9 @@
 			try {
 				const all = await apiGetAuth<Project[]>('/nodes?type=project');
 				targets = all.filter((p) => p.access === 'write' || p.access === 'admin');
-			} catch {
-				targets = [];
+			} catch (e: unknown) {
+				showToast(errMessage(e), 'error');
+				return;
 			}
 		}
 		editing = 'project';
@@ -619,7 +622,11 @@
 													class="rounded"
 													checked={onTask(l.id)}
 													onchange={(e) =>
-														(e.target as HTMLInputElement).checked ? onAddLabel(l.id) : onRemoveLabel(l.id)}
+														showSaved(
+															e.currentTarget,
+															e.currentTarget.checked ? onAddLabel(l.id) : onRemoveLabel(l.id),
+															() => onTask(l.id)
+														)}
 												/>
 												<span class="color-dot" style="--dot-color:{l.color ?? '#6366f1'}"></span>
 												<span class="min-w-0 break-words">{labelTitle(l)}</span>

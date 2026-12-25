@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsBoolean, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { MayBeLeftOut } from '../../../common/may-be-left-out';
 import { VisibleName } from '../../../common/visible-name';
 
 export class CreateTeamDto {
@@ -14,11 +15,11 @@ export class CreateTeamDto {
 
 export class UpdateTeamDto {
   /** Members must use two-factor authentication. Switching it on needs 2FA on your own account first. */
-  @IsOptional()
+  @MayBeLeftOut()
   @IsBoolean()
   requireMfa?: boolean;
 
-  @IsOptional()
+  @MayBeLeftOut()
   @VisibleName(100)
   name?: string;
 

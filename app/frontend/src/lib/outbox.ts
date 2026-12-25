@@ -50,18 +50,22 @@ export function isQueueable(method: string, path: string, body: unknown): boolea
  * What to do with a queued change after sending it:
  * - `done`: saved;
  * - `dropped`: refused for good (the item is gone, archived, no longer allowed...), so it is removed;
- * - `retry`: no answer, or the server is busy or failing: keep it and stop for now;
+ * - `retry`: no answer, or the server is busy (also a 409 with the code `BUSY`) or failing: keep it and stop for now;
  * - `blocked`: the account has to set up 2FA first: keep it until that is done;
  * - `signedOut`: the session ended: stop; ending the session deletes the queue with the other offline data.
  */
 export type ReplayOutcome = 'done' | 'dropped' | 'retry' | 'blocked' | 'signedOut';
 
-export function replayOutcome(status: number | 'network', needsMfaSetup = false): ReplayOutcome {
+export function replayOutcome(
+	status: number | 'network',
+	needsMfaSetup = false,
+	busy = false
+): ReplayOutcome {
 	if (needsMfaSetup) return 'blocked';
 	if (status === 'network') return 'retry';
 	if (status >= 200 && status < 300) return 'done';
 	if (status === 401) return 'signedOut';
-	if (status === 408 || status === 429 || status >= 500) return 'retry';
+	if (busy || status === 408 || status === 429 || status >= 500) return 'retry';
 	return 'dropped';
 }
 

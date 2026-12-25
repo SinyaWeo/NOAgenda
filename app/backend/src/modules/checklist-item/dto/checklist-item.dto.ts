@@ -1,4 +1,5 @@
 import { ArrayMaxSize, IsArray, IsBoolean, IsInt, IsNumber, IsOptional, Min } from 'class-validator';
+import { MayBeLeftOut } from '../../../common/may-be-left-out';
 import { VisibleName } from '../../../common/visible-name';
 import { MAX_CHECKLIST_ITEMS, MAX_CHECKLIST_TITLE } from '../checklist-item.entity';
 
@@ -13,15 +14,15 @@ export class AddChecklistItemDto {
 }
 
 export class UpdateChecklistItemDto {
-  @IsOptional()
+  @MayBeLeftOut()
   @VisibleName(MAX_CHECKLIST_TITLE)
   title?: string;
 
-  @IsOptional()
+  @MayBeLeftOut()
   @IsBoolean()
   done?: boolean;
 
-  @IsOptional()
+  @MayBeLeftOut()
   @IsNumber()
   position?: number;
 }

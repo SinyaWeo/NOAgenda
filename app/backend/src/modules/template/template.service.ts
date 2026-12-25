@@ -56,6 +56,8 @@ export interface UseOptions {
    * cap (the importer applies its own limits).
    */
   imported?: boolean;
+  /** Told how many of the labels were not created, when there are more new ones than one use may add. */
+  onLabelsLeftOut?: (count: number) => void;
 }
 
 /** A template as `GET /templates/:id` returns it. */
@@ -258,6 +260,7 @@ export class TemplateService {
     // Under a project the new projects belong to that project's owner, like any subproject.
     const ownerId = opts.parentId != null ? await this.nodes.subprojectOwner(opts.parentId, userId) : userId;
 
+    let labelsLeftOut = 0;
     const root = await inTransaction(this.ds, async (m) => {
       if (opts.parentId != null) {
         if (!(await holdLive(sqlRunner(m), opts.parentId))) throw new NotFoundException();
@@ -323,7 +326,7 @@ export class TemplateService {
       if (tasks.length)
         await m.getRepository(TaskAssignee).insert(tasks.map((t) => ({ node: { id: t.id }, user: { id: userId } })));
 
-      await this.attachLabels(m, userId, planned, created);
+      labelsLeftOut = await this.attachLabels(m, userId, planned, created);
 
       const items = planned.flatMap((p) =>
         p.node.type === 'task' && p.node.isChecklist
@@ -382,6 +385,7 @@ export class TemplateService {
       return created[0];
     });
 
+    if (labelsLeftOut) opts.onLabelsLeftOut?.(labelsLeftOut);
     this.nodes.announceCreated(root, userId, planned.length);
     return root;
   }
@@ -413,15 +417,15 @@ export class TemplateService {
    * Links the planned labels. A built-in (by key) is used as it is; a title is the user's own label of that
    * name (as the database compares names: case and accents do not matter, and two such labels cannot exist), else a
    * built-in whose title matches in any language (so an import's "urgent" or "naléhavé" lands on the built-in), else a
-   * new personal label.
+   * new personal label. Returns how many new labels were over the limit and left out.
    */
   private async attachLabels(
     m: EntityManager,
     userId: number,
     planned: ReturnType<typeof plan>,
     created: Node[],
-  ): Promise<void> {
-    if (!planned.some((p) => p.node.labels.length)) return;
+  ): Promise<number> {
+    if (!planned.some((p) => p.node.labels.length)) return 0;
     const repo = m.getRepository(Label);
     const builtins = await repo.find({ where: { builtinKey: Not(IsNull()) } });
     const byKey = new Map(builtins.map((l) => [l.builtinKey as string, l]));
@@ -449,6 +453,7 @@ export class TemplateService {
     for (const titles of chunks([...wanted.keys()]))
       (await repo.find({ where: { createdBy: userId, title: In(titles) } })).forEach(known);
     let added = 0;
+    let leftOut = 0;
     for (const [title, color] of wanted) {
       if (byTitle.has(title)) continue;
       const existing = byFolded.get(folded(title)) ?? builtinByTitle.get(norm(title));
@@ -460,7 +465,7 @@ export class TemplateService {
         const label = same ?? (await repo.save(repo.create({ title, color: color ?? undefined, createdBy: userId })));
         known(label);
         byTitle.set(title, label);
-      }
+      } else leftOut++;
     }
     const links = planned.flatMap((p) => {
       const ids = new Set<number>();
@@ -471,6 +476,7 @@ export class TemplateService {
       return [...ids].map((id) => ({ node: { id: created[p.index].id }, label: { id } }));
     });
     if (links.length) await m.getRepository(TaskLabel).insert(links);
+    return leftOut;
   }
 
   private builtinSummary(key: string, language: string | null): TemplateSummary {

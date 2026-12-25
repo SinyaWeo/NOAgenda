@@ -43,6 +43,8 @@
 		initialMode?: 'month' | 'week';
 		/** id -> name of the user's projects: each task then shows a link to its project. */
 		projectNames?: Record<number, string>;
+		/** Changes whenever something was added elsewhere on the page: load again. */
+		version?: number;
 	}
 	let {
 		projectId,
@@ -50,7 +52,8 @@
 		showArchived = false,
 		readOnly = false,
 		initialMode = 'month',
-		projectNames = {}
+		projectNames = {},
+		version = 0
 	}: Props = $props();
 
 	type Entry =
@@ -139,6 +142,7 @@
 		void projectId;
 		void filtered;
 		void zone;
+		void version;
 		void untrack(load);
 	});
 
@@ -212,7 +216,7 @@
 		if (!task?.dueDate || dayOf(task.dueDate, task.dueHasTime, zone) === key) return;
 		try {
 			const updated = await apiPutAuth<Task>(`/tasks/${task.id}`, rescheduled(task, key, zone));
-			tasks = tasks.map((x) => (x.id === task.id ? updated : x));
+			tasks = tasks.map((x) => (x.id === task.id ? { ...x, ...updated } : x));
 			showToast(t('views.calendar.moved'), 'success');
 			if (updated.repeatAfter) await load(); // its future cycles moved with it
 		} catch (err: unknown) {

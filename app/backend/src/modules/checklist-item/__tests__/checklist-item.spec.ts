@@ -2,9 +2,9 @@ import { BadRequestException, ForbiddenException, NotFoundException } from '@nes
 import { asMock, authReq } from '../../../common/__tests__/test-utils';
 import { Activity } from '../../activity/activity.entity';
 import { NodeType, type Node } from '../../node/node.entity';
-import { MAX_CHECKLIST_ITEMS, type ChecklistItem } from '../checklist-item.entity';
-import { ChecklistItemController, NOT_A_CHECKLIST } from '../checklist-item.controller';
-import { CHECKLIST_FULL, ChecklistItemService, ORDER_MISMATCH } from '../checklist-item.service';
+import { MAX_CHECKLIST_ITEMS, ChecklistItem } from '../checklist-item.entity';
+import { ChecklistItemController } from '../checklist-item.controller';
+import { CHECKLIST_FULL, ChecklistItemService, NOT_A_CHECKLIST, ORDER_MISMATCH } from '../checklist-item.service';
 
 type Row = Pick<ChecklistItem, 'id' | 'nodeId' | 'title' | 'done' | 'position'> & { doneAt?: Date | null };
 
@@ -38,8 +38,11 @@ function fakeRepo(rows: Row[]) {
     }),
     manager: {} as { transaction?: jest.Mock },
   };
-  repo.manager.transaction = jest.fn(async (fn: (m: object) => unknown) => fn({ getRepository: () => repo }));
-  return repo;
+  // The task as it is once locked.
+  const locked = { findOne: jest.fn(async (): Promise<object | null> => ({ id: 5, isChecklist: true })) };
+  const m = { getRepository: (e: unknown) => (e === ChecklistItem ? repo : locked) };
+  repo.manager.transaction = jest.fn(async (...args: unknown[]) => (args.at(-1) as (m: object) => unknown)(m));
+  return { repo, locked };
 }
 
 const item = (id: number, nodeId: number, title: string, done = false, position = id): Row => ({
@@ -52,7 +55,7 @@ const item = (id: number, nodeId: number, title: string, done = false, position 
 
 function build(opts: { rows?: Row[]; task?: Partial<Node> | null; read?: boolean; write?: boolean } = {}) {
   const rows = opts.rows ?? [item(1, 5, 'Water'), item(2, 5, 'Read'), item(3, 6, 'Other task')];
-  const repo = fakeRepo(rows);
+  const { repo, locked } = fakeRepo(rows);
   const service = new ChecklistItemService(asMock(repo));
   const task =
     opts.task === null
@@ -71,7 +74,7 @@ function build(opts: { rows?: Row[]; task?: Partial<Node> | null; read?: boolean
   const nodes = { findById: jest.fn(async () => task) };
   const events = { emit: jest.fn() };
   const controller = new ChecklistItemController(service, asMock(nodes), asMock(access), asMock(events));
-  return { controller, rows, events, access };
+  return { controller, service, rows, events, access, locked };
 }
 
 const req = authReq(3);
@@ -174,6 +177,27 @@ describe('ChecklistItemController', () => {
   it('a text task is not a checklist: writes are a bad request', async () => {
     const { controller } = build({ task: { isChecklist: false } });
     await expect(controller.update(5, 1, { done: true }, req)).rejects.toThrow(BadRequestException);
+  });
+});
+
+describe('ChecklistItemService while the list is being turned into text', () => {
+  it('adds, ticks and removes nothing once the task is text', async () => {
+    const { service, rows, locked } = build();
+    locked.findOne.mockResolvedValue({ id: 5, isChecklist: false });
+    await expect(service.add(5, { title: 'late' })).rejects.toThrow(NOT_A_CHECKLIST);
+    await expect(service.update(5, 1, { done: true })).rejects.toThrow(NOT_A_CHECKLIST);
+    await expect(service.remove(asMock(rows[0]))).rejects.toThrow(NOT_A_CHECKLIST);
+    expect(rows.map((r) => [r.id, r.done])).toEqual([
+      [1, false],
+      [2, false],
+      [3, false],
+    ]);
+  });
+
+  it('an item removed meanwhile is a missing one, and does not come back', async () => {
+    const { service, rows } = build();
+    await expect(service.update(5, 99, { done: true })).rejects.toBeInstanceOf(NotFoundException);
+    expect(rows).toHaveLength(3);
   });
 });
 

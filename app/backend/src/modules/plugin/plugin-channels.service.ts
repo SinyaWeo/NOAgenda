@@ -14,7 +14,6 @@ import type { UserPluginSetting } from './user-plugin-setting.entity';
 export const CHANNEL_RETRY_DELAYS_MS = [2000, 10000];
 /** The longest wait a chat service may ask for. */
 const MAX_RETRY_AFTER_MS = 5 * 60_000;
-const TOO_MANY_WAITING = 'Too many messages were waiting: some were not sent';
 
 /**
  * Forwards new notifications to the notification channels (plugins with `channel`) of the users who
@@ -56,15 +55,11 @@ export class PluginChannelService implements OnModuleInit {
     const reachable = await this.users.reachable(created.map((n) => n.userId));
     const settings = await this.plugins.activeUserSettings([...reachable], keys);
     if (!settings.length) return;
-    const admin = new Map<string, FieldValues | null>();
-    for (const k of keys) admin.set(k, await this.plugins.enabledConfig(k));
     const app = await this.mail.appName().catch(() => 'NOAgenda');
     for (const n of created) {
       for (const row of settings) {
         if (row.userId !== n.userId || !row.types.split(',').includes(n.type)) continue;
         const def = this.registry.get(row.pluginKey) as PluginDefinition;
-        const config = admin.get(row.pluginKey);
-        if (!config) continue;
         const message: ChannelMessage = {
           userId: n.userId,
           type: n.type,
@@ -72,28 +67,25 @@ export class PluginChannelService implements OnModuleInit {
           link: this.mail.link(notificationPath(n)),
           linkLabel: this.translator.t(n.language, 'notification.open', { app }),
         };
-        if (!this.queue.push(`user:${row.userId}`, () => this.attempt(def, row, message, config, 0)))
-          void track(this.plugins.recordDelivery(row.id, TOO_MANY_WAITING)).catch(() => undefined);
+        if (!this.queue.push(`user:${row.userId}`, () => this.attempt(def, row.id, message, 0)))
+          void track(this.plugins.recordDropped(row.id)).catch(() => undefined);
       }
     }
   }
 
   /** One attempt; a retryable failure is queued again after a delay instead of holding a worker. */
-  private async attempt(
-    def: PluginDefinition,
-    row: UserPluginSetting,
-    message: ChannelMessage,
-    admin: FieldValues,
-    n: number,
-  ): Promise<void> {
-    // It may have been switched off or disconnected while this waited in the queue or for a retry.
-    if (!(await this.plugins.isOn(row.id)) || !(await this.users.reachable([row.userId])).has(row.userId)) return;
+  private async attempt(def: PluginDefinition, rowId: number, message: ChannelMessage, n: number): Promise<void> {
+    // It may have been switched off, disconnected or given another address while this waited in the queue or for a
+    // retry: it goes where the settings point now.
+    const row = await this.plugins.current(rowId);
+    const admin = row && (await this.plugins.enabledConfig(def.key));
+    if (!row || !admin || !(await this.users.reachable([row.userId])).has(row.userId)) return;
     const error = await this.sendOnce(def, row, message, admin);
     const delay = CHANNEL_RETRY_DELAYS_MS[n];
     if (error && error.retry && delay !== undefined) {
       this.queue.pushLater(
         `user:${row.userId}`,
-        () => this.attempt(def, row, message, admin, n + 1),
+        () => this.attempt(def, rowId, message, n + 1),
         Math.max(delay, Math.min(error.retryAfterMs, MAX_RETRY_AFTER_MS)),
         () => void this.plugins.recordDelivery(row.id, error.message).catch(() => undefined),
       );

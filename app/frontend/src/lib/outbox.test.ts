@@ -39,6 +39,7 @@ describe('replayOutcome', () => {
 		expect(replayOutcome(409)).toBe('dropped');
 		expect(replayOutcome(403)).toBe('dropped');
 		expect(replayOutcome(403, true)).toBe('blocked');
+		expect(replayOutcome(409, false, true)).toBe('retry');
 	});
 });
 

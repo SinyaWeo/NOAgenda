@@ -124,6 +124,16 @@ check('...nor one the user cannot open any more', feeds(Re), {'rita': None})
 check('the page can say how long a deletion waits', ok('GET', '/auth/config')['deletionGraceDays'], int(os.environ.get('ACCOUNT_DELETION_GRACE_DAYS') or 7))
 
 # --- who may be given a project (administrator)
+# --- the archive: public links of what was in the trash; the deadline of a project
+yard = project(O, name='Yard'); t = task(O, title='linked', projectId=yard)
+raw = ok('POST', '/share-links', {'nodeId': t, 'acknowledged': True}, O)['rawToken']; shown = lambda: status('POST', '/shared', {'token': raw})
+first = shown(); ok('DELETE', f'/tasks/{t}', None, O); [ok('PATCH', f'/projects/{yard}/{v}', {}, O) for v in ('archive', 'unarchive')]; ok('POST', f'/trash/{t}/restore', {}, O)
+check('archiving a project ends the public links of its deleted tasks too', (first < 300, shown()), (True, 404))
+late = task(O, title='late', projectId=yard, dueDate='2027-06-30'); sub = project(O, name='Shed', parentId=yard); task(O, title='late too', projectId=sub, dueDate='2027-06-30')
+early = lambda: status('PUT', f'/projects/{yard}', {'dueDate': '2027-06-01'}, O)
+check('a deadline before an open task is refused', early(), 400)
+ok('PATCH', f'/nodes/{late}/archive', {}, O); ok('PATCH', f'/projects/{sub}/archive', {}, O); check('...archived ones do not count', early(), 200)
+
 if SQL:
     sql = lambda q: subprocess.run(shlex.split(SQL), input=q, text=True, check=True, capture_output=True)
     sql(f"UPDATE users SET role = 'admin' WHERE id = {oid}; UPDATE users SET invitedAt = NOW(), isEmailConfirmed = 0 WHERE id = {iid};")

@@ -40,4 +40,8 @@ export class UserPluginSetting extends BaseEntity {
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   lastError?: string | null;
+
+  /** When messages were last left out because too many were waiting; cleared when the settings are saved. */
+  @Column({ type: 'datetime', nullable: true })
+  droppedAt?: Date | null;
 }

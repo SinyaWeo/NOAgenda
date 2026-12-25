@@ -103,6 +103,16 @@ const tests = {
     await ctx.close();
   },
 
+  async usedAccount() {
+    const { ctx, page } = await open('/user/login');
+    // What the server says about an account that was in use before its address had to be confirmed (first-hour-smoke.py).
+    await page.route('**/auth/login', (r) => r.fulfill({ status: 403, json: { statusCode: 403, code: 'EMAIL_NOT_VERIFIED', message: 'Email not verified', email: 'used@example.com', correctable: false } }));
+    await page.fill('#login-username', 'used'); await page.fill('#login-password', PW); await page.click('button[type=submit]');
+    const address = page.locator('#resend-email');
+    ok('an account already in use gets its link only at the address it has', await seen(address) && (await address.inputValue()) === 'used@example.com' && !(await address.isEditable()));
+    await ctx.close();
+  },
+
   async invitation() {
     const boss = await account('boss');
     execSync(`${process.env.BACKEND_EXEC} node dist/scripts/promote-admin.js ${boss.username}`, { stdio: 'pipe' });

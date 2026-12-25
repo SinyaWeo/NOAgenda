@@ -100,4 +100,5 @@ export const NOTIFICATION_TYPES: readonly NotificationType[] = [
   'token_paused',
   'approval_requested',
   'webhook_disabled',
+  'deletion_stopped',
 ];

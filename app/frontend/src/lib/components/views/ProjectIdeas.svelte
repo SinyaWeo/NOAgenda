@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { showSaved } from '#lib/keep-control.js';
 	import IdeaActions from '#lib/components/IdeaActions.svelte';
 	import { Card, Checkbox } from 'flowbite-svelte';
 	import { LightbulbOutline } from 'flowbite-svelte-icons';
@@ -43,7 +44,7 @@
 					{#if idea.isMine}
 						<Checkbox
 							checked={false}
-							onchange={() => onDone(idea)}
+							onchange={(e) => showSaved(e.currentTarget as HTMLInputElement, onDone(idea), () => false)}
 							aria-label={t('ideas.done')}
 							title={t('ideas.done')}
 							class="shrink-0"

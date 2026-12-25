@@ -4,6 +4,7 @@ import {
 	ancestors,
 	descendantIds,
 	filterProjectTree,
+	liveProjects,
 	projectDeadline,
 	projectOptions,
 	projectTree
@@ -34,6 +35,11 @@ describe('project tree', () => {
 	it('finds everything below a project', () => {
 		expect([...descendantIds(projects, 1)].sort()).toEqual([2, 3, 4]);
 		expect(descendantIds(projects, 3).size).toBe(0);
+	});
+
+	it('leaves out archived projects and everything inside them', () => {
+		const list = [...projects.map((x) => (x.id === 2 ? { ...x, isArchived: true } : x)), p(7, 3)];
+		expect(liveProjects(list).map((x) => x.id)).toEqual([5, 1, 4, 6]);
 	});
 
 	it('lists the visible parents top first', () => {

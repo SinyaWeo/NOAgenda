@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { giveBack } from '#lib/draft.js';
 	import { t } from '#lib/i18n/index.js';
 	import { apiDeleteAuth, apiGetAuth, apiPatchAuth, apiPostAuth, apiPutAuth } from '#lib/api.js';
 	import { apiWriteQueued, isQueued } from '#lib/outbox.svelte.js';
@@ -61,11 +62,12 @@
 		const title = draft.trim();
 		if (!title || adding) return;
 		adding = true;
+		draft = '';
 		try {
 			const result = await apiPostAuth<ChecklistWriteResult>(base, { title });
 			if (result.item) items = [...items, result.item];
-			draft = '';
 		} catch (err) {
+			draft = giveBack(title, draft);
 			showToast(errMessage(err), 'error');
 		} finally {
 			adding = false;

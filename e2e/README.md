@@ -31,13 +31,14 @@ Ports used on the host: 8443, 8088 (Caddy), 8126 (mail sink UI/API) and 9443 (mo
 - Skip link, accessible names, page titles, 404 page, admin area hidden from non-admins, mobile drawer and no horizontal scroll
 - `state.mjs`, what the browser does by itself: typed text survives a lost connection, a theme change and an app update in
   another window; a late answer never lands on the next task; windows follow an account change; changes made offline survive
-  an expired session (not another account), full storage and a refusal by the server; quick add keeps its labels offline
+  an expired session (not another account), full storage, a refusal by the server and a busy one; quick add keeps its labels
+  offline; what is typed while the text before is being saved stays
 - `views.mjs`, everyday views: every task is on some page, the board and the timeline show them all, search puts the closest
   title first, the dashboard's numbers, column limits, subtasks in a project's calendar and timeline, a date far away, and
-  a reader is offered only what works
+  a reader is offered only what works; status boxes show what was really saved, pickers offer only what can be used
 - `collab.mjs`, working together: comments (several lines, corrected, removed by the owner), two people writing one
   description, whose reminder it is, assigning and somebody who lost access, relations from both ends, the history in
-  words, what a reader is offered, leaving a team or project, the admin's audit log and quotes
+  words, what a reader is offered, leaving a team or project, the admin's audit log, team roles and quotes
 - `pages.mjs`, the other everyday pages: an idea being typed is not lost, converting says where the result is, what cannot
   be brought back is asked about first and by name, a drop on the mind map asks when others gain or lose the item and has
   Undo, the archive and trash offer only what works, finding people, role changes and saving the admin settings

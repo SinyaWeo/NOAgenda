@@ -149,7 +149,8 @@ export const NOTIFICATION_TYPES = [
 	'project_transferred_away',
 	'token_paused',
 	'approval_requested',
-	'webhook_disabled'
+	'webhook_disabled',
+	'deletion_stopped'
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -169,6 +170,8 @@ export interface UserPlugin {
 	account: { connected: boolean; label: string | null } | null;
 	lastDeliveryAt: string | null;
 	lastError: string | null;
+	/** When messages were left out because too many were waiting; null once the settings are saved. */
+	droppedAt: string | null;
 }
 
 /** A date in a template: whole days after its first day, at "HH:MM". */

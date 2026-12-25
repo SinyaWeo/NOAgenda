@@ -64,7 +64,7 @@ describe('UserService', () => {
   });
 
   describe('the last administrator', () => {
-    const build = (admins: { id: number; isLocked: number }[]) => {
+    const build = (admins: { id: number; works: number }[]) => {
       const update = jest.fn(async () => undefined);
       const query = jest.fn(async (_sql: string) => admins);
       const tx = { query, getRepository: () => ({ update }) };
@@ -75,12 +75,12 @@ describe('UserService', () => {
     };
 
     it.each([
-      ['is the only one', [{ id: 1, isLocked: 0 }]],
+      ['is the only one', [{ id: 1, works: 1 }]],
       [
-        'has only a locked colleague',
+        'has only a colleague who cannot sign in',
         [
-          { id: 1, isLocked: 0 },
-          { id: 2, isLocked: 1 },
+          { id: 1, works: 1 },
+          { id: 2, works: 0 },
         ],
       ],
     ])('cannot be demoted or locked when it %s', async (_name, admins) => {
@@ -93,8 +93,8 @@ describe('UserService', () => {
 
     it('others can be: an ordinary user, or an administrator who leaves a working one behind', async () => {
       const { svc, update } = build([
-        { id: 1, isLocked: 0 },
-        { id: 2, isLocked: 0 },
+        { id: 1, works: 1 },
+        { id: 2, works: 1 },
       ]);
       await svc.setLocked(9, true);
       await svc.setRole(1, UserRole.USER);

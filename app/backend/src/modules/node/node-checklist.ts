@@ -2,6 +2,9 @@ import { In, type EntityManager } from 'typeorm';
 import { ChecklistItem, MAX_CHECKLIST_ITEMS, MAX_CHECKLIST_TITLE } from '../checklist-item/checklist-item.entity';
 
 export const ONLY_TASKS_CHECKLIST = 'Only tasks can be checklists';
+/** What a `text` column holds. */
+export const MAX_TEXT_BYTES = 65535;
+export const CHECKLIST_TOO_LONG = 'This checklist is too long to become one text';
 
 export interface ChecklistCount {
   done: number;

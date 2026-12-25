@@ -43,7 +43,8 @@ export function effectiveApprovalKinds(stored: unknown): ApprovalKind[] {
 }
 
 /** How a list of kinds is stored: all of them as null, so kinds added later are switched on for it too. */
-export function storedApprovalKinds(kinds: readonly ApprovalKind[]): ApprovalKind[] | null {
+export function storedApprovalKinds(kinds: readonly ApprovalKind[] | null): ApprovalKind[] | null {
+  if (kinds === null) return null; // all of them, as in the database
   const set = new Set(kinds);
   return APPROVAL_KINDS.every((k) => set.has(k)) ? null : APPROVAL_KINDS.filter((k) => set.has(k));
 }

@@ -18,7 +18,8 @@ export type NotificationType =
   /** An API token asks for its owner's approval of a risky action (about no task or project). */
   | 'approval_requested'
   /** A webhook of theirs could not deliver for a day and was switched off. */
-  | 'webhook_disabled';
+  | 'webhook_disabled'
+  | 'deletion_stopped';
 
 @Entity('notifications')
 @Index('IDX_notifications_read_updatedAt', ['read', 'updatedAt'])

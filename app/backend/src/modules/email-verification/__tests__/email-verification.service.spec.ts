@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { Mocks } from '../../../common/__tests__/test-utils';
 import { asMock } from '../../../common/__tests__/test-utils';
-import { EmailVerificationService, LINKS_WINDOW_MS } from '../email-verification.service';
+import { EmailVerificationService, ADDRESS_IS_FIXED, LINKS_WINDOW_MS } from '../email-verification.service';
 import type { User } from '../../user/user.entity';
 import { realTranslator } from '../../../i18n/__tests__/fake-i18n';
 
@@ -230,12 +230,33 @@ describe('EmailVerificationService: accounts nobody confirmed yet', () => {
     const { svc, users, tokens, resets, mail } = build();
     await expect(svc.correct(eve, 'new@x.com')).resolves.toBe(true);
     expect(users.update).toHaveBeenCalledWith(
-      { id: 1, isEmailConfirmed: false },
+      { id: 1, isEmailConfirmed: false, confirmBy: expect.objectContaining({ type: 'not' }) },
       { email: 'new@x.com', confirmBy: expect.any(Date) },
     );
     expect(tokens.delete).toHaveBeenCalledWith({ user: { id: 1 } });
     expect(resets.delete).toHaveBeenCalledWith({ user: { id: 1 } });
     expect(mail.send.mock.calls.map(([m]) => m.to)).toEqual(['new@x.com']);
+  });
+
+  it('an account in use keeps its address: the password alone only gets the link sent again', async () => {
+    const { svc, users, mail } = build();
+    const used = asMock<User>({ ...eve, confirmBy: null });
+    await expect(svc.correct(used, 'new@x.com')).rejects.toThrow(ADDRESS_IS_FIXED);
+    expect(users.update).not.toHaveBeenCalled();
+    await expect(svc.correct(used, 'old@x.com')).resolves.toBe(true);
+    expect(mail.send.mock.calls.map(([m]) => m.to)).toEqual(['old@x.com']);
+  });
+
+  it('sends nothing for an invitation, nor while a change to another address waits', async () => {
+    const { svc, users, tokens, mail } = build();
+    users.findOne.mockResolvedValue({ ...eve, invitedAt: new Date() });
+    await svc.resend('old@x.com');
+    users.findOne.mockResolvedValue(eve);
+    tokens.find.mockResolvedValue([{ id: 8, email: 'new@x.com', expiresAt: new Date(Date.now() + HOUR) }]);
+    await svc.resend('old@x.com');
+    await settle();
+    expect(mail.send).not.toHaveBeenCalled();
+    expect(tokens.delete).not.toHaveBeenCalled();
   });
 
   it('says when the address got enough links just now', async () => {

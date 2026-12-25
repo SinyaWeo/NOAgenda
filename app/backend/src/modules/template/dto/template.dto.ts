@@ -1,4 +1,5 @@
 import { IsInt, IsOptional, IsString, Matches, MaxLength, Min, ValidateIf } from 'class-validator';
+import { MayBeLeftOut } from '../../../common/may-be-left-out';
 import { VisibleName } from '../../../common/visible-name';
 
 export class CreateTemplateDto {
@@ -17,7 +18,7 @@ export class CreateTemplateDto {
 }
 
 export class UpdateTemplateDto {
-  @IsOptional()
+  @MayBeLeftOut()
   @VisibleName(255)
   name?: string;
 

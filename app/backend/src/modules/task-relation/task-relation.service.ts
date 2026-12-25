@@ -1,11 +1,11 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { EntityManager, In, Repository } from 'typeorm';
 import { TaskRelation, RelationKind } from './task-relation.entity';
 import { orConflict } from '../../common/db-errors';
-import { sqlRunner } from '../../common/sql';
+import { chunks, sqlRunner } from '../../common/sql';
 import { inTransaction } from '../../common/transaction';
-import { holdAncestors, lockLive } from '../node/node-sql';
+import { holdAncestors, holdRows, lockLive } from '../node/node-sql';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import type { Node } from '../node/node.entity';
 
@@ -64,6 +64,7 @@ export function relationAuditValue(
   return { kind, [idKey]: Number(otherId), title: other?.title ?? other?.name ?? null };
 }
 
+export const DEPENDENCY_CYCLE = 'This dependency would create a cycle';
 const ALREADY_RELATED = 'These items are already related that way';
 const row = (taskId: number, relatedTaskId: number, kind: RelationKind) => ({
   node: { id: taskId },
@@ -97,6 +98,9 @@ export class TaskRelationService {
       if (edge && ((await holdAncestors(q, edge.toId)) ?? []).includes(edge.fromId)) {
         throw new BadRequestException('An item cannot block something inside it');
       }
+      if (edge && (await this.wouldCreateCycle(m, edge.fromId, edge.toId))) {
+        throw new BadRequestException(DEPENDENCY_CYCLE);
+      }
       const repo = m.getRepository(TaskRelation);
       const inverse = INVERSE_KIND[kind];
       if (inverse && (await repo.existsBy(row(relatedTaskId, taskId, inverse)))) {
@@ -121,20 +125,28 @@ export class TaskRelationService {
 
   /**
    * Would the dependency "`fromId` must finish before `toId`" close a loop? True when `fromId` can already be
-   * reached from `toId` by following dependencies (either spelling: `blocks` or `blocked_by`).
+   * reached from `toId` by following dependencies (either spelling: `blocks` or `blocked_by`). Every task on the way
+   * is held: `create` locks both its ends, so of two dependencies that close a loop only together one waits for, and
+   * then sees, the other.
    */
-  async wouldCreateCycle(fromId: number, toId: number): Promise<boolean> {
+  async wouldCreateCycle(m: EntityManager, fromId: number, toId: number): Promise<boolean> {
     if (fromId === toId) return true;
     const seen = new Set<number>([toId]);
     let frontier = [toId];
     while (frontier.length && seen.size < MAX_WALK) {
-      const rows = await this.repo.find({
-        where: [
-          { node: { id: In(frontier) }, kind: RelationKind.BLOCKS },
-          { relatedNode: { id: In(frontier) }, kind: RelationKind.BLOCKED_BY },
-        ],
-        relations: { node: true, relatedNode: true },
-      });
+      await holdRows(sqlRunner(m), frontier);
+      const rows: TaskRelation[] = [];
+      for (const part of chunks(frontier)) {
+        rows.push(
+          ...(await m.getRepository(TaskRelation).find({
+            where: [
+              { node: { id: In(part) }, kind: RelationKind.BLOCKS },
+              { relatedNode: { id: In(part) }, kind: RelationKind.BLOCKED_BY },
+            ],
+            relations: { node: true, relatedNode: true },
+          })),
+        );
+      }
       const next: number[] = [];
       for (const r of rows) {
         const after = r.kind === RelationKind.BLOCKS ? r.relatedNode?.id : r.node?.id;

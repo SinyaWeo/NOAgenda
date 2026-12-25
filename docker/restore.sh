@@ -49,7 +49,11 @@ fi
 take_lock
 
 safety_db=""; safety_up=""
-if [ "${SKIP_BACKUP:-}" != 1 ] && [ "$(db_table_count)" -gt 0 ]; then
+if [ "${SKIP_BACKUP:-}" != 1 ]; then
+  "${DC[@]}" up -d --no-build --no-recreate --wait mariadb || die "The database of $INSTANCE is not healthy. Nothing was restored."
+  db_table_count
+fi
+if [ "${SKIP_BACKUP:-}" != 1 ] && [ "$TABLES" -gt 0 ]; then
   echo "== backing up the current state first"
   # Keeps every old file: the one being restored may be older than KEEP_DAYS.
   KEEP_DAYS=36500 BACKUP_PING_URL="" BACKUP_RCLONE_REMOTE="" "$HERE/backup.sh" "$BACKUP_DIR" \

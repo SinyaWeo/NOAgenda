@@ -134,6 +134,10 @@ export const messages: Record<keyof typeof en, Message> = {
 		'úkoly přesunuté do jiného sloupce nástěnky, protože jejich stav neodpovídal původnímu: {count}',
 	'settings.import.skipped.ambiguousDate':
 		'data jako 05/12/2027 se četla s měsícem na prvním místě, zkontrolujte je prosím: {count}',
+	'settings.import.skipped.newLabels':
+		'štítky vynechané, protože jeden import přidá nejvýše 100 nových: {count}',
+	'settings.import.skipped.repeat': 'opakování vynechaná, protože nejsou po celých dnech: {count}',
+	'settings.import.skipped.endDate': 'data konce vynechaná, protože úkol má i termín: {count}',
 
 	'settings.tokens.title': 'API tokeny',
 	'settings.tokens.created': 'Token byl vytvořen. Zkopírujte si ho hned, už se znovu nezobrazí:',

@@ -216,13 +216,13 @@ describe('PluginService.suspendAll (password reset)', () => {
     expect(await b.svc.suspendAll(7)).toBe(1);
     expect(await b.svc.suspendAll(7)).toBe(0);
     expect((await b.svc.activeUserSettings([7, 8], ['demo-channel'])).map((r) => r.userId)).toEqual([8]);
-    expect(await b.svc.isOn(row7.id)).toBe(false);
+    expect(await b.svc.current(row7.id)).toBeNull();
     // Saving other changes does not switch it on, and says still why it is off.
     const off = await b.svc.userUpdate(7, 'demo-channel', { types: ['task_reminder'] });
     expect(off).toMatchObject({ enabled: false, suspendedAt: expect.any(Date) });
     const on = await b.svc.userUpdate(7, 'demo-channel', { enabled: true });
     expect(on).toMatchObject({ enabled: true, suspendedAt: null });
-    expect(await b.svc.isOn(row7.id)).toBe(true);
+    expect(await b.svc.current(row7.id)).toMatchObject({ userId: 7 });
   });
 });
 

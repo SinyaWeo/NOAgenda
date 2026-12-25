@@ -216,12 +216,15 @@ export class TaskController {
     assertTokenChangeRoom(ids.length);
     // Every task must be writable by the caller before anything is changed.
     await this.access.assertWriteTasks(req.user.userId, ids);
-    const data = this.taskService.normalizeTaskPayload(this.access.sanitize(body.data ?? {}));
+    // These two say what a change to one task was meant for; here `cycles` does.
+    const { cycleDue: _cycle, descriptionWas: _text, ...fields } = body.data ?? {};
+    const data = this.taskService.normalizeTaskPayload(this.access.sanitize(fields));
     delete data.type;
     if (data.parentId !== undefined) {
       await this.access.assertCanReparent(req.user.userId, ids, data.parentId === null ? null : Number(data.parentId));
     }
-    return this.taskService.bulkUpdate(ids, data, req.user.userId);
+    const cycles = new Map(body.cycles?.map((c) => [c.id, c.cycleDue === null ? null : parseDate(c.cycleDue)]));
+    return this.taskService.bulkUpdate(ids, data, req.user.userId, cycles);
   }
 
   /**

@@ -54,13 +54,16 @@ import {
   checklistCounts,
   checklistSnapshot,
   checklistTitles,
+  CHECKLIST_TOO_LONG,
   itemsToText,
   linesToItems,
+  MAX_TEXT_BYTES,
   ONLY_TASKS_CHECKLIST,
   replaceChecklist,
   untickChecklists,
   type ChecklistCount,
   type ChecklistSwitch,
+  type KeptItem,
 } from './node-checklist';
 
 /** The statuses every project keeps a Kanban bucket for, in board order. */
@@ -264,7 +267,11 @@ export class NodeService {
     if (filter.inboxOf !== undefined) {
       qb.andWhere('node.inbox = true AND node.createdBy = :inboxOf', { inboxOf: filter.inboxOf });
     }
-    if (filter.priority !== undefined) qb.andWhere('node.priority = :priority', { priority: filter.priority });
+    if (filter.priority !== undefined) {
+      // No priority is stored as 0 or as nothing.
+      const or = filter.priority === 0 ? ' OR node.priority IS NULL' : '';
+      qb.andWhere(`(node.priority = :priority${or})`, { priority: filter.priority });
+    }
     if (filter.dueBefore || filter.dueAfter) {
       // Whole days are compared by the user's calendar, timed dates by the instant.
       const zone = await this.userTimeZone(filter.userId);
@@ -717,32 +724,35 @@ export class NodeService {
       byProject.set(p, [...(byProject.get(p) ?? []), id]);
     }
     for (const [projectId, ids] of byProject) {
-      const qb = m
-        .createQueryBuilder()
-        .update(Node)
-        .set({ bucketId: null })
-        .where({ id: In(ids) })
-        .andWhere('bucketId IS NOT NULL');
-      if (projectId !== null) {
-        qb.andWhere('bucketId NOT IN (SELECT b.id FROM kanban_buckets b WHERE b.projectId = :projectId)', {
-          projectId,
-        });
+      for (const part of chunks(ids)) {
+        const qb = m
+          .createQueryBuilder()
+          .update(Node)
+          .set({ bucketId: null })
+          .where({ id: In(part) })
+          .andWhere('bucketId IS NOT NULL');
+        if (projectId !== null) {
+          qb.andWhere('bucketId NOT IN (SELECT b.id FROM kanban_buckets b WHERE b.projectId = :projectId)', {
+            projectId,
+          });
+        }
+        await qb.execute();
       }
-      await qb.execute();
     }
   }
 
   /** Tasks whose status no longer matches their bucket's leave it (they show in the first bucket of their status). */
   private async releaseMismatchedBuckets(m: EntityManager, ids: number[]): Promise<void> {
-    if (!ids.length) return;
-    await m
-      .createQueryBuilder()
-      .update(Node)
-      .set({ bucketId: null })
-      .where({ id: In(ids) })
-      .andWhere('bucketId IS NOT NULL')
-      .andWhere('(status IS NULL OR status <> (SELECT b.status FROM kanban_buckets b WHERE b.id = bucketId))')
-      .execute();
+    for (const part of chunks(ids)) {
+      await m
+        .createQueryBuilder()
+        .update(Node)
+        .set({ bucketId: null })
+        .where({ id: In(part) })
+        .andWhere('bucketId IS NOT NULL')
+        .andWhere('(status IS NULL OR status <> (SELECT b.status FROM kanban_buckets b WHERE b.id = bucketId))')
+        .execute();
+    }
   }
 
   /** A task cannot start after it is due; checked when a change moves either date (older tasks may break it). */
@@ -806,8 +816,7 @@ export class NodeService {
         Object.assign(data, seriesFields(existing, data, timeZone));
       }
     }
-    // Switching between text and checklist turns description lines into items or items into lines.
-    const checklist = existing ? await this.checklistSwitch(manager, existing, data) : null;
+    if (existing) this.assertCanSwitch(existing, data);
     if (existing?.type === NodeType.PROJECT && this.touchesDeadline(existing, data)) {
       await this.assertProjectDeadline(
         manager,
@@ -826,19 +835,24 @@ export class NodeService {
     let before = existing;
     let change: Partial<Node>;
     let cycle: CompletedCycle | null = null;
+    /** The items a switch to text replaced. */
+    let items: KeptItem[] = [];
     if (existing && this.completesRepeatingTask(existing, data)) {
       // One completion at a time: the next cycle is worked out from the row as it is once it is locked.
       let seenDue = cycleDue !== undefined ? cycleDue : (existing.dueDate ?? null);
       if (seenDue && !existing.dueHasTime) seenDue = toWholeDay(seenDue, await this.timeZoneOf(manager, actorId));
+      const wanted = data;
       const result = await inTransaction(manager, async (m) => {
-        if (moves) await this.holdPlace(m, [id], data.parentId ?? null);
+        if (moves) await this.holdPlace(m, [id], wanted.parentId ?? null);
         const locked = await m.getRepository(Node).findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
         if (!locked) return null;
         assertSameText(locked, input, descriptionWas);
+        const { data, checklist } = await this.checklistSwitch(m, locked, wanted);
+        const items = checklist?.before ?? [];
         if (await this.alreadyCompleted(m, locked, seenDue)) {
           const rest = omit(data, 'status', 'bucketId', 'percentDone');
           await this.writeUpdate(m, locked, rest, checklist);
-          return { before: locked, change: rest, cycle: null };
+          return { before: locked, change: rest, cycle: null, items };
         }
         const timeZone = await this.timeZoneOf(m, actorId);
         // The project deadline ends the series like `repeatUntil` would (nothing is stored: a later deadline lets it go on).
@@ -846,7 +860,7 @@ export class NodeService {
         const recurrence = recurrenceOnCompletion(locked, data, new Date(), timeZone, deadline);
         const { shiftDays, ...next } = recurrence ?? { ...data, shiftDays: null };
         const written = await this.writeUpdate(m, locked, next, checklist);
-        if (!this.completesRepeatingTask(locked, data)) return { before: locked, change: written, cycle: null };
+        if (!this.completesRepeatingTask(locked, data)) return { before: locked, change: written, cycle: null, items };
         const counts = await this.checklistCountsOf(m, [{ ...locked, ...written } as Node]);
         const completionId = await this.recordCompletion(m, locked, data, timeZone, actorId, counts.get(id));
         const done: CompletedCycle = { completionId, repeatZone: locked.repeatZone ?? null, subtasks: [], items: [] };
@@ -859,21 +873,31 @@ export class NodeService {
           // Those set relative to the due date follow it.
           await this.realignRelativeReminders(m, [id]);
         }
-        return { before: locked, change: written, cycle: done };
+        return { before: locked, change: written, cycle: done, items };
       });
       if (!result) return null;
-      ({ before, change, cycle } = result);
+      ({ before, change, cycle, items } = result);
       // A repeated tick changed nothing: nothing to announce.
       if (!Object.keys(change).length) return this.findById(id);
-    } else if (checklist || moves || (descriptionWas !== undefined && input.description !== undefined)) {
-      change = await inTransaction(manager, async (m) => {
-        if (moves) await this.holdPlace(m, [id], data.parentId ?? null);
-        if (descriptionWas !== undefined && input.description !== undefined) {
-          const locked = await m.getRepository(Node).findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
-          if (locked) assertSameText(locked, input, descriptionWas);
-        }
-        return this.writeUpdate(m, existing, data, checklist);
+    } else if (
+      existing &&
+      (moves || data.isChecklist !== undefined || (descriptionWas !== undefined && input.description !== undefined))
+    ) {
+      const wanted = data;
+      const result = await inTransaction(manager, async (m) => {
+        if (moves) await this.holdPlace(m, [id], wanted.parentId ?? null);
+        const locked = await m.getRepository(Node).findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+        if (!locked) return null;
+        assertSameText(locked, input, descriptionWas);
+        const { data, checklist } = await this.checklistSwitch(m, locked, wanted);
+        return {
+          before: locked,
+          change: await this.writeUpdate(m, locked, data, checklist),
+          items: checklist?.before ?? [],
+        };
       });
+      if (!result) return null;
+      ({ before, change, items } = result);
     } else {
       change = await this.writeUpdate(manager, existing, data, null);
     }
@@ -886,7 +910,7 @@ export class NodeService {
         before: before ?? undefined,
         saved: change,
         fromProjectId: left?.get(id),
-        undo: { ...(cycle ? { cycle } : {}), ...(checklist?.before.length ? { checklist: checklist.before } : {}) },
+        undo: { ...(cycle ? { cycle } : {}), ...(items.length ? { checklist: items } : {}) },
       });
     }
     return node;
@@ -947,37 +971,37 @@ export class NodeService {
     return rows.length > 0;
   }
 
+  /** Only tasks can be checklists. A mode the node has already is no change, and is dropped from `data`. */
+  private assertCanSwitch(existing: Node, data: Partial<Node>): void {
+    if (existing.type !== NodeType.TASK && data.isChecklist) throw new BadRequestException(ONLY_TASKS_CHECKLIST);
+    if (data.isChecklist !== undefined && !!data.isChecklist === !!existing.isChecklist) delete data.isChecklist;
+  }
+
   /**
-   * When `data` switches a task between text and checklist mode: the items it ends up with (none when
-   * going back to text) and the description set on `data` (cleared, or the items as lines). Null: no switch.
-   * Only tasks can be checklists.
+   * When `wanted` switches a task between text and checklist mode: the items it ends up with (none when going back to
+   * text), and the change with the description that goes with it (cleared, or the items as lines). `checklist` null: no
+   * switch. Call it with the task's row locked: adding an item locks it too, so none is lost on the way.
    */
   private async checklistSwitch(
     m: EntityManager,
     existing: Node,
-    data: Partial<Node>,
-  ): Promise<ChecklistSwitch | null> {
-    if (data.isChecklist === undefined) return null;
-    if (existing.type !== NodeType.TASK) {
-      if (data.isChecklist) throw new BadRequestException(ONLY_TASKS_CHECKLIST);
-      delete data.isChecklist;
-      return null;
-    }
-    if (!!data.isChecklist === !!existing.isChecklist) {
-      delete data.isChecklist;
-      return null;
-    }
+    wanted: Partial<Node>,
+  ): Promise<{ data: Partial<Node>; checklist: ChecklistSwitch | null }> {
+    const data = { ...wanted };
+    this.assertCanSwitch(existing, data);
+    if (data.isChecklist === undefined) return { data, checklist: null };
     const description = data.description !== undefined ? data.description : existing.description;
     if (data.isChecklist) {
       data.description = '';
-      return { items: linesToItems(description), before: [] };
+      return { data, checklist: { items: linesToItems(description), before: [] } };
     }
     const before = await checklistSnapshot(m, existing.id);
     data.description = itemsToText(
       description,
       before.map((i) => i.title),
     );
-    return { items: [], before };
+    if (Buffer.byteLength(data.description) > MAX_TEXT_BYTES) throw new BadRequestException(CHECKLIST_TOO_LONG);
+    return { data, checklist: { items: [], before } };
   }
 
   /** Item counts of the checklist tasks among `nodes` (at their current state, so before any reset). */
@@ -1150,8 +1174,16 @@ export class NodeService {
     }
   }
 
-  /** Apply the same changes to many nodes atomically: all of them or none. */
-  async updateMany(ids: number[], input: Partial<Node>, actorId?: number): Promise<Node[]> {
+  /**
+   * Apply the same changes to many nodes atomically: all of them or none. `cycleDues`: for repeating tasks being
+   * completed, the due date of the cycle the caller saw (as `cycleDue` in `update`), so a repeated request is harmless.
+   */
+  async updateMany(
+    ids: number[],
+    input: Partial<Node>,
+    actorId?: number,
+    cycleDues?: Map<number, Date | null>,
+  ): Promise<Node[]> {
     // Bulk edits never place tasks in a bucket; moving them elsewhere takes them out of theirs.
     const data: Partial<Node> = { ...input };
     delete data.bucketId;
@@ -1162,8 +1194,8 @@ export class NodeService {
     else if (data.dueDate === undefined) delete data.dueHasTime;
     if (data.startDate === null) data.startHasTime = false;
     else if (data.startDate === undefined) delete data.startHasTime;
-    if (data.parentId !== undefined) data.bucketId = null;
-    const existing = await this.nodeRepository.find({ where: { id: In(ids) } });
+    const existing: Node[] = [];
+    for (const part of chunks(ids)) existing.push(...(await this.nodeRepository.find({ where: { id: In(part) } })));
     const left = data.parentId !== undefined ? await this.projectIdsOf(ids) : null;
     const zone = await this.timeZoneOf(this.nodeRepository.manager, actorId);
     // What differs per task: how a date reads (some have a time, others a whole day), and the zone of its series.
@@ -1187,14 +1219,32 @@ export class NodeService {
       const repo = m.getRepository(Node);
       // Repeating tasks that this completes each start their next cycle (or end their series); the rest get the plain change.
       const seen = data.status === NodeStatus.DONE ? existing.filter((n) => this.completesRepeatingTask(n, data)) : [];
-      const seenDue = new Map(seen.map((n) => [n.id, n.dueDate ?? null]));
-      const locked = seen.length
-        ? await repo.find({
-            where: { id: In([...seenDue.keys()]) },
+      const seenDue = new Map<number, Date | null>();
+      for (const n of seen) {
+        const due = cycleDues?.get(n.id);
+        seenDue.set(n.id, due === undefined ? (n.dueDate ?? null) : due && !n.dueHasTime ? toWholeDay(due, zone) : due);
+      }
+      const locked: Node[] = [];
+      for (const part of chunks([...seenDue.keys()].sort((a, b) => a - b)))
+        locked.push(
+          ...(await repo.find({
+            where: { id: In(part) },
             order: { id: 'ASC' },
             lock: { mode: 'pessimistic_write' },
-          })
-        : [];
+          })),
+        );
+      // A task that goes somewhere else leaves its board column; one that is there already keeps it.
+      if (data.parentId !== undefined) {
+        for (const part of chunks(ids)) {
+          await m
+            .createQueryBuilder()
+            .update(Node)
+            .set({ bucketId: null })
+            .where({ id: In(part) })
+            .andWhere('bucketId IS NOT NULL AND NOT (parentId <=> :parentId)', { parentId: data.parentId })
+            .execute();
+        }
+      }
       const repeating: Node[] = [];
       for (const n of locked) {
         // Completed by someone else a moment ago: this one gets the rest of the change only.
@@ -1218,7 +1268,7 @@ export class NodeService {
       const plain = ids.filter((id) => !cycles.has(id) && !saved.has(id));
       for (const id of plain) saved.set(id, own.has(id) ? { ...data, ...own.get(id) } : data);
       const same = plain.filter((id) => !own.has(id));
-      if (same.length) await repo.update(same, data);
+      for (const part of chunks(same)) await repo.update(part, data);
       for (const [id, change] of saved) {
         if (change !== data && Object.keys(change).length) await repo.update(id, change);
       }
@@ -1250,13 +1300,16 @@ export class NodeService {
       if (data.parentId !== undefined) await this.releaseForeignSubtreeBuckets(m, ids);
       // Same as `update`: moved under a parent or completed means sorted out of the Inbox.
       if (data.parentId != null || data.status === NodeStatus.DONE) {
-        await repo.update({ id: In(ids), inbox: true }, { inbox: false });
+        for (const part of chunks(ids)) await repo.update({ id: In(part), inbox: true }, { inbox: false });
       }
       if (data.dueDate !== undefined || cycles.size) {
         await this.realignRelativeReminders(m, data.dueDate !== undefined ? ids : [...cycles.keys()]);
       }
     });
-    const nodes = await this.nodeRepository.find({ where: { id: In(ids) }, relations: { parent: true } });
+    const nodes: Node[] = [];
+    for (const part of chunks(ids)) {
+      nodes.push(...(await this.nodeRepository.find({ where: { id: In(part) }, relations: { parent: true } })));
+    }
     const byId = new Map(nodes.map((n) => [n.id, Object.assign(n, { children: [] as Node[] })]));
     for (const part of chunks(ids)) {
       const children = this.nodeRepository

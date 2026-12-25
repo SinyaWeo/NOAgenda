@@ -33,8 +33,12 @@
 	let inbox = $state<ReturnType<typeof InboxList> | undefined>();
 	let inboxCount = $state(0); // reported by the Inbox preview, which loads the items anyway
 
+	/** For the calendar, which loads its tasks itself. */
+	let calendarVersion = $state(0);
+
 	/** Something was added: the Inbox preview and the task numbers may have changed. */
 	async function added() {
+		calendarVersion++;
 		await Promise.all([inbox?.reload(), refresh()]);
 	}
 
@@ -209,7 +213,7 @@
 							<CaretRightSolid class="w-3 h-3 inline ml-0.5" />
 						</a>
 					</div>
-					<CalendarView initialMode="week" />
+					<CalendarView initialMode="week" version={calendarVersion} />
 				</Card>
 			</div>
 			<!-- Overdue -->

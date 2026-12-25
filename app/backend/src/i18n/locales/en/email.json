@@ -70,6 +70,10 @@
     "cancelled": {
       "subject": "The deletion of your {app} account was cancelled",
       "body": "{greeting}\n\nthe password of your {app} account was just reset. To be safe, the scheduled deletion of the account was cancelled, and the account stays as it is.\n\nIf you do want to delete it, ask for it again here:\n\n{link}\n\nIf you did not reset the password, contact your administrator right away."
+    },
+    "stopped": {
+      "subject": "Your {app} account was not deleted",
+      "body": "{greeting}\n\nyour {app} account was due to be deleted, but it could not be: you are the only manager of a team, or the only administrator. The deletion was cancelled and the account stays as it is.\n\nIf you still want to delete it, hand that over to somebody else first, and then ask for it again here:\n\n{link}"
     }
   }
 }

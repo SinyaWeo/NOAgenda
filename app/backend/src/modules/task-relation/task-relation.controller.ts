@@ -14,7 +14,7 @@ import { LimitedTokens } from '../../common/decorators/limited-tokens.decorator'
 import { TokenNeeds } from '../../common/decorators/token-needs.decorator';
 import { AddRelationDto } from '../task-assignee/dto/task-links.dto';
 import { Access, NodeAccessService } from '../node/node-access.service';
-import { TaskRelationService, dependencyEdge, relationAuditValue, visibleRelations } from './task-relation.service';
+import { TaskRelationService, relationAuditValue, visibleRelations } from './task-relation.service';
 import { TaskService } from '../task/task.service';
 import { TaskRelation, RelationKind } from './task-relation.entity';
 import { DomainEvents } from '../../common/domain-events';
@@ -78,10 +78,6 @@ export class TaskRelationController {
     await this.access.assertRead(req.user.userId, Number(body.relatedTaskId));
     const other = await this.taskService.findById(Number(body.relatedTaskId));
     if (other?.type !== NodeType.TASK) throw new BadRequestException('A task can only be related to another task');
-    const edge = dependencyEdge(Number(taskId), Number(body.relatedTaskId), body.kind);
-    if (edge && (await this.taskRelationService.wouldCreateCycle(edge.fromId, edge.toId))) {
-      throw new BadRequestException('This dependency would create a cycle');
-    }
     const created = await this.taskRelationService.create(taskId, body.relatedTaskId, body.kind);
     this.audit(task, req.user.userId, body.relatedTaskId, other, body.kind, true);
     return created;

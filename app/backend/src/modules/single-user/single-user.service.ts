@@ -5,7 +5,7 @@ import { secretBox } from '../../common/secret-box';
 import { adoptAllNodes, nodeCountsNotOwnedBy } from '../node/node-sql';
 import { AppSettingsService } from '../app-settings/app-settings.service';
 import { avatarFile, unlinkUploads } from '../account/account.service';
-import { UserRole } from '../user/user-role.enum';
+import { workingAdminSql } from '../../common/working-admin';
 
 export interface SingleUserStatus {
   enabled: boolean;
@@ -164,6 +164,8 @@ export class SingleUserService {
       const [others] = await q<{ n: unknown }>('SELECT COUNT(*) AS n FROM users WHERE id <> ?', [A]);
       deleted = num(others?.n);
       await q('DELETE FROM users WHERE id <> ?', [A]);
+      // Everything belongs to them now: a deletion they asked for before would take it all.
+      await q('UPDATE users SET isDeletionRequested = 0, deletionScheduledAt = NULL WHERE id = ?', [A]);
       // 6) The flag.
       await this.write(q, {
         singleUserMode: 'true',
@@ -194,14 +196,14 @@ export class SingleUserService {
     return this.status();
   }
 
-  /** The sole user must be an existing, unlocked admin (so someone can still switch back). */
+  /** The sole user must be an admin who can sign in (so someone can still switch back). */
   private async target(q: SqlRunner, userId: number): Promise<{ id: number; username: string }> {
-    const [u] = await q<{ id: number; username: string; role: string; isLocked: unknown }>(
-      'SELECT id, username, role, isLocked FROM users WHERE id = ?',
+    const [u] = await q<{ id: number; username: string; works: unknown }>(
+      `SELECT u.id, u.username, ${workingAdminSql('u')} AS works FROM users u WHERE u.id = ?`,
       [userId],
     );
     if (!u) throw new NotFoundException('User not found');
-    if (u.role !== UserRole.ADMIN || num(u.isLocked) === 1 || u.isLocked === true) {
+    if (num(u.works) !== 1) {
       throw new BadRequestException('The sole user must be an active admin');
     }
     return { id: Number(u.id), username: u.username };

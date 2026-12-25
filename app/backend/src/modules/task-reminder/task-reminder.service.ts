@@ -6,7 +6,7 @@ import { NodeStatus } from '../node/node.entity';
 import { archivedRootsOf, subtreeIds } from '../node/node-sql';
 import { isStopping, track } from '../../common/background';
 import { DomainEvents, type DomainEvent } from '../../common/domain-events';
-import { marks, sqlRunner } from '../../common/sql';
+import { chunks, marks, sqlRunner } from '../../common/sql';
 import { NotificationService } from '../notification/notification.service';
 import { TaskAssigneeService } from '../task-assignee/task-assignee.service';
 
@@ -85,8 +85,7 @@ export class TaskReminderService implements OnModuleInit, OnModuleDestroy {
   async rearm(nodeId: number): Promise<void> {
     const q = sqlRunner(this.repo.manager);
     const ids = await subtreeIds(q, [nodeId], 'live');
-    for (let i = 0; i < ids.length; i += 500) {
-      const part = ids.slice(i, i + 500);
+    for (const part of chunks(ids)) {
       await q(
         `UPDATE task_reminders SET sentAt = NULL, missed = 0
           WHERE missed = 1 AND reminderDate > ? AND nodeId IN (${marks(part.length)})`,

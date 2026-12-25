@@ -16,7 +16,7 @@ import { AppSettingsService } from '../app-settings/app-settings.service';
 import { mfaMissingSql } from '../mfa/mfa-policy';
 import { DomainEvents } from '../../common/domain-events';
 import { randomToken, sha256 } from '../../common/tokens';
-import { sqlRunner } from '../../common/sql';
+import { chunks, sqlRunner } from '../../common/sql';
 import {
   PUBLIC_SHARE_LINKS_KEY,
   SHARE_LINK_EXPIRY_PAST,
@@ -120,10 +120,12 @@ export class ShareLinkService implements OnModuleInit {
     });
   }
 
-  /** Delete every link on the node and on everything below it, each logged like a revoke; returns how many. */
+  /** Delete every link on the node and on everything below it (what is in the trash may come back), each logged like a revoke; returns how many. */
   async revokeBelow(rootId: number, actorId: number | null): Promise<number> {
-    const ids = await subtreeIds(sqlRunner(this.nodes.manager), [rootId], 'live');
-    return this.revoke(await this.repo.find({ where: { nodeId: In(ids) } }), actorId);
+    const ids = await subtreeIds(sqlRunner(this.nodes.manager), [rootId], 'all');
+    const links: ShareLink[] = [];
+    for (const part of chunks(ids)) links.push(...(await this.repo.find({ where: { nodeId: In(part) } })));
+    return this.revoke(links, actorId);
   }
 
   /**
@@ -138,7 +140,7 @@ export class ShareLinkService implements OnModuleInit {
     if (!links.length) return 0;
     await this.repo.delete({ id: In(links.map((l) => l.id)) });
     for (const link of links) {
-      const ctx = await this.access.ownerContext(link.nodeId);
+      const ctx = await this.access.ownerContext(link.nodeId, true);
       if (ctx) this.audit('revoked', actorId, ctx, link);
     }
     return links.length;
@@ -218,7 +220,7 @@ export class ShareLinkService implements OnModuleInit {
     if (!link) throw new NotFoundException();
     if (link.createdBy !== userId && !(await this.access.ownsNode(userId, link.nodeId))) throw new NotFoundException();
     await this.repo.delete(link.id);
-    const ctx = await this.access.ownerContext(link.nodeId);
+    const ctx = await this.access.ownerContext(link.nodeId, true);
     if (ctx) this.audit('revoked', userId, ctx, link);
   }
 

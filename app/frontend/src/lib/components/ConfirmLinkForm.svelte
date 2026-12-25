@@ -10,9 +10,12 @@
 	 */
 	let {
 		account,
+		fixed = false,
 		email = $bindable('')
 	}: {
 		account?: { username: string; password: string };
+		/** The link goes to the address the account has: it cannot be corrected here. */
+		fixed?: boolean;
 		/** The address the account has now. */
 		email?: string;
 	} = $props();
@@ -43,7 +46,7 @@
 </script>
 
 <form onsubmit={submit} class="flex flex-col gap-2 mb-4" data-testid="confirm-link">
-	<Label for="resend-email">{t(account ? 'auth.resend.correct' : 'auth.resend.label')}</Label>
+	<Label for="resend-email">{t(account && !fixed ? 'auth.resend.correct' : 'auth.resend.label')}</Label>
 	<div class="flex gap-2">
 		<Input
 			id="resend-email"
@@ -52,6 +55,7 @@
 			bind:value={email}
 			placeholder={t('auth.emailPlaceholder')}
 			required
+			readonly={fixed}
 			class="flex-1"
 		/>
 		<Button type="submit" color="light" class="shrink-0" disabled={busy}>{t('auth.resend.button')}</Button>

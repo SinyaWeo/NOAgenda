@@ -70,6 +70,10 @@
     "cancelled": {
       "subject": "Smazání vašeho účtu {app} bylo zrušeno",
       "body": "{greeting}\n\nheslo k vašemu účtu v aplikaci {app} bylo právě obnoveno. Pro jistotu jsme zrušili naplánované smazání účtu a účet zůstává beze změny.\n\nPokud ho opravdu chcete smazat, požádejte o to znovu zde:\n\n{link}\n\nPokud jste heslo neobnovili vy, ihned kontaktujte správce."
+    },
+    "stopped": {
+      "subject": "Váš účet {app} nebyl smazán",
+      "body": "{greeting}\n\nváš účet v aplikaci {app} měl být smazán, ale nešlo to: jste jediný správce některého týmu, nebo jediný administrátor. Smazání jsme zrušili a účet zůstává beze změny.\n\nPokud ho stále chcete smazat, předejte nejdřív tuto roli někomu jinému a potom o smazání požádejte znovu zde:\n\n{link}"
     }
   }
 }

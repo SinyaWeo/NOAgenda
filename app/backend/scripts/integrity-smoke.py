@@ -228,8 +228,37 @@ def long_trash():
     check('a trash of 451 entries comes whole, page by page', (sizes, len(set(seen)), first in seen), ([200, 200, 51], 451, True))
     check('half a cursor is refused', http('GET', '/trash?beforeId=5', None, A)[0], 400)
 
+def dependency_loop():
+    u, A = user('loop'); p = project(A, 'P'); two = four = 0
+    link = lambda x, y: http('POST', f'/tasks/{x}/relations', {'kind': 'blocks', 'relatedTaskId': y}, A)[0]
+    for i in range(ROUNDS):
+        a, b = task(A, 'a', projectId=p), task(A, 'b', projectId=p)
+        two += sorted(together(lambda: link(a, b), lambda: link(b, a))) != [201, 400]
+        # Two new ones with no end in common, which close a loop only with those there already.
+        a, b, c, d = [task(A, n, projectId=p) for n in 'abcd']; assert (link(b, c), link(d, a)) == (201, 201)
+        four += sorted(together(lambda: link(a, b), lambda: link(c, d))) != [201, 400]
+    check('dependencies at once: one of two that make a loop is refused', two, 0)
+    check('...also when they close it only together', four, 0)
+
+def checklist_to_text():
+    u, A = user('list'); lost = 0
+    for i in range(ROUNDS):
+        t = task(A, f'list {i}', isChecklist=True); ok('POST', f'/tasks/{t}/checklist', {'title': 'first'}, A)
+        put, add = together(lambda: http('PUT', f'/tasks/{t}', {'isChecklist': False}, A), lambda: http('POST', f'/tasks/{t}/checklist', {'title': 'late'}, A))
+        text = ok('GET', f'/tasks/{t}', None, A)['description']
+        lost += put[0] != 200 or (add[0] < 300) != ('late' in text)
+        lost += int(sql(f'SELECT COUNT(*) FROM checklist_items WHERE nodeId = {t}'))
+    check('an item added while the list becomes text is in it, or refused', lost, 0)
+
+def bulk_done():
+    u, A = user('bulk'); due = '2027-01-10T12:00:00.000Z'
+    t, plain = task(A, 'daily', dueDate='2027-01-10', repeatMode='default', repeatAfter=1), task(A, 'once')
+    body = {'ids': [t, plain], 'data': {'status': 'done'}, 'cycles': [{'id': t, 'cycleDue': due}]}
+    [ok('POST', '/tasks/bulk', body, A) for _ in '12']; together(*[lambda: http('POST', '/tasks/bulk', body, A)] * 3)
+    check('bulk "done" sent again completes one cycle', (ok('GET', f'/tasks/{t}', None, A)['dueDate'][:10], ok('GET', f'/tasks/{plain}', None, A)['status']), ('2027-01-11', 'done'))
+
 ALONE = [last_admin]
-TESTS = [account_deletion, purge_scope, trash_scope, moves, first_edit, edits_at_once, busy_changes, last_column, last_manager, restore_or_purge, create_in_deleted, long_lists, long_trash]
+TESTS = [account_deletion, purge_scope, trash_scope, moves, first_edit, edits_at_once, busy_changes, last_column, last_manager, restore_or_purge, create_in_deleted, long_lists, long_trash, dependency_loop, checklist_to_text, bulk_done]
 
 def run(f):
     if sys.argv[1:] and f.__name__ not in sys.argv[1:]: return

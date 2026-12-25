@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { showSaved } from '#lib/keep-control.js';
+	import { giveBack } from '#lib/draft.js';
 	import { singleUserMode } from '#lib/appConfig.svelte.js';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
 	import PageHeader from '#lib/components/PageHeader.svelte';
@@ -112,16 +114,18 @@
 	}
 
 	async function createIdea() {
-		if (!newText.trim()) return;
+		const text = newText.trim();
+		if (!text || creating) return;
 		creating = true;
+		newText = '';
 		try {
 			const created = await apiPostAuth<Idea>('/ideas', {
-				text: newText.trim(),
+				text,
 				...(newProjectId ? { projectId: Number(newProjectId) } : {})
 			});
 			ideas = [created, ...ideas];
-			newText = '';
 		} catch (e: unknown) {
+			newText = giveBack(text, newText, '\n');
 			showToast(errMessage(e, t('ideas.saveFailed')), 'error');
 		} finally {
 			creating = false;
@@ -149,8 +153,24 @@
 		}
 	}
 
-	async function toggleTeam(idea: Idea, teamId: number, on: boolean) {
-		const teamIds = on ? [...idea.sharedTeamIds, teamId] : idea.sharedTeamIds.filter((id) => id !== teamId);
+	/** The latest change of who an idea is shared with. */
+	let sharing: Promise<void> = Promise.resolve();
+
+	/** One after another: the whole list of teams is sent, so each change starts from what the one before it saved. */
+	function toggleTeam(ideaId: number, teamId: number, on: boolean): Promise<void> {
+		const before = sharing;
+		sharing = (async () => {
+			await before;
+			await shareWith(ideaId, teamId, on);
+		})();
+		return sharing;
+	}
+
+	async function shareWith(ideaId: number, teamId: number, on: boolean) {
+		const idea = ideas.find((i) => i.id === ideaId);
+		if (!idea) return;
+		const others = idea.sharedTeamIds.filter((id) => id !== teamId);
+		const teamIds = on ? [...others, teamId] : others;
 		try {
 			replace(await apiPutAuth<Idea>(`/ideas/${idea.id}/teams`, { teamIds }));
 		} catch (e: unknown) {
@@ -290,7 +310,10 @@
 				{#if idea.isMine}
 					<Checkbox
 						checked={idea.done}
-						onchange={(e) => setDone(idea, (e.currentTarget as HTMLInputElement).checked)}
+						onchange={(e) => {
+							const box = e.currentTarget as HTMLInputElement;
+							void showSaved(box, setDone(idea, box.checked), () => idea.done);
+						}}
 						aria-label={t('ideas.done')}
 						title={t('ideas.done')}
 						class="shrink-0 mt-1"
@@ -366,7 +389,12 @@
 								{#each teams as team (team.id)}
 									<Checkbox
 										checked={idea.sharedTeamIds.includes(team.id)}
-										onchange={(e) => toggleTeam(idea, team.id, (e.currentTarget as HTMLInputElement).checked)}
+										onchange={(e) => {
+											const box = e.currentTarget as HTMLInputElement;
+											void showSaved(box, toggleTeam(idea.id, team.id, box.checked), () =>
+												idea.sharedTeamIds.includes(team.id)
+											);
+										}}
 									>
 										{team.name}
 									</Checkbox>

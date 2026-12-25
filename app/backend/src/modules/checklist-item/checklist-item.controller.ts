@@ -22,15 +22,13 @@ import { NodeAccessService } from '../node/node-access.service';
 import { NodeService } from '../node/node.service';
 import { NodeType, type Node } from '../node/node.entity';
 import type { ChecklistItem } from './checklist-item.entity';
-import { ChecklistItemService, type ChecklistWriteResult } from './checklist-item.service';
+import { NOT_A_CHECKLIST, ChecklistItemService, type ChecklistWriteResult } from './checklist-item.service';
 import {
   AddChecklistItemDto,
   ChecklistOrderDto,
   RestoreChecklistDto,
   UpdateChecklistItemDto,
 } from './dto/checklist-item.dto';
-
-export const NOT_A_CHECKLIST = 'This task is not a checklist';
 
 /** The items of a checklist task. Reading needs read access to the task, every change write access. */
 @LimitedTokens('nodes')
@@ -133,7 +131,7 @@ export class ChecklistItemController {
     const task = await this.checklistTask(req.user.userId, taskId);
     const item = await this.items.get(taskId, itemId);
     const before = { title: item.title, done: item.done };
-    const result = await this.items.update(item, body);
+    const result = await this.items.update(taskId, itemId, body);
     const after = result.item ?? item;
     const ticked = after.done !== before.done ? after.done : undefined;
     if (after.title !== before.title || ticked !== undefined) {

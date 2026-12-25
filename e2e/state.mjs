@@ -229,6 +229,55 @@ const tests = {
     ok('"Show older" adds the rest and goes away', (await rows.count()) === 201 && (await older.count()) === 0, String(await rows.count()));
     await ctx.close();
   },
+
+  async typedWhileSaving() {
+    const { page, token } = await start();
+    const id = await task(token, 'Typing on');
+    await page.goto(`${BASE}/tasks/${id}`);
+    const slow = (glob, status) => page.route(glob, async (r) => {
+      if (r.request().method() !== 'POST') return r.continue();
+      await sleep(1200);
+      return status ? r.fulfill({ status, json: { message: 'x' } }) : r.continue();
+    });
+    const answer = (end) => page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith(end));
+    const comment = page.getByPlaceholder(/comment/i).first(); await comment.waitFor();
+    await slow('**/comments');
+    let answered = answer('/comments');
+    await comment.fill('the first'); await comment.press('Control+Enter'); await sleep(200); await comment.fill('the second'); await answered; await sleep(500);
+    ok('what is typed while a comment is being saved stays', (await comment.inputValue()) === 'the second');
+    await page.unroute('**/comments'); await slow('**/comments', 500);
+    answered = answer('/comments');
+    await comment.press('Control+Enter'); await sleep(200); await comment.fill('and a third'); await answered; await sleep(500);
+    ok('...and the text of a refused one comes back beside it', /the second\s+and a third/.test(await comment.inputValue()), await comment.inputValue());
+
+    await slow('**/tasks');
+    const subtask = page.getByPlaceholder(/subtask/i).first();
+    answered = answer('/tasks');
+    await subtask.fill('Only one'); await subtask.press('Enter'); await subtask.press('Enter'); await answered; await sleep(2000);
+    const children = (await api('GET', `/nodes/${id}/children`, undefined, token)).body;
+    ok('Enter pressed twice adds one subtask', children.length === 1, `${children.length}`);
+
+    await page.goto(`${BASE}/dashboard`); await box(page).waitFor(); await page.waitForLoadState('networkidle');
+    answered = answer('/tasks');
+    await capture(page, 'Quick one'); await sleep(200);
+    const locked = !(await box(page).isEditable());
+    if (!locked) await box(page).fill('next thought');
+    await answered; await sleep(800);
+    ok('quick add keeps what is typed meanwhile', locked || (await box(page).inputValue()) === 'next thought');
+  },
+
+  async busyServer() {
+    const { page, ctx, token } = await start();
+    await box(page).waitFor(); await page.waitForLoadState('networkidle');
+    await ctx.setOffline(true); await capture(page, 'Sent to a busy server'); await until(() => queued(page), (n) => n === 1);
+    let refusals = 0;
+    await page.route('**/tasks', (r) => (r.request().method() === 'POST' && refusals++ === 0 ? r.fulfill({ status: 409, json: { statusCode: 409, code: 'BUSY', message: 'x' } }) : r.continue()));
+    await ctx.setOffline(false);
+    await until(async () => refusals, (n) => n > 0);
+    ok('a change that met another one on the server waits', (await queued(page)) === 1 && (await page.getByTestId('outbox-refused').count()) === 0);
+    const sent = await until(() => titles(token), (t) => t.includes('Sent to a busy server'), 45000);
+    ok('...and is sent again', sent.filter((t) => t === 'Sent to a busy server').length === 1);
+  },
 };
 
 await run(tests, 'state');

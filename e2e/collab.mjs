@@ -235,6 +235,17 @@ const tests = {
     await page.getByLabel('Project ID').fill('Boat');
     ok('a project that is not a number is refused, not ignored', await seen(page.getByText('The project ID must be a number.')));
 
+    const owner = await account('main');
+    const team = await make(owner.token, '/teams', { name: `Judges ${mark}` });
+    await make(owner.token, '/team-members', { teamId: team.id, userId: await idOf(guest) });
+    await page.goto(`${BASE}/teams/${team.id}/edit`);
+    const role = page.locator('li, div').filter({ hasText: guest.username }).locator('select').last();
+    await role.selectOption('manager');
+    const asked = await dialog(page).innerText();
+    await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+    ok('making somebody a manager asks, by name, and Cancel puts the role back', asked.includes(guest.username) && (await role.inputValue()) === 'member'
+      && (await read(owner.token, `/team-members?teamId=${team.id}`)).find((m) => m.user.username === guest.username).role === 'member', asked);
+
     await page.goto(`${BASE}/admin/quotes`);
     const quote = `Row on ${mark}`;
     await page.getByRole('button', { name: 'New Quote' }).click();

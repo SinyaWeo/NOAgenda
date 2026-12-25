@@ -103,7 +103,13 @@ db_sql() {
   # shellcheck disable=SC2016 # expanded inside the container
   "${DC[@]}" exec -T mariadb sh -c 'exec mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" "$MARIADB_DATABASE" -N -e "$1"' sh "$1" < /dev/null
 }
-db_table_count() { db_sql "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()"; }
+# db_table_count: how many tables the database has, in TABLES (0: it was never used). Ends the script when the database
+# cannot say: "no answer" taken for "empty" would go on without the backup.
+db_table_count() {
+  TABLES="$(db_sql "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()")" || TABLES=""
+  [[ "$TABLES" =~ ^[0-9]+$ ]] \
+    || die "Cannot read the database of $INSTANCE, so it cannot be backed up. Nothing was changed. Does MYSQL_ROOT_PASSWORD still fit it?"
+}
 
 # uploads_sh <ro|rw> <shell command>: runs it with the uploads volume on /app/uploads, as the app's own user (node, 1000).
 # It uses the database's image, which is always there, so it works whatever state the backend and its image are in.

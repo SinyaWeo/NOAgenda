@@ -72,6 +72,18 @@ const tests = {
     ok('the message opens what the idea became', await page.waitForURL(/\/projects\/\d+/).then(() => true, () => false) && await seen(page.getByRole('heading', { name: 'a long thought' })));
   },
 
+  async ideaForTeams() {
+    const { page, token } = await start();
+    for (const name of ['Red', 'Blue']) await make(token, '/teams', { name: `${name} ${mark}` });
+    const idea = await make(token, '/ideas', { text: `for two teams ${mark}` });
+    await page.goto(`${BASE}/ideas`);
+    await page.route('**/ideas/*/teams', async (r) => { await new Promise((done) => setTimeout(done, 700)); await r.continue(); });
+    await page.locator(`#idea-more-${idea.id}`).click(); await page.getByRole('menuitem', { name: /share/i }).first().click();
+    for (const name of ['Red', 'Blue']) await page.getByLabel(`${name} ${mark}`).first().click({ noWaitAfter: true });
+    const saved = await until(async () => (await read(token, '/ideas')).find((i) => i.id === idea.id).sharedTeamIds, (l) => l.length === 2);
+    ok('two teams ticked one right after the other are both saved', saved.length === 2, JSON.stringify(saved));
+  },
+
   async settingsPages() {
     const { page, token } = await start('main', { viewport: { width: 390, height: 800 } });
     await page.goto(`${BASE}/user/settings/profile`);

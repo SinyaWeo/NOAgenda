@@ -5,6 +5,7 @@ import { User } from './user.entity';
 import { UserRole } from './user-role.enum';
 import { chunks, marks, sqlRunner } from '../../common/sql';
 import { mfaMissingSql } from '../mfa/mfa-policy';
+import { workingAdminSql } from '../../common/working-admin';
 import { inTransaction } from '../../common/transaction';
 import { hashPassword } from '../../common/password';
 
@@ -100,11 +101,11 @@ export class UserService {
   private async changeAdmin(id: number, change: Partial<User>, leaves: boolean): Promise<void> {
     await inTransaction(this.userRepository.manager, async (m) => {
       if (leaves) {
-        const admins = await sqlRunner(m)<{ id: number; isLocked: number }>(
-          "SELECT id, isLocked FROM users WHERE role = 'admin' ORDER BY id FOR UPDATE",
+        const admins = await sqlRunner(m)<{ id: number; works: number }>(
+          `SELECT u.id, ${workingAdminSql('u')} AS works FROM users u WHERE u.role = 'admin' ORDER BY u.id FOR UPDATE`,
         );
         const isAdmin = admins.some((a) => a.id === id);
-        if (isAdmin && !admins.some((a) => a.id !== id && !Number(a.isLocked)))
+        if (isAdmin && !admins.some((a) => a.id !== id && Number(a.works) === 1))
           throw new ConflictException(ONLY_ADMIN_LEFT);
       }
       await m.getRepository(User).update(id, change);
@@ -171,8 +172,7 @@ export class UserService {
   async reachable(ids: Iterable<number>): Promise<Set<number>> {
     const unique = [...new Set(ids)];
     const out = new Set<number>();
-    for (let i = 0; i < unique.length; i += 500) {
-      const part = unique.slice(i, i + 500);
+    for (const part of chunks(unique)) {
       const rows = await sqlRunner(this.userRepository.manager)<{ id: number }>(
         `SELECT u.id FROM users u WHERE u.id IN (${marks(part.length)}) AND u.isLocked = 0 AND NOT ${mfaMissingSql('u')}`,
         part,
@@ -245,9 +245,16 @@ export class UserService {
     await this.userRepository.update(id, { failedLoginAttempts: 0, lockedUntil: null });
   }
 
-  /** Store an already-hashed password (e.g. a cost upgrade) without re-hashing it. */
-  async setPasswordHash(id: number, hash: string): Promise<void> {
-    await this.userRepository.update(id, { password: hash });
+  /** Store a new hash of the same password (a cost upgrade); false when the password was changed meanwhile. */
+  async replacePasswordHash(id: number, was: string, hash: string): Promise<boolean> {
+    // Compared exactly: the column's collation would ignore case.
+    const done = await this.userRepository
+      .createQueryBuilder()
+      .update()
+      .set({ password: hash })
+      .where('id = :id AND BINARY password = BINARY :was', { id, was })
+      .execute();
+    return !!done.affected;
   }
 
   async remove(id: number): Promise<void> {

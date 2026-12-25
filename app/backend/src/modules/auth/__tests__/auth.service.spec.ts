@@ -10,6 +10,7 @@ import {
 import { MAX_FAILED_LOGINS } from '../../../common/login-throttle';
 import { ReauthLimitService } from '../../session/reauth-limit.service';
 import * as password from '../../../common/password';
+import { secretBox } from '../../../common/secret-box';
 import { sha256 } from '../../../common/tokens';
 import type { JwtService } from '@nestjs/jwt';
 import type { Repository } from 'typeorm';
@@ -38,6 +39,9 @@ const USER = {
   lockedUntil: undefined as Date | undefined,
 };
 
+/** What the 2FA challenge says about the password it was made for. */
+const MARK = secretBox().mac(USER.password, 'mfa-login:7');
+
 type TestUser = typeof USER & {
   language?: string;
   totpEnabledAt?: Date | null;
@@ -53,14 +57,19 @@ function build(over: { user?: TestUser | null; verificationRequired?: boolean } 
     findById: jest.fn(async () => user),
     recordFailedLogin: jest.fn(),
     resetLoginState: jest.fn(),
-    setPasswordHash: jest.fn(),
+    replacePasswordHash: jest.fn(async () => true),
     update: jest.fn(async (_id: number, _data: Record<string, unknown>) => undefined),
     markInvited: jest.fn(async () => undefined),
   };
   const jwt = {
     sign: jest.fn((_payload: Record<string, unknown>, _opts?: unknown) => 'jwt'),
     decode: jest.fn(() => ({ iat: 100, exp: 1000 })),
-    verify: jest.fn((_token: string): Record<string, unknown> => ({ sub: 7, purpose: 'mfa-login', jti: 'c1' })),
+    verify: jest.fn((_token: string): Record<string, unknown> => ({
+      sub: 7,
+      purpose: 'mfa-login',
+      jti: 'c1',
+      pw: MARK,
+    })),
   };
   const mfa = {
     verify: jest.fn(async (_id: number, _code: string, _opts?: unknown): Promise<string | null> => 'totp'),
@@ -123,7 +132,7 @@ describe('AuthService.login', () => {
   it('issues a session-bound access token and a refresh token', async () => {
     const { svc, sessions, jwt } = build();
     const res = await svc.login('ann', 'pw', { ip: '1.2.3.4' });
-    expect(sessions.create).toHaveBeenCalledWith(7, { ip: '1.2.3.4' });
+    expect(sessions.create).toHaveBeenCalledWith(7, USER.password, { ip: '1.2.3.4' });
     expect(jwt.sign).toHaveBeenCalledWith(expect.objectContaining({ sub: 7, sid: 55 }));
     expect(res).toEqual({ access_token: 'jwt', expires_in: 900, refreshToken: 'rt' });
   });
@@ -251,10 +260,17 @@ describe('AuthService.login', () => {
   });
 
   it('upgrades an old low-cost hash on successful login', async () => {
-    const { svc, users } = build();
+    const { svc, users, sessions } = build();
     pw.needsRehash.mockReturnValue(true);
     await svc.login('ann', 'right');
-    expect(users.setPasswordHash).toHaveBeenCalledWith(7, '$2a$12$new');
+    // Only in place of the hash that was checked: a password reset at the same moment stays.
+    expect(users.replacePasswordHash).toHaveBeenCalledWith(7, USER.password, '$2a$12$new');
+    expect(sessions.create).toHaveBeenCalledWith(7, '$2a$12$new', {});
+    const other = build();
+    pw.needsRehash.mockReturnValue(true);
+    other.users.replacePasswordHash.mockResolvedValue(false);
+    await other.svc.login('ann', 'right');
+    expect(other.sessions.create).toHaveBeenCalledWith(7, USER.password, {});
   });
 });
 
@@ -322,7 +338,7 @@ describe('AuthService with two-factor authentication', () => {
     expect(res).toEqual({ mfaRequired: true, mfaToken: 'jwt' });
     expect(sessions.create).not.toHaveBeenCalled();
     expect(jwt.sign).toHaveBeenCalledWith(
-      { sub: 7, purpose: 'mfa-login', jti: expect.stringMatching(/^[0-9a-f]{32}$/) },
+      { sub: 7, purpose: 'mfa-login', jti: expect.stringMatching(/^[0-9a-f]{32}$/), pw: MARK },
       { expiresIn: '5m' },
     );
   });
@@ -338,7 +354,7 @@ describe('AuthService with two-factor authentication', () => {
     const { svc, sessions, mfa } = build({ user: { ...MFA_USER } });
     const res = await svc.loginWithCode('challenge', '123456', { ip: '1.2.3.4' });
     expect(mfa.verify).toHaveBeenCalledWith(7, '123456');
-    expect(sessions.create).toHaveBeenCalledWith(7, { ip: '1.2.3.4' });
+    expect(sessions.create).toHaveBeenCalledWith(7, USER.password, { ip: '1.2.3.4' });
     expect(res).toEqual({ access_token: 'jwt', expires_in: 900, refreshToken: 'rt' });
   });
 
@@ -355,6 +371,13 @@ describe('AuthService with two-factor authentication', () => {
     await expect(svc.loginWithCode('challenge', '000000')).rejects.toThrow(UnauthorizedException);
     await svc.loginWithCode('challenge', '123456');
     expect(sessions.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a challenge from before the password was changed', async () => {
+    const { svc, sessions, mfa } = build({ user: { ...MFA_USER, password: '$2a$12$other' } });
+    await expect(svc.loginWithCode('challenge', '123456')).rejects.toThrow('The sign-in has expired');
+    expect(mfa.verify).not.toHaveBeenCalled();
+    expect(sessions.create).not.toHaveBeenCalled();
   });
 
   it('refuses a challenge without an id', async () => {

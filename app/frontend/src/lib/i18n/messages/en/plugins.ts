@@ -57,6 +57,8 @@ export const messages = {
 	'plugins.channels.testOk': 'Test message sent. Check your chat.',
 	'plugins.channels.testFailed': 'The test message failed: {error}',
 	'plugins.channels.lastOk': 'Last delivery worked ({when}).',
+	'plugins.channels.dropped':
+		'Some messages were left out on {date}: too many were waiting. Saving the settings clears this note.',
 	'plugins.channels.lastError': 'Last delivery failed ({when}): {error}',
 	'plugins.channels.disconnect': 'Disconnect',
 	'plugins.channels.confirmDisconnect': 'Disconnect {name}? Its saved address is deleted.',
@@ -79,6 +81,7 @@ export const messages = {
 	'plugins.type.project_transferred_away': 'My project is handed to someone else',
 	'plugins.type.token_paused': 'My API token is paused at its limit of changes',
 	'plugins.type.approval_requested': 'My API token asks for my approval',
+	'plugins.type.deletion_stopped': 'My account could not be deleted as I had asked',
 	'plugins.type.webhook_disabled': 'My webhook stopped working and was switched off',
 	'plugins.telegram.name': 'Telegram',
 	'plugins.telegram.description':

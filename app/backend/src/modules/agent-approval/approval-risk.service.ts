@@ -72,6 +72,12 @@ const bodyOf = (req: AuthRequest): Body =>
 const titleOf = (n: Node) => n.name ?? n.title ?? '';
 const clip = (v: unknown) =>
   typeof v === 'string' && v.length > MAX_FIELD_TEXT ? `${v.slice(0, MAX_FIELD_TEXT)}…` : v;
+/** What the same request changes besides the place, for the summary: approving it carries that out too. */
+const alsoChanged = (body: Body): { fields?: Body } => {
+  const { parentId: _place, ...rest } = normalizeParentRefs(body) as Body;
+  const fields = Object.entries(rest).filter(([, v]) => v !== undefined);
+  return fields.length ? { fields: Object.fromEntries(fields.map(([k, v]) => [k, clip(v)])) } : {};
+};
 /** Whether `after` holds someone `before` does not. */
 const addsTo = (after: Set<number>, before: Set<number>) => [...after].some((id) => !before.has(id));
 /** A date in the summary: a whole day as "2027-03-05", a timed one as the instant. */
@@ -139,10 +145,12 @@ export class ApprovalRiskService {
       case 'PUT /tasks/:id':
       case 'PUT /projects/:id': {
         const parentId = normalizeParentRefs(body).parentId;
-        return on('move') && id && parentId !== undefined ? this.moveNode(userId, id, parentId) : null;
+        return on('move') && id && parentId !== undefined ? this.moveNode(userId, id, parentId, body) : null;
       }
       case 'PUT /ideas/:id':
-        return on('move') && id && body.projectId !== undefined ? this.moveIdea(userId, id, body.projectId) : null;
+        return on('move') && id && body.projectId !== undefined
+          ? this.moveIdea(userId, id, body.projectId, body)
+          : null;
       case 'POST /ideas/:id/convert':
         return on('move') && id && body.to === 'task' ? this.convertIdea(userId, id) : null;
       case 'POST /comments': {
@@ -182,7 +190,7 @@ export class ApprovalRiskService {
     return { kind: 'delete', summary: { item: this.item(idea) }, versions: { nodes: this.versions([idea]) } };
   }
 
-  private async moveNode(userId: number, id: number, parent: unknown): Promise<Risk | null> {
+  private async moveNode(userId: number, id: number, parent: unknown, body: Body = {}): Promise<Risk | null> {
     const parentId = parent === null ? null : idOf(parent);
     if (parent !== null && parentId === null) return null; // malformed: the route refuses it
     const node = await this.node(id);
@@ -204,6 +212,7 @@ export class ApprovalRiskService {
         from,
         to: stays && parentId !== null ? this.place(await this.node(parentId)) : to,
         audience: readers.size,
+        ...alsoChanged(body),
       },
       versions: {
         nodes: this.versions([node]),
@@ -213,7 +222,7 @@ export class ApprovalRiskService {
     };
   }
 
-  private async moveIdea(userId: number, id: number, project: unknown): Promise<Risk | null> {
+  private async moveIdea(userId: number, id: number, project: unknown, body: Body): Promise<Risk | null> {
     const projectId = project === null ? null : idOf(project);
     if (project !== null && projectId === null) return null;
     const idea = await this.ownIdea(userId, id);
@@ -225,7 +234,7 @@ export class ApprovalRiskService {
     const readers = await this.readersAt(userId, projectId, [idea]);
     return {
       kind: 'move',
-      summary: { item: this.item(idea), from, to, audience: readers.size },
+      summary: { item: this.item(idea), from, to, audience: readers.size, ...alsoChanged(body) },
       versions: { nodes: this.versions([idea]), readers: { parentId: projectId, ids: [...readers] } },
     };
   }

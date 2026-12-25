@@ -2,9 +2,11 @@ import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logge
 import { QueryFailedError } from 'typeorm';
 
 export const BUSY = 'Someone else was changing this at the same moment. Try again.';
+/** Tells this 409 from the others: the same request may work a moment later. */
+const TRY_AGAIN = { status: HttpStatus.CONFLICT, message: BUSY, code: 'BUSY' };
 
 /** MariaDB/MySQL error codes we can explain to the client instead of answering 500. */
-const DB_ERRORS: Record<string, { status: number; message: string }> = {
+const DB_ERRORS: Record<string, { status: number; message: string; code?: string }> = {
   ER_DUP_ENTRY: { status: HttpStatus.CONFLICT, message: 'An item with the same unique value already exists' },
   ER_NO_REFERENCED_ROW_2: { status: HttpStatus.BAD_REQUEST, message: 'A referenced item does not exist' },
   ER_ROW_IS_REFERENCED_2: { status: HttpStatus.CONFLICT, message: 'This item is still in use and cannot be removed' },
@@ -14,9 +16,9 @@ const DB_ERRORS: Record<string, { status: number; message: string }> = {
   ER_TRUNCATED_WRONG_VALUE: { status: HttpStatus.BAD_REQUEST, message: 'A value has an invalid format' },
   ER_TRUNCATED_WRONG_VALUE_FOR_FIELD: { status: HttpStatus.BAD_REQUEST, message: 'A value has an invalid format' },
   // After `inTransaction` has given up, or outside it: nothing was saved.
-  ER_LOCK_DEADLOCK: { status: HttpStatus.CONFLICT, message: BUSY },
-  ER_CHECKREAD: { status: HttpStatus.CONFLICT, message: BUSY },
-  ER_LOCK_WAIT_TIMEOUT: { status: HttpStatus.CONFLICT, message: BUSY },
+  ER_LOCK_DEADLOCK: TRY_AGAIN,
+  ER_CHECKREAD: TRY_AGAIN,
+  ER_LOCK_WAIT_TIMEOUT: TRY_AGAIN,
   ER_WARN_DATA_OUT_OF_RANGE: { status: HttpStatus.BAD_REQUEST, message: 'A value is out of range' },
 };
 
@@ -49,9 +51,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (exception instanceof QueryFailedError) {
       const known = DB_ERRORS[exception.driverError?.code];
       if (known) {
-        return res
-          .status(known.status)
-          .json({ statusCode: known.status, message: known.message, error: HttpStatus[known.status] });
+        return res.status(known.status).json({
+          statusCode: known.status,
+          message: known.message,
+          error: HttpStatus[known.status],
+          ...(known.code ? { code: known.code } : {}),
+        });
       }
     }
 

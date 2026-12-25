@@ -21,6 +21,7 @@ import { MailService } from '../mail/mail.service';
 import { Translator } from '../../i18n/translator.service';
 import { mailGreeting } from '../../i18n/mail-greeting';
 import { hashPassword, needsRehash, verifyPassword } from '../../common/password';
+import { secretBox } from '../../common/secret-box';
 import { randomToken, sha256 } from '../../common/tokens';
 import { LOCKOUT_MINUTES, LoginThrottle, MAX_FAILED_LOGINS } from '../../common/login-throttle';
 import { OidcService } from '../oidc/oidc.service';
@@ -49,6 +50,9 @@ const MFA_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
 /** An account an admin created that nobody has activated yet. */
 const invitePending = (user: User): boolean => !!user.invitedAt && !user.isEmailConfirmed;
+
+/** Tells one password of an account from the next in the 2FA challenge, without giving its hash away. */
+const passwordMark = (user: User): string => secretBox().mac(user.password, `mfa-login:${user.id}`);
 
 /** Same text for unknown user, wrong password and locked account, so none can be told apart. */
 const INVALID_CREDENTIALS = 'Invalid credentials, or the account is temporarily locked';
@@ -105,7 +109,8 @@ export class AuthService {
     this.assertMaySignIn(user);
 
     if (needsRehash(user.password)) {
-      await this.userService.setPasswordHash(user.id, await hashPassword(password));
+      const hash = await hashPassword(password);
+      if (await this.userService.replacePasswordHash(user.id, user.password, hash)) user.password = hash;
     }
     // With 2FA on, the failures are forgotten only after the right code (`loginWithCode`): otherwise whoever has the
     // password could enter it again before each lockout and try codes for ever.
@@ -182,6 +187,7 @@ export class AuthService {
         code: 'EMAIL_NOT_VERIFIED',
         message: 'Please verify your email address first',
         email: user.email, // theirs: a mistake in it is why no link arrived
+        correctable: !!user.confirmBy, // see EmailVerificationService.correct
       });
     }
   }
@@ -192,13 +198,13 @@ export class AuthService {
     if (user.totpEnabledAt) {
       // No session yet: only a short-lived token that says "the first step (password or SSO) was right".
       const mfaToken = this.jwtService.sign(
-        { sub: user.id, purpose: MFA_PURPOSE, jti: randomToken(16) },
+        { sub: user.id, purpose: MFA_PURPOSE, jti: randomToken(16), pw: passwordMark(user) },
         { expiresIn: MFA_CHALLENGE_TTL },
       );
       return { mfaRequired: true, mfaToken };
     }
 
-    const { session, refreshToken } = await this.sessions.create(user.id, meta);
+    const { session, refreshToken } = await this.sessions.create(user.id, user.password, meta);
     return { ...this.signAccessToken(user, session.id), refreshToken };
   }
 
@@ -211,12 +217,16 @@ export class AuthService {
     const expired = () => new UnauthorizedException('The sign-in has expired, please enter your password again');
     let userId: number;
     let jti: string;
+    let pw: unknown;
     try {
-      const payload = this.jwtService.verify<{ sub?: unknown; purpose?: unknown; jti?: unknown }>(mfaToken);
+      const payload = this.jwtService.verify<{ sub?: unknown; purpose?: unknown; jti?: unknown; pw?: unknown }>(
+        mfaToken,
+      );
       if (payload.purpose !== MFA_PURPOSE || typeof payload.sub !== 'number' || typeof payload.jti !== 'string')
         throw new Error('wrong token');
       userId = payload.sub;
       jti = payload.jti;
+      pw = payload.pw;
     } catch {
       throw expired();
     }
@@ -224,6 +234,8 @@ export class AuthService {
     if (this.usedChallenges.has(jti)) throw expired();
     const user = await this.userService.findById(userId);
     if (!user || user.isLocked) throw new UnauthorizedException(INVALID_CREDENTIALS);
+    // The first step does not count any more once the password was changed or reset.
+    if (pw !== passwordMark(user)) throw expired();
     if (this.throttle.isLocked(accountKey(user.id), meta.ip)) throw new UnauthorizedException(INVALID_CREDENTIALS);
     // As at the password step: an address the owner is signed in from is not shut out by others' guessing.
     const accountLocked = this.isAccountLocked(user);
@@ -245,7 +257,7 @@ export class AuthService {
     if (this.usedChallenges.has(jti)) throw expired();
     this.usedChallenges.set(jti, Date.now() + MFA_CHALLENGE_TTL_MS);
     await this.forgetFailures(user, meta.ip);
-    const { session, refreshToken } = await this.sessions.create(user.id, meta);
+    const { session, refreshToken } = await this.sessions.create(user.id, user.password, meta);
     return { ...this.signAccessToken(user, session.id), refreshToken };
   }
 

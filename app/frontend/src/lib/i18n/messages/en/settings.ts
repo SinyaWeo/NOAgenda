@@ -131,6 +131,10 @@ export const messages = {
 		'tasks moved to another board column, because their status did not match the original one: {count}',
 	'settings.import.skipped.ambiguousDate':
 		'dates such as 05/12/2027 were read with the month first; please check them: {count}',
+	'settings.import.skipped.newLabels':
+		'labels left out, because one import adds at most 100 new ones: {count}',
+	'settings.import.skipped.repeat': 'repeats left out, because they are not counted in whole days: {count}',
+	'settings.import.skipped.endDate': 'end dates left out, because the task has a due date too: {count}',
 
 	'settings.tokens.title': 'API Tokens',
 	'settings.tokens.created': "Token created — copy it now, it won't be shown again:",

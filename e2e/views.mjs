@@ -145,6 +145,73 @@ const tests = {
     const ideas = await until(async () => (await api('GET', `/ideas?projectId=${project.id}`, undefined, guest.token)).body, (l) => l.length === 1);
     ok('an idea may still be filed there', ideas.length === 1);
   },
+
+  async statusBox() {
+    const { page, token } = await start();
+    const project = await make(token, '/projects', { name: 'Daily things' });
+    const plants = await make(token, '/tasks', { title: 'Water plants daily', projectId: project.id, dueDate: day(3), status: 'open', repeatMode: 'default', repeatAfter: 1 });
+    for (const [where, path] of [['project', `/projects/${project.id}?view=list`], ['task list', `/tasks?search=${encodeURIComponent('Water plants daily')}`]]) {
+      await page.goto(BASE + path);
+      const box = page.locator('select[aria-label="Change status"]').first();
+      const due = (await api('GET', `/tasks/${plants.id}`, undefined, token)).body.dueDate;
+      await box.waitFor(); await box.selectOption('done');
+      const now = await until(async () => (await api('GET', `/tasks/${plants.id}`, undefined, token)).body, (t) => t.dueDate !== due);
+      const shown = await until(() => box.inputValue(), (v) => v === 'open', 5000);
+      ok(`a repeating task that starts its next cycle is shown open again (${where})`, now.dueDate !== due && shown === 'open', `${now.dueDate}, shown ${shown}`);
+    }
+    await make(token, '/tasks', { title: 'Refused change', projectId: project.id, status: 'open' });
+    await page.goto(`${BASE}/projects/${project.id}?view=list`); await page.getByText('Refused change').first().waitFor();
+    const last = page.locator('select[aria-label="Change status"]').last(); await last.waitFor();
+    await page.route('**/tasks/*', (r) => (r.request().method() === 'PUT' ? r.fulfill({ status: 500, json: { message: 'x' } }) : r.continue()));
+    const answered = page.waitForResponse((r) => r.request().method() === 'PUT');
+    await last.selectOption('in_progress'); await answered;
+    ok('a status the server refused does not stay on the screen', (await until(() => last.inputValue(), (v) => v === 'open', 5000)) === 'open');
+  },
+
+  async pickers() {
+    const { page, token } = await start(), guest = await start('guest');
+    const shared = await make(token, '/projects', { name: 'Zoo to read' });
+    const me = (await api('GET', '/users/me', undefined, guest.token)).body;
+    await make(token, `/projects/${shared.id}/users`, { userId: me.id, permission: 'read' });
+    await make(guest.token, '/projects', { name: 'Garden of mine' });
+    const offered = (p) => until(async () => (await p.locator('select').allInnerTexts()).join('\n'), (s) => /Garden of mine|Yard in use/.test(s));
+    await guest.page.goto(`${BASE}/tasks/create`);
+    const forTask = await offered(guest.page);
+    ok('a new task is offered the projects one may write to, and no others', forTask.includes('Garden of mine') && !forTask.includes('Zoo to read'), forTask);
+    await make(token, '/projects', { name: 'Yard in use' });
+    const old = await make(token, '/projects', { name: 'Yard archived' });
+    await make(token, '/projects', { name: 'Shed inside', parentId: old.id });
+    await api('PATCH', `/projects/${old.id}/archive`, {}, token);
+    await page.goto(`${BASE}/projects/${shared.id}/edit`);
+    const parents = await offered(page);
+    ok('neither an archived project nor one inside it is offered as a parent', parents.includes('Yard in use') && !/Yard archived|Shed inside/.test(parents), parents);
+  },
+
+  async addedToday() {
+    const { page } = await start('guest');
+    await page.goto(`${BASE}/dashboard`); await page.waitForLoadState('networkidle');
+    const title = `Zebra ${Date.now() % 100000}`; // told apart from an earlier run against the same stack
+    const main = page.locator('main'), times = async () => (await main.innerText()).split(title).length - 1;
+    const area = page.locator('textarea[aria-label^="Tasks, ideas, notes"]');
+    await area.fill(`${title} today`); await area.press('Control+Enter');
+    await until(times, (n) => n >= 2, 6000);
+    const shown = await times();
+    await page.reload(); await page.waitForLoadState('networkidle');
+    const after = await until(times, (n) => n >= shown);
+    ok('the calendar of the dashboard shows at once what was just added', shown > 0 && shown === after, `${shown}, after a reload ${after}`);
+  },
+
+  async columnRefused() {
+    const { page, token } = await start();
+    const project = await make(token, '/projects', { name: 'Refusing board' });
+    await page.goto(`${BASE}/projects/${project.id}?view=kanban`);
+    const field = page.locator('form', { has: page.getByRole('button', { name: 'Add bucket' }) }).locator('input').first();
+    await field.waitFor();
+    await page.route('**/buckets', (r) => (r.request().method() === 'POST' ? r.fulfill({ status: 500, json: { message: 'x' } }) : r.continue()));
+    const answered = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/buckets'));
+    await field.fill('Waiting for parts'); await field.press('Enter'); await answered;
+    ok('the title of a column stays when saving it fails', (await until(() => field.inputValue(), Boolean, 5000)) === 'Waiting for parts');
+  },
 };
 
 await run(tests, 'views');

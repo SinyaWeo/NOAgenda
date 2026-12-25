@@ -79,12 +79,12 @@ export class TokenAccessDto {
   @Max(MAX_CHANGE_LIMIT)
   changeLimit?: number | null;
 
-  /** What waits for the owner's approval; left out: as it was (a new token: all of it). */
+  /** What waits for the owner's approval; left out: as it was (a new token: all of it); null: all of it. */
   @IsOptional()
   @IsArray()
   @ArrayUnique()
   @IsIn(APPROVAL_KINDS, { each: true })
-  approvalKinds?: ApprovalKind[];
+  approvalKinds?: ApprovalKind[] | null;
 }
 
 export class CreateApiTokenDto extends TokenAccessDto {

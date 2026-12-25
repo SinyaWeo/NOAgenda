@@ -79,6 +79,14 @@
 
 	/** App admin only: appoint or remove a manager. */
 	async function changeRole(member: TeamMember, select: HTMLSelectElement) {
+		const question = select.value === 'manager' ? 'admin.teams.makeManager' : 'admin.teams.makeMember';
+		const ok = await confirmDialog(t(question, { username: nameOf(member), team: loaded.name }), {
+			confirmLabel: t('admin.users.changeRole')
+		});
+		if (!ok) {
+			select.value = member.role;
+			return;
+		}
 		try {
 			await apiPatchAuth(`/admin/teams/${page.params.id}/members/${member.id}/role`, { role: select.value });
 			await fetchMembers(page.params.id);

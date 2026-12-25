@@ -74,7 +74,10 @@
 	);
 	const activeId = $derived(expanded && activeIndex >= 0 ? options[activeIndex]?.id : undefined);
 
+	/** Closed for good: an answer still on its way does not open it again. */
 	function close() {
+		clearTimeout(timer);
+		seq++;
 		open = false;
 		activeIndex = -1;
 	}

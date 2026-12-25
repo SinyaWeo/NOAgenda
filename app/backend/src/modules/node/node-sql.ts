@@ -210,6 +210,13 @@ export async function lockLive(q: SqlRunner, ids: number[]): Promise<number[]> {
   return out;
 }
 
+/** Keep these rows as they are until the transaction ends, whether live or in the trash. */
+export async function holdRows(q: SqlRunner, ids: number[]): Promise<void> {
+  for (const part of chunks([...ids].sort((a, b) => a - b))) {
+    await q(`SELECT id FROM nodes WHERE id IN (${marks(part.length)}) ORDER BY id LOCK IN SHARE MODE`, part);
+  }
+}
+
 /** Lock a node that is in the trash (null: it is not there any more). */
 export async function lockTrashed(
   q: SqlRunner,
@@ -457,10 +464,13 @@ export interface DatedRow {
 
 /**
  * The due dates of everything at any depth below `rootId` (not the root itself) that a deadline applies to:
- * open tasks (done ones are finished) and subprojects. Live rows only.
+ * open tasks (done ones are finished) and subprojects. Live rows only, and nothing archived.
  */
 export async function datedNodesBelow(q: SqlRunner, rootId: number): Promise<DatedRow[]> {
-  const ids = (await subtreeIds(q, [rootId], 'live')).filter((id) => id !== rootId);
+  const below = (await subtreeIds(q, [rootId], 'live')).filter((id) => id !== rootId);
+  // What is put away in the archive is finished with (and could not be changed to fit).
+  const archived = await archivedRootsOf(q, below);
+  const ids = below.filter((id) => !archived.has(id));
   const out: DatedRow[] = [];
   for (const part of chunks(ids)) {
     const rows = await q<{

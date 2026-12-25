@@ -116,6 +116,11 @@ ok('PUT', f'/tasks/{x}', {'isChecklist': True}, K); check('undoing text to check
 ok('PUT', f'/tasks/{x}', {'isChecklist': True}, K); time.sleep(0.2); ok('POST', f'/tasks/{x}/checklist', {'title': 'mine'}, A)
 check('...but not over somebody\'s work on the items', undo(), ('skip', 'changed_since'))
 
+# --- what an import leaves out is said
+s, r = imp('csv', 'many.csv', 'Title,Labels\n' + '\n'.join(f'task {i},tag{run}x{i}' for i in range(103)), A); check('labels over the limit are counted', (s, r['skipped']), (201, {'newLabels': 3}))
+v = [{'id': 1, 'title': 'V', 'tasks': [{'id': 1, 'title': 'pills', 'due_date': '2027-01-01T10:00:00Z', 'end_date': '2027-01-05T10:00:00Z', 'repeat_after': 43200}, {'id': 2, 'title': 'daily', 'due_date': '2027-01-01T10:00:00Z', 'end_date': '2027-01-01T10:00:00Z', 'repeat_after': 86400}]}]
+s, r = imp('vikunja', 'data.json', json.dumps(v), A); check('Vikunja: a repeat by hours and a second date too', (s, r['skipped']), (201, {'endDate': 1, 'repeat': 1}))
+
 # --- single-user mode (deletes the other accounts)
 sql(f"UPDATE users SET role = 'admin' WHERE id = {aid}"); A = ok('POST', '/auth/login', {'username': f'copyann{run}', 'password': PW})['access_token']; ok('POST', '/user/step-up', {'password': PW}, A)
 q = ok('POST', '/projects', {'name': 'Bens'}, Bt)['id']; ok('POST', f'/projects/{q}/users', {'userId': aid, 'permission': 'admin'}, Bt); ok('POST', f'/projects/{q}/users', {'userId': cid, 'permission': 'write'}, Bt)
@@ -130,7 +135,9 @@ check('the preview counts what goes with the accounts', pv['personal'], {'remind
 check('...of which there is something', min(pv['personal'].values()) > 0, True)
 listed = [x['id'] for x in pv['webhooks']]; check('...and lists the webhooks of the others only', [i in listed for i in w], [False, False, True])
 others = int(sql(f'SELECT COUNT(*) FROM labels WHERE builtinKey IS NULL AND createdBy <> {aid}')); total = int(sql('SELECT COUNT(*) FROM labels WHERE builtinKey IS NULL'))
+sql(f'UPDATE users SET isDeletionRequested = 1, deletionScheduledAt = NOW() + INTERVAL 5 DAY WHERE id = {aid}')
 ok('POST', '/admin/single-user/enable', {'userId': aid, 'confirmUsername': f'copyann{run}', 'backupConfirmed': True, 'privateDataConfirmed': True}, A)
+check('a scheduled deletion of the one who stays is cancelled', sql(f'SELECT isDeletionRequested, deletionScheduledAt IS NULL FROM users WHERE id = {aid}'), '0\t1')
 left = int(sql('SELECT COUNT(*) FROM labels WHERE builtinKey IS NULL'))
 check('the label preview was right', (pv['labels']['merged'], pv['labels']['moved']), (total - left, others - (total - left)))
 check('your own webhooks stay', [sql(f'SELECT COUNT(*) FROM webhook WHERE id = {i}') for i in w], ['1', '1', '0'])

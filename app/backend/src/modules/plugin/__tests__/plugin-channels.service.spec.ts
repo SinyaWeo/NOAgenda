@@ -134,6 +134,38 @@ describe('PluginChannelService', () => {
     }
   });
 
+  it('a retry goes to the address the settings have by then', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    try {
+      const b = await build();
+      await b.plugins.userUpdate(7, 'demo-channel', { settings: { address: 'old' } });
+      b.send.mockRejectedValueOnce(new ChannelError('HTTP 503', true));
+      b.emit([note()]);
+      for (let i = 0; i < 6; i++) await flush();
+      await b.plugins.userUpdate(7, 'demo-channel', { settings: { address: 'new' } });
+      await jest.advanceTimersByTimeAsync(2000);
+      for (let i = 0; i < 6; i++) await flush();
+      expect(b.send.mock.calls.map((c) => (c as unknown[])[1])).toEqual([{ address: 'old' }, { address: 'new' }]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps the note about messages left out until the settings are saved', async () => {
+    const b = await build();
+    await b.plugins.userUpdate(7, 'demo-channel', { settings: { address: 'seven' } });
+    const push = jest.spyOn(b.svc.queue, 'push').mockReturnValueOnce(false);
+    b.emit([note()]);
+    for (let i = 0; i < 6; i++) await flush();
+    push.mockRestore();
+    b.emit([note()]);
+    for (let i = 0; i < 6; i++) await flush();
+    expect(b.send).toHaveBeenCalledTimes(1);
+    expect(b.settings.rows[0]).toMatchObject({ lastError: null, droppedAt: expect.any(Date) });
+    await b.plugins.userUpdate(7, 'demo-channel', { types: ['task_assigned'] });
+    expect(b.settings.rows[0]).toMatchObject({ droppedAt: null });
+  });
+
   it('sends nothing to a locked account', async () => {
     const b = await build([7]);
     await b.plugins.userUpdate(7, 'demo-channel', { settings: { address: 'seven' } });

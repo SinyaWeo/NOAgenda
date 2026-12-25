@@ -10,6 +10,7 @@
 	import { deadlineWarning, isOverdue } from './util';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { formatTaskDate } from '#lib/dates.js';
+	import { showSaved } from '#lib/keep-control.js';
 	import { groupByProject } from '#lib/project-groups.js';
 
 	interface Props {
@@ -103,11 +104,12 @@
 							<select
 								class="text-xs rounded-full ps-2 pe-8 py-0.5 pointer-coarse:py-2 font-semibold border-0 cursor-pointer bg-transparent"
 								data-status={task.status}
-								value={task.status}
+								value={task.status ?? 'open'}
 								onchange={(e) =>
-									onStatusChange(
-										task.id,
-										(e.target as HTMLSelectElement).value as 'open' | 'in_progress' | 'done'
+									showSaved(
+										e.currentTarget,
+										onStatusChange(task.id, e.currentTarget.value as 'open' | 'in_progress' | 'done'),
+										() => task.status ?? 'open'
 									)}
 								aria-label={t('views.changeStatus')}
 								title={t('common.field.status')}

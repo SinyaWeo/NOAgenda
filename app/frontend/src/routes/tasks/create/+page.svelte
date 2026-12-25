@@ -23,6 +23,8 @@
 	let error = $state('');
 	let loading = $state(false);
 	let projects = $state<Project[]>([]);
+	/** Those a task can be put in; the others count only for the deadline. */
+	const writable = $derived(projects.filter((p) => p.access === 'write' || p.access === 'admin'));
 	let assigneeId = $state<number | undefined>(undefined);
 	let assignable = $state<UserSummary[]>([]);
 	let me = $state<UserSummary | null>(null);
@@ -62,6 +64,8 @@
 		if (pid) projectId = Number(pid);
 		try {
 			projects = await apiGetAuth<Project[]>('/projects');
+			// Opened from a project the user may only read: a task cannot go there.
+			if (projectId && !writable.some((p) => p.id === projectId)) projectId = undefined;
 		} catch {
 			// the project list is optional; the select just stays empty
 		}
@@ -165,7 +169,7 @@
 			<Label for="task-project" class="mb-1">{t('common.field.project')}</Label>
 			<Select placeholder="" id="task-project" bind:value={projectId}>
 				<option value={undefined}>{t('tasks.form.noProject')}</option>
-				{#each projectOptions(projects) as o (o.id)}<option value={o.id}>{o.label}</option>{/each}
+				{#each projectOptions(writable) as o (o.id)}<option value={o.id}>{o.label}</option>{/each}
 			</Select>
 		</div>
 		{#if assignable.length > 1}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { giveBack } from '#lib/draft.js';
 	import { t, type MessageKey } from '#lib/i18n/index.js';
 	import { searchTasks } from '#lib/relation-search.js';
 	import type { RelationKind, Task, TaskRelation } from '#lib/types.js';
@@ -26,6 +27,7 @@
 	} = $props();
 
 	let newSubtaskTitle = $state('');
+	let adding = $state(false);
 
 	// Per-task input must not leak from the task we just left.
 	$effect(() => {
@@ -38,8 +40,15 @@
 
 	async function submitSubtask(e: SubmitEvent) {
 		e.preventDefault();
-		if (!newSubtaskTitle.trim()) return;
-		if (await onAddSubtask(newSubtaskTitle)) newSubtaskTitle = '';
+		const title = newSubtaskTitle.trim();
+		if (!title || adding) return;
+		adding = true;
+		newSubtaskTitle = '';
+		try {
+			if (!(await onAddSubtask(title))) newSubtaskTitle = giveBack(title, newSubtaskTitle);
+		} finally {
+			adding = false;
+		}
 	}
 </script>
 
@@ -81,7 +90,7 @@
 				maxlength={255}
 				class="flex-1"
 			/>
-			<Button type="submit" size="xs">{t('common.add')}</Button>
+			<Button type="submit" size="xs" disabled={adding}>{t('common.add')}</Button>
 		</form>{/if}
 </section>
 

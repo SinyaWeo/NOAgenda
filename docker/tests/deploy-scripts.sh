@@ -149,6 +149,25 @@ t_restore() { # what a restore refuses, and what it does when it breaks half way
   check "restore: no half-written files are left" "$(find "$W/bk/restore" -name '*.part')" ""
 }
 
+t_unread() { # a database that cannot be asked is not an empty one
+  local dumps="find $W/bk/unread -name db-*.gz" db tag
+  make unread; run unread deploy.sh v1; check "unread: first deploy, nothing to back up" "$code $($dumps 2>/dev/null | wc -l)" "0 0" "$out"
+  sql unread "INSERT INTO quotes (text, author) VALUES ('mine', 'x')"
+  dc unread stop
+  run unread deploy.sh v1; check "unread: a stopped database is started and backed up" "$code $($dumps | wc -l)" "0 1" "$out"
+  check "unread: ... with its data" "$(gzip -dc "$(backup_of unread db)" | grep -c "'mine'")" 1
+
+  # The container gets a root password the data does not have.
+  sed -i 's/^MYSQL_ROOT_PASSWORD=.*/MYSQL_ROOT_PASSWORD=another-root-password/' "$(envf unread)"
+  dc unread up -d --no-build mariadb; tag="$(tag unread)"; push unread v2 v1 v2
+  run unread deploy.sh v2; check "unread: a deploy without a backup is refused" "$code" 1 "$out"
+  has "unread: ... and says why" "$out" '^(Cannot read the database|The database) of unread'
+  check "unread: ... before anything was changed" "$(tag unread) $($dumps | wc -l)" "$tag 1"
+  db="$(backup_of unread db)"
+  ASSUME_YES=1 run unread restore.sh "$db"; check "unread: so is a restore" "$code" 1 "$out"
+  check "unread: ... and nothing was dropped" "$(dc unread exec -T mariadb mariadb -unoagenda -ptest-app-password-1 noagenda -N -e "SELECT COUNT(*) FROM quotes WHERE text = 'mine'" < /dev/null)" 1
+}
+
 t_two() { # two instances side by side; pointing a script at the wrong one
   make twoa; make twob
   run twoa deploy.sh v1; check "two: first instance" "$code" 0 "$out"
@@ -265,7 +284,7 @@ until curl -fs "http://$REG/v2/" >/dev/null; do sleep 0.5; done
 # Side by side. Each test has its own copy of the scripts, because their lock is on that directory.
 volumes() { docker volume ls -q --filter dangling=true | sort; }
 volumes > "$W/volumes"
-read -ra tests <<< "${ONLY:-t_tags t_images t_migrate t_restore t_two t_files}"
+read -ra tests <<< "${ONLY:-t_tags t_images t_migrate t_restore t_unread t_two t_files}"
 echo "== ${tests[*]}"
 for t in "${tests[@]}"; do
   (

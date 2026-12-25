@@ -53,6 +53,14 @@ export function descendantIds(projects: Project[], id: number): Set<number> {
 	return out;
 }
 
+/** Those that are neither archived nor inside an archived project: nothing can be put into (or related to) the others. */
+export function liveProjects(projects: Project[]): Project[] {
+	const archived = new Set(projects.filter((p) => p.isArchived).map((p) => p.id));
+	return projects.filter(
+		(p) => !archived.has(p.id) && !ancestors(projects, p.id).some((a) => archived.has(a.id))
+	);
+}
+
 /** The visible projects above `id`, top first (stops where a parent is not in the list). */
 export function ancestors(projects: Project[], id: number): Project[] {
 	const byId = new Map(projects.map((p) => [p.id, p]));

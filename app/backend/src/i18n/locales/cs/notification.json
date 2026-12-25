@@ -10,5 +10,6 @@
   "webhook_disabled": "Váš webhook na {title} celý den nic nedoručil, a byl proto vypnut. Zkontrolujte ho a znovu zapněte v nastavení webhooků.",
   "approval_requested": "Váš API token „{title}“ žádá o vaše schválení, než bude pokračovat. Schvalte nebo zamítněte ho v Schvalování.",
   "channel_test": "Toto je zkušební zpráva z aplikace {app}. Sem vám budou chodit upozornění.",
-  "open": "Otevřít v aplikaci {app}"
+  "open": "Otevřít v aplikaci {app}",
+  "deletion_stopped": "Váš účet nebyl smazán: jste jediný správce některého týmu, nebo jediný administrátor. Nejdřív tuto roli předejte a potom o smazání požádejte znovu."
 }

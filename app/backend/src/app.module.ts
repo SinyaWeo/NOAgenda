@@ -81,6 +81,7 @@ import { MailModule } from './modules/mail/mail.module';
       // Versioned schema changes. In production pending migrations run on startup
       // (override with DB_MIGRATIONS_RUN=false to run them manually instead).
       migrations: [join(__dirname, 'migrations', '*.{js,ts}')],
+      migrationsTransactionMode: 'each',
       migrationsRun:
         process.env.DB_MIGRATIONS_RUN !== undefined
           ? process.env.DB_MIGRATIONS_RUN === 'true'

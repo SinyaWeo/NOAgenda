@@ -16,7 +16,7 @@ import { Access, NodeAccessService } from '../node/node-access.service';
 import { NodeService } from '../node/node.service';
 import { NodeType, type Node } from '../node/node.entity';
 import { DomainEvents } from '../../common/domain-events';
-import { TaskRelationService, dependencyEdge, relationAuditValue, visibleRelations } from './task-relation.service';
+import { TaskRelationService, relationAuditValue, visibleRelations } from './task-relation.service';
 import { PROJECT_RELATION_KINDS, TaskRelation, RelationKind } from './task-relation.entity';
 import { AddProjectRelationDto } from './dto/project-relation.dto';
 
@@ -83,10 +83,6 @@ export class ProjectRelationController {
     const other = await this.nodes.findById(Number(body.relatedProjectId));
     if (other?.type !== NodeType.PROJECT)
       throw new BadRequestException('A project can only be related to another project');
-    const edge = dependencyEdge(Number(projectId), Number(body.relatedProjectId), body.kind);
-    if (edge && (await this.relations.wouldCreateCycle(edge.fromId, edge.toId))) {
-      throw new BadRequestException('This dependency would create a cycle');
-    }
     const created = await this.relations.create(Number(projectId), Number(body.relatedProjectId), body.kind);
     this.audit(project, req.user.userId, body.relatedProjectId, other, body.kind, true);
     return created;

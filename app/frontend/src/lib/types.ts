@@ -349,7 +349,8 @@ export type NotificationType =
 	| 'task_reminder'
 	| 'token_paused'
 	| 'approval_requested'
-	| 'webhook_disabled';
+	| 'webhook_disabled'
+	| 'deletion_stopped';
 
 export interface AppNotification {
 	id: number;

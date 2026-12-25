@@ -109,4 +109,21 @@ blank = [('POST', '/tasks', {'title': '  '}), ('PUT', f'/tasks/{many[0]}', {'tit
          ('POST', '/teams', {'name': ' '}), ('POST', '/ideas', {'text': ' \n '}), ('POST', '/tasks/bulk', {'ids': [many[0]], 'data': {'title': ' '}})]
 check('blank names are refused everywhere', [(m, p) for m, p, b in blank if call(m, p, b, A)[0] != 400], [])
 
+nulls = [('PUT', f'/tasks/{many[0]}', {'title': None}), ('PUT', f'/tasks/{many[0]}', {'isChecklist': None}), ('PUT', f'/projects/{free}', {'name': None}), ('PUT', f'/nodes/{many[0]}', {'title': None}),
+         ('PUT', f"/labels/{label['id']}", {'title': None}), ('PUT', f'/projects/{free}/buckets/{bucket}', {'title': None}), ('POST', '/tasks/bulk', {'ids': [many[0]], 'data': {'title': None}})]
+check('nor can a name be taken away', [(m, p) for m, p, b in nulls if call(m, p, b, A)[0] != 400], [])
+
+# --- without a priority; a bulk move to where the task is
+none, zero = task(title='no priority', projectId=free)['id'], task(title='priority 0', projectId=free, priority=0)['id']
+check('priority 0 finds the tasks without one too', sorted(titles(f'projectId={free}&priority=0')), ['no priority', 'priority 0'])
+own = ok('POST', f'/projects/{free}/buckets', {'title': 'Mine', 'status': 'open'}, A)['id']; ok('PUT', f'/tasks/{none}', {'bucketId': own}, A)
+column = lambda: ok('GET', f'/tasks/{none}', None, A)['bucketId']
+ok('POST', '/tasks/bulk', {'ids': [none, zero], 'data': {'projectId': free}}, A); check('a card stays in its column when moved to the project it is in', column(), own)
+other = ok('POST', '/projects', {'name': 'Elsewhere'}, A)['id']; ok('POST', '/tasks/bulk', {'ids': [none], 'data': {'projectId': other}}, A); check('...and leaves it with the project', column(), None)
+
+# --- the text of a long checklist
+long = task(title='long', isChecklist=True)['id']; [ok('POST', f'/tasks/{long}/checklist', {'title': f'{i} ' + 'x' * 450}, A) for i in range(60)]
+text = ok('PUT', f'/tasks/{long}', {'isChecklist': False}, A)['description']; check('a long checklist becomes text', len(text) > 20000, True)
+check('...which can be shortened', call('PUT', f'/tasks/{long}', {'description': 'short', 'descriptionWas': text}, A)[0], 200)
+
 print(f'\n{sum(results)}/{len(results)} passed'); sys.exit(0 if all(results) else 1)

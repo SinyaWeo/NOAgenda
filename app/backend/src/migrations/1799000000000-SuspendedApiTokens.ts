@@ -7,6 +7,8 @@ export class SuspendedApiTokens1799000000000 implements MigrationInterface {
         await queryRunner.query(`ALTER TABLE \`api_tokens\` ADD \`suspendedAt\` datetime NULL`);
     }
     public async down(queryRunner: QueryRunner): Promise<void> {
+        // The older version does not know them as stopped: they would work again.
+        await queryRunner.query(`DELETE FROM \`api_tokens\` WHERE \`suspendedAt\` IS NOT NULL`);
         await queryRunner.query(`ALTER TABLE \`api_tokens\` DROP COLUMN \`suspendedAt\``);
     }
 }

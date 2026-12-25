@@ -60,7 +60,10 @@ fi
 
 # Back up before anything touches the data (a database without tables was never used).
 backup=""
-if [ -n "$("${DC[@]}" ps -q mariadb 2>/dev/null)" ] && [ "$(db_table_count)" -gt 0 ]; then
+# As it is: a stopped database is started, but not replaced by a newer one before its data is safe.
+"${DC[@]}" up -d --no-build --no-recreate --wait mariadb || die "The database of $INSTANCE does not start. Nothing was changed."
+db_table_count
+if [ "$TABLES" -gt 0 ]; then
   "$HERE/backup.sh" "$BACKUP_DIR"
   backup="$(find "$BACKUP_DIR" -maxdepth 1 -name "db-$INSTANCE-[0-9]*.sql.gz" -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)"
 fi

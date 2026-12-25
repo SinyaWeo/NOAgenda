@@ -1,9 +1,9 @@
 import type { DomainEvents } from '../../../common/domain-events';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import type { Repository } from 'typeorm';
+import type { EntityManager, Repository } from 'typeorm';
 import { QueryFailedError } from 'typeorm';
 import { TaskRelationController } from '../task-relation.controller';
-import { TaskRelationService } from '../task-relation.service';
+import { DEPENDENCY_CYCLE, TaskRelationService } from '../task-relation.service';
 import type { TaskRelation } from '../task-relation.entity';
 import { RelationKind } from '../task-relation.entity';
 import type { NodeAccessService } from '../../node/node-access.service';
@@ -26,7 +26,6 @@ describe('TaskRelationController', () => {
       findByTask: jest.fn(async () => []),
       create: jest.fn(async () => ({ id: 1 })),
       remove: jest.fn(),
-      wouldCreateCycle: jest.fn(async () => false),
     };
     tasks = { findById: jest.fn(async (id: number) => ({ id, type: NodeType.TASK })) };
     access = {
@@ -144,25 +143,6 @@ describe('TaskRelationController', () => {
     expect(service.remove).not.toHaveBeenCalled();
   });
 
-  it('create refuses a dependency that would close a loop, in either spelling', async () => {
-    service.wouldCreateCycle.mockResolvedValue(true);
-    await expect(controller.create(7, { relatedTaskId: 8, kind: RelationKind.BLOCKS }, req)).rejects.toThrow(
-      'This dependency would create a cycle',
-    );
-    expect(service.wouldCreateCycle).toHaveBeenLastCalledWith(7, 8);
-    await expect(controller.create(7, { relatedTaskId: 8, kind: RelationKind.BLOCKED_BY }, req)).rejects.toThrow(
-      /cycle/,
-    );
-    expect(service.wouldCreateCycle).toHaveBeenLastCalledWith(8, 7);
-    expect(service.create).not.toHaveBeenCalled();
-  });
-
-  it('create does not run the cycle check for relations that do not order tasks', async () => {
-    await controller.create(7, { relatedTaskId: 8, kind: RelationKind.RELATED }, req);
-    expect(service.wouldCreateCycle).not.toHaveBeenCalled();
-    expect(service.create).toHaveBeenCalled();
-  });
-
   it('remove asserts write and passes kind and ids', async () => {
     await controller.remove(7, 8, RelationKind.BLOCKED_BY, req);
     expect(access.assertWrite).toHaveBeenCalledWith(2, 7);
@@ -202,6 +182,8 @@ describe('TaskRelationController', () => {
 describe('TaskRelationService', () => {
   let repo: Mocks;
   let svc: TaskRelationService;
+  let manager: EntityManager;
+  let query: jest.Mock;
   beforeEach(() => {
     repo = {
       find: jest.fn(async () => []),
@@ -210,7 +192,8 @@ describe('TaskRelationService', () => {
       delete: jest.fn(async () => ({ affected: 0 })),
       existsBy: jest.fn(async () => false),
     };
-    const manager = { query: locksGranted(), getRepository: () => repo };
+    query = jest.fn(locksGranted());
+    manager = asMock<EntityManager>({ query, getRepository: () => repo });
     Object.assign(repo, {
       manager: { transaction: async (_level: string, work: (m: object) => unknown) => work(manager) },
     });
@@ -284,16 +267,28 @@ describe('TaskRelationService', () => {
         rel(3, RelationKind.BLOCKS, 4),
         rel(5, RelationKind.RELATED, 1),
       ]);
-      expect(await svc.wouldCreateCycle(2, 1)).toBe(true); // direct loop
-      expect(await svc.wouldCreateCycle(4, 1)).toBe(true); // 1 -> 2 -> 3 -> 4 -> 1
-      expect(await svc.wouldCreateCycle(1, 4)).toBe(false); // same direction is fine
-      expect(await svc.wouldCreateCycle(1, 5)).toBe(false); // "related" does not order tasks
-      expect(await svc.wouldCreateCycle(6, 6)).toBe(true);
+      expect(await svc.wouldCreateCycle(manager, 2, 1)).toBe(true); // direct loop
+      expect(await svc.wouldCreateCycle(manager, 4, 1)).toBe(true); // 1 -> 2 -> 3 -> 4 -> 1
+      expect(await svc.wouldCreateCycle(manager, 1, 4)).toBe(false); // same direction is fine
+      expect(await svc.wouldCreateCycle(manager, 1, 5)).toBe(false); // "related" does not order tasks
+      expect(await svc.wouldCreateCycle(manager, 6, 6)).toBe(true);
+    });
+
+    it('create refuses a dependency that would close a loop, in either spelling, and holds every task on the way', async () => {
+      graph([rel(1, RelationKind.BLOCKS, 2), rel(2, RelationKind.BLOCKS, 3)]);
+      await expect(svc.create(3, 1, RelationKind.BLOCKS)).rejects.toThrow(DEPENDENCY_CYCLE);
+      await expect(svc.create(1, 3, RelationKind.BLOCKED_BY)).rejects.toThrow(DEPENDENCY_CYCLE);
+      expect(repo.save).not.toHaveBeenCalled();
+      const held = query.mock.calls.filter(([sql]) => /WHERE id IN .* LOCK IN SHARE MODE$/.test(sql as string));
+      expect(held.map(([, ids]) => ids)).toEqual([[1], [2], [1], [2]]);
+      await svc.create(1, 3, RelationKind.BLOCKS);
+      await svc.create(3, 1, RelationKind.RELATED);
+      expect(repo.save).toHaveBeenCalledTimes(2);
     });
 
     it('wouldCreateCycle terminates on data that already loops', async () => {
       graph([rel(1, RelationKind.BLOCKS, 2), rel(2, RelationKind.BLOCKS, 1)]);
-      expect(await svc.wouldCreateCycle(3, 1)).toBe(false);
+      expect(await svc.wouldCreateCycle(manager, 3, 1)).toBe(false);
     });
 
     it('dependenciesTouching finds dependency kinds with either end among the given tasks', async () => {

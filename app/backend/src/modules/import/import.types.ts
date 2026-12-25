@@ -69,6 +69,12 @@ export const SKIP_REASONS = [
   'column',
   /** Kept, but may be read wrongly: "05/12/2027", when nothing in the file says whether days or months come first. */
   'ambiguousDate',
+  /** Labels not created: one import adds only so many new ones to the user's list. */
+  'newLabels',
+  /** Repeats counted in hours, or in days and hours: a task repeats by whole days here. */
+  'repeat',
+  /** An end date next to a different due date: a task has only the one. */
+  'endDate',
 ] as const;
 export type SkipReason = (typeof SKIP_REASONS)[number];
 /** Count `count` items (default 1) left out for `reason`. */

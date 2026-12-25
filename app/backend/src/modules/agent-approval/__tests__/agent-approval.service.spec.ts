@@ -9,6 +9,7 @@ import { McpApi, McpApiError } from '../../mcp/mcp-api';
 import type { Node } from '../../node/node.entity';
 import type { NotificationService } from '../../notification/notification.service';
 import { AgentApprovalService, PROPOSAL_CHANGED, PROPOSAL_DECIDED, PROPOSAL_EXPIRED } from '../agent-approval.service';
+import type { ApiToken } from '../../api-token/api-token.entity';
 import type { AgentProposal, ProposalBasis } from '../agent-proposal.entity';
 import { nodeVersion, type ApprovalRiskService } from '../approval-risk.service';
 
@@ -39,7 +40,7 @@ const proposal = (over: Partial<AgentProposal> = {}): AgentProposal =>
     ...over,
   }) as AgentProposal;
 
-function build(rows: AgentProposal[] = [proposal()], title = 'A') {
+function build(rows: AgentProposal[] = [proposal()], title = 'A', token: Partial<ApiToken> | null = {}) {
   const qb = {
     update: jest.fn(),
     set: jest.fn(),
@@ -73,8 +74,10 @@ function build(rows: AgentProposal[] = [proposal()], title = 'A') {
   };
   const notifications = { notify: jest.fn(async () => undefined) };
   const http = { httpAdapter: { getHttpServer: () => ({ address: () => ({ port: 3999 }) }) } };
+  const tokens = { findOneBy: jest.fn(async () => token), findOne: jest.fn(async () => token) };
   const svc = new AgentApprovalService(
     asMock<Repository<AgentProposal>>(repo),
+    asMock<Repository<ApiToken>>(tokens),
     asMock<ApprovalRiskService>(risks),
     asMock<NotificationService>(notifications),
     asMock<HttpAdapterHost>(http),

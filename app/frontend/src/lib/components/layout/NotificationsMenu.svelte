@@ -50,6 +50,7 @@
 		// About an API token of the user's: its settings, where it can be resumed or its changes undone.
 		if (n.type === 'token_paused') return '/user/settings/api-tokens';
 		if (n.type === 'approval_requested') return '/approvals';
+		if (n.type === 'deletion_stopped') return '/user/settings/deletion';
 		if (n.type === 'webhook_disabled') {
 			return n.nodeId == null ? '/user/settings/webhooks' : `/projects/${n.nodeId}/settings/webhooks`;
 		}

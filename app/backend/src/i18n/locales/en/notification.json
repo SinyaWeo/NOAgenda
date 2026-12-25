@@ -10,5 +10,6 @@
   "webhook_disabled": "Your webhook to {title} could not deliver anything for a day and was switched off. Check it and turn it on again in the webhook settings.",
   "approval_requested": "Your API token \"{title}\" asks for your approval before it goes on. Approve or reject it under Approvals.",
   "channel_test": "This is a test message from {app}. Your notifications will arrive here.",
-  "open": "Open in {app}"
+  "open": "Open in {app}",
+  "deletion_stopped": "Your account was not deleted: you are the only manager of a team, or the only administrator. Hand that over first, then ask for the deletion again."
 }

@@ -51,6 +51,7 @@ export interface UserPluginView {
   account: AccountStatus | null;
   lastDeliveryAt: Date | null;
   lastError: string | null;
+  droppedAt: Date | null;
 }
 
 /** New values: a string sets a field, null (or '' for a secret) clears it, a missing key keeps it. */
@@ -267,6 +268,7 @@ export class PluginService implements OnApplicationBootstrap {
       account: def.account ? await def.account.status(userId) : null,
       lastDeliveryAt: row?.lastDeliveryAt ?? null,
       lastError: row?.lastError ?? null,
+      droppedAt: row?.droppedAt ?? null,
     };
   }
 
@@ -321,6 +323,7 @@ export class PluginService implements OnApplicationBootstrap {
     const data = {
       enabled,
       ...(enabled ? { suspendedAt: null } : {}),
+      droppedAt: null,
       types: types.join(','),
       settings: JSON.stringify(this.encrypt(def.userFields, values, ctx)),
       // New settings: forget the result of deliveries made with the old ones.
@@ -345,7 +348,7 @@ export class PluginService implements OnApplicationBootstrap {
   async accountLinked(userId: number, key: string): Promise<void> {
     this.def(key);
     const row = await this.userSettings.findOneBy({ userId, pluginKey: key });
-    const data = { enabled: true, suspendedAt: null, lastError: null, lastDeliveryAt: null };
+    const data = { enabled: true, suspendedAt: null, lastError: null, lastDeliveryAt: null, droppedAt: null };
     if (row) await this.userSettings.update(row.id, data);
     else
       await this.userSettings.save(
@@ -380,9 +383,14 @@ export class PluginService implements OnApplicationBootstrap {
     return result.affected ?? 0;
   }
 
-  /** Whether this user's channel is still switched on (checked again right before each delivery). */
-  isOn(id: number): Promise<boolean> {
-    return this.userSettings.existsBy({ id, enabled: true });
+  /** This user's channel as it is set up now, null when it is switched off (read again right before each delivery). */
+  current(id: number): Promise<UserPluginSetting | null> {
+    return this.userSettings.findOneBy({ id, enabled: true });
+  }
+
+  /** Messages were left out: kept until the user saves the settings, whatever is delivered after. */
+  async recordDropped(id: number): Promise<void> {
+    await this.userSettings.update(id, { droppedAt: new Date() });
   }
 
   /** The user's settings row and decrypted values for an enabled channel, for a test message. */

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { giveBack } from '#lib/draft.js';
 	import ChecklistCount from '#lib/components/task/ChecklistCount.svelte';
 	import ShowMore from '#lib/components/ShowMore.svelte';
 	import { COLUMN_START } from '#lib/partial-list.js';
@@ -24,14 +25,14 @@
 		/** Clear a task's status (dropped on / moved to the "No status" column); omit to make that column read-only. */
 		onClearStatus?: (taskId: number) => void | Promise<void>;
 		/** Bucket management: omit all of these for a read-only board. */
-		onCreate?: (title: string, status: NodeStatus) => void | Promise<void>;
+		onCreate?: (title: string, status: NodeStatus) => boolean | Promise<boolean>;
 		onUpdate?: (
 			id: number,
 			data: { title?: string; limit?: number | null; status?: NodeStatus }
-		) => void | Promise<void>;
-		onDelete?: (id: number) => void | Promise<void>;
+		) => boolean | Promise<boolean>;
+		onDelete?: (id: number) => boolean | Promise<boolean>;
 		/** Move a bucket one place left (-1) or right (+1). */
-		onReorder?: (id: number, direction: -1 | 1) => void | Promise<void>;
+		onReorder?: (id: number, direction: -1 | 1) => boolean | Promise<boolean>;
 		/** Ideas to show in a first, virtual "Ideas" column (not a bucket); omit to leave the column out. */
 		ideas?: Idea[];
 		/** Turn one of the viewer's own ideas into a task placed in a bucket (dropped there or picked in its menu). */
@@ -136,10 +137,11 @@
 		else void onMove?.(taskId, target);
 	}
 
-	async function run(fn: () => void | Promise<void>) {
+	/** Returns whether it was saved. */
+	async function run(fn: () => boolean | Promise<boolean>): Promise<boolean> {
 		busy = true;
 		try {
-			await fn();
+			return await fn();
 		} finally {
 			busy = false;
 		}
@@ -148,9 +150,9 @@
 	async function add(e: Event) {
 		e.preventDefault();
 		const title = newTitle.trim();
-		if (!title || !onCreate) return;
-		await run(() => onCreate(title, newStatus));
+		if (!title || !onCreate || busy) return;
 		newTitle = '';
+		if (!(await run(() => onCreate(title, newStatus)))) newTitle = giveBack(title, newTitle);
 	}
 
 	function startEdit(b: KanbanBucket) {
@@ -167,8 +169,8 @@
 		if (id == null || !title || !onUpdate) return;
 		const limit = editLimit ?? null;
 		if (limit !== null && (!Number.isInteger(limit) || limit < 0)) return;
-		await run(() => onUpdate(id, { title, limit, status: editStatus }));
-		editingId = null;
+		// Refused: the form stays open with what was written.
+		if (await run(() => onUpdate(id, { title, limit, status: editStatus }))) editingId = null;
 	}
 
 	async function remove(b: KanbanBucket) {
