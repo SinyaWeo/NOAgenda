@@ -22,3 +22,22 @@ export function mapPointer(map: HTMLElement) {
 	map.addEventListener('pointerover', note, true);
 	return () => map.removeEventListener('pointerover', note, true);
 }
+
+/** A press that goes less far than this (in pixels on the screen) is a click. */
+const CLICK_SLOP = 4;
+
+/**
+ * Without a drag threshold the map calls every press a drag, and one node may lie partly on another: a click must not drop
+ * it there. Give `start` and `moved` the events of the beginning and the end of a drag.
+ */
+export function dragDistance() {
+	let from = { x: 0, y: 0 };
+	const at = (e: MouseEvent | TouchEvent) => {
+		const point = 'changedTouches' in e ? e.changedTouches[0] : e;
+		return { x: point.clientX, y: point.clientY };
+	};
+	return {
+		start: (e: MouseEvent | TouchEvent) => void (from = at(e)),
+		moved: (e: MouseEvent | TouchEvent) => Math.hypot(at(e).x - from.x, at(e).y - from.y) >= CLICK_SLOP
+	};
+}

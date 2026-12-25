@@ -203,8 +203,11 @@ export class SessionService implements OnModuleInit, OnModuleDestroy {
     return rows.length > 0;
   }
 
+  /** Sign out. The token before the last one counts too: the answer that brought its successor may still be on its way. */
   async revokeByRefreshToken(presented: string): Promise<void> {
-    await this.repo.delete({ tokenHash: sha256(presented) });
+    const hash = sha256(presented);
+    await this.repo.delete({ tokenHash: hash });
+    await this.repo.delete({ prevTokenHash: hash });
   }
 
   async revokeById(sessionId: number): Promise<void> {

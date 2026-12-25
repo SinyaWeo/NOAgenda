@@ -4,7 +4,7 @@ import { normalizeKey, parseCsv } from '../csv';
 import { IMPORT_UNREADABLE, type ImportNode, type ImportParser } from '../import.types';
 import { statusFromName } from './common';
 import { clockAsUtc, dayOf } from '../../../common/whole-day';
-import { exportHasTime, isAmbiguousDate, parseExportDate, slashOrder } from './dates';
+import { exportHasTime, isAmbiguousDate, parseExportDate, rewriteDay, slashOrder } from './dates';
 
 /** Accepted column names (normalized: lower case, no diacritics), English and Czech. */
 const COLUMNS = {
@@ -72,10 +72,6 @@ function statusOf(value: string): NodeStatus {
 /** Says that a task is not done: "no", "0", "Not yet", "No (planned for 2027)", or Vikunja's "no date". */
 const NOT_DONE =
   /^(?:-|0+(?:[.,]0+)?\s?%?|(?:no|n|ne|false|not|never|none|open|todo|to do|neni|nebylo)\b.*|0001-01-01.*)$/;
-/** Days the way other tools write them: "2026/12/05", "December 5, 2026 9:30 AM", "5 Dec 2026", "2026-12-05 14:00:00+01:00". */
-const OTHER_DAY =
-  /^(?:\d{4}\/\d{1,2}\/\d{1,2}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4}|\d{1,2} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{4}|\d{4}-\d{2}-\d{2} \d{2}:\d{2})/i;
-
 /**
  * What a "Completed" column says: ticked or not, or the day it was completed. A day to come is a plan ('future'), and
  * anything else, "3/10" for one, is not understood ('unknown'): neither makes a task done.
@@ -84,15 +80,13 @@ function doneFrom(value: string, timeZone: string, order: 'day' | 'month' | null
   const status = statusOf(value);
   if (status === NodeStatus.DONE || /^100\s?%$/.test(value)) return 'yes';
   if (status === NodeStatus.IN_PROGRESS || NOT_DONE.test(normalizeKey(value)) || NOT_DONE.test(value)) return 'no';
-  const other = OTHER_DAY.test(value) ? new Date(value) : null;
   // When the file does not tell whether days or months come first, one reading in the past is enough.
-  const days = [
-    order !== 'day' && parseExportDate(value, timeZone),
-    order !== 'month' && parseExportDate(value, timeZone, true),
-  ]
-    .filter((d) => !!d)
-    .map((date) => ({ date, timed: exportHasTime(value) }));
-  if (!days.length && other && !Number.isNaN(other.getTime())) days.push({ date: other, timed: true });
+  const days = [false, true].flatMap((dayFirst) => {
+    if (order === (dayFirst ? 'month' : 'day')) return [];
+    const known = parseExportDate(value, timeZone, dayFirst) ? value : rewriteDay(value, dayFirst);
+    const date = parseExportDate(known, timeZone, dayFirst);
+    return date ? [{ date, timed: exportHasTime(known) }] : [];
+  });
   if (!days.length) return 'unknown';
   const now = new Date();
   const past = days.some(({ date, timed }) =>

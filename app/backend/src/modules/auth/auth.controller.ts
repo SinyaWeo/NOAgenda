@@ -37,8 +37,13 @@ const COOKIE_NAME = 'noa_rt';
 const isProd = () => process.env.NODE_ENV === 'production';
 // The cookie is only sent to the auth endpoints. Behind the /api proxy prefix set REFRESH_COOKIE_PATH=/api/auth.
 const cookiePath = () => process.env.REFRESH_COOKIE_PATH || '/auth';
-/** Sign-ins per minute from one address, which a whole office or class may share. Guessing a password is stopped by the lockout. */
+/**
+ * Sign-ins per minute from one address, which a whole office or class may share; activated invitations and confirmed
+ * addresses too. Guessing a password is stopped by the lockout, and the tokens in mailed links cannot be guessed.
+ */
 const loginLimit = Number(process.env.LOGIN_RATE_LIMIT || 30);
+/** Every open window renews its session a few times an hour. */
+const refreshLimit = 10 * loginLimit;
 /** Corrections of a mistyped address per hour per IP: as many as registrations, which send a letter too. */
 const correctionLimit = Number(process.env.REGISTRATION_RATE_LIMIT || 10);
 const refreshDays = () => Number(process.env.REFRESH_TOKEN_TTL_DAYS || 30);
@@ -194,7 +199,7 @@ export class AuthController {
 
   /** Cookie-authenticated: no bearer token needed (the access token may have just expired). */
   @Post('refresh')
-  @Throttle({ default: { ttl: 60000, limit: 60 } })
+  @Throttle({ default: { ttl: 60000, limit: refreshLimit } })
   @HttpCode(HttpStatus.OK)
   async refresh(@Request() req: AuthRequest, @Res({ passthrough: true }) res: Response) {
     this.assertSameOrigin(req);
@@ -227,14 +232,14 @@ export class AuthController {
 
   /** Is this link still good, and for whom? Asked when the page opens; the link stays usable. */
   @Post('password/check')
-  @Throttle({ default: { ttl: 60000, limit: 20 } })
+  @Throttle({ default: { ttl: 60000, limit: loginLimit } })
   @HttpCode(HttpStatus.OK)
   checkPasswordReset(@Body() body: ResetTokenDto): Promise<{ username: string; invite: boolean }> {
     return this.authService.checkResetToken(body.token);
   }
 
   @Post('password/reset')
-  @Throttle({ default: { ttl: 60000, limit: 5 } })
+  @Throttle({ default: { ttl: 60000, limit: loginLimit } })
   @HttpCode(HttpStatus.NO_CONTENT)
   async resetPassword(@Body() body: ResetPasswordDto) {
     const { token, password, ...profile } = body;
@@ -242,7 +247,7 @@ export class AuthController {
   }
 
   @Post('email/verify')
-  @Throttle({ default: { ttl: 60000, limit: 10 } })
+  @Throttle({ default: { ttl: 60000, limit: loginLimit } })
   @HttpCode(HttpStatus.NO_CONTENT)
   async verifyEmail(@Body() body: VerifyEmailDto) {
     await this.emailVerification.verify(body.token);

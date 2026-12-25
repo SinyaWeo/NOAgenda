@@ -11,6 +11,7 @@ import {
 	markOffline,
 	markOnline,
 	markStale,
+	noAnswer,
 	readWithin,
 	silenceLimit,
 	within
@@ -219,9 +220,11 @@ async function call<T>(
 	const offlineCopy = auth && method === 'GET';
 	let res: Response;
 	let text: string | undefined;
+	// Also of a change that is repeated when its answer does not come: one that breaks off is no answer.
+	const readNow = method === 'GET' || !!giveUpAfter;
 	try {
 		res = auth ? await apiFetchAuth(path, init) : await apiFetch(path, init);
-		if (method === 'GET' && res.ok) text = await readWithin(res);
+		if (readNow && res.ok) text = await readWithin(res);
 	} catch (err) {
 		if (!isNetworkError(err)) throw err;
 		markOffline(); // also when the answer broke off in the middle
@@ -311,6 +314,14 @@ export function otherAccountSignedIn(): boolean {
 	return pageAccount !== null && account !== null && account !== pageAccount;
 }
 
+/** Ends a request of `account` when this page has signed out, or in as another one, since it began. */
+function assertStill(account: number | null): void {
+	if (account === null || pageAccount === account) return;
+	throw pageAccount === null
+		? new ApiError(t('errors.sessionExpired'), 401)
+		: new ApiError(t('errors.accountChanged'), 409);
+}
+
 /** Start over as the account that is signed in now. */
 export function switchAccount(): ApiError {
 	if (typeof window !== 'undefined') window.location.reload();
@@ -327,6 +338,14 @@ export function switchAccount(): ApiError {
 export type RefreshResult = 'ok' | 'rejected' | 'offline' | 'unavailable';
 
 let refreshInFlight: Promise<RefreshResult> | null = null;
+/** Gives up the refresh under way: its answer, whenever it comes, must not open a session that has ended. */
+let refreshStop: AbortController | null = null;
+
+export function abandonRefresh(): void {
+	refreshStop?.abort();
+	refreshStop = null;
+	refreshInFlight = null;
+}
 /**
  * When a refresh that gets no answer is given up. Callers stop waiting long before (`silenceLimit`), but the request goes on:
  * its answer carries the new cookie, and asking again with the old one would look like a stolen session.
@@ -381,15 +400,17 @@ export async function refreshAccessToken(): Promise<RefreshResult> {
 	if (Date.now() - lastRefreshTrouble < 3_000) return 'unavailable';
 	// Don't hammer the server while logged out.
 	if (Date.now() - lastRefreshFailure < 10_000) return 'rejected';
-	refreshInFlight = (async (): Promise<RefreshResult> => {
+	const stop = new AbortController();
+	const refresh = (async (): Promise<RefreshResult> => {
 		let res: Response;
 		try {
 			res = await fetchWithin(
 				`${API_BASE}/auth/refresh`,
-				{ method: 'POST', credentials: 'include' },
+				{ method: 'POST', credentials: 'include', signal: stop.signal },
 				REFRESH_LIMIT_MS
 			);
 		} catch (err) {
+			if (stop.signal.aborted) return 'rejected';
 			if (isNetworkError(err)) markOffline();
 			return 'offline';
 		}
@@ -402,19 +423,22 @@ export async function refreshAccessToken(): Promise<RefreshResult> {
 			const data = res.ok ? ((await res.json()) as { access_token?: string }) : {};
 			if (data.access_token) {
 				// Signed out while this was under way: do not bring the session back.
-				if (signOutPending()) return 'rejected';
+				if (stop.signal.aborted || signOutPending()) return 'rejected';
 				setToken(data.access_token);
 				return 'ok';
 			}
 		} catch {
 			// not our API's answer (e.g. the page of a proxy or a hotel Wi-Fi)
 		}
+		if (stop.signal.aborted) return 'rejected';
 		lastRefreshTrouble = Date.now();
 		return 'unavailable';
 	})().finally(() => {
-		refreshInFlight = null;
+		if (refreshInFlight === refresh) refreshInFlight = null;
 	});
-	return awaitRefresh(refreshInFlight);
+	refreshStop = stop;
+	refreshInFlight = refresh;
+	return awaitRefresh(refresh);
 }
 
 /**
@@ -423,8 +447,10 @@ export async function refreshAccessToken(): Promise<RefreshResult> {
  */
 export async function endServerSession(): Promise<void> {
 	setSignOutPending(true);
-	// A refresh under way would set a new cookie after this one is dropped.
+	// A refresh under way would set a new cookie after this one is dropped: wait for it a while, then give it up. The
+	// server ends the session by the cookie before the last one too.
 	if (refreshInFlight) await awaitRefresh(refreshInFlight);
+	abandonRefresh();
 	await finishSignOut();
 }
 
@@ -450,9 +476,11 @@ export async function finishSignOut(): Promise<void> {
  */
 export async function apiFetchAuth(path: string, options: ApiRequest = {}) {
 	const isAuthEndpoint = path.startsWith('/auth/');
+	const account = pageAccount;
 	const send = async () => {
 		// Never act for another account than the one on the screen.
 		if (isApiUrl(path) && otherAccountSignedIn()) throw switchAccount();
+		assertStill(account);
 		const token = getToken();
 		const headers = new Headers(options.headers); // accepts plain objects, arrays and Headers
 		// The access token belongs to our API only: never send it to some other origin.
@@ -462,9 +490,10 @@ export async function apiFetchAuth(path: string, options: ApiRequest = {}) {
 	if (!getToken() && !isAuthEndpoint) await refreshAccessToken();
 	let res = await send();
 	if (res.status === 401 && !isAuthEndpoint) {
+		assertStill(account);
 		const refreshed = await refreshAccessToken();
 		if (refreshed === 'ok') res = await send();
-		else if (refreshed === 'offline') throw new TypeError('No connection to refresh the session');
+		else if (refreshed === 'offline') throw noAnswer();
 		else if (refreshed === 'unavailable') return new Response(null, { status: 503 });
 	}
 	// An admin change needs the password again (step-up): ask for it, then send the request once more.

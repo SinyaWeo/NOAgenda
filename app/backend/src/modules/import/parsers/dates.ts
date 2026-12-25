@@ -84,6 +84,46 @@ export function parseExportDate(value: unknown, timeZone: string, dayFirst = fal
   return null;
 }
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const MONTH = `(${MONTHS.join('|')})[a-z]*\\.?`;
+/** "Saturday, " or "Sat " in front of a day. */
+const WEEKDAY = /^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+/i;
+/** What may follow a day: the end, or a time with its zone ("9:30 AM", "14:00:00 GMT", "14:00+01:00"). */
+const TIME_AFTER =
+  /^(?:,?\s+(?:at\s+)?(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:\s?([ap])\.?m\.?)?(?:\s?(z|gmt|utc|[+-]\d{2}:?\d{2}))?)?$/i;
+/** Days as other tools write them, and where the year, month and day are. Two numbers with slashes or dashes: see `dayFirst`. */
+const OTHER_DAYS: { pattern: RegExp; parts: readonly [number, number, number] | null }[] = [
+  { pattern: /^(\d{4})[/-](\d{1,2})[/-](\d{1,2})/, parts: [1, 2, 3] },
+  { pattern: new RegExp(`^${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})`, 'i'), parts: [3, 1, 2] },
+  { pattern: new RegExp(`^(\\d{1,2})[\\s-]${MONTH}[\\s,-]\\s?(\\d{4}|\\d{2})(?!\\d|:)`, 'i'), parts: [3, 2, 1] },
+  { pattern: /^(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4}|\d{2})(?!\d|:)/, parts: [3, 2, 1] },
+  { pattern: /^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?!\d|:)/, parts: null },
+  { pattern: /^(\d{1,2})-(\d{1,2})-(\d{4})/, parts: null },
+];
+
+/**
+ * A day written in some other way ("5-Dec-26", "05.12.26", "12/5/26", "Sat, 05 Dec 2026 14:00:00 GMT"), in a form that
+ * `parseExportDate` reads; null when it is none.
+ */
+export function rewriteDay(value: string, dayFirst: boolean): string | null {
+  const text = value.trim().replace(WEEKDAY, '');
+  for (const { pattern, parts } of OTHER_DAYS) {
+    const m = pattern.exec(text);
+    const after = m && TIME_AFTER.exec(text.slice(m[0].length));
+    if (!m || !after) continue;
+    const [y, mo, d] = (parts ?? (dayFirst ? [3, 2, 1] : [3, 1, 2])).map((i) => m[i]);
+    const named = MONTHS.indexOf(mo.toLowerCase()) + 1;
+    const two = (v: string | number) => String(v).padStart(2, '0');
+    const day = `${y.length === 2 ? `20${y}` : y}-${two(named || mo)}-${two(d)}`;
+    if (!after[1]) return day;
+    const [, hour, minute, second = '00', half, zone] = after;
+    if (!zone) return `${day} ${hour}:${minute}:${second}${half ? ` ${half}m` : ''}`;
+    if (half) return day;
+    return `${day}T${two(hour)}:${minute}:${second}${/\d/.test(zone) ? zone : 'Z'}`;
+  }
+  return null;
+}
+
 /** Did the export give a time of day ("2026-12-05T09:00:00Z", "5.12.2026 14:00"), rather than a bare day? */
 export function exportHasTime(value: unknown): boolean {
   if (typeof value !== 'string') return false;

@@ -83,6 +83,23 @@ describe('signing out', () => {
 		expect(calls).toEqual(['/auth/refresh', '/auth/logout']);
 	});
 
+	it('gives up a refresh that does not answer in time, and its late answer changes nothing', async () => {
+		vi.useFakeTimers();
+		let finish: (res: Response) => void = () => undefined;
+		answer = (path) =>
+			path === '/auth/refresh' ? new Promise((r) => (finish = r)) : new Response(null, { status: 204 });
+		void api.refreshAccessToken();
+		const signOut = api.endServerSession();
+		await vi.advanceTimersByTimeAsync(10_100);
+		await signOut;
+		expect(calls).toEqual(['/auth/refresh', '/auth/logout']);
+		expect(api.signOutPending()).toBe(false);
+		api.setToken('next'); // somebody else signs in
+		finish(json(200, { access_token: 'late' }));
+		await vi.advanceTimersByTimeAsync(100);
+		expect(api.getToken()).toBe('next');
+	});
+
 	it('signing in again clears it', () => {
 		storage.set(PENDING, '1');
 		api.setToken('t');
@@ -99,6 +116,23 @@ describe('the account of a request', () => {
 		storage.set('access_token', tokenOf(2)); // another window signed in as someone else
 		await expect(api.apiPostAuth('/tasks', {})).rejects.toMatchObject({ status: 409 });
 		expect(calls).toEqual(['/tasks']);
+	});
+});
+
+describe('a request that ends after its page signed out', () => {
+	it('is not repeated for the next account, and leaves its session alone', async () => {
+		api.setPageAccount(1);
+		storage.set('access_token', tokenOf(1));
+		let finish: (res: Response) => void = () => undefined;
+		answer = () => new Promise((r) => (finish = r));
+		const late = api.apiPostAuth('/ideas', { text: 'of A' });
+		await vi.waitFor(() => expect(calls).toEqual(['/ideas']));
+		api.setPageAccount(2);
+		storage.set('access_token', tokenOf(2));
+		finish(json(401, {}));
+		await expect(late).rejects.toMatchObject({ status: 409 });
+		expect(calls).toEqual(['/ideas']);
+		expect(api.getToken()).toBe(tokenOf(2));
 	});
 });
 
@@ -123,6 +157,13 @@ describe('a refresh the server cannot answer', () => {
 		refreshAnswers(offline);
 		await expect(api.apiPostAuth('/tasks', {})).rejects.toMatchObject({ status: 0 });
 		expect(api.getToken()).toBe('expired');
+	});
+
+	it('nor is a page without a saved copy told more than that there is no connection', async () => {
+		refreshAnswers(offline);
+		const { errMessage } = await import('./errors');
+		const failed: unknown = await api.apiGetAuth('/teams/1').catch((e: unknown) => e);
+		expect(errMessage(failed)).toBe(errMessage(new TypeError('Failed to fetch')));
 	});
 
 	it('a 401 does end it', async () => {
@@ -278,6 +319,56 @@ describe('a connection that is there but silent', () => {
 		expect(outbox.isQueued(await write)).toBe(true);
 		expect(sendingKeys()).toEqual([]);
 		expect(outbox.outbox.entries).toMatchObject([{ id: keys[0], body: { title: 'Train' } }]);
+	});
+
+	it('puts a change that waited for an answer before the later ones', async () => {
+		answer = never;
+		const first = outbox.apiWriteQueued('PATCH', '/tasks/1/checklist/1', { done: true });
+		await vi.advanceTimersByTimeAsync(4_000);
+		network.markOffline(); // something else found out meanwhile
+		answer = offline;
+		await outbox.apiWriteQueued('PATCH', '/tasks/1/checklist/1', { done: false });
+		await vi.advanceTimersByTimeAsync(10_000);
+		await first;
+		expect(outbox.outbox.entries.map((e) => e.body)).toEqual([{ done: true }, { done: false }]);
+	});
+
+	it('asks again with the same key when an answer breaks off in the middle', async () => {
+		answer = () => new Response(new ReadableStream({ start: (c) => c.error(new TypeError('cut off')) }));
+		const queued = await outbox.apiWriteQueued('POST', '/tasks', { title: 'Train' });
+		expect(outbox.isQueued(queued)).toBe(true);
+		expect(outbox.outbox.entries.map((e) => e.id)).toEqual(keys);
+	});
+
+	it('keeps a change when the session turns out to have ended', async () => {
+		answer = () => json(401, {});
+		expect(outbox.isQueued(await outbox.apiWriteQueued('POST', '/tasks', { title: 'Train' }))).toBe(true);
+		expect(api.getToken()).toBeNull();
+		expect(outbox.waitingOnDevice()).toBe(1);
+		expect(JSON.parse(storage.get(QUEUE) ?? '[]')).toMatchObject([{ body: { title: 'Train' } }]);
+	});
+
+	it('...also when the page is signed out by then, but only for its own account', async () => {
+		answer = never;
+		const write = outbox.apiWriteQueued('POST', '/tasks', { title: 'of A' });
+		await vi.advanceTimersByTimeAsync(1_000);
+		outbox.loadOutbox(null); // the session ended in another window
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(outbox.isQueued(await write)).toBe(true);
+		expect(storage.get(QUEUE)).toContain('of A');
+		expect(outbox.outbox.entries).toEqual([]);
+	});
+
+	it('never saves a change as the next account', async () => {
+		answer = never;
+		const write = outbox.apiWriteQueued('POST', '/ideas', { text: 'of A' });
+		await vi.advanceTimersByTimeAsync(1_000);
+		await (await import('./offline-cache')).clearOfflineData(); // signed out
+		outbox.loadOutbox(2);
+		expect(outbox.unconfirmed()).toBe(0);
+		expect(await settled(write, 20_000)).toBe(false); // nobody is left to tell
+		expect([...storage.values()].join()).not.toContain('of A');
+		expect(calls).toEqual(['/ideas']);
 	});
 
 	it('leaves nothing behind once a change is saved or refused', async () => {

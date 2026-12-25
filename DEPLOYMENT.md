@@ -361,7 +361,8 @@ docker/backup.sh          # DB dump + uploads into /var/backups/noagenda, keeps 
 ```
 A full disk stops the database, so a backup that would leave less than 1 GB free (`BACKUP_RESERVE_MB`) is not made: the script says
 so, pings `/fail` and leaves the app alone. A deploy, which backs up first, then stops too. Make room, keep fewer days (`KEEP_DAYS`)
-or use a directory on another disk (`BACKUP_DIR`).
+or use a directory on another disk (`BACKUP_DIR`). Before it gives up, it deletes this instance's backups older than `KEEP_DAYS`, all
+but the newest complete one.
 
 The files are `db-<INSTANCE>-<time>.sql.gz` and `uploads-<INSTANCE>-<time>.tar.gz`, so several instances can share the directory (`BACKUP_DIR`
 or the first argument changes it). It must exist and belong to the user that runs the scripts:
@@ -633,7 +634,7 @@ advice, so have them reviewed before you accept real users.
   A repeated attempt has the same `X-NOAgenda-Delivery` id and the same `occurredAt`. A webhook is switched off only after it has
   failed for a whole day, and its owner gets a notification. Waiting deliveries are kept in memory: a normal stop (`docker stop`,
   `deploy.sh`) gives them and the running requests about 8 seconds to finish, a crash loses them.
-  At most 32 MB of them wait in all and 8 MB per person; what does not fit is dropped, those of addresses that
+  At most 32 MB of them wait in all and 24 MB per person; what does not fit is dropped, those of addresses that
   fail or do not answer first, and the webhook shows it.
   `WEBHOOK_ALLOW_PRIVATE=true` lifts the restriction on purpose.
 - **Assigning and sharing**: adding a task assignee or project member requires an existing, unlocked account (404 otherwise);
@@ -657,7 +658,7 @@ advice, so have them reviewed before you accept real users.
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | `.env.production` | Outgoing mail (see above) |
 | `REQUIRE_EMAIL_VERIFICATION` | `.env.production` | Default: on if `SMTP_HOST` is set |
 | `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL_DAYS` | `.env.production` | Defaults `15m` / `30` |
-| `LOGIN_RATE_LIMIT`, `REGISTRATION_RATE_LIMIT` | `.env.production` | Sign-ins per minute and registrations per hour from one internet address. An office or a class shares one: raise them before many people start together. Defaults `30` / `10` |
+| `LOGIN_RATE_LIMIT`, `REGISTRATION_RATE_LIMIT` | `.env.production` | Sign-ins per minute (also activated invitations and confirmed addresses; renewed sessions: ten times that) and registrations per hour from one internet address. An office or a class shares one: raise them before many people start together. Defaults `30` / `10` |
 | `MAX_FAILED_LOGINS`, `LOCKOUT_MINUTES` | `.env.production` | Failures per address+account before that address is locked, and the lock length. Defaults `5` / `15` |
 | `ACCOUNT_LOCK_THRESHOLD` | `.env.production` | Failures across all addresses before the account itself is locked (default `20`) |
 | `ADMIN_STEP_UP_MINUTES` | `.env.production` | How long a password re-entry allows admin changes from that session (default `15`) |

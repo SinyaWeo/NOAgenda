@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { flowLabels } from '#lib/flow-labels.js';
-	import { mapPointer } from '#lib/map-touch.js';
+	import { dragDistance, mapPointer } from '#lib/map-touch.js';
 	import PageTitle from '#lib/components/PageTitle.svelte';
 	import { onMount } from 'svelte';
 	import { goto, snapshot } from '$app/navigation';
@@ -262,13 +262,18 @@
 		if (pos) nodes = nodes.map((n) => (n.id === id ? { ...n, position: pos } : n));
 	}
 
+	const drag = dragDistance();
+
 	async function handleNodeDragStop({
 		targetNode,
-		nodes: draggedNodes
+		nodes: draggedNodes,
+		event
 	}: {
 		targetNode: FlowNode | null;
 		nodes: FlowNode[];
+		event: MouseEvent | TouchEvent;
 	}) {
+		if (!drag.moved(event)) return;
 		// `targetNode` is the node that was dragged; the new parent is the node it was dropped on.
 		const movedNode = targetNode ?? draggedNodes[0];
 		if (!movedNode) return;
@@ -358,6 +363,7 @@
 				fitViewOptions={{ padding: 0.1, maxZoom: 1 }}
 				minZoom={0.05}
 				ondblclickcapture={openNode}
+				onnodedragstart={({ event }) => drag.start(event)}
 				onnodedragstop={handleNodeDragStop}
 				connectionRadius={60}
 				connectionMode={ConnectionMode.Loose}

@@ -28,6 +28,8 @@ export interface Job {
 
 /** The job itself, besides its text. */
 const JOB_BYTES = 1000;
+/** How long after it was last slow or failing an endpoint keeps its owner among those with trouble: it may be gone. */
+const TROUBLE_MS = 10 * 60_000;
 /** Dropped jobs of an owner are logged at most this often. */
 const DROP_LOG_MS = 60_000;
 
@@ -77,8 +79,8 @@ export class JobQueue {
   /** What waiting and running jobs keep in memory, those that wait to be tried again included. */
   private readonly held = new Held();
   private readonly heldBy = new Map<string, Held>();
-  /** What is slow or failing at each owner. */
-  private readonly trouble = new Map<string, Set<unknown>>();
+  /** What is slow or failing at each owner, and until when that counts. */
+  private readonly trouble = new Map<string, Map<unknown, number>>();
   /** Jobs dropped since the last line in the log, per owner. */
   private readonly dropped = new Map<string, number>();
 
@@ -129,13 +131,24 @@ export class JobQueue {
     );
   }
 
-  /** Note that `what` of this owner (an endpoint) is slow or failing, or that it is fine again. */
+  /**
+   * Note that `what` of this owner (an endpoint) is slow or failing, or that it is fine again. Without a new failure it is
+   * forgotten after a while (`TROUBLE_MS`): one that was deleted or switched off never says that it is fine.
+   */
   setTrouble(owner: string, what: unknown, trouble: boolean): void {
-    const own = this.trouble.get(owner) ?? new Set();
-    if (trouble) own.add(what);
+    const own = this.trouble.get(owner) ?? new Map<unknown, number>();
+    if (trouble) own.set(what, Date.now() + TROUBLE_MS);
     else own.delete(what);
     if (own.size) this.trouble.set(owner, own);
     else this.trouble.delete(owner);
+  }
+
+  private hasTrouble(owner: string): boolean {
+    const own = this.trouble.get(owner);
+    if (!own) return false;
+    for (const [what, until] of own) if (until <= Date.now()) own.delete(what);
+    if (!own.size) this.trouble.delete(owner);
+    return own.size > 0;
   }
 
   /** Jobs waiting or running (for tests). */
@@ -154,7 +167,7 @@ export class JobQueue {
    */
   private makeRoom(owner: string, load: Load): boolean {
     const fits = () => this.queued < this.limits.maxQueued && this.held.with(load) <= this.limits.maxBytes;
-    const mine = () => (this.trouble.has(owner) ? (this.heldBy.get(owner)?.bytes ?? 0) + load.bytes + JOB_BYTES : 0);
+    const mine = () => (this.hasTrouble(owner) ? (this.heldBy.get(owner)?.bytes ?? 0) + load.bytes + JOB_BYTES : 0);
     while (!fits()) if (!this.giveUpOne(mine())) return false;
     return true;
   }
@@ -163,7 +176,7 @@ export class JobQueue {
   private giveUpOne(least: number): boolean {
     let most: string | undefined;
     for (const owner of this.trouble.keys()) {
-      if (!this.waiting.has(owner) && !this.later.has(owner)) continue;
+      if (!this.hasTrouble(owner) || (!this.waiting.has(owner) && !this.later.has(owner))) continue;
       if (most === undefined || (this.heldBy.get(owner)?.bytes ?? 0) > (this.heldBy.get(most)?.bytes ?? 0))
         most = owner;
     }
@@ -236,10 +249,10 @@ export class JobQueue {
   /** The first owner in line who has a free slot. */
   private nextOwner(): string | undefined {
     let troubled = 0;
-    for (const [owner, n] of this.running) if (this.trouble.has(owner)) troubled += n;
+    for (const [owner, n] of this.running) if (this.hasTrouble(owner)) troubled += n;
     for (const owner of this.waiting.keys()) {
       if ((this.running.get(owner) ?? 0) >= this.limits.perOwner) continue;
-      if (troubled >= this.limits.trouble && this.trouble.has(owner)) continue;
+      if (troubled >= this.limits.trouble && this.hasTrouble(owner)) continue;
       return owner;
     }
     return undefined;

@@ -91,7 +91,10 @@ export class PluginChannelService implements OnModuleInit {
     // retry: it goes where the settings point now.
     const row = await this.plugins.current(rowId);
     const admin = row && (await this.plugins.enabledConfig(def.key));
-    if (!row || !admin || !(await this.users.reachable([row.userId])).has(row.userId)) return;
+    if (!row || !admin || !(await this.users.reachable([row.userId])).has(row.userId)) {
+      this.queue.setTrouble(`user:${message.userId}`, rowId, false);
+      return;
+    }
     const begun = performance.now();
     const error = await this.sendOnce(def, row, message, admin);
     this.queue.setTrouble(`user:${row.userId}`, rowId, !!error?.retry || performance.now() - begun > SLOW_MS);

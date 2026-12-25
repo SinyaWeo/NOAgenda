@@ -49,6 +49,13 @@ describe('AllExceptionsFilter', () => {
       ),
       503,
     ],
+    [
+      'the database is stopping',
+      Object.assign(new Error('10.0.0.1'), { code: 'ER_SERVER_SHUTDOWN', errno: 1053 }),
+      503,
+    ],
+    ['it ends a statement', new QueryFailedError('SELECT 1', [], Object.assign(new Error('x'), { errno: 1927 })), 503],
+    ['a connection was closed before', Object.assign(new Error('closed state'), { fatal: true }), 503],
     ['the disk for files is full', Object.assign(new Error('write 10.0.0.1'), { code: 'ENOSPC' }), 507],
     ['the disk of the database is full', dbError('ER_RECORD_FILE_FULL'), 507],
     [

@@ -1,4 +1,5 @@
 import {
+	abandonRefresh,
 	apiFetchAuth,
 	clearToken,
 	endServerSession,
@@ -166,6 +167,7 @@ export function followOtherWindow(): void {
 
 /** The session ended without a sign-out here: changes waiting to be sent stay for the next sign-in. */
 function endSession(): void {
+	abandonRefresh();
 	clearToken();
 	void clearOfflineData({ keepQueue: true });
 	loadOutbox(null);

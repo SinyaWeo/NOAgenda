@@ -1,8 +1,7 @@
 /**
  * What the browser keeps and does by itself: typed text, late answers, several windows, changes made offline, and
  * app updates. Run by e2e/run.sh after ui.mjs, against the same throwaway stack. Every test has its own browser context,
- * so they run four at a time (`node state.mjs <name>...` runs some). They share three accounts, because the API lets
- * one address confirm only 10 emails a minute.
+ * so they run four at a time (`node state.mjs <name>...` runs some). They share three accounts.
  */
 import { BASE, PW, ok, sleep, until, api, browser, account, signIn, start, run } from './common.mjs';
 import { createServer } from 'node:http';
@@ -18,6 +17,8 @@ async function capture(page, text) {
   await page.keyboard.press('Escape'); // the suggestion list of "#" and "+"
   await box(page).press('Control+Enter');
 }
+const ideas = async (token) => (await api('GET', '/ideas', undefined, token)).body.map((i) => i.text);
+const signOut = async (page) => { await page.locator('#user-menu-btn').click(); await page.getByRole('menuitem', { name: /log ?out|sign out/i }).click(); };
 const toast = async (page) => (await page.locator('.toast-stack').innerText()).replace(/\s+/g, ' ');
 
 /** The app under another address, where the service worker can change (`release`) or nothing is answered any more (`silent`). */
@@ -327,6 +328,89 @@ const tests = {
     const saved = await until(mine, (t) => t.length >= 2); await sleep(1000);
     ok('tasks whose window was closed while they were being sent are sent by the next one, once', (await mine()).join() === lines.join(), saved.join());
     ok('...and nothing of them stays on the device', await next.evaluate(() => !Object.keys(localStorage).some((k) => k.startsWith('noa.outbox'))));
+  },
+
+  async accountMix() {
+    // A silent connection: what one person was sending when they signed out must not be saved by the next one.
+    const { page } = await start(), second = await account('guest');
+    await box(page).waitFor(); await page.waitForLoadState('networkidle');
+    let asked = 0;
+    await page.route('**/api/ideas', (r) => { if (r.request().method() !== 'POST') return r.continue(); asked++; });
+    const text = `Private to the first ${Date.now()}`;
+    await box(page).fill(text); await page.getByRole('button', { name: 'Add as Idea', exact: true }).click();
+    await until(async () => asked, (n) => n === 1);
+    await signOut(page); await page.getByRole('button', { name: /anyway/i }).click();
+    await page.locator('#login-username').waitFor(); await sleep(1500);
+    await signIn(page, second.username);
+    await page.unroute('**/api/ideas'); await sleep(12000);
+    ok("an idea sent when its author signed out does not become the next one's", !(await ideas(second.token)).includes(text));
+    ok('...and nothing of it stays on the device', await page.evaluate((t) => !JSON.stringify({ ...localStorage }).includes(t), text));
+  },
+
+  async order() {
+    const { page, token } = await start();
+    const id = await task(token, 'List', { isChecklist: true });
+    for (const title of ['X', 'Y']) await api('POST', `/tasks/${id}/checklist`, { title }, token);
+    await page.goto(`${BASE}/tasks/${id}`);
+    const tick = page.locator('main input[type=checkbox]'); await tick.nth(1).waitFor(); await page.waitForLoadState('networkidle');
+    await page.route('**/api/**', () => {});
+    // X makes the app find out that there is no connection; until then the first tick of Y waits for its answer.
+    await tick.nth(0).click(); await sleep(5000); await tick.nth(1).click(); await sleep(6500); await tick.nth(1).click();
+    await until(() => queued(page), (n) => n === 3);
+    await page.unroute('**/api/**'); await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await until(() => queued(page), (n) => n === 0); await sleep(500);
+    const now = (await api('GET', `/tasks/${id}/checklist`, undefined, token)).body, items = now.items ?? now;
+    ok('changes made on a silent connection are saved in the order they were made', items[0].done === true && items[1].done === false, JSON.stringify(items));
+  },
+
+  async endedElsewhere() {
+    const { page, username, token } = await start('expired');
+    await box(page).waitFor(); await page.waitForLoadState('networkidle');
+    await page.context().clearCookies(); // the same as ended in another place, for this session only
+    await page.evaluate(() => localStorage.setItem('access_token', 'expired'));
+    const text = `Typed after the end ${Date.now()}`;
+    await box(page).fill(text); await page.getByRole('button', { name: 'Add as Idea', exact: true }).click();
+    await page.locator('#login-username').waitFor(); await sleep(1000); // several requests may lead there
+    ok('what was typed after the session had ended waits on the device', await page.getByTestId('waiting-changes').isVisible() && (await queued(page)) === 1);
+    await signIn(page, username);
+    const saved = await until(() => ideas(token), (l) => l.includes(text)); await sleep(500);
+    ok('...and is saved once after signing in again', saved.filter((t) => t === text).length === 1 && (await queued(page)) === 0);
+  },
+
+  async firstVisit() {
+    const relay = await relayed();
+    try {
+      const { username } = await account('main');
+      const ctx = await browser.newContext({ locale: 'en-US', timezoneId: 'UTC' }); const page = await ctx.newPage(); page.setDefaultTimeout(25000);
+      await page.goto(`${relay.origin}/user/login`); await signIn(page, username, relay.origin);
+      await page.waitForFunction(() => !!navigator.serviceWorker.controller); await sleep(1000);
+      await page.close(); relay.silent = true;
+      const next = await ctx.newPage(); await next.goto(`${relay.origin}/dashboard`, { waitUntil: 'commit', timeout: 20000 }).catch(() => {});
+      ok('the app opens without a connection right after the first visit', await next.locator('#user-menu-btn').waitFor({ timeout: 20000 }).then(() => true, () => false));
+    } finally {
+      relay.close();
+    }
+  },
+
+  async lateRefresh() {
+    const { page, ctx } = await start();
+    await box(page).waitFor(); await page.waitForLoadState('networkidle');
+    // The server renews the session, but its answer takes longer than a sign-out waits. (route.fetch would store the cookie at once.)
+    let asked = 0;
+    await page.route('**/api/auth/refresh', async (r) => {
+      asked++;
+      const { cookie } = await r.request().allHeaders();
+      const res = await fetch(r.request().url(), { method: 'POST', headers: { cookie, origin: BASE } }), body = await res.text();
+      await sleep(13000);
+      await r.fulfill({ status: res.status, body, headers: { 'content-type': 'application/json', 'set-cookie': res.headers.getSetCookie().join('\n') } }).catch(() => {});
+    });
+    await page.evaluate(() => localStorage.setItem('access_token', 'expired'));
+    await page.locator('a[href="/tasks"]').first().click(); await until(async () => asked, (n) => n > 0);
+    await signOut(page); await page.waitForURL(/user\/login/, { timeout: 20000 }); await sleep(5000);
+    ok('a late answer to a refresh does not undo a sign-out', !(await page.evaluate(() => localStorage.getItem('access_token'))));
+    await page.unroute('**/api/auth/refresh');
+    const next = await ctx.newPage(); await next.goto(`${BASE}/dashboard`);
+    ok('...nor does opening the app again', await next.waitForURL(/user\/login/, { timeout: 10000 }).then(() => true, () => false), next.url());
   },
 
   async slowUpload() {

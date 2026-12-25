@@ -236,24 +236,24 @@ describe('WebhookDispatcher with too much waiting', () => {
     const event = { name: 'task.updated', data: {}, nodeId: 5, projectId: 10 };
     for (let i = 0; i < 2000; i++) await svc.dispatch(event);
     expect(repo.update).not.toHaveBeenCalled();
-    for (let i = 0; i < 50; i++) await svc.dispatch(event);
+    for (let i = 0; i < 150; i++) await svc.dispatch(event);
     expect(repo.update).toHaveBeenCalledTimes(1); // noted once a minute, not per delivery
     expect(repo.update).toHaveBeenCalledWith(1, { droppedAt: expect.any(Date) });
   });
 
-  it('keeps at most 8 MB of texts for one person, each text once', async () => {
+  it('keeps at most 24 MB of texts for one person (500 long tasks), each text once', async () => {
     const { svc, repo } = build([hook({ id: 1, userId: 7 }), hook({ id: 2, userId: 7 })], {
       levels: { 7: Access.READ },
     });
     svc.deliverOnce = jest.fn(() => new Promise<never>(() => undefined));
     const { queue } = svc as unknown as { queue: { bytes: number } };
     const event = { name: 'task.updated', data: { description: 'ř'.repeat(20_000) }, nodeId: 5, projectId: 10 };
-    for (let i = 0; i < 190; i++) await svc.dispatch(event);
+    for (let i = 0; i < 500; i++) await svc.dispatch(event);
     expect(repo.update).not.toHaveBeenCalled();
-    for (let i = 0; i < 50; i++) await svc.dispatch(event);
+    for (let i = 0; i < 150; i++) await svc.dispatch(event);
     expect(repo.update).toHaveBeenCalledWith(1, { droppedAt: expect.any(Date) });
-    expect(queue.bytes).toBeGreaterThan(8e6);
-    expect(queue.bytes).toBeLessThan(8.4e6);
+    expect(queue.bytes).toBeGreaterThan(24e6);
+    expect(queue.bytes).toBeLessThan(25.2e6);
   });
 });
 

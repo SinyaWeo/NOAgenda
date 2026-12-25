@@ -69,6 +69,10 @@ export function replayOutcome(
 	return 'dropped';
 }
 
+/** The queue with one more change, in the order they were made: one that waited for an answer comes in late. */
+export const withEntry = (entries: readonly OutboxEntry[], entry: OutboxEntry): OutboxEntry[] =>
+	[...entries, entry].sort((a, b) => a.createdAt - b.createdAt);
+
 /** What the user wrote in a creation (to show it when the server refuses it); null for a tick. */
 export function writtenText({ method, body }: Pick<OutboxEntry, 'method' | 'body'>): string | null {
 	if (method !== 'POST' || !isRecord(body)) return null;

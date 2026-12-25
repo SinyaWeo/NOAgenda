@@ -244,6 +244,9 @@ const tests = {
     const owner = await start('guest'); await owner.page.goto(`${BASE}/projects/${theirs.id}/settings/webhooks`);
     await owner.page.getByRole('button', { name: 'Edit webhook' }).click();
     ok('the form of a stopped webhook says that saving starts it again', (await owner.page.getByTestId('webhook-restarts').innerText().catch(() => '')).includes('starts it again'));
+    await owner.page.getByTestId('webhook-edit').getByRole('button', { name: 'Save' }).click();
+    const kept = await until(async () => (await read(maker.token, `/webhooks?projectId=${theirs.id}`))[0], (h) => !h.stopped);
+    ok('...and it does, also when nothing was changed', !kept.stopped && kept.url.endsWith('/left') && kept.event === 'project.deleted', JSON.stringify(kept));
   },
 
   /** A public link not copied yet: Escape again and again, leaving while one is being made, and signing out elsewhere. */

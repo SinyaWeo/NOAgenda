@@ -88,6 +88,17 @@ t_tags() { # latest, a typo, a dead backend, a dead web UI
   before="$(find "$W/bk/tags" -type f | sort)"
   BACKUP_RESERVE_MB=99999999 run tags backup.sh; check "tags: a backup that would fill the disk is not made" "$code" 1 "$out"
   has "tags: ... and it says how much room is missing" "$out" 'Not enough room .* MB are free, it needs about [0-9]+ MB'
+  # What is there when room is short: expired ones go first, but never the newest complete one, nor another instance's.
+  local old="$W/bk/tags/db-tags-20250101-030000.sql.gz" other="$W/bk/tags/db-tags-2-20250101-030000.sql.gz"
+  touch -d '400 days ago' "$old" "$W/bk/tags/uploads-tags-20250101-030000.tar.gz" "$other"
+  find "$W/bk/tags" -type f -exec touch -d '400 days ago' {} +
+  local newest; newest="$(find "$W/bk/tags" -name 'db-tags-*.sql.gz' ! -name '*20250101*' | sort | tail -1)"
+  BACKUP_RESERVE_MB=99999999 run tags backup.sh
+  has "tags: ... after deleting expired backups to make room" "$out" 'deleted backups older than 14 days first'
+  check "tags: ... these, not the newest complete one or another instance's" \
+    "$([ -e "$old" ] && echo old) $([ -e "$other" ] && echo other) $([ -s "$newest" ] && echo newest) $(find "$W/bk/tags" -name 'uploads-*' | wc -l)" " other newest 1"
+  rm -f "$other"
+  before="$(find "$W/bk/tags" -type f | sort)"
   BACKUP_RESERVE_MB=99999999 run tags deploy.sh v1; check "tags: ... nor does a deploy go on without one" "$code" 1 "$out"
   check "tags: ... and nothing changed" "$(find "$W/bk/tags" -type f | sort) $(app tags)" "$before \"ok\""
 }

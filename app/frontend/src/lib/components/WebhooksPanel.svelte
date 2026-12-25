@@ -103,8 +103,12 @@
 		}
 		const changes = webhookChanges(webhook, form);
 		if (!Object.keys(changes).length) {
-			editing = null;
-			return;
+			if (!webhook.stopped) {
+				editing = null;
+				return;
+			}
+			// Whoever saves a stopped one takes it over, as the form says, also without a change.
+			changes.event = form.event;
 		}
 		editing.saving = true;
 		editing.refused = '';

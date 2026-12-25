@@ -23,9 +23,9 @@ const QUEUE_LIMITS = {
   trouble: 4,
   maxQueued: 10000,
   maxQueuedPerOwner: 2000,
-  // A task may carry 40 KB of text, and the API has 768 MB in all.
+  // A task may carry 40 KB of text, and the API has 768 MB in all. One person's 500 tasks with such texts still fit, also for two webhooks.
   maxBytes: 32 * 1024 * 1024,
-  maxBytesPerOwner: 8 * 1024 * 1024,
+  maxBytesPerOwner: 24 * 1024 * 1024,
 };
 /** A webhook that takes longer than this waits with those that fail, until it is faster. */
 const SLOW_MS = 2000;

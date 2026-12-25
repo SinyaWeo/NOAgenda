@@ -356,6 +356,17 @@ describe('parseGenericCsv', () => {
       'January 5, 2026 9:30 AM',
       '5 Jan 2026',
       '05/12/2025',
+      '05-Jan-2026',
+      '5-Jan-26',
+      '05.01.26',
+      '5. 1. 26 14:00',
+      '1/5/26',
+      '01-05-2026',
+      '5 Jan 2026 9:30 PM',
+      'Jan. 5th, 2026',
+      'Monday, January 5, 2026',
+      'Mon, 05 Jan 2026 14:00:00 GMT',
+      '2026-01-05 14:00:00+01:00',
     ])
       expect([v, ...read(v)]).toEqual([v, NodeStatus.DONE, {}]);
     for (const v of [
@@ -372,9 +383,27 @@ describe('parseGenericCsv', () => {
       '0001-01-01T00:00:00Z',
     ])
       expect([v, ...read(v)]).toEqual([v, NodeStatus.IN_PROGRESS, {}]);
-    for (const v of ['0/5', '3/10', '50.5%', '1.5', 'Bob', 'task 5 2026'])
+    for (const v of [
+      '0/5',
+      '3/10',
+      '50.5%',
+      '1.5',
+      '1.5.',
+      'Bob',
+      'task 5 2026',
+      '5-Jan',
+      '31-Feb-2026',
+      '05.13.26',
+    ].concat(['5 Jan 2026 or later', '1-5-26', '1/2/3', 'May 5']))
       expect([v, ...read(v)]).toEqual([v, NodeStatus.IN_PROGRESS, { done: 1 }]);
-    for (const v of [day(2), '2131-01-01', `${day(2)}T10:00:00Z`])
+    for (const v of [
+      day(2),
+      '2131-01-01',
+      `${day(2)}T10:00:00Z`,
+      '05-Dec-2131',
+      '05.12.99',
+      'Wed, 05 Dec 2131 14:00:00 GMT',
+    ])
       expect([v, ...read(v)]).toEqual([v, NodeStatus.IN_PROGRESS, { doneLater: 1 }]);
   });
 

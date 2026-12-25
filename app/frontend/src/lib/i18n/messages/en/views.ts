@@ -89,7 +89,7 @@ export const messages = {
 	'views.gantt.zoom.month': 'Month',
 	'views.gantt.task': 'Task',
 	'views.gantt.help':
-		'Drag a bar to move it, its ends to change the dates, and the dot at its end onto a task that has to wait for it. With a finger, hold a bar for a moment first.',
+		'Drag a bar to move it, its ends to change the dates, and the dot at its end onto a task that has to wait for it. With a finger, hold the bar or the dot for a moment first.',
 	'views.gantt.bar': '{title}, {dates}',
 	'views.gantt.barEditable':
 		'{title}, {dates}. Arrow keys move it, Shift with arrow keys changes the due date, Enter opens it.',

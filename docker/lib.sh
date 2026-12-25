@@ -99,21 +99,48 @@ ensure_backup_dir() {
   die "Cannot write to the backup directory $1. Create it once: sudo install -d -m 700 -o $(id -un) $1"
 }
 
-# check_room <dir>: ends the script when a backup would leave less than BACKUP_RESERVE_MB free on that disk. Expected are the
-# size of the last dump and a quarter (without one: the size of the tables) and that of all uploaded files.
+# The time in the name of a backup, as a find pattern: "db-app-<time>" must not match those of an instance "app-2".
+BACKUP_STAMP='[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]'
+
+# prune_backups <dir> <days>: deletes this instance's backups older than that, and those from before the names had an instance
+# in them. The newest complete one (database and files) always stays, and without a complete one nothing is deleted.
+prune_backups() {
+  local dir="$1" days="$2" db stamp newest=""
+  while IFS= read -r db; do
+    stamp="${db#"db-$INSTANCE-"}"; stamp="${stamp%.sql.gz}"
+    if [ -f "$dir/uploads-$INSTANCE-$stamp.tar.gz" ]; then newest="$stamp"; fi
+  done < <(find "$dir" -maxdepth 1 -type f -name "db-$INSTANCE-$BACKUP_STAMP.sql.gz" -printf '%f\n' | sort)
+  [ -n "$newest" ] || return 0
+  find "$dir" -maxdepth 1 -type f \( -name "db-$INSTANCE-$BACKUP_STAMP.sql.gz" -o -name "uploads-$INSTANCE-$BACKUP_STAMP.tar.gz" \
+    -o -name "db-$BACKUP_STAMP.sql.gz" -o -name "uploads-$BACKUP_STAMP.tar.gz" \) -mtime +"$days" \
+    ! -name "db-$INSTANCE-$newest.sql.gz" ! -name "uploads-$INSTANCE-$newest.tar.gz" -print -delete
+}
+
+# check_room <dir> <days>: ends the script when a backup would leave less than BACKUP_RESERVE_MB free on that disk, also after
+# deleting the backups older than <days>. Expected are the size of the last dump and a quarter (without one: the size of the
+# tables) and that of all uploaded files.
 check_room() {
-  local reserve="${BACKUP_RESERVE_MB:-1024}" free last dump files need
+  local reserve="${BACKUP_RESERVE_MB:-1024}" free last dump files need pruned
   [[ "$reserve" =~ ^[0-9]+$ ]] || die "BACKUP_RESERVE_MB must be a number of megabytes, not '$reserve'."
-  free="$(df -Pk "$1" | awk 'NR == 2 { print $4 }')"
-  last="$(find "$1" -maxdepth 1 -name "db-$INSTANCE-[0-9]*.sql.gz" -printf '%T@ %s\n' | sort -n | tail -1 | cut -d' ' -f2)"
+  last="$(find "$1" -maxdepth 1 -name "db-$INSTANCE-$BACKUP_STAMP.sql.gz" -printf '%T@ %s\n' | sort -n | tail -1 | cut -d' ' -f2)"
   if [ -n "$last" ]; then dump=$((last * 5 / 4 / 1024))
   else dump="$(db_sql "SELECT COALESCE(CEIL(SUM(data_length) / 1024), 0) FROM information_schema.tables WHERE table_schema = DATABASE()")"; fi
   files="$(uploads_sh ro 'du -sk /app/uploads' < /dev/null | cut -f1)"
   need=$((dump + files))
+  free="$(free_kb "$1")"
+  if [ $((free - need)) -lt $((reserve * 1024)) ]; then
+    pruned="$(prune_backups "$1" "$2")"
+    if [ -n "$pruned" ]; then
+      echo "Little room in $1: deleted backups older than $2 days first ($(wc -l <<< "$pruned") files)."
+      free="$(free_kb "$1")"
+    fi
+  fi
   [ $((free - need)) -ge $((reserve * 1024)) ] || die "Not enough room for a backup in $1: $((free / 1024)) MB are free, it needs about $((need / 1024 + 1)) MB, and $reserve MB
-must stay free, because a full disk stops the database. Nothing was changed. Make room, keep fewer days (KEEP_DAYS) or use a
+must stay free, because a full disk stops the database. The app was not changed. Make room, keep fewer days (KEEP_DAYS) or use a
 directory on another disk (BACKUP_DIR)."
 }
+
+free_kb() { df -Pk "$1" | awk 'NR == 2 { print $4 }'; }
 
 # db_sql <statement>: runs it as root in the instance's database, plain rows on stdout.
 db_sql() {

@@ -4,7 +4,7 @@
 #   docker/backup.sh [backup_dir]       # default: $BACKUP_DIR, else /var/backups/noagenda
 #
 # Env: ENV_FILE (default docker/.env.production), COMPOSE_FILE, COMPOSE_PROJECT,
-#      KEEP_DAYS (default 14; older backups of this instance are deleted).
+#      KEEP_DAYS (default 14; older backups of this instance are deleted, before the new one is made when room is short).
 #      BACKUP_RESERVE_MB  free space that must be left afterwards (default 1024): a full disk stops the database, so
 #                       a backup that does not fit is not started.
 #      BACKUP_RCLONE_REMOTE  optional rclone destination for an off-server copy (e.g. b2:bucket/noagenda).
@@ -40,7 +40,7 @@ check_target
 take_lock
 [ -n "$("${DC[@]}" ps -q mariadb)" ] || die "The database of $INSTANCE (project $PROJECT) is not running."
 
-check_room "$BACKUP_DIR"
+check_room "$BACKUP_DIR" "$KEEP_DAYS"
 
 ts="$(date +%Y%m%d-%H%M%S)"
 while [ -e "$BACKUP_DIR/db-$INSTANCE-$ts.sql.gz" ]; do sleep 1; ts="$(date +%Y%m%d-%H%M%S)"; done
@@ -70,8 +70,5 @@ if [ -n "${BACKUP_RCLONE_REMOTE:-}" ]; then
   rclone copy "$up" "$BACKUP_RCLONE_REMOTE"
 fi
 
-# This instance's old backups, and those from before the names had an instance in them.
-stamp='[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]'
-find "$BACKUP_DIR" -maxdepth 1 -type f \( -name "db-$INSTANCE-$stamp.sql.gz" -o -name "uploads-$INSTANCE-$stamp.tar.gz" \
-  -o -name "db-$stamp.sql.gz" -o -name "uploads-$stamp.tar.gz" \) -mtime +"$KEEP_DAYS" -delete
+prune_backups "$BACKUP_DIR" "$KEEP_DAYS" > /dev/null
 echo "Backup written: $db ($(du -h "$db" | cut -f1)), $up ($(du -h "$up" | cut -f1))"

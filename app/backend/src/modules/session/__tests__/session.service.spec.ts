@@ -139,6 +139,15 @@ describe('SessionService refresh-token rotation', () => {
     expect(repo.rows).toHaveLength(0);
   });
 
+  it('... also by the token before the last: the new one may not have arrived yet', async () => {
+    const { repo, svc } = make();
+    const s = await svc.create(1, CHECKED);
+    await svc.create(2, CHECKED);
+    await svc.rotate(s.refreshToken);
+    await svc.revokeByRefreshToken(s.refreshToken);
+    expect(repo.rows.map((r) => r.userId)).toEqual([2]);
+  });
+
   it("on the demo shows and ends only the caller's own session: the account is shared", async () => {
     const { repo, svc } = make();
     const mine = (await svc.create(1, CHECKED)).session.id;

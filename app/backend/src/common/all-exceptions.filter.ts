@@ -19,9 +19,10 @@ const NO_DATABASE = new Set([
   'EAI_AGAIN',
   'PROTOCOL_CONNECTION_LOST',
   'PROTOCOL_ENQUEUE_AFTER_FATAL_ERROR',
-  'ER_SERVER_SHUTDOWN',
   'ER_CON_COUNT_ERROR',
 ]);
+/** Said by a database that is stopping to a running statement: "Server shutdown in progress", "Connection was killed". */
+const STOPPING = new Set([1053, 1927]);
 /** No room for a file, or in the database. */
 const FULL = new Set(['ENOSPC', 'EDQUOT', 'ER_DISK_FULL', 'ER_RECORD_FILE_FULL']);
 
@@ -29,11 +30,13 @@ const FULL = new Set(['ENOSPC', 'EDQUOT', 'ER_DISK_FULL', 'ER_RECORD_FILE_FULL']
 function outage(exception: unknown): { status: number; message: string } | undefined {
   const cause: unknown = exception instanceof QueryFailedError ? exception.driverError : exception;
   if (typeof cause !== 'object' || cause === null) return undefined;
-  const { code, fatal } = cause as { code?: unknown; fatal?: unknown };
-  if (typeof code !== 'string') return undefined;
-  if (FULL.has(code)) return { status: HttpStatus.INSUFFICIENT_STORAGE, message: DISK_FULL };
-  // `fatal` is how the driver marks an error of the connection: the same codes from elsewhere mean something else.
-  return fatal === true && NO_DATABASE.has(code)
+  const { code, errno, fatal } = cause as { code?: unknown; errno?: unknown; fatal?: unknown };
+  if (typeof code === 'string' && FULL.has(code))
+    return { status: HttpStatus.INSUFFICIENT_STORAGE, message: DISK_FULL };
+  // `fatal` is how the driver marks an error of the connection: the same codes from elsewhere mean something else. It has
+  // no code when the connection was found closed already.
+  const lost = fatal === true && (code === undefined || (typeof code === 'string' && NO_DATABASE.has(code)));
+  return lost || STOPPING.has(errno as number)
     ? { status: HttpStatus.SERVICE_UNAVAILABLE, message: UNAVAILABLE }
     : undefined;
 }

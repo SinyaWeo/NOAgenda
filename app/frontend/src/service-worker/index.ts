@@ -11,6 +11,7 @@
 import { self } from '$app/service-worker';
 import { assets, immutable } from '$app/manifest';
 import { version } from '$app/env';
+import { isOwnPage } from './shell';
 
 const PREFIX = 'noa-shell-';
 const CACHE = `${PREFIX}${version}`;
@@ -29,6 +30,11 @@ self.addEventListener('install', (event) => {
 		(async () => {
 			const cache = await caches.open(CACHE);
 			await cache.addAll(precache);
+			// The page too, so the app opens without a connection right after the first visit or an update. Without it the
+			// installation is still good: the next page that loads is kept.
+			await fetch('/', { cache: 'no-store' })
+				.then((res) => keepShell(res))
+				.catch(() => undefined);
 		})()
 	);
 });
@@ -58,28 +64,32 @@ async function cacheFirst(request: Request): Promise<Response> {
 const PAGE_WAIT_MS = 4_000;
 
 /**
- * App pages: from the network when it answers in time, keeping the latest good page as the shell. Offline,
+ * App pages: from the network when it answers in time, keeping the latest good page of this version as the shell. Offline,
  * the shell is served for any route and the client-side router renders the right page. The cached page
  * keeps its headers, so its Content-Security-Policy nonce still matches its inline script.
  */
-async function page(request: Request, pathname: string): Promise<Response> {
-	const answer = fromNetwork(request, pathname);
+async function page(event: FetchEvent, pathname: string): Promise<Response> {
+	const answer = fromNetwork(event, pathname);
 	// These have their own content: the shell cannot stand in for them just because they are slow.
 	if (SSR_PAGES.has(pathname)) return answer;
 	const slow = new Promise<null>((resolve) => setTimeout(() => resolve(null), PAGE_WAIT_MS));
 	return (await Promise.race([answer, slow])) ?? (await shell()) ?? answer;
 }
 
+/** Keep a page as the shell, unless it is something else or belongs to another version (deployed meanwhile). */
+async function keepShell(res: Response): Promise<void> {
+	const isHtml = res.headers.get('content-type')?.includes('text/html') ?? false;
+	if (!res.ok || !isHtml || res.redirected || !isOwnPage(await res.clone().text(), precached)) return;
+	const cache = await caches.open(CACHE);
+	await cache.put(SHELL_KEY, res);
+}
+
 const shell = () => caches.match(SHELL_KEY, { cacheName: CACHE });
 
-async function fromNetwork(request: Request, pathname: string): Promise<Response> {
+async function fromNetwork(event: FetchEvent, pathname: string): Promise<Response> {
 	try {
-		const res = await fetch(request);
-		const isHtml = res.headers.get('content-type')?.includes('text/html') ?? false;
-		if (res.ok && isHtml && !res.redirected && !SSR_PAGES.has(pathname)) {
-			const cache = await caches.open(CACHE);
-			await cache.put(SHELL_KEY, res.clone());
-		}
+		const res = await fetch(event.request);
+		if (!SSR_PAGES.has(pathname)) event.waitUntil(keepShell(res.clone()).catch(() => undefined));
 		return res;
 	} catch (err) {
 		const saved = await shell();
@@ -96,7 +106,7 @@ self.addEventListener('fetch', (event) => {
 	if (url.pathname.startsWith('/api/') || DYNAMIC.has(url.pathname)) return;
 
 	if (request.mode === 'navigate') {
-		event.respondWith(page(request, url.pathname.replace(/\/+$/, '') || '/'));
+		event.respondWith(page(event, url.pathname.replace(/\/+$/, '') || '/'));
 	} else if (precached.has(url.pathname)) {
 		event.respondWith(cacheFirst(request));
 	}

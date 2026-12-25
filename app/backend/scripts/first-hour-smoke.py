@@ -14,10 +14,10 @@ B = os.environ.get('BASE_URL', 'http://127.0.0.1:3000'); M = os.environ.get('MAI
 SQL = os.environ['SQL_CMD']; run = str(int(time.time()))[-6:]; PW = 'first hour pass 1'
 results = []; count = 0
 
-def call(method, path, body=None, token=None):
+def call(method, path, body=None, token=None, ip=None):
     global count; count += 1
     req = urllib.request.Request(B + path, data=json.dumps(body).encode() if body is not None else None, method=method)
-    req.add_header('Content-Type', 'application/json'); req.add_header('X-Forwarded-For', f'10.20.{count // 250}.{count % 250 + 1}')
+    req.add_header('Content-Type', 'application/json'); req.add_header('X-Forwarded-For', ip or f'10.20.{count // 250}.{count % 250 + 1}')
     if token: req.add_header('Authorization', 'Bearer ' + token)
     try: r = urllib.request.urlopen(req); s = r.status
     except urllib.error.HTTPError as e: r = e; s = e.code
@@ -92,6 +92,10 @@ check('with the time zone and the accepted terms', row(f'ivy{run}', 'timezone, t
 check('a used link is known before a password is typed', look()[0], 400)
 call('POST', '/auth/password/token', {'email': at('ivy')}); t = link(at('ivy'), 2); check('an ordinary reset link is told apart', look()[1], {'username': f'ivy{run}', 'invite': False})
 call('POST', '/auth/password/reset', {'token': t, 'password': PW, 'timezone': 'UTC'}); check('...and changes no time zone', row(f'ivy{run}', 'timezone'), 'Europe/Prague')
+
+# --- an office behind one address (LOGIN_RATE_LIMIT)
+def office(path, n=40): return {call('POST', path, {'token': 'f' * 64, 'password': PW} if 'reset' in path else {'token': 'f' * 64}, ip='10.30.0.1')[0] for _ in range(n)}
+check('many people of one office activate their invitations in a minute', [office('/auth/' + p) for p in ('password/check', 'password/reset', 'email/verify')], [{400}] * 3)
 
 # --- accounts nobody confirms
 for n in ('late', 'soon', 'used', 'legacy'): register(f'{n}{run}', at(n))

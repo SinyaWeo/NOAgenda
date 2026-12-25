@@ -327,7 +327,7 @@
 		const grips = rect.width >= 3 * GRIP;
 		const mode: DragMode =
 			grips && offset <= GRIP ? 'start' : grips && offset >= rect.width - GRIP ? 'end' : 'move';
-		const { pointerId, clientX: x, clientY: y } = e;
+		const { pointerId, clientX: x } = e;
 		const begin = (held: boolean) => {
 			const origin = baseSpans.get(id);
 			if (!origin || !el.isConnected) return;
@@ -335,13 +335,22 @@
 			selected = null;
 			drag = { kind: 'bar', id, mode, x0: x, origin, days: 0, moved: false, held };
 		};
+		afterHold(e, begin);
+	}
+
+	/** Begin a drag: a mouse or pen at once, a finger only once it has been held still. */
+	function afterHold(e: PointerEvent, begin: (held: boolean) => void) {
 		dropHold();
 		if (e.pointerType !== 'touch') return begin(false);
 		const timer = setTimeout(() => {
 			hold = null;
 			begin(true);
 		}, HOLD_MS);
-		hold = { timer, x, y };
+		hold = { timer, x: e.clientX, y: e.clientY };
+	}
+
+	function dropMovedHold(e: PointerEvent) {
+		if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > HOLD_SLOP) dropHold();
 	}
 
 	function dropHold() {
@@ -367,7 +376,7 @@
 
 	function onBarMove(e: PointerEvent) {
 		if (!e.isPrimary) return;
-		if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > HOLD_SLOP) dropHold();
+		dropMovedHold(e);
 		if (drag?.kind !== 'bar') return;
 		const dx = e.clientX - drag.x0;
 		if (!drag.moved && Math.abs(dx) < 4) return;
@@ -428,15 +437,21 @@
 	}
 
 	function onLinkDown(e: PointerEvent, fromId: number) {
-		if (e.button !== 0 || drag) return;
+		if (e.button !== 0 || !e.isPrimary || drag) return;
 		e.stopPropagation();
-		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+		const dot = e.currentTarget as HTMLElement;
 		const p = pointIn(e);
-		selected = null;
-		drag = { kind: 'link', fromId, ...p, overId: null };
+		afterHold(e, () => {
+			if (!dot.isConnected) return;
+			dot.setPointerCapture(e.pointerId);
+			selected = null;
+			drag = { kind: 'link', fromId, ...p, overId: null };
+		});
 	}
 
 	function onLinkMove(e: PointerEvent) {
+		if (!e.isPrimary) return;
+		dropMovedHold(e);
 		if (drag?.kind !== 'link') return;
 		const p = pointIn(e);
 		const over = rowAt(p.y);
@@ -444,6 +459,8 @@
 	}
 
 	function onLinkUp(e: PointerEvent) {
+		if (!e.isPrimary) return;
+		dropHold();
 		if (drag?.kind !== 'link') return;
 		const { fromId } = drag;
 		const toId = rowAt(pointIn(e).y);
@@ -720,14 +737,19 @@
 						<button
 							type="button"
 							class="absolute rounded-full border-2 border-white dark:border-gray-800 bg-primary-600 dark:bg-primary-400 cursor-crosshair opacity-60 hover:opacity-100 focus:opacity-100 pointer-coarse:opacity-100"
-							style="left:{b.right + 3}px; top:{b.mid - 6}px; width:12px; height:12px; touch-action: none"
+							style="left:{b.right + 3}px; top:{b.mid -
+								6}px; width:12px; height:12px; touch-action: manipulation"
 							title={t('views.gantt.linkHandle', { title: r.task.title ?? '' })}
 							aria-label={t('views.gantt.linkHandle', { title: r.task.title ?? '' })}
 							tabindex="-1"
 							onpointerdown={(e) => onLinkDown(e, r.task.id)}
 							onpointermove={onLinkMove}
 							onpointerup={onLinkUp}
-							onpointercancel={() => (drag = null)}
+							onpointercancel={onBarCancel}
+							{@attach noScrollInDrag}
+							oncontextmenu={(e) => {
+								if (hold || drag) e.preventDefault();
+							}}
 						></button>
 						{#if dragging}
 							<div

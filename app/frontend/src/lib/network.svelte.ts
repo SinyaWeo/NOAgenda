@@ -20,7 +20,7 @@ const SILENCE_AGAIN_MS = 3_000;
 export const silenceLimit = (): number => (network.online ? SILENCE_MS : SILENCE_AGAIN_MS);
 
 /** The same kind of error as fetch() throws without a connection. */
-const silence = () => new TypeError('No answer from the network');
+export const noAnswer = () => new TypeError('No answer from the network');
 
 /** `work`, or that error when it takes longer than `ms` (0: no limit); `stop` may then end it. */
 export async function within<T>(ms: number, work: Promise<T>, stop?: (reason: Error) => void): Promise<T> {
@@ -28,7 +28,7 @@ export async function within<T>(ms: number, work: Promise<T>, stop?: (reason: Er
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	const limit = new Promise<never>((_, reject) => {
 		timer = setTimeout(() => {
-			const reason = silence();
+			const reason = noAnswer();
 			reject(reason);
 			stop?.(reason);
 		}, ms);

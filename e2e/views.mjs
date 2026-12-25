@@ -262,6 +262,19 @@ for (const [device, screen] of Object.entries({ phone: PHONE, tablet: TABLET }))
       ok(`${device}: a swipe over a bar scrolls and moves no task (${zoom})`, saves.length === 0 && (await dates()) === was && (await scrolled()) > top, `${was} -> ${await dates()}, scrolled ${top} -> ${await scrolled()}`);
     }
     const inSight = async () => { await bar('Ash').evaluate((e) => e.scrollIntoView({ block: 'center' })); await sleep(500); return middle(bar('Ash')); };
+    const dot = (title) => page.locator(`button[tabindex="-1"][aria-label*="${title}"]`).first();
+    const waits = async () => (await api('GET', `/tasks/${ash.id}/relations`, undefined, token)).body;
+    await inSight();
+    let at = await middle(dot('Ash')), before = await scrolled();
+    await touch.drag(at, [at[0], at[1] - 130]); await sleep(800);
+    ok(`${device}: a swipe that starts on a dot scrolls and links nothing`, (await waits()).length === 0 && (await scrolled()) > before, `${JSON.stringify(await waits())}, scrolled ${before} -> ${await scrolled()}`);
+    await inSight();
+    at = await middle(dot('Ash')); before = await scrolled();
+    await touch.drag(at, [at[0] + 20, (await middle(bar('Row 1')))[1]], { hold: 600 });
+    const linked = await until(waits, (l) => l.length > 0);
+    ok(`${device}: a dot held for a moment links, and the page stays`, linked.length === 1 && linked[0].kind === 'blocks' && (await scrolled()) === before, `${JSON.stringify(linked).slice(0, 200)}, scrolled ${before} -> ${await scrolled()}`);
+    await api('DELETE', `/tasks/${ash.id}/relations/${linked[0]?.id}`, undefined, token);
+    await page.reload(); await bar('Ash').waitFor(); await page.getByRole('button', { name: 'Day', exact: true }).click(); await sleep(500);
     let [x, y] = await inSight(), top = await scrolled();
     await touch.drag([x, y], [x + 64, y + 30], { hold: 600 });
     ok(`${device}: a bar held for a moment moves, and the page stays`, (await until(dates, (d) => d !== was)) === `${day(2)} ${day(6)}` && (await scrolled()) === top, `${await dates()}, scrolled ${top} -> ${await scrolled()}`);
@@ -320,6 +333,25 @@ tests.mapOfEverythingByTouch = async () => {
   await page.mouse.move(x, y - 12); await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(toX, toY, { steps: 12 }); await page.mouse.up();
   const links = await until(() => read(`/tasks/${holly.id}/relations`), (l) => l.length > 0);
   ok('...and a mouse links from the dot at once', links.length === 1 && links[0].kind === 'blocks', JSON.stringify(links));
+};
+
+tests.mapClick = async () => {
+  const { page, token } = await start();
+  const project = await make(token, '/projects', { name: `Overlap ${Date.now()}` });
+  const tall = await make(token, '/tasks', { title: 'A very long title that needs several lines on the map because it goes on and on and on, and then goes on some more until it is really tall', projectId: project.id });
+  const short = await make(token, '/tasks', { title: 'Short', projectId: project.id });
+  const node = (task) => page.locator(`.svelte-flow__node[data-id="${task.id}"]`);
+  const parent = async (task) => (await api('GET', `/tasks/${task.id}`, undefined, token)).body.parentId;
+  await page.goto(`${BASE}/projects/${project.id}?view=mindmap`); await node(short).waitFor(); await sleep(1200);
+  await page.locator('.svelte-flow').first().scrollIntoViewIfNeeded(); await node(short).scrollIntoViewIfNeeded(); await sleep(500);
+  const T = await node(tall).boundingBox(), H = await node(short).boundingBox(), [x, y] = await middle(node(tall));
+  // The lower edge of the tall one over the middle of the short one, its own middle above it: only put there, not dropped on it.
+  await page.mouse.move(x, y); await page.mouse.down();
+  await page.mouse.move(x + H.x + 24 - T.x, y + H.y + H.height / 2 + 4 - (T.y + T.height), { steps: 15 }); await page.mouse.up(); await sleep(1000);
+  const now = await node(tall).boundingBox(), low = await node(short).boundingBox();
+  ok('a task put partly over another one lies there', now.y + now.height > low.y + low.height / 2 && (await parent(tall)) === project.id, JSON.stringify([now, low]));
+  await page.mouse.click(low.x + 8, low.y + low.height - 8); await sleep(1500);
+  ok('...and a click on the one below moves nothing', (await parent(short)) === project.id && (await parent(tall)) === project.id);
 };
 
 await run(tests, 'views');

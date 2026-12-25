@@ -96,7 +96,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'views.gantt.zoom.month': 'Měsíc',
 	'views.gantt.task': 'Úkol',
 	'views.gantt.help':
-		'Pruh přesunete tažením, jeho konci změníte data a tečku na jeho konci přetáhněte na úkol, který na něj musí počkat. Prstem pruh nejdřív chvíli podržte.',
+		'Pruh přesunete tažením, jeho konci změníte data a tečku na jeho konci přetáhněte na úkol, který na něj musí počkat. Prstem pruh nebo tečku nejdřív chvíli podržte.',
 	'views.gantt.bar': '{title}, {dates}',
 	'views.gantt.barEditable':
 		'{title}, {dates}. Šipky jej posunou, Shift se šipkami mění termín, Enter jej otevře.',

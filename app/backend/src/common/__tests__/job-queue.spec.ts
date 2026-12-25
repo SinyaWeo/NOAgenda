@@ -170,6 +170,26 @@ describe('JobQueue', () => {
     expect(started).toEqual(['ben', 'ann', 'ben', 'cy', 'cy']);
   });
 
+  it('forgets trouble that is not reported again: the endpoint may be gone', async () => {
+    jest.useFakeTimers();
+    try {
+      const { jobs, queue, started, slow } = build({ concurrency: 3, perOwner: 3 });
+      jobs.setTrouble('ben', 'a deleted webhook', true);
+      for (let i = 0; i < 2; i++) queue.push('ben', slow('ben'));
+      expect(started).toHaveLength(1);
+      await jest.advanceTimersByTimeAsync(9 * 60_000);
+      jobs.setTrouble('ben', 'another one', true);
+      await jest.advanceTimersByTimeAsync(2 * 60_000);
+      queue.push('ben', slow('ben'));
+      expect(started).toHaveLength(1); // the other one still counts
+      await jest.advanceTimersByTimeAsync(9 * 60_000);
+      queue.push('ben', slow('ben'));
+      expect(started).toHaveLength(3);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('writes one line a minute about dropped jobs, with their number', async () => {
     jest.useFakeTimers();
     try {

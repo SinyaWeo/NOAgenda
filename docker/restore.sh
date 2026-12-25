@@ -58,7 +58,7 @@ if [ "${SKIP_BACKUP:-}" != 1 ] && [ "$TABLES" -gt 0 ]; then
   # Keeps every old file: the one being restored may be older than KEEP_DAYS.
   KEEP_DAYS=36500 BACKUP_PING_URL="" BACKUP_RCLONE_REMOTE="" "$HERE/backup.sh" "$BACKUP_DIR" \
     || die "Nothing was restored. If the current database cannot be dumped any more, set SKIP_BACKUP=1."
-  safety_db="$(find "$BACKUP_DIR" -maxdepth 1 -name "db-$INSTANCE-[0-9]*.sql.gz" -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)"
+  safety_db="$(find "$BACKUP_DIR" -maxdepth 1 -name "db-$INSTANCE-$BACKUP_STAMP.sql.gz" -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)"
   safety_up="${safety_db/\/db-$INSTANCE-//uploads-$INSTANCE-}"; safety_up="${safety_up%.sql.gz}.tar.gz"
 fi
 

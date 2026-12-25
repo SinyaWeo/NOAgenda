@@ -7,6 +7,7 @@ import {
 	parseOutbox,
 	parseTexts,
 	replayOutcome,
+	withEntry,
 	writtenText,
 	type OutboxEntry,
 	type QueueMethod
@@ -28,7 +29,8 @@ async function isBusy(res: Response): Promise<boolean> {
  * `outbox.refused`: texts of tasks and ideas the server would not take, kept until the user dismisses them.
  * `outbox.stuck`: there is a connection, but the server cannot save the first change right now (it is retried).
  *
- * A change is on this device before it is sent the first time (`holdWhileSending`) and leaves with its answer.
+ * A change is on this device before it is sent the first time (`holdWhileSending`) and leaves with its answer. It belongs
+ * to the account that made it: it is never sent or queued as another one's, and signing out deletes it.
  *
  * Sent at most once: every change gets its own key before its first try, sent as `Idempotency-Key`, so the
  * server answers a repeat with what it created the first time (`IdempotencyService`) — e.g. when the answer was
@@ -48,22 +50,24 @@ const SENDING_PREFIX = 'noa.outboxSending.';
 /** How long to wait before sending again when the server answers that it cannot right now. */
 const RETRY_MS = 30_000;
 let userId: number | null = null;
+/** The error status of a session that has ended. */
+const SIGNED_OUT = 401;
 let retry: ReturnType<typeof setTimeout> | null = null;
 
-/** Store a list under this account's key (nothing when empty); false when the browser's storage is full or blocked. */
-function store(prefix: string, list: readonly unknown[]): boolean {
-	if (userId === null) return false;
+/** Store a list under an account's key (nothing when empty); false when the browser's storage is full or blocked. */
+function store(prefix: string, list: readonly unknown[], owner = userId): boolean {
+	if (owner === null) return false;
 	try {
-		if (list.length) localStorage.setItem(prefix + userId, JSON.stringify(list));
-		else localStorage.removeItem(prefix + userId);
+		if (list.length) localStorage.setItem(prefix + owner, JSON.stringify(list));
+		else localStorage.removeItem(prefix + owner);
 		return true;
 	} catch {
 		return false;
 	}
 }
 
-const stored = (prefix: string): string | null =>
-	userId === null || typeof localStorage === 'undefined' ? null : localStorage.getItem(prefix + userId);
+const stored = (prefix: string, owner = userId): string | null =>
+	owner === null || typeof localStorage === 'undefined' ? null : localStorage.getItem(prefix + owner);
 
 /** Remember what the user wrote in a change the server refused. */
 function keepRefused(entry: OutboxEntry): void {
@@ -87,8 +91,9 @@ export function waitingOnDevice(): number {
 	);
 }
 
-/** Changes of this window that no answer has confirmed yet: those that wait and those being sent. */
-export const unconfirmed = (): number => outbox.entries.length + sending.size;
+/** This account's changes in this window that no answer has confirmed yet: those that wait and those being sent. */
+export const unconfirmed = (): number =>
+	outbox.entries.length + [...sending.values()].filter((owner) => owner === userId).length;
 
 function storedKeys(prefix: string): string[] {
 	if (typeof localStorage === 'undefined') return [];
@@ -117,31 +122,32 @@ export function syncOutbox(): void {
 }
 
 /** Run `fn` while no other window of the app works on this account's queue (without Web Locks: as it is). */
-function exclusive<T>(fn: () => Promise<T>): Promise<T> {
+function exclusive<T>(fn: () => Promise<T>, owner = userId): Promise<T> {
 	if (typeof navigator === 'undefined' || !navigator.locks) return fn();
-	return navigator.locks.request(`noa-outbox-${userId}`, fn);
+	return navigator.locks.request(`noa-outbox-${owner}`, fn);
 }
 
-/** The changes this window is sending itself. */
-const sending = new Set<string>();
+/** The changes this window is sending itself, with the account each belongs to. */
+const sending = new Map<string, number>();
 let lastCreated = 0;
 
+const sendingKey = (owner: number, id: string) => `${SENDING_PREFIX}${owner}.${id}`;
 const sendingLock = (id: string) => `noa-outbox-sending-${id}`;
 
 /**
  * Keep a change on this device while it is being sent: closing the window during a request that gets no answer must
  * not lose it. Held by a lock, so another window can tell it from one whose window is gone (`adoptUnfinished`).
- * Returns what ends that. Without room in the browser's storage it is sent all the same.
+ * Returns what ends that; null when it could not be kept (no room in the browser's storage): it is sent all the same.
  */
-function holdWhileSending(entry: OutboxEntry): () => void {
-	if (userId === null || typeof localStorage === 'undefined') return () => undefined;
-	const key = `${SENDING_PREFIX}${userId}.${entry.id}`;
+function holdWhileSending(entry: OutboxEntry): (() => void) | null {
+	if (userId === null || typeof localStorage === 'undefined') return null;
+	const key = sendingKey(userId, entry.id);
 	try {
 		localStorage.setItem(key, JSON.stringify(entry));
 	} catch {
-		return () => undefined;
+		return null;
 	}
-	sending.add(entry.id);
+	sending.set(entry.id, userId);
 	let release: () => void = () => undefined;
 	const done = new Promise<void>((resolve) => (release = resolve));
 	if (typeof navigator !== 'undefined' && navigator.locks)
@@ -167,7 +173,7 @@ async function adoptUnfinished(id: number): Promise<void> {
 				if (userId !== id || localStorage.getItem(key) === null) return;
 				syncOutbox();
 				const known = outbox.entries.some((e) => e.id === entry.id);
-				if (!known && !store(STORAGE_PREFIX, [...outbox.entries, entry])) return;
+				if (!known && !store(STORAGE_PREFIX, withEntry(outbox.entries, entry))) return;
 				localStorage.removeItem(key);
 				syncOutbox();
 				adopted = true;
@@ -201,7 +207,8 @@ export interface PreparedWrite<T> {
  * Send a change that may wait for a connection (see `outbox.ts`): online it is sent as usual and its answer
  * returned; without a connection, or when no answer comes, it is queued and `QUEUED` is returned. Changes queued
  * earlier are sent first, so the order is kept. When the browser cannot store it, it fails like any other change
- * without a connection, so the caller keeps what the user typed.
+ * without a connection, so the caller keeps what the user typed. When the session turns out to have ended, it is queued
+ * for the same account's next sign-in. After a sign-out it is given up and never settles: the page that asked is gone.
  */
 export const apiWriteQueued = <T>(method: QueueMethod, path: string, body: unknown): Promise<T | Queued> =>
 	prepareWrite<T>(method, path, body).send();
@@ -217,28 +224,49 @@ export function prepareWrite<T>(method: QueueMethod, path: string, body: unknown
 	lastCreated = Math.max(Date.now(), lastCreated + 1); // keeps their order
 	const entry: OutboxEntry = { id, method, path, body, createdAt: lastCreated };
 	const headers = headersFor(method, id);
-	if (!isQueueable(method, path, body))
+	const owner = userId;
+	if (owner === null || !isQueueable(method, path, body))
 		return { send: () => apiSendAuth<T>(method, path, body, headers), drop: () => undefined };
-	const drop = holdWhileSending(entry);
+	const release = holdWhileSending(entry);
+	const drop = () => release?.();
+	/**
+	 * Signing out, here or in another window, deletes what is kept on the device; a session that ended leaves it.
+	 * (Without Web Locks another window may have taken it over, which looks the same.)
+	 */
+	const givenUp = () =>
+		release && navigator.locks
+			? localStorage.getItem(sendingKey(owner, id)) === null
+			: userId !== owner && userId !== null;
+	const never = () => {
+		drop();
+		return new Promise<never>(() => undefined);
+	};
 	const send = async (): Promise<T | Queued> => {
+		let ended = false;
 		try {
+			if (givenUp()) return await never();
 			syncOutbox();
 			if (network.online && outbox.entries.length) await flushOutbox();
 			// Nothing waiting: just try (offline, fetch fails at once). Else queue behind the earlier changes.
-			if (!outbox.entries.length) {
+			if (userId === owner && !outbox.entries.length) {
 				try {
 					return await apiSendAuth<T>(method, path, body, headers);
 				} catch (err) {
-					if (!(err instanceof ApiError && err.status === 0)) throw err;
+					if (givenUp()) return await never();
+					if (!(err instanceof ApiError && (err.status === 0 || err.status === SIGNED_OUT))) throw err;
+					ended = err.status === SIGNED_OUT;
 				}
 			}
-			await exclusive(async () => {
-				syncOutbox();
-				const entries = [...outbox.entries, entry];
-				if (!store(STORAGE_PREFIX, entries)) throw new ApiError(t('offline.storageFull'), 0);
-				outbox.entries = entries;
-			});
-			showToast(t('offline.queued'), 'info');
+			const queued = await exclusive(async () => {
+				if (givenUp()) return false;
+				const entries = withEntry(parseOutbox(stored(STORAGE_PREFIX, owner)), entry);
+				if (!store(STORAGE_PREFIX, entries, owner)) throw new ApiError(t('offline.storageFull'), 0);
+				if (userId === owner) outbox.entries = entries;
+				return true;
+			}, owner);
+			if (!queued) return await never();
+			// After the end of a session the sign-in page says that something waits.
+			if (!ended && userId === owner) showToast(t('offline.queued'), 'info');
 			return QUEUED;
 		} finally {
 			drop();
