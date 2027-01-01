@@ -31,7 +31,7 @@
 		"eslint": "^10.15.0",
 		"eslint-config-prettier": "^10.1.9",
 		"eslint-plugin-svelte": "^3.24.1",
-		"flowbite": "^4.0.1",
+		"flowbite": "^5.0.0",
 		"flowbite-svelte": "^1.33.1",
 		"flowbite-svelte-icons": "^3.1.0",
 		"globals": "^17.14.0",
