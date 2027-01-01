@@ -26,8 +26,9 @@ interface ToolDefinition<Input extends z.ZodObject> {
   input: Input;
   /** The scope the routes it calls need: offered only to tokens that have it. Left out: it only reads. */
   needs?: TokenScope;
-  /** What it is about, for tokens limited to chosen projects (default `nodes`); null: not for them. */
-  area?: TokenArea | null;
+  /** What it is about, for tokens limited to chosen projects (default `nodes`; several: any of them will do);
+   * null: not for them. */
+  area?: TokenArea | TokenArea[] | null;
   /** Removes or overwrites something: clients may ask the person first. */
   destructive?: boolean;
   /** Calling it again with the same input changes nothing more. */
@@ -43,7 +44,7 @@ interface ToolDefinition<Input extends z.ZodObject> {
 export interface McpTool {
   name: string;
   needs: TokenScope;
-  area: TokenArea | null;
+  areas: TokenArea[];
   multiUserOnly: boolean;
   register: (server: McpServer, ctx: McpToolContext, onError: (error: unknown) => void) => void;
 }
@@ -87,7 +88,7 @@ export function defineTool<Input extends z.ZodObject>(def: ToolDefinition<Input>
   return {
     name: def.name,
     needs,
-    area: def.area === undefined ? 'nodes' : def.area,
+    areas: def.area === null ? [] : [def.area ?? 'nodes'].flat(),
     multiUserOnly: def.multiUserOnly === true,
     register: (server, ctx, onError) => {
       const schema: z.ZodObject = def.input;

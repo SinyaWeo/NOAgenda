@@ -57,6 +57,7 @@ describe('sharedTree', () => {
 	const view = (nodes: SharedNode[], rootId = 1): SharedView => ({
 		rootId,
 		nodes,
+		documents: [],
 		truncated: false,
 		expiresAt: null
 	});

@@ -130,13 +130,14 @@ def lists():
 def export():
     _, A, _ = user('own'); b, Bt, _ = user('mem'); p = project(A, 'P'); share(A, p, b)
     lost = task(Bt, 'mine once', parentId=p); own = task(Bt, 'my own', description='first'); ok('PUT', f'/tasks/{own}', {'description': 'second'}, Bt)
-    q = project(A, 'Q'); share(A, q, b); there = task(Bt, 'still there', parentId=q); ok('POST', '/ideas', {'text': 'an idea'}, Bt); set_avatar(Bt, PHOTO)
+    q = project(A, 'Q'); share(A, q, b); there = task(Bt, 'still there', parentId=q); ok('POST', '/ideas', {'text': 'an idea'}, Bt); ok('POST', f'/nodes/{own}/documents', {'title': 'Doc', 'content': 'my document'}, Bt); set_avatar(Bt, PHOTO)
     ok('DELETE', f'/projects/{p}/users/{b}', None, A); ok('PUT', f'/tasks/{lost}', {'title': 'SECRET', 'description': 'written later'}, A)
     s, text, h = raw('GET', '/user/export', None, Bt); e = json.loads(text)
     check('the export is a file', (s, 'attachment' in h['Content-Disposition']), (200, True))
     check('...nothing written in a project the user lost', b'SECRET' in text or b'written later' in text, False)
     check('...tasks in projects still open to them', there in [x['id'] for x in e['tasksCreatedInOtherProjects']])
     check('...ideas, earlier texts, activity and the avatar', (b'an idea' in text, 'first' in [x['description'] for x in e['textHistory']], len(e['activity']) > 3, bool(e['profile'].get('avatarImage'))), (True,) * 4)
+    check('...documents', 'my document' in [x.get('content') for x in e['documents']])
     check('...no password', b'$2' in text or b'"password"' in text, False)
     with ThreadPoolExecutor(4) as ex: codes = sorted(ex.map(lambda _: raw('GET', '/user/export', None, Bt)[0], range(4)))
     check('at once, at least one is served and the others served or told to wait', (codes[0], set(codes) <= {200, 409}), (200, True))
@@ -160,6 +161,10 @@ def deletion():
     ok('PUT', f"/ideas/{i['id']}", {'text': P + 'i2'}, Bt); done = task(Bt, P + 'x'); ok('DELETE', f'/tasks/{done}', None, Bt); ok('DELETE', f'/trash/{done}', None, Bt)
     s = task(Bt, 'shared work', parentId=p); ok('PUT', f'/tasks/{s}', {'description': 'edited'}, Bt); ot = task(O, 'others', parentId=p)
     ok('POST', f'/tasks/{ot}/assignees', {'userId': b}, O); ok('POST', '/comments', {'taskId': t, 'content': P}, Bt); ok('POST', '/labels', {'title': P}, Bt); ok('POST', '/filters', {'name': P, 'filters': {}}, Bt)
+    docs = lambda item, title, text: ok('POST', f'/{item}/documents', {'title': title, 'content': text}, Bt)['id']
+    for item in (f'nodes/{t}', f'nodes/{q}', f"ideas/{i['id']}"): d = docs(item, P, P); ok('PUT', f'/{item}/documents/{d}', {'content': P + '2', 'versionWas': 1}, Bt)
+    ok('DELETE', f'/nodes/{t}/documents/{docs(f"nodes/{t}", P, P)}', None, Bt)
+    kept = docs(f'nodes/{p}', 'Spec', 'one'); ok('PUT', f'/nodes/{p}/documents/{kept}', {'content': 'two', 'versionWas': 1}, Bt)
     files = [stored(upload(Bt, x, P + '.txt')[1]['id']) for x in (t, s)]; files.append(os.path.join(UP, 'avatars', os.path.basename(set_avatar(Bt, PHOTO)[1]['avatarUrl'])))
     sql(f"DELETE FROM activities WHERE action = 'task.attachment_changed' AND nodeId = {s}")  # a file name others could see stays there
     check('the files are there before', all(map(os.path.exists, files)))
@@ -173,6 +178,8 @@ def deletion():
     check('neither the name nor any private text is left in any table', left, [])
     acts = ok('GET', f'/activity?projectId={p}', None, O)['items']; mine = [x for x in acts if x['nodeId'] == s]
     check('history of shared work stays, without a name', (len(mine) >= 2, {(x['actor']['id'], x['actor']['username']) for x in mine}), (True, {(b, None)}))
+    doc = ok('GET', f'/nodes/{p}/documents/{kept}', None, O); past = ok('GET', f'/nodes/{p}/documents/{kept}/history', None, O)['items']
+    check('a document in shared work stays, without its author', (doc['content'], doc['createdBy'], doc['updatedBy'], {(r['actor'] or {}).get('username') for r in past}), ('two', None, None, {None}))
     check('...others\' entries say "deleted user"', [x['changes']['assignee']['to'] for x in acts if x['action'] == 'task.assignee_changed'], [{'deletedUser': True}])
     check('...and so do entries about sharing', [x['changes']['target'].get('name') for x in acts if x['action'] == 'project.share_changed'], [None])
     check('...versions of the text stay too', {r['actor']['username'] for r in ok('GET', f'/node-revisions?nodeId={s}', None, O)['items']}, {None})

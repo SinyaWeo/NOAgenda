@@ -22,6 +22,7 @@
 	import GanttView from '#lib/components/views/GanttView.svelte';
 	import CalendarView from '#lib/components/views/CalendarView.svelte';
 	import MindmapView from '#lib/components/views/MindmapView.svelte';
+	import DocumentsPanel from '#lib/components/DocumentsPanel.svelte';
 	import ProjectIdeas from '#lib/components/views/ProjectIdeas.svelte';
 	import type { Idea, IdeaTarget } from '#lib/types-misc.js';
 	import { showToast } from '#lib/toast.svelte.js';
@@ -42,14 +43,15 @@
 	import RelationsEditor from '#lib/components/RelationsEditor.svelte';
 	import ArchivedNotice from '#lib/components/ArchivedNotice.svelte';
 
-	type ProjectViewMode = 'list' | 'kanban' | 'table' | 'gantt' | 'calendar' | 'mindmap';
+	type ProjectViewMode = 'list' | 'kanban' | 'table' | 'gantt' | 'calendar' | 'mindmap' | 'documents';
 	const VIEWS: { id: ProjectViewMode; label: MessageKey }[] = [
 		{ id: 'list', label: 'views.mode.list' },
 		{ id: 'kanban', label: 'views.mode.kanban' },
 		{ id: 'table', label: 'views.mode.table' },
 		{ id: 'gantt', label: 'views.mode.gantt' },
 		{ id: 'calendar', label: 'views.mode.calendar' },
-		{ id: 'mindmap', label: 'views.mode.mindmap' }
+		{ id: 'mindmap', label: 'views.mode.mindmap' },
+		{ id: 'documents', label: 'documents.title' }
 	];
 	/** The views that show the task list loaded here (and so use its filters); calendar and mind map load their own. */
 	const FILTERED_VIEWS: ProjectViewMode[] = ['list', 'kanban', 'table', 'gantt'];
@@ -664,6 +666,8 @@
 			{/if}
 		{:else if viewMode === 'calendar'}
 			<CalendarView projectId={project.id} readOnly={!canWrite} />
+		{:else if viewMode === 'documents'}
+			<DocumentsPanel type="project" itemId={project.id} {canWrite} />
 		{:else if viewMode === 'mindmap'}
 			<MindmapView projectId={String(project.id)} ideas={showIdeas ? ideas : []} />
 		{:else if tasks.length === 0}

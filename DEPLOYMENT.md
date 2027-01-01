@@ -472,13 +472,13 @@ advice, so have them reviewed before you accept real users.
 
 ## Accounts: deleting and exporting data
 - **Export**: Settings → Data export downloads the user's data as JSON (no secrets; attachments are listed, not bundled): what they own,
-  their ideas, templates, comments and settings, their activity and text history, and the tasks they created or are assigned in projects they
+  their ideas, templates, documents (with the versions they wrote), comments and settings, their activity and text history, and the tasks they created or are assigned in projects they
   can still open. It is sent piece by piece and one at a time per user, so a large account does not use up the server's memory.
 - **Delete**: Settings → Delete account (password required). The account is scheduled and **purged after a
   7-day grace period** (`ACCOUNT_DELETION_GRACE_DAYS`); the user can cancel until then. The purge removes the user,
-  every project they own (with its tasks, comments, attachments, webhooks), their personal tasks, labels,
+  every project they own (with its tasks, documents, comments, attachments, webhooks), their personal tasks, labels,
   their team memberships, filters, tokens, sessions, notifications, and their comments/uploads elsewhere. Tasks they
-  created inside other people's projects are kept but anonymised; projects shared *with* them are untouched.
+  created and documents they wrote inside other people's projects are kept but anonymised; projects shared *with* them are untouched.
   The activity log and the text history forget everything about the user's own items; entries about other people's projects stay and
   show "Deleted user". What can still contain the username: notifications others already received and comments that mention it.
   When an **admin deletes an account and transfers its projects**, the files the user added there go to the new owner and their
@@ -520,15 +520,16 @@ advice, so have them reviewed before you accept real users.
   and verification links are single-use, stored hashed, valid 1 h / 24 h.
 - **Every route requires a sign-in unless it is explicitly marked public** (default-deny). The public ones are exactly: health/info,
   `auth/*` (login, refresh, logout, reset and verification flows, config, and the two single sign-on steps
-  `POST auth/oidc/:slug/start` and `POST auth/oidc/callback`), `POST /users` (registration), `GET /quotes/random`, and two that need a
-  secret link instead of a sign-in: `GET /calendar/:token.ics` (calendar feeds) and `POST /shared` (public share links).
+  `POST auth/oidc/:slug/start` and `POST auth/oidc/callback`), `POST /users` (registration), `GET /quotes/random`, and three that need a
+  secret link instead of a sign-in: `GET /calendar/:token.ics` (calendar feeds), `POST /shared` and `POST /shared/document` (public share
+  links; the second gives one document, only through a link that includes documents).
   A unit test fails if any other route becomes public.
 - **API tokens** (Settings > API tokens): shown once, stored hashed, usable as `Authorization: Bearer noa_...`. Each has a
-  permission, and each includes the ones before it: *Read* (the default), *Add* (create tasks, projects, ideas, labels and
+  permission, and each includes the ones before it: *Read* (the default), *Add* (create tasks, projects, ideas, documents, labels and
   checklist items), *Read & Write* (change, move, complete, comment, share), *Archive* (also unarchive) and *Delete* (to the
   trash, and restore from it). In the API they are `scope`: `read`, `add`, `write`, `archive`, `delete` (no `archive` for ideas). No token can use admin endpoints, change
   passwords/emails, manage sessions or create tokens. Nor can any delete for good: emptying the trash (tasks, projects,
-  ideas), deleting attachments and editing or deleting comments answer 403, so scripts that did this with a token no longer
+  ideas, documents), deleting attachments and editing or deleting comments answer 403, so scripts that did this with a token no longer
   work. Read & write tokens made before there were more permissions became Delete, which includes Archive, so they keep working; a new
   `write` token cannot archive or delete.
 
@@ -560,12 +561,13 @@ advice, so have them reviewed before you accept real users.
   undoes the chosen entries, both for a signed-in user only. Each step is an ordinary request in the user's name (checked, logged and
   announced like a change by hand): created items go to the trash, changed fields (full texts included), moves and archiving are put back,
   deleted items are restored from the trash, and comments, files, labels, assignees, checklist items, relations and project grants
-  the token added or removed are taken back. A change someone else (or the user, or another token) has changed again since is left as it
+  the token added or removed are taken back, and documents get their earlier text, title and place again (an earlier text only while
+  that version is still kept). A change someone else (or the user, or another token) has changed again since is left as it
   is (for a created or restored item that includes everything now below it), so is one that would take along something the token moved in
   while that move stays, and so is anything whose item is gone. Changes logged before this existed, Kanban bucket and reminder edits and reactions cannot be
   undone this way. Undoing cannot take back what others may already have read.
 
-  Risky changes made with a token **wait for its owner's approval**: deleting a task, project or idea (to the trash); moving a task,
+  Risky changes made with a token **wait for its owner's approval**: deleting a task, project, idea or document (to the trash); moving a task,
   project or idea into, out of or between projects (also converting a project idea into a task there), or to where someone who cannot see
   it now could read it (below a personal task or a subproject shared with them); assigning a personal task to someone who cannot see it
   yet; a comment that someone besides the owner can read; and changing or rescheduling more than 10 tasks at once. Such a request is not carried out: it answers
@@ -579,7 +581,7 @@ advice, so have them reviewed before you accept real users.
   bulk-edit will wait until their owner switches that off for the token (Settings > API tokens > *Ask me before*, or
   `approvalKinds: []` in `POST /tokens` / `PUT /tokens/:id/access`).
 - **MCP server** (`POST /api/mcp`, Streamable HTTP, no setup needed): AI agents connect with an API token and can list, read,
-  create, change, archive, delete (to the trash) and restore projects, tasks and ideas, and work with labels, comments, checklists,
+  create, change, archive, delete (to the trash) and restore projects, tasks and ideas, write Markdown documents in them, and work with labels, comments, checklists,
   Kanban buckets, reminders and relations, and read attached text files. Every tool calls the normal REST API with that same token,
   so an agent has exactly the token's rights: it is offered only the tools that the token's permission allows. There are no tools for
   deleting for good, sharing, teams, uploading files or account settings. The server tells agents to say so when a tool is missing rather than

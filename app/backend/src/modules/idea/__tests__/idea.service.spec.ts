@@ -6,6 +6,7 @@ import type { NodeAccessService } from '../../node/node-access.service';
 import { Access } from '../../node/node-access.service';
 import { NodeStatus, NodeType } from '../../node/node.entity';
 import type { TaskService } from '../../task/task.service';
+import type { DocumentService } from '../../document/document.service';
 import type { ProjectService } from '../../project/project.service';
 import { IdeaUpdateDto } from '../dto/idea.dto';
 import { IdeaService } from '../idea.service';
@@ -101,6 +102,7 @@ function build(ideas: Idea[], memberTeams: Record<number, number[]> = {}, level:
   const tasks = { create: creates(500) };
   const projects = { create: creates(600) };
   const revisions = { list: jest.fn(async () => ({ items: [], next: null })), findById: jest.fn() };
+  const documents = { copyAll: jest.fn() };
   const svc = new IdeaService(
     asMock(repo),
     asMock<NodeAccessService>(access),
@@ -108,8 +110,9 @@ function build(ideas: Idea[], memberTeams: Record<number, number[]> = {}, level:
     asMock<NodeRevisionService>(revisions),
     asMock<TaskService>(tasks),
     asMock<ProjectService>(projects),
+    asMock<DocumentService>(documents),
   );
-  return { svc, repo, access, nodeService, revisions, insert, query, tasks, projects };
+  return { svc, repo, access, nodeService, revisions, insert, query, tasks, projects, documents };
 }
 
 describe('IdeaService', () => {
@@ -285,5 +288,24 @@ describe('IdeaService', () => {
     revisions.findById.mockResolvedValue({ id: 5, nodeId: 2, description: 'x' });
     await expect(svc.restoreRevision(ME, 1, 5)).rejects.toBeInstanceOf(NotFoundException);
     expect(nodeService.update).not.toHaveBeenCalled();
+  });
+
+  it('its documents are copied to what an idea becomes, and it keeps its own', async () => {
+    for (const [to, id] of [
+      ['task', 500],
+      ['project', 600],
+    ] as const) {
+      const { svc, documents } = build([{ id: 1, createdBy: ME, parentId: null, sharedWith: [] }]);
+      await svc.convert(ME, 1, to);
+      expect(documents.copyAll).toHaveBeenCalledWith(expect.anything(), 1, id, ME);
+    }
+  });
+
+  it('documents: whoever it is shared with may read, only the creator may write, a stranger finds nothing', async () => {
+    const { svc } = build([{ id: 2, createdBy: OTHER, parentId: null, sharedWith: [ME] }]);
+    await expect(svc.assertVisible(ME, 2)).resolves.toBe(false);
+    await expect(svc.assertOwn(ME, 2)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(svc.assertVisible(9, 2)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(svc.assertOwn(9, 2)).rejects.toBeInstanceOf(NotFoundException);
   });
 });

@@ -31,9 +31,11 @@ describe('what each API token scope may change', () => {
   it('add: only routes that create', () => {
     expect(needing('add')).toEqual([
       'POST /ideas',
+      'POST /ideas/:ideaId/documents',
       'POST /import/:source',
       'POST /labels',
       'POST /nodes',
+      'POST /nodes/:nodeId/documents',
       'POST /projects',
       'POST /tasks',
       'POST /tasks/:taskId/checklist',
@@ -63,7 +65,9 @@ describe('what each API token scope may change', () => {
     // is in the activity log and can be undone (Settings > API tokens) or is as easy to set again (a reminder).
     expect(needing('delete').filter((r) => r.startsWith('DELETE'))).toEqual([
       'DELETE /ideas/:id',
+      'DELETE /ideas/:ideaId/documents/:id',
       'DELETE /nodes/:id',
+      'DELETE /nodes/:nodeId/documents/:id',
       'DELETE /projects/:id',
       'DELETE /projects/:projectId/buckets/:id',
       'DELETE /projects/:projectId/teams/:teamId',
@@ -83,6 +87,8 @@ describe('what each API token scope may change', () => {
     ]);
     expect(needing('delete').filter((r) => !r.startsWith('DELETE'))).toEqual([
       'POST /ideas/:id/restore',
+      'POST /ideas/:ideaId/documents/:id/restore',
+      'POST /nodes/:nodeId/documents/:id/restore',
       'POST /trash/:id/restore',
     ]);
   });
@@ -106,14 +112,24 @@ describe('what an API token limited to chosen projects may reach at all', () => 
     expect(inArea('comments')).toEqual(['POST /comments']);
     expect(inArea('ideas')).toEqual([
       'DELETE /ideas/:id',
+      'DELETE /ideas/:ideaId/documents/:id',
       'GET /ideas',
       'GET /ideas/:id/history',
+      'GET /ideas/:ideaId/documents',
+      'GET /ideas/:ideaId/documents/:id',
+      'GET /ideas/:ideaId/documents/:id/history',
+      'GET /ideas/:ideaId/documents/trash',
       'GET /ideas/trash',
+      'PATCH /ideas/:ideaId/documents/:id/order',
       'POST /ideas',
       'POST /ideas/:id/convert',
       'POST /ideas/:id/history/:revisionId/restore',
       'POST /ideas/:id/restore',
+      'POST /ideas/:ideaId/documents',
+      'POST /ideas/:ideaId/documents/:id/history/:revisionId/restore',
+      'POST /ideas/:ideaId/documents/:id/restore',
       'PUT /ideas/:id',
+      'PUT /ideas/:ideaId/documents/:id',
     ]);
   });
 
@@ -130,6 +146,8 @@ describe('what an API token limited to chosen projects may reach at all', () => 
         "/dependencies",
         "/node-revisions",
         "/nodes",
+        "/nodes/:nodeId/documents",
+        "/nodes/:nodeId/documents/trash",
         "/projects",
         "/projects/:projectId/buckets",
         "/projects/:projectId/relations",

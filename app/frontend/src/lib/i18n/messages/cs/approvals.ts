@@ -19,6 +19,8 @@ export const messages = {
 	'approvals.type.task': 'úkol',
 	'approvals.type.project': 'projekt',
 	'approvals.type.idea': 'nápad',
+	'approvals.type.document': 'dokument',
+	'approvals.documentOf': 'Patří k: {title}',
 	'approvals.below': {
 		one: 'Spolu s {count} úkolem nebo podprojektem pod ním',
 		few: 'Spolu se {count} úkoly a podprojekty pod ním',

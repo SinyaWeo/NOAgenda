@@ -74,7 +74,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'projects.duplicate.title': 'Duplikace projektu',
 	'projects.duplicate.intro': 'Vytvořte nový projekt podle tohoto, aniž by se změnil původní.',
 	'projects.duplicate.source': 'Zdrojový projekt:',
-	'projects.duplicate.note': 'Kopie bude mít stejný název s dodatkem „(copy)“. Úkoly se nekopírují.',
+	'projects.duplicate.note':
+		'Kopie bude mít stejný název s dodatkem „(copy)“. Úkoly a dokumenty se nekopírují.',
 	'projects.duplicate.submit': 'Duplikovat projekt',
 	'projects.duplicate.submitting': 'Duplikuji…',
 

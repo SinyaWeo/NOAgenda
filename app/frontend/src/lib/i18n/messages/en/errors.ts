@@ -108,6 +108,7 @@ export const messages = {
 	'errors.server.tokenNoAdmin': 'Admin actions need a normal sign-in, not an API token',
 	'errors.server.tokenName': 'The token name contains characters that are not allowed',
 	'errors.server.tokenNoInteractive': 'This action needs a normal sign-in, not an API token',
+	'errors.server.tooManyDocuments': 'This item already has 100 documents, the most it can have',
 	'errors.server.quotaFull': 'Your storage quota is full: delete some attachments first',
 	'errors.server.fileTooLarge': 'The file is too large: at most {n} MB.',
 	'errors.server.fileType': 'Files of the type “{type}” cannot be uploaded.',

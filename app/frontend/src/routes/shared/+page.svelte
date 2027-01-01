@@ -1,7 +1,9 @@
 <script lang="ts">
 	import PageTitle from '#lib/components/PageTitle.svelte';
 	import { onMount } from 'svelte';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { Button, Card } from 'flowbite-svelte';
+	import Markdown from '#lib/components/Markdown.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import LanguageSwitcher from '#lib/components/LanguageSwitcher.svelte';
 	import { ApiError, apiPost } from '#lib/api.js';
@@ -31,6 +33,7 @@
 		loading = true;
 		failed = false;
 		view = null;
+		texts.clear();
 		try {
 			const answer = await apiPost<SharedView>('/shared', { token: tokenFromHash(window.location.hash) });
 			if (mine === run) view = answer;
@@ -42,6 +45,22 @@
 			if (mine === run) loading = false;
 		}
 	}
+
+	/** Texts of the documents opened so far; null: on its way, false: no answer. */
+	const texts = new SvelteMap<number, string | null | false>();
+	async function openDocument(documentId: number) {
+		if (typeof texts.get(documentId) === 'string' || texts.get(documentId) === null) return;
+		const mine = run;
+		texts.set(documentId, null);
+		try {
+			const token = tokenFromHash(window.location.hash);
+			const { content } = await apiPost<{ content: string }>('/shared/document', { token, documentId });
+			if (mine === run) texts.set(documentId, content);
+		} catch {
+			if (mine === run) texts.set(documentId, false);
+		}
+	}
+	const documentsOf = (n: SharedTreeNode) => view?.documents.filter((d) => d.nodeId === n.id) ?? [];
 
 	onMount(() => {
 		void load();
@@ -97,6 +116,39 @@
 	</details>
 {/snippet}
 
+{#snippet documents(n: SharedTreeNode)}
+	{const own = $derived(documentsOf(n))}
+	{#if own.length}
+		<ul class="list-none p-0 m-0 mt-2" aria-label={t('share.page.documents')} data-testid="shared-documents">
+			{#each own as d (d.id)}
+				<li>
+					<details
+						class="mt-1"
+						ontoggle={(e) => {
+							if (e.currentTarget.open) void openDocument(d.id);
+						}}
+					>
+						<summary
+							class="cursor-pointer text-sm text-primary-700 dark:text-primary-400 break-words min-h-6"
+						>
+							{d.title}
+						</summary>
+						<div class="mt-2 mb-3 rounded-lg border border-gray-200 dark:border-gray-700 p-3 text-sm">
+							{#if typeof texts.get(d.id) === 'string'}
+								<Markdown text={texts.get(d.id) as string} />
+							{:else if texts.get(d.id) === false}
+								<p class="tone-red m-0">{t('share.page.documentFailed')}</p>
+							{:else}
+								<p class="text-gray-500 dark:text-gray-400 m-0">{t('common.loading')}</p>
+							{/if}
+						</div>
+					</details>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+{/snippet}
+
 {#snippet branch(nodes: SharedTreeNode[])}
 	<ul class="list-none m-0 p-0 flex flex-col gap-2">
 		{#each nodes as n (n.id)}
@@ -118,6 +170,7 @@
 						{@render meta(n)}
 					</div>
 					{#if n.description}{@render description(n.description)}{/if}
+					{@render documents(n)}
 				</div>
 				{#if n.children.length}
 					<div class="pl-4 mt-2 border-l border-gray-200 dark:border-gray-700 ml-2">
@@ -169,6 +222,7 @@
 						{root.description}
 					</p>
 				{/if}
+				{@render documents(root)}
 			</Card>
 
 			{#if view.truncated}

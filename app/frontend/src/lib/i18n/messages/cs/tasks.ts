@@ -10,6 +10,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'tasks.detail.confirmDelete': 'Přesunout tento úkol i s podúkoly do koše? Z koše ho půjde obnovit.',
 	'tasks.toast.deleted': 'Úkol byl přesunut do koše',
 	'tasks.toast.duplicated': 'Úkol byl duplikován',
+	'tasks.toast.duplicatedWithoutDocuments': 'Úkol byl duplikován. Jeho dokumenty se nezkopírovaly.',
 	'tasks.toast.archived': 'Úkol byl archivován',
 	'tasks.toast.restored': 'Úkol byl obnoven',
 	'tasks.details.noLabelsYet': 'Zatím žádné štítky.',
@@ -29,6 +30,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'tasks.history.loadFailed': 'Historii verzí se nepodařilo načíst.',
 	'tasks.history.current': 'Aktuální',
 	'tasks.history.restore': 'Obnovit',
+	'tasks.history.showWhole': 'Zobrazit celý text',
+	'tasks.history.showLess': 'Zobrazit méně',
 	'tasks.history.restored': 'Verze obnovena',
 	'tasks.history.restoreFailed': 'Tuto verzi se nepodařilo obnovit',
 

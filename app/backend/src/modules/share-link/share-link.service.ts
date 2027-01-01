@@ -10,6 +10,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { ShareLink } from './share-link.entity';
 import { Node, NodeType } from '../node/node.entity';
+import { Document } from '../document/document.entity';
 import { NodeAccessService } from '../node/node-access.service';
 import { subtreeIds } from '../node/node-sql';
 import { AppSettingsService } from '../app-settings/app-settings.service';
@@ -29,6 +30,8 @@ import {
 /** A shared tree larger than this is cut off (the root and its nearest descendants are kept). */
 const MAX_NODES = 2000;
 const MAX_DESCRIPTION = 20_000;
+/** Titles of documents listed in one view. */
+const MAX_DOCUMENTS_SHOWN = 2000;
 
 /** One link as its owner sees it (never the hash). `active` is false when the creator no longer owns the node. */
 export interface ShareLinkInfo {
@@ -37,6 +40,7 @@ export interface ShareLinkInfo {
   createdBy: number;
   createdAt: Date;
   tokenPrefix: string;
+  includesDocuments: boolean;
   expiresAt: Date | null;
   lastUsedAt: Date | null;
   active: boolean;
@@ -57,7 +61,8 @@ export interface MyShareLink extends ShareLinkInfo {
 
 /**
  * What a visitor of a link sees about one node. Only these fields: no people (creator, assignees, comment
- * authors), no labels, attachments or internal settings, so new node fields never leak by accident.
+ * authors), no labels, attachments or internal settings, so new node fields never leak by accident. Documents
+ * only when the link includes them (`SharedView.documents`).
  */
 export interface SharedNode {
   id: number;
@@ -77,9 +82,24 @@ export interface SharedNode {
   position: number | null;
 }
 
+/** A document as the view lists it: by title; `POST /shared/document` gives the text. */
+export interface SharedDocument {
+  id: number;
+  nodeId: number;
+  title: string;
+}
+
+export interface SharedDocumentText {
+  id: number;
+  title: string;
+  content: string;
+}
+
 export interface SharedView {
   rootId: number;
   nodes: SharedNode[];
+  /** In the order of each node's documents; empty when the link does not include them. */
+  documents: SharedDocument[];
   /** The tree was larger than what is shown. */
   truncated: boolean;
   expiresAt: Date | null;
@@ -89,6 +109,7 @@ interface LiveLink {
   id: number;
   nodeId: number;
   createdBy: number;
+  includesDocuments: boolean;
   expiresAt: Date | null;
   lastUsedAt: Date | null;
 }
@@ -187,7 +208,7 @@ export class ShareLinkService implements OnModuleInit {
   async create(
     userId: number,
     nodeId: number,
-    expiresAt?: string,
+    { expiresAt, includesDocuments = false }: { expiresAt?: string; includesDocuments?: boolean } = {},
     now = new Date(),
   ): Promise<ShareLinkInfo & { rawToken: string }> {
     await this.access.assertRead(userId, nodeId);
@@ -206,6 +227,7 @@ export class ShareLinkService implements OnModuleInit {
         createdBy: userId,
         tokenHash: sha256(rawToken),
         tokenPrefix: rawToken.slice(0, 8),
+        includesDocuments,
         expiresAt: expiry,
         lastUsedAt: null,
       }),
@@ -230,6 +252,50 @@ export class ShareLinkService implements OnModuleInit {
    * node, node trashed. All of these look the same to the visitor (404).
    */
   async view(rawToken: string, now = new Date()): Promise<SharedView | null> {
+    const open = await this.open(rawToken, now);
+    if (!open) return null;
+    const { link, nodes, truncated } = open;
+    if (!link.lastUsedAt || now.getTime() - new Date(link.lastUsedAt).getTime() > 60_000) {
+      await this.repo.update(link.id, { lastUsedAt: now });
+    }
+    return {
+      rootId: link.nodeId,
+      nodes: nodes.map((n) => this.shared(n, n.id === link.nodeId)),
+      documents: link.includesDocuments ? await this.documentsOf(nodes.map((n) => n.id)) : [],
+      truncated,
+      expiresAt: link.expiresAt,
+    };
+  }
+
+  /** One document of something the link shows, if it shows documents; null (404) for anything else. */
+  async viewDocument(rawToken: string, documentId: number, now = new Date()): Promise<SharedDocumentText | null> {
+    const open = await this.open(rawToken, now);
+    if (!open?.link.includesDocuments) return null;
+    const doc = await this.nodes.manager.getRepository(Document).findOneBy({ id: documentId });
+    if (!doc || !open.nodes.some((n) => n.id === doc.nodeId)) return null;
+    return { id: doc.id, title: doc.title, content: doc.content };
+  }
+
+  private async documentsOf(nodeIds: number[]): Promise<SharedDocument[]> {
+    const out: SharedDocument[] = [];
+    for (const part of chunks(nodeIds)) {
+      const rows = await this.nodes.manager.getRepository(Document).find({
+        where: { nodeId: In(part) },
+        select: { id: true, nodeId: true, title: true },
+        order: { order: 'ASC', id: 'ASC' },
+        take: MAX_DOCUMENTS_SHOWN - out.length,
+      });
+      out.push(...rows.map(({ id, nodeId, title }) => ({ id, nodeId, title })));
+      if (out.length >= MAX_DOCUMENTS_SHOWN) break;
+    }
+    return out;
+  }
+
+  /** The link, if it works now, and the nodes it shows. */
+  private async open(
+    rawToken: string,
+    now: Date,
+  ): Promise<{ link: LiveLink; nodes: Node[]; truncated: boolean } | null> {
     if (!SHARE_TOKEN_PATTERN.test(rawToken)) return null;
     const link = await this.live(rawToken, now);
     if (!link) return null;
@@ -261,20 +327,12 @@ export class ShareLinkService implements OnModuleInit {
       }
     }
 
-    if (!link.lastUsedAt || now.getTime() - new Date(link.lastUsedAt).getTime() > 60_000) {
-      await this.repo.update(link.id, { lastUsedAt: now });
-    }
-    return {
-      rootId: link.nodeId,
-      nodes: rows.filter((n) => reachable.has(n.id)).map((n) => this.shared(n, n.id === link.nodeId)),
-      truncated,
-      expiresAt: link.expiresAt,
-    };
+    return { link, nodes: rows.filter((n) => reachable.has(n.id)), truncated };
   }
 
   private async live(rawToken: string, now: Date): Promise<LiveLink | null> {
     const rows = await sqlRunner(this.repo.manager)<LiveLink>(
-      `SELECT l.id AS id, l.nodeId AS nodeId, l.createdBy AS createdBy, l.expiresAt AS expiresAt,
+      `SELECT l.id AS id, l.nodeId AS nodeId, l.createdBy AS createdBy, l.expiresAt AS expiresAt, l.includesDocuments AS includesDocuments,
               l.lastUsedAt AS lastUsedAt
          FROM share_links l JOIN users u ON u.id = l.createdBy
         WHERE l.tokenHash = ? AND (l.expiresAt IS NULL OR l.expiresAt > ?)
@@ -282,7 +340,15 @@ export class ShareLinkService implements OnModuleInit {
       [sha256(rawToken), now],
     );
     const row = rows[0];
-    return row ? { ...row, id: Number(row.id), nodeId: Number(row.nodeId), createdBy: Number(row.createdBy) } : null;
+    return row
+      ? {
+          ...row,
+          id: Number(row.id),
+          nodeId: Number(row.nodeId),
+          createdBy: Number(row.createdBy),
+          includesDocuments: Number(row.includesDocuments) === 1,
+        }
+      : null;
   }
 
   private shared(n: Node, isRoot: boolean): SharedNode {
@@ -322,6 +388,7 @@ export class ShareLinkService implements OnModuleInit {
       createdBy: r.createdBy,
       createdAt: r.createdAt,
       tokenPrefix: r.tokenPrefix,
+      includesDocuments: r.includesDocuments === true,
       expiresAt: r.expiresAt ?? null,
       lastUsedAt: r.lastUsedAt ?? null,
       active,
@@ -333,7 +400,7 @@ export class ShareLinkService implements OnModuleInit {
     what: 'created' | 'revoked',
     actorId: number | null,
     ctx: NonNullable<Awaited<ReturnType<NodeAccessService['ownerContext']>>>,
-    link: Pick<ShareLink, 'tokenPrefix' | 'expiresAt'>,
+    link: Pick<ShareLink, 'tokenPrefix' | 'expiresAt' | 'includesDocuments'>,
   ): void {
     const type = ctx.node.type === NodeType.PROJECT ? 'project' : 'task';
     this.events.emit({
@@ -345,7 +412,13 @@ export class ShareLinkService implements OnModuleInit {
         ctx.projectId === null ? ctx.personalOwner : ctx.node.type === NodeType.PROJECT ? ctx.node.ownerId : undefined,
       actorId,
       title: ctx.node.name ?? ctx.node.title ?? null,
-      changes: { link: { prefix: link.tokenPrefix, expiresAt: link.expiresAt ?? null } },
+      changes: {
+        link: {
+          prefix: link.tokenPrefix,
+          expiresAt: link.expiresAt ?? null,
+          ...(link.includesDocuments ? { documents: true } : {}),
+        },
+      },
       auditOnly: true,
     });
   }

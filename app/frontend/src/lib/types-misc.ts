@@ -40,6 +40,46 @@ export interface IdeaTrashEntry {
 	purgeAt: string;
 }
 
+export type ItemType = 'task' | 'project' | 'idea';
+
+/** A Markdown document of a task, project or idea, as lists give it (without its text). */
+export interface DocumentInfo {
+	id: number;
+	nodeId: number;
+	title: string;
+	/** The server's place for it; lists come in that order. */
+	order: number;
+	/** Goes up with every saved change of the title or the text. */
+	version: number;
+	createdAt: string;
+	updatedAt: string;
+	/** Null: the account was deleted. */
+	createdBy: UserSummary | null;
+	updatedBy: UserSummary | null;
+}
+
+export interface DocumentView extends DocumentInfo {
+	content: string;
+}
+
+/** GET .../documents/:id */
+export interface DocumentDetail extends DocumentView {
+	/** The viewer may change it. */
+	canWrite: boolean;
+	item: { id: number; type: ItemType; title: string };
+}
+
+/** A deleted document (GET /documents/trash, .../documents/trash). */
+export interface DocumentTrashEntry {
+	id: number;
+	title: string;
+	deletedAt: string;
+	deletedBy: { id: number | null; username: string | null };
+	purgeAt: string;
+	canPurge: boolean;
+	node: { id: number; type: ItemType; title: string };
+}
+
 /** GET /teams items; `members` is only present when the backend joined them. */
 /** A team with its members, as the app admin sees every team. */
 export interface AdminTeam extends Team {
@@ -261,6 +301,8 @@ export interface ShareLinkInfo {
 	tokenPrefix: string;
 	expiresAt: string | null;
 	lastUsedAt: string | null;
+	/** It shows the documents of everything in it too. */
+	includesDocuments: boolean;
 	active: boolean;
 }
 
@@ -299,6 +341,8 @@ export interface SharedNode {
 export interface SharedView {
 	rootId: number;
 	nodes: SharedNode[];
+	/** Empty unless the link includes them; the text comes from POST /shared/document. */
+	documents: { id: number; nodeId: number; title: string }[];
 	truncated: boolean;
 	expiresAt: string | null;
 }
@@ -314,6 +358,8 @@ export interface ProposalPlace {
 /** What the user is shown before deciding, made when the agent asked. */
 export interface ProposalSummary {
 	item?: { id: number; type: string; title: string };
+	/** `delete`: the title of the item's document it is about, not the item itself. */
+	document?: string;
 	/** `delete`, `share`: how many tasks and subprojects go along. */
 	below?: number;
 	/** `move`: null = personal (outside any project). */

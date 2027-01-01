@@ -9,6 +9,7 @@ export const messages = {
 		'Move this task and its subtasks to the trash? You can restore it from the trash.',
 	'tasks.toast.deleted': 'Task moved to trash',
 	'tasks.toast.duplicated': 'Task duplicated',
+	'tasks.toast.duplicatedWithoutDocuments': 'Task duplicated. Its documents were not copied.',
 	'tasks.toast.archived': 'Task archived',
 	'tasks.toast.restored': 'Task restored',
 	'tasks.details.noLabelsYet': 'No labels yet.',
@@ -28,6 +29,8 @@ export const messages = {
 	'tasks.history.loadFailed': 'Could not load the version history.',
 	'tasks.history.current': 'Current',
 	'tasks.history.restore': 'Restore',
+	'tasks.history.showWhole': 'Show the whole text',
+	'tasks.history.showLess': 'Show less',
 	'tasks.history.restored': 'Version restored',
 	'tasks.history.restoreFailed': 'Could not restore this version',
 

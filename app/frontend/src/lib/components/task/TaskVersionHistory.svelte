@@ -18,7 +18,8 @@
 		listPath = `/node-revisions?nodeId=${taskId}`,
 		restorePath = (rev) => `/node-revisions/${rev}/restore`,
 		showTitle = true,
-		canRestore = true
+		canRestore = true,
+		expandable = false
 	}: {
 		taskId: number;
 		version?: string | number;
@@ -29,6 +30,8 @@
 		restorePath?: (revisionId: number) => string;
 		showTitle?: boolean;
 		canRestore?: boolean;
+		/** A long text can be shown whole. */
+		expandable?: boolean;
 	} = $props();
 
 	const PREVIEW = 240;
@@ -38,6 +41,8 @@
 	let failed = $state(false);
 	let busy = $state<number | null>(null);
 	let loadingMore = $state(false);
+	/** The version whose whole text is shown. */
+	let whole = $state<number | null>(null);
 
 	const url = (before?: number | null) =>
 		before ? `${listPath}${listPath.includes('?') ? '&' : '?'}before=${before}` : listPath;
@@ -90,7 +95,11 @@
 		}
 	}
 
-	const preview = (s: string | null) => (s && s.length > PREVIEW ? s.slice(0, PREVIEW) + '…' : s);
+	const textOf = (r: NodeRevision) => r.content ?? r.description ?? '';
+	const preview = (r: NodeRevision) => {
+		const text = textOf(r);
+		return text.length > PREVIEW && whole !== r.id ? text.slice(0, PREVIEW) + '…' : text;
+	};
 </script>
 
 {#if failed && !items.length}
@@ -108,14 +117,24 @@
 								{r.title ?? t('activity.untitled')}
 							</p>
 						{/if}
-						{#if r.description}
+						{#if textOf(r)}
 							<p
 								class="{showTitle
 									? 'text-xs text-gray-500 dark:text-gray-400'
 									: 'text-sm text-gray-800 dark:text-gray-200'} m-0 whitespace-pre-wrap break-words"
 							>
-								{preview(r.description)}
+								{preview(r)}
 							</p>
+							{#if expandable && textOf(r).length > PREVIEW}
+								<button
+									type="button"
+									class="min-h-6 bg-transparent border-0 p-0 text-xs text-primary-700 dark:text-primary-400 underline cursor-pointer"
+									aria-expanded={whole === r.id}
+									onclick={() => (whole = whole === r.id ? null : r.id)}
+								>
+									{t(whole === r.id ? 'tasks.history.showLess' : 'tasks.history.showWhole')}
+								</button>
+							{/if}
 						{/if}
 						<p class="text-xs text-gray-500 dark:text-gray-400 m-0">
 							{fmt.dateTime(r.createdAt)} · {personName(r.actor, t)}

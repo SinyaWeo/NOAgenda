@@ -18,12 +18,13 @@ import { Throttle } from '@nestjs/throttler';
 import { Public } from '../../common/decorators/public.decorator';
 import { NotInDemoGuard } from '../../common/guards/not-in-demo.guard';
 import { NoApiTokenGuard } from '../auth/no-api-token.guard';
-import { CreateShareLinkDto, ViewShareLinkDto } from './dto/share-link.dto';
+import { CreateShareLinkDto, ViewShareLinkDto, ViewSharedDocumentDto } from './dto/share-link.dto';
 import {
   ShareLinkService,
   type MyShareLink,
   type ShareLinkInfo,
   type ShareLinksOfNode,
+  type SharedDocumentText,
   type SharedView,
 } from './share-link.service';
 
@@ -47,6 +48,20 @@ export class SharedViewController {
     const view = await this.service.view(body.token);
     if (!view) throw new NotFoundException();
     return view;
+  }
+
+  /** The text of one document the link shows. Apart from the view, which stays small however much they hold. */
+  @Public()
+  @Throttle({ default: { ttl: 60000, limit: 60 } })
+  @Post('document')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Robots-Tag', 'noindex, nofollow')
+  @Header('Referrer-Policy', 'no-referrer')
+  async document(@Body() body: ViewSharedDocumentDto): Promise<SharedDocumentText> {
+    const found = await this.service.viewDocument(body.token, body.documentId);
+    if (!found) throw new NotFoundException();
+    return found;
   }
 }
 
@@ -72,7 +87,7 @@ export class ShareLinkController {
   @UseGuards(NotInDemoGuard)
   @HttpCode(HttpStatus.CREATED)
   create(@Body() body: CreateShareLinkDto, @Request() req: AuthRequest): Promise<ShareLinkInfo & { rawToken: string }> {
-    return this.service.create(req.user.userId, body.nodeId, body.expiresAt);
+    return this.service.create(req.user.userId, body.nodeId, body);
   }
 
   @Delete(':id')

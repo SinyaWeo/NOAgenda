@@ -12,7 +12,7 @@ const make = async (token, path, body) => {
 };
 const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
 const cards = (page) => page.locator('.board-card');
-const box = (page) => page.getByRole('combobox', { name: 'Search tasks and projects' });
+const box = (page) => page.getByRole('combobox', { name: 'Search tasks, projects and documents' });
 
 const tests = {
   async paging() {

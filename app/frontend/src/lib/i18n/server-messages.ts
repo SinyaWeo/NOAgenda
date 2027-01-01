@@ -155,6 +155,7 @@ const EXACT: Record<string, MessageKey> = {
 	'Admin actions require an interactive login, not an API token': 'errors.server.tokenNoAdmin',
 	'The token name contains characters that are not allowed': 'errors.server.tokenName',
 	'This action requires an interactive login, not an API token': 'errors.server.tokenNoInteractive',
+	'One item can have at most 100 documents': 'errors.server.tooManyDocuments',
 	'Your storage quota is full: delete some attachments first': 'errors.server.quotaFull',
 	'No file uploaded': 'errors.server.noFile',
 	'File too large': 'errors.tooLarge',

@@ -293,10 +293,36 @@ function planUpdate(
   return { entry: e, status: 'undo', ops, ...(kept.length ? { keptFields: kept } : {}) };
 }
 
+const isDocumentChange = (e: Pick<Activity, 'action'>) => e.action.endsWith('.document_changed');
+
+/** Take back what was done to a document: its text or title through its versions, its place, or the trash. */
+function documentOps(e: Activity, undo: Record<string, unknown>): UndoOp[] | null {
+  const id = num(undo.documentId);
+  if (!id) return null;
+  const path = `/${e.nodeType === 'idea' ? 'ideas' : 'nodes'}/${e.nodeId}/documents/${id}`;
+  switch (undo.op) {
+    case 'created':
+    case 'restored':
+      return [{ method: 'DELETE', path }];
+    case 'deleted':
+      return [{ method: 'POST', path: `${path}/restore`, body: {} }];
+    case 'moved':
+      return [{ method: 'PATCH', path: `${path}/order`, body: { afterId: num(undo.afterId) } }];
+    case 'edited': {
+      const revision = num(undo.revisionId);
+      return revision ? [{ method: 'POST', path: `${path}/history/${revision}/restore`, body: {} }] : null;
+    }
+    default:
+      return null;
+  }
+}
+
 /** Whether a later entry of the same kind is about the same label, item, relation, person or grant. */
 function sameTarget(e: Activity, o: Activity): boolean {
   const key = (a: Activity): unknown => {
     const u = a.undoData ?? {};
+    // Only a token's entry says which document: one changed in the app counts as the same.
+    if (isDocumentChange(a)) return u.documentId;
     const c = a.changes ?? {};
     switch (a.action) {
       case 'task.label_changed':
@@ -326,6 +352,7 @@ function sameTarget(e: Activity, o: Activity): boolean {
 /** The requests that take back a label, assignee, checklist, relation, attachment, comment or sharing change. */
 function inverseOps(e: Activity, changes: Record<string, unknown>, undo: Record<string, unknown>): UndoOp[] | null {
   const t = e.nodeId;
+  if (isDocumentChange(e)) return documentOps(e, undo);
   switch (e.action) {
     case 'task.label_changed': {
       const labelId = num(undo.labelId);

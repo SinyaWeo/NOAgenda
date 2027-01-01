@@ -2,7 +2,7 @@
 	import { tick } from 'svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { confirmDialog } from '#lib/confirm.svelte.js';
-	import { t, type MessageKey } from '#lib/i18n/index.js';
+	import { t } from '#lib/i18n/index.js';
 	import { page } from '$app/state';
 	import {
 		apiError,
@@ -35,6 +35,8 @@
 		UserSummary
 	} from '#lib/types.js';
 	import TaskDetailsTab from '#lib/components/task/TaskDetailsTab.svelte';
+	import DocumentsPanel from '#lib/components/DocumentsPanel.svelte';
+	import { documentsPath } from '#lib/documents.js';
 	import TaskActivityTab from '#lib/components/task/TaskActivityTab.svelte';
 	import TaskComments from '#lib/components/task/TaskComments.svelte';
 	import type { NewReminder } from '#lib/components/task/TaskReminderEditor.svelte';
@@ -43,7 +45,7 @@
 	import SaveTemplateDialog from '#lib/components/SaveTemplateDialog.svelte';
 	import ShareLinkDialog from '#lib/components/ShareLinkDialog.svelte';
 	import { publicShareLinks } from '#lib/appConfig.svelte.js';
-	import type { ShareLinksOfNode } from '#lib/types-misc.js';
+	import type { DocumentInfo, ShareLinksOfNode } from '#lib/types-misc.js';
 	import { Alert, Button } from 'flowbite-svelte';
 
 	let task = $state<Task | null>(null);
@@ -67,9 +69,11 @@
 	let reminders = $state<Reminder[]>([]);
 	let relations = $state<TaskRelation[]>([]);
 	let subtasks = $state<Task[]>([]);
+	/** How many documents it has: shown on their tab. */
+	let documentCount = $state(0);
 
 	// An old `?tab=work` link (subtasks and relations are on Details now) falls back to Details.
-	const VALID_TABS = ['details', 'activity'] as const;
+	const VALID_TABS = ['details', 'documents', 'activity'] as const;
 	type Tab = (typeof VALID_TABS)[number];
 	let activeTab = $state<Tab>(
 		(VALID_TABS.includes(page.url.searchParams.get('tab') as Tab)
@@ -105,7 +109,7 @@
 	}
 
 	async function loadTask(id: string, isStale: () => boolean) {
-		const [t, c, a, l, att, rem, rel, sub, mine, shareable] = await Promise.all([
+		const [t, c, a, l, att, rem, rel, sub, mine, docs, shareable] = await Promise.all([
 			apiGetAuth<Task>(`/tasks/${id}`),
 			apiGetAuth<Comment[]>(`/comments?taskId=${id}`),
 			// Refused in single-user mode (no assignees there): the task still loads.
@@ -116,6 +120,7 @@
 			apiGetAuth<TaskRelation[]>(`/tasks/${id}/relations`).catch(() => []),
 			apiGetAll<Task>(`/tasks?parentTaskId=${id}`).catch(() => []),
 			apiGetAuth<Label[]>('/labels').catch((): Label[] => []),
+			apiGetAuth<DocumentInfo[]>(documentsPath('task', id)).catch((): DocumentInfo[] => []),
 			mayShareLink(id)
 		]);
 		if (isStale()) return; // the user already moved on to another task
@@ -136,6 +141,7 @@
 		relations = rel;
 		subtasks = sub;
 		allLabels = mine;
+		documentCount = docs.length;
 		canShareLink = shareable;
 		const me = authSession.user;
 		// Whoever may change a task inside something can also take it over; on a top-level one only its creator assigns.
@@ -192,7 +198,10 @@
 		acting = true;
 		try {
 			const copy = await apiPutAuth<Task>(`/tasks/${task.id}/duplicate`, {});
-			showToast(t('tasks.toast.duplicated'), 'success');
+			showToast(
+				t(documentCount ? 'tasks.toast.duplicatedWithoutDocuments' : 'tasks.toast.duplicated'),
+				'success'
+			);
 			await goto(`/tasks/${copy.id}`);
 		} catch (e: unknown) {
 			fail(e);
@@ -528,7 +537,7 @@
 			aria-label={t('tasks.detail.tabsLabel')}
 			class="flex gap-1 mb-4 border-b border-gray-200 dark:border-gray-700 overflow-x-auto"
 		>
-			{#each [{ id: 'details', label: 'tasks.tab.details' }, { id: 'activity', label: 'tasks.tab.activity' }] as tab (tab.id)}
+			{#each [{ id: 'details', label: t('tasks.tab.details') }, { id: 'documents', label: documentCount ? t( 'documents.titleWithCount', { count: documentCount } ) : t('documents.title') }, { id: 'activity', label: t('tasks.tab.activity') }] as tab (tab.id)}
 				<button
 					type="button"
 					role="tab"
@@ -543,7 +552,7 @@
 						? 'border-primary-600 text-primary-700 dark:text-primary-400 dark:border-primary-400'
 						: 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'}"
 				>
-					{t(tab.label as MessageKey)}
+					{tab.label}
 				</button>
 			{/each}
 		</div>
@@ -593,6 +602,13 @@
 						onPostComment={postComment}
 						onEditComment={editComment}
 						onDeleteComment={deleteComment}
+					/>
+				{:else if activeTab === 'documents'}
+					<DocumentsPanel
+						type="task"
+						itemId={task.id}
+						canWrite={!readOnly}
+						oncount={(count) => (documentCount = count)}
 					/>
 				{:else}
 					<TaskActivityTab

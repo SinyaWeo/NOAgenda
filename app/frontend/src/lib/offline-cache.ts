@@ -44,7 +44,11 @@ const CACHEABLE = [
 	'/nodes',
 	'/nodes/:id',
 	'/nodes/:id/tree',
+	'/nodes/:id/documents',
+	'/nodes/:id/documents/:id',
 	'/ideas',
+	'/ideas/:id/documents',
+	'/ideas/:id/documents/:id',
 	'/labels',
 	'/filters',
 	'/teams',
@@ -53,7 +57,7 @@ const CACHEABLE = [
 	'/notifications',
 	'/templates',
 	'/dependencies'
-].map((route) => new RegExp(`^${route.replace(':id', '\\d+')}$`));
+].map((route) => new RegExp(`^${route.replaceAll(':id', '\\d+')}$`));
 
 /** True when a GET of `path` (as passed to the API helpers, query included) may be kept for offline use. */
 export function isCacheablePath(path: string): boolean {

@@ -89,6 +89,9 @@
 									? t('share.used', { date: fmt.dateTime(link.lastUsedAt) })
 									: t('share.neverUsed')}
 							</p>
+							{#if link.includesDocuments}
+								<p class="text-xs text-gray-500 dark:text-gray-400 m-0">{t('share.showsDocuments')}</p>
+							{/if}
 							{#if !link.active}
 								<p class="text-xs m-0 tone-red">{t('share.inactive')}</p>
 							{/if}

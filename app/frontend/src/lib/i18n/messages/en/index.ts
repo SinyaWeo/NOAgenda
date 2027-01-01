@@ -5,6 +5,7 @@ import { messages as archive } from './archive';
 import { messages as auth } from './auth';
 import { messages as common } from './common';
 import { messages as dashboard } from './dashboard';
+import { messages as documents } from './documents';
 import { messages as errors } from './errors';
 import { messages as filters } from './filters';
 import { messages as ideas } from './ideas';
@@ -32,6 +33,7 @@ export const en = {
 	...auth,
 	...common,
 	...dashboard,
+	...documents,
 	...errors,
 	...filters,
 	...ideas,

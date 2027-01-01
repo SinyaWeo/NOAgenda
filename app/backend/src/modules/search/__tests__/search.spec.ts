@@ -1,15 +1,19 @@
 import { SearchController } from '../search.controller';
 import { SearchService } from '../search.service';
 import { NodeType } from '../../node/node.entity';
+import type { DocumentService } from '../../document/document.service';
 import type { NodeService } from '../../node/node.service';
 import { asMock, authReq, type Mocks } from '../../../common/__tests__/test-utils';
+
+const searching = (nodes: Mocks, documents: object[] = []) =>
+  new SearchService(asMock<NodeService>(nodes), asMock<DocumentService>({ search: async () => documents }));
 
 describe('SearchService', () => {
   it('queries tasks and projects scoped to the user, closest titles first, one more than it shows', async () => {
     const nodes: Mocks = {
       findAll: jest.fn(async (f: { type: NodeType }) => (f.type === NodeType.TASK ? [{ id: 1 }] : [{ id: 2 }])),
     };
-    const out = await new SearchService(asMock<NodeService>(nodes)).search(7, 'foo');
+    const out = await searching(nodes).search(7, 'foo');
     expect(nodes.findAll).toHaveBeenCalledWith({
       userId: 7,
       type: NodeType.TASK,
@@ -24,7 +28,14 @@ describe('SearchService', () => {
       sort: 'relevance',
       limit: 11,
     });
-    expect(out).toEqual({ tasks: [{ id: 1 }], projects: [{ id: 2 }], moreTasks: false, moreProjects: false });
+    expect(out).toEqual({
+      tasks: [{ id: 1 }],
+      projects: [{ id: 2 }],
+      documents: [],
+      moreTasks: false,
+      moreProjects: false,
+      moreDocuments: false,
+    });
   });
 
   it('says when there is more than it shows', async () => {
@@ -32,13 +43,14 @@ describe('SearchService', () => {
     const nodes: Mocks = {
       findAll: jest.fn(async (f: { type: NodeType }) => (f.type === NodeType.TASK ? eleven : eleven.slice(1))),
     };
-    const out = await new SearchService(asMock<NodeService>(nodes)).search(7, 'foo');
+    const out = await searching(nodes, eleven).search(7, 'foo');
     expect([out.tasks.length, out.moreTasks, out.projects.length, out.moreProjects]).toEqual([10, true, 10, false]);
+    expect([out.documents.length, out.moreDocuments]).toEqual([10, true]);
   });
 
   it('propagates errors from the node service', async () => {
     const nodes: Mocks = { findAll: jest.fn().mockRejectedValue(new Error('db')) };
-    await expect(new SearchService(asMock<NodeService>(nodes)).search(7, 'foo')).rejects.toThrow('db');
+    await expect(searching(nodes).search(7, 'foo')).rejects.toThrow('db');
   });
 });
 
@@ -58,8 +70,10 @@ describe('SearchController', () => {
       await expect(controller.search(q, req)).resolves.toEqual({
         tasks: [],
         projects: [],
+        documents: [],
         moreTasks: false,
         moreProjects: false,
+        moreDocuments: false,
       });
       expect(service.search).not.toHaveBeenCalled();
     },

@@ -55,6 +55,7 @@ import { KanbanBucketModule } from './modules/kanban-bucket/kanban-bucket.module
 import { AppI18nModule } from './i18n/i18n.module';
 import { SearchModule } from './modules/search/search.module';
 import { NodeModule } from './modules/node/node.module';
+import { DocumentModule } from './modules/document/document.module';
 import { IdeaModule } from './modules/idea/idea.module';
 import { QuoteModule } from './modules/quotes/quote.module';
 import { AdminModule } from './modules/admin/admin.module';
@@ -126,6 +127,7 @@ import { MailModule } from './modules/mail/mail.module';
     ReactionModule,
     ActivityModule,
     NodeRevisionModule,
+    DocumentModule,
     ApiTokenModule,
     TokenUndoModule,
     AgentApprovalModule,

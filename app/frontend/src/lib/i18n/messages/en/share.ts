@@ -5,12 +5,18 @@ export const messages = {
 	'share.item.project': 'project',
 	'share.item.task': 'task',
 	'share.intro':
-		'Anyone with the link can see this {item} and everything in it, read-only and without signing in. Comments, attachments, labels and people are not shown, and later changes show up right away.',
+		'Anyone with the link can see this {item} and everything in it, read-only and without signing in. Comments, attachments, labels and people are not shown, and later changes show up right away. Documents are shown only if you choose so below.',
 	'share.notOwner': 'Only the owner of this {item} can share it by a public link.',
 	'share.disabled':
 		'Public links are turned off by the administrator. Existing links do not work until they are turned on again.',
 	'share.expiry': 'Expires after (optional)',
 	'share.expiryHint': 'The link stops working at the end of this day.',
+	'share.includeDocuments': 'Include documents',
+	'share.includeDocumentsHint':
+		'Also shows the documents of this {item} and of everything in it, including those added later.',
+	'share.confirm.documents':
+		'Its documents will be public too, also every one that anybody adds to it later.',
+	'share.showsDocuments': 'Shows documents',
 	'share.create': 'Create link',
 	'share.archived':
 		'This item is archived, so no new public link can be made. Existing links below can still be revoked.',
@@ -43,6 +49,8 @@ export const messages = {
 	'share.page.archived': 'Archived',
 	'share.page.empty': 'Nothing in it yet.',
 	'share.page.description': 'Description',
+	'share.page.documents': 'Documents',
+	'share.page.documentFailed': 'The document could not be loaded.',
 	'share.page.priority': 'Priority: {priority}',
 	'share.page.footer': 'Shared from {app}',
 	'share.page.unavailable': 'The page could not be loaded right now. The link may still be fine.',

@@ -4,15 +4,18 @@
 	import { goto } from '$app/navigation';
 	import { t } from '#lib/i18n/index.js';
 	import { apiGetAuth } from '#lib/api.js';
+	import { documentHref } from '#lib/documents.js';
 	import { MAX_SEARCH } from '#lib/filters.js';
 	import type { SearchResults } from '#lib/types.js';
-	import { CheckCircleOutline, FolderOutline, SearchOutline } from 'flowbite-svelte-icons';
+	import { CheckCircleOutline, FileLinesOutline, FolderOutline, SearchOutline } from 'flowbite-svelte-icons';
 
 	interface SearchOption {
 		id: string;
 		href: string;
 		label: string;
-		kind: 'task' | 'project' | 'all';
+		kind: 'task' | 'project' | 'document' | 'all';
+		/** What a document belongs to. */
+		detail?: string;
 	}
 
 	const LISTBOX_ID = 'search-listbox';
@@ -54,13 +57,29 @@
 			kind: 'project'
 		}))
 	);
+	const documentOptions = $derived<SearchOption[]>(
+		(results?.documents ?? []).map((d) => ({
+			id: `search-opt-document-${d.id}`,
+			href: documentHref(d.node.type, d.node.id, d.id),
+			label: d.title,
+			kind: 'document',
+			detail: t('layout.search.inItem', { title: d.node.title })
+		}))
+	);
 	const allTasks = $derived(results?.moreTasks ? [all('tasks', '/tasks', t('layout.search.allTasks'))] : []);
 	const allProjects = $derived(
 		results?.moreProjects ? [all('projects', '/projects', t('layout.search.allProjects'))] : []
 	);
 	const groups = $derived([
 		{ key: 'tasks', title: t('layout.search.tasks'), items: [...taskOptions, ...allTasks] },
-		{ key: 'projects', title: t('layout.search.projects'), items: [...projectOptions, ...allProjects] }
+		{ key: 'projects', title: t('layout.search.projects'), items: [...projectOptions, ...allProjects] },
+		{
+			key: 'documents',
+			title: results?.moreDocuments
+				? t('layout.search.firstDocuments', { count: documentOptions.length })
+				: t('layout.search.documents'),
+			items: documentOptions
+		}
 	]);
 	const options = $derived(groups.flatMap((g) => g.items));
 	const expanded = $derived(open && results !== null && options.length > 0);
@@ -209,8 +228,17 @@
 								<CheckCircleOutline class="w-4 h-4 shrink-0" />
 							{:else if opt.kind === 'project'}
 								<FolderOutline class="w-4 h-4 shrink-0" />
+							{:else if opt.kind === 'document'}
+								<FileLinesOutline class="w-4 h-4 shrink-0" />
 							{/if}
-							{opt.label}
+							{#if opt.detail}
+								<span class="min-w-0">
+									<span class="block break-words">{opt.label}</span>
+									<span class="block truncate text-xs text-gray-500 dark:text-gray-400">{opt.detail}</span>
+								</span>
+							{:else}
+								{opt.label}
+							{/if}
 						</a>
 					{/each}
 				{/if}

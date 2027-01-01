@@ -41,6 +41,11 @@ const projectUsers = [
 ];
 const assignees = [{ nodeId: 21, userId: BOB }];
 
+const documents = [
+  { id: 50, nodeId: 10, title: 'Plan', version: 3 },
+  { id: 51, nodeId: 30, title: 'Sketch', version: 1 },
+];
+
 function nearestProject(id: number): number | undefined {
   for (let n = byId.get(id); n; n = n.parentId != null ? byId.get(n.parentId) : undefined) {
     if (n.type === 'project') return n.id;
@@ -84,7 +89,16 @@ function build() {
     find: jest.fn(async ({ where }: { where: { id: { value: number[] } } }) =>
       world.filter((n) => where.id.value.includes(n.id)),
     ),
-    manager: { query: jest.fn(query) },
+    manager: {
+      query: jest.fn(query),
+      // Documents: 50 in task 10, 51 in idea 30.
+      getRepository: () => ({
+        findOne: async ({ where }: { where: { id: number; nodeId: number } }) =>
+          documents.find((d) => d.id === where.id && d.nodeId === where.nodeId) ?? null,
+        existsBy: async (where: { id: number; version: number }) =>
+          documents.some((d) => d.id === where.id && d.version === where.version),
+      }),
+    },
   };
   // Who can read what is worked out by the real service, from the same world.
   const real = new NodeAccessService(
@@ -148,6 +162,23 @@ describe('ApprovalRiskService', () => {
       },
     });
     expect(await assess(request('DELETE', '/ideas/:id', { id: '30' }))).toMatchObject({ kind: 'delete' });
+  });
+
+  it('deleting a document says which one of what, and holds only while nobody changed it', async () => {
+    const { svc } = build();
+    const inTask = request('DELETE', '/nodes/:nodeId/documents/:id', { nodeId: '10', id: '50' });
+    const risk = await svc.assess(APPROVAL_KINDS, inTask);
+    expect(risk).toMatchObject({
+      kind: 'delete',
+      summary: { item: { id: 10, title: 'In shared' }, document: 'Plan' },
+      versions: { documents: { '50': 3 } },
+    });
+    expect(await svc.stillSo(ANN, risk!.versions)).toBe(true);
+    expect(await svc.stillSo(ANN, { nodes: {}, documents: { '50': 2 } })).toBe(false);
+    const inIdea = request('DELETE', '/ideas/:ideaId/documents/:id', { ideaId: '30', id: '51' });
+    expect(await svc.assess(APPROVAL_KINDS, inIdea)).toMatchObject({ summary: { document: 'Sketch' } });
+    const elsewhere = request('DELETE', '/nodes/:nodeId/documents/:id', { nodeId: '10', id: '51' });
+    await expect(svc.assess(APPROVAL_KINDS, elsewhere)).rejects.toThrow(NotFoundException);
   });
 
   it('answers 404 like the route for what the token cannot see, so ids cannot be probed', async () => {

@@ -16,7 +16,9 @@ describe('what an API token must have approved', () => {
   it('marks exactly these routes, with these kinds', () => {
     expect(Object.fromEntries(marked.map((m) => [m.route, m.kinds]).sort())).toEqual({
       'DELETE /ideas/:id': ['delete'],
+      'DELETE /ideas/:ideaId/documents/:id': ['delete'],
       'DELETE /nodes/:id': ['delete'],
+      'DELETE /nodes/:nodeId/documents/:id': ['delete'],
       'DELETE /projects/:id': ['delete'],
       'DELETE /tasks/:id': ['delete'],
       'PATCH /nodes/:id/move': ['move'],
@@ -32,9 +34,9 @@ describe('what an API token must have approved', () => {
     });
   });
 
-  it('a token cannot reach any route that deletes a task, project or idea without one', () => {
+  it('a token cannot reach any route that deletes a task, project, idea or document without one', () => {
     const deleting = controllerRoutes()
-      .filter((r) => r.method === 'DELETE' && /^\/(nodes|tasks|projects|ideas)\/:id$/.test(r.path))
+      .filter((r) => r.method === 'DELETE' && /^\/(nodes|tasks|projects|ideas)\/:\w+(\/documents\/:id)?$/.test(r.path))
       .filter((r) => !r.guards.includes(NoApiTokenGuard))
       .filter((r) => !r.meta<ApprovalKind[]>(NEEDS_APPROVAL_KEY)?.includes('delete'))
       .map((r) => r.path);

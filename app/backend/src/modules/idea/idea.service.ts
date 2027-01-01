@@ -12,6 +12,7 @@ import { lockLive, markTrashed, type TrashCursor, VISIBLE_IDEA_SQL } from '../no
 import { TRASH_PAGE, trashRetentionDays } from '../node/node-trash.service';
 import { MAX_PAGE_SIZE } from '../node/dto/node.dto';
 import { TaskService } from '../task/task.service';
+import { DocumentService } from '../document/document.service';
 import { ProjectService } from '../project/project.service';
 import { TaskAssignee } from '../task-assignee/task-assignee.entity';
 import { IdeaCreateDto, IdeaTarget, IdeaUpdateDto } from './dto/idea.dto';
@@ -70,6 +71,7 @@ export class IdeaService {
     private readonly revisions: NodeRevisionService,
     private readonly tasks: TaskService,
     private readonly projects: ProjectService,
+    private readonly documents: DocumentService,
   ) {}
 
   /**
@@ -179,7 +181,7 @@ export class IdeaService {
   /**
    * Turn one of your ideas into a task (in the idea's project, which needs write access there, otherwise
    * personal) or a new project of your own. The first line becomes the title (or name) and the whole
-   * text always goes into the description. An idea in the Inbox gives a task that is in the Inbox. The idea goes to
+   * text always goes into the description; its documents come along. An idea in the Inbox gives a task that is in the Inbox. The idea goes to
    * the trash in the same transaction, so asking twice at once converts it once (the second gets 404).
    */
   async convert(userId: number, id: number, to: IdeaTarget): Promise<{ type: IdeaTarget; id: number }> {
@@ -188,9 +190,11 @@ export class IdeaService {
     const text = (idea.description ?? '').trim();
     const firstLine = text.split('\n', 1)[0].trim().slice(0, MAX_TITLE) || '…';
     const description = text;
-    const takeIdea = async (m: EntityManager) => {
+    const takeIdea = async (m: EntityManager, node: Node) => {
       const q = sqlRunner(m);
       if (!(await lockLive(q, [id])).length) throw new NotFoundException();
+      // Copied, not moved: an idea brought back from the trash still has its own.
+      await this.documents.copyAll(m, id, node.id, userId);
       await markTrashed(q, [id], new Date(), userId);
     };
     let created: number;
@@ -204,7 +208,7 @@ export class IdeaService {
         { title: firstLine, description, parentId, createdBy: userId, inbox: idea.inbox && parentId == null },
         userId,
         async (m, node) => {
-          await takeIdea(m);
+          await takeIdea(m, node);
           // Same as TaskController.create: every task is assigned, by default to its creator.
           await m.getRepository(TaskAssignee).insert({ node: { id: node.id }, user: { id: userId } });
         },
@@ -303,6 +307,11 @@ export class IdeaService {
     return this.one(userId, id);
   }
 
+  /** 404 for an idea the user cannot see; says whether it is their own. */
+  async assertVisible(userId: number, id: number): Promise<boolean> {
+    return (await this.one(userId, id)).isMine;
+  }
+
   private async one(userId: number, id: number): Promise<IdeaView> {
     const [idea] = await this.list(userId, { id });
     if (!idea) throw new NotFoundException();
@@ -316,7 +325,7 @@ export class IdeaService {
   }
 
   /** The caller must be the creator. Ideas they cannot see at all are 404, ones shared with them 403. */
-  private async assertOwn(userId: number, id: number): Promise<void> {
+  async assertOwn(userId: number, id: number): Promise<void> {
     const idea = await this.nodes.findOne({
       where: { id: Number(id), type: NodeType.IDEA },
       select: { id: true, createdBy: true },

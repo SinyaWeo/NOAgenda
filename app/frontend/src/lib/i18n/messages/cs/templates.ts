@@ -51,7 +51,8 @@ export const messages: Record<keyof typeof en, Message> = {
 	'templates.save.description': 'Popis',
 	'templates.save.included':
 		'Uloží se: vše pod ním kromě archivovaných položek, s názvy, popisy, prioritami, štítky, sloupci Kanbanu, závislostmi, pravidly opakování, připomínkami před termínem a daty vztaženými k prvnímu z nich.',
-	'templates.save.notIncluded': 'Neuloží se: stav, průběh, řešitelé, komentáře, přílohy a sdílení.',
+	'templates.save.notIncluded':
+		'Neuloží se: stav, průběh, řešitelé, komentáře, přílohy, dokumenty a sdílení.',
 	'templates.save.submit': 'Uložit',
 	'templates.save.submitting': 'Ukládám…',
 	'templates.save.saved': 'Uloženo jako šablona.',

@@ -147,6 +147,7 @@ ok('POST', f'/tasks/{t}/assignees', {'userId': cid}, Bt); ok('POST', f'/tasks/{t
 ok('POST', f'/tasks/{t}/reminders', {'daysBefore': 1, 'atTime': '08:00'}, Bt); ok('POST', '/templates', {'nodeId': q, 'name': 'Bens'}, Bt); ok('POST', '/filters', {'name': 'bens', 'filters': {'hideDone': True}}, Bt)
 for tok, n in ((A, 'Café'), (Bt, 'Cafe'), (C, 'cafe'), (C, 'Only cids')): ok('POST', '/labels', {'title': n}, tok)
 w = [ok('POST', '/webhooks', {'url': f'https://example.com/{i}', 'event': 'task.created', **over}, tok)['id'] for i, (tok, over) in enumerate(((A, {'projectId': p1}), (A, {}), (Bt, {})))]
+doc = ok('POST', f'/nodes/{q}/documents', {'title': 'Spec', 'content': 'one'}, Bt)['id']; ok('PUT', f'/nodes/{q}/documents/{doc}', {'content': 'two', 'versionWas': 1}, Bt)
 mine = f'SELECT COUNT(*) FROM {{}} WHERE {{}} <> {aid}'; num = lambda table, col, extra='': int(sql(mine.format(table, col) + extra)); time.sleep(0.5)
 pv = ok('GET', f'/admin/single-user/preview?userId={aid}', None, A)
 check('the preview counts what goes with the accounts', pv['personal'], {'reminders': num('task_reminders', 'createdBy', ' AND sentAt IS NULL'), 'templates': num('templates', 'userId'), 'filters': num('saved_filters', 'userId')})
@@ -163,6 +164,7 @@ cols = [c.split('\t') for c in sql("SELECT table_name, column_name FROM informat
 def named(name): return [f'{t}.{c}' for t, c in cols if sql(f"SELECT COUNT(*) FROM `{t}` WHERE `{c}` LIKE '%{name}%'") != '0']
 check('the names of the others are nowhere', named(f'copyben{run}') + named(f'copycid{run}'), [])
 check('...the history itself stays', int(sql(f'SELECT COUNT(*) FROM activities WHERE nodeId = {t}')) > 2, True)
+check('...documents stay and can be read', ok('GET', f'/nodes/{q}/documents/{doc}', None, A)['content'], 'two')
 check('...and can be read', call('GET', f'/activity?projectId={q}', None, A)[0], 200)
 s, r = call('POST', '/admin/single-user/disable', {}, A); check('switched back', s in (200, 201), True)
 

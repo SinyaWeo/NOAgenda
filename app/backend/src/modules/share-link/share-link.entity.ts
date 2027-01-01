@@ -29,6 +29,10 @@ export class ShareLink extends BaseEntity {
   @Column({ length: 16 })
   tokenPrefix!: string;
 
+  /** The documents of everything it shows can be read too, also ones added later. */
+  @Column({ default: false })
+  includesDocuments!: boolean;
+
   /** After this the link answers 404; null = until revoked. */
   @Column({ nullable: true, type: 'datetime' })
   expiresAt!: Date | null;

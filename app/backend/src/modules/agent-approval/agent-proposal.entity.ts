@@ -16,6 +16,8 @@ export type ProposalStatus = 'pending' | 'running' | 'done' | 'failed' | 'reject
 export interface ProposalSummary {
   /** The task, project or idea it is about (for `bulk`: the first one). */
   item?: { id: number; type: string; title: string };
+  /** `delete` of one document: its title; `item` is what it belongs to. */
+  document?: string;
   /** `delete`, `share`: how many tasks and subprojects go along. */
   below?: number;
   /**
@@ -49,6 +51,8 @@ export interface ProposalSummary {
 export interface ProposalBasis {
   /** A fingerprint of each task, project or idea it is about (`nodeVersion`), by id. */
   nodes: Record<string, string>;
+  /** The version of each document it is about, by id. */
+  documents?: Record<string, number>;
   /** A fingerprint of which live tasks and subprojects are at or below them (`delete`, `move`, `share`). */
   tree?: string;
   /** Who besides the owner could read it under `parentId` (null: at the top level): nobody may have been added. */

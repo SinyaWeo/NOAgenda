@@ -16,6 +16,7 @@
 	import { showToast } from '#lib/toast.svelte.js';
 	import type { Project } from '#lib/types.js';
 	import { Alert, Button, Card, Checkbox, Select, Textarea } from 'flowbite-svelte';
+	import DocumentsPanel from '#lib/components/DocumentsPanel.svelte';
 	import IdeaActions from '#lib/components/IdeaActions.svelte';
 	import TaskVersionHistory from '#lib/components/task/TaskVersionHistory.svelte';
 	import { LightbulbOutline } from 'flowbite-svelte-icons';
@@ -37,6 +38,8 @@
 	let editedFrom = '';
 	let shareId = $state<number | null>(null);
 	let historyId = $state<number | null>(null);
+	/** The idea whose documents are shown (`?documents=<id>` opens them). */
+	let documentsId = $state<number | null>(null);
 	/** Bumped on every save, so an open history reloads. */
 	let historyVersion = $state(0);
 	let showDone = $state(false);
@@ -203,6 +206,7 @@
 		const idea = ideas.find((i) => i.id === id);
 		if (!idea) return;
 		if (idea.done) showDone = true;
+		if (Number(page.url.searchParams.get('documents')) === id) documentsId = id;
 		highlightId = idea.id;
 		await tick();
 		document.getElementById(`idea-${idea.id}`)?.scrollIntoView({ block: 'center' });
@@ -341,8 +345,16 @@
 					</p>
 				{/if}
 			</div>
-			{#if idea.isMine}
-				<div class="flex items-center gap-2 mt-auto">
+			<div class="flex items-center gap-2 mt-auto">
+				<button
+					type="button"
+					class="min-h-6 bg-transparent border-0 p-0 text-xs text-primary-700 dark:text-primary-400 underline cursor-pointer"
+					aria-expanded={documentsId === idea.id}
+					onclick={() => (documentsId = documentsId === idea.id ? null : idea.id)}
+				>
+					{t('documents.title')}
+				</button>
+				{#if idea.isMine}
 					{#if idea.sharedTeamIds.length}
 						<p class="text-xs text-gray-500 dark:text-gray-400 m-0">
 							{t('ideas.sharedWithCount', { count: idea.sharedTeamIds.length })}
@@ -361,7 +373,14 @@
 							onDelete={() => deleteIdea(idea.id)}
 						/>
 					</div>
+				{/if}
+			</div>
+			{#if documentsId === idea.id}
+				<div class="border-t border-gray-100 dark:border-gray-700 pt-2">
+					<DocumentsPanel type="idea" itemId={idea.id} canWrite={idea.isMine} />
 				</div>
+			{/if}
+			{#if idea.isMine}
 				{#if historyId === idea.id}
 					<div class="border-t border-gray-100 dark:border-gray-700 pt-2">
 						<TaskVersionHistory

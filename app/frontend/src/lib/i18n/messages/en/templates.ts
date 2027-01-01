@@ -46,7 +46,8 @@ export const messages = {
 	'templates.save.description': 'Description',
 	'templates.save.included':
 		'Saved: everything below it except what is archived, with titles, descriptions, priorities, labels, Kanban columns, dependencies, repeat rules, reminders before the due date, and dates relative to the first one.',
-	'templates.save.notIncluded': 'Not saved: status, progress, assignees, comments, attachments and sharing.',
+	'templates.save.notIncluded':
+		'Not saved: status, progress, assignees, comments, attachments, documents and sharing.',
 	'templates.save.submit': 'Save',
 	'templates.save.submitting': 'Saving…',
 	'templates.save.saved': 'Saved as a template.',

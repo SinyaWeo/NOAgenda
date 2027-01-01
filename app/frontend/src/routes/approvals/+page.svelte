@@ -86,11 +86,19 @@
 	{const href = $derived(itemHref(p))}
 	<p class="text-sm font-medium text-gray-900 dark:text-white m-0 break-words">
 		{t(`approvals.kind.${p.kind}`, { count: s.count ?? 0 })}
-		{#if s.item && p.kind !== 'bulk'}
+		{#if s.document}
+			· {t('approvals.type.document')}
+			{s.document}
+		{:else if s.item && p.kind !== 'bulk'}
 			· {itemType(p)}
 			{#if href}<a {href} class="underline">{s.item.title || '…'}</a>{:else}{s.item.title}{/if}
 		{/if}
 	</p>
+	{#if s.document && s.item}
+		<p class="text-xs text-gray-700 dark:text-gray-300 my-1 break-words" data-testid="proposal-document">
+			{t('approvals.documentOf', { title: s.item.title || '…' })}
+		</p>
+	{/if}
 	{#if s.person}
 		<p class="text-xs tone-red my-1" data-testid="proposal-person">
 			{t('approvals.person', {

@@ -23,6 +23,7 @@ type Opts = {
   ctx?: object | null;
   archivedRoot?: object | null;
   links?: object[];
+  documents?: { id: number; nodeId: number; title: string; content: string }[];
 };
 
 function build(opts: Opts = {}) {
@@ -41,7 +42,14 @@ function build(opts: Opts = {}) {
   };
   const nodes = {
     find: jest.fn(async () => opts.nodes ?? []),
-    manager: { query: jest.fn(async () => (opts.subtree ?? []).map((id) => ({ id }))) },
+    manager: {
+      query: jest.fn(async () => (opts.subtree ?? []).map((id) => ({ id }))),
+      getRepository: () => ({
+        find: async ({ where }: { where: { nodeId: { value: number[] } } }) =>
+          (opts.documents ?? []).filter((d) => where.nodeId.value.includes(d.nodeId)),
+        findOneBy: async ({ id }: { id: number }) => (opts.documents ?? []).find((d) => d.id === id) ?? null,
+      }),
+    },
   };
   const ctx =
     opts.ctx === undefined
@@ -141,9 +149,11 @@ describe('ShareLinkService', () => {
 
     it('keeps a future expiry and refuses one in the past', async () => {
       const { svc, repo } = build();
-      await svc.create(ME, 10, '2026-12-31T23:00:00Z', NOW);
+      await svc.create(ME, 10, { expiresAt: '2026-12-31T23:00:00Z' }, NOW);
       expect(repo.create.mock.calls[0][0]).toMatchObject({ expiresAt: new Date('2026-12-31T23:00:00Z') });
-      await expect(svc.create(ME, 10, '2026-11-30T09:59:00Z', NOW)).rejects.toBeInstanceOf(BadRequestException);
+      await expect(svc.create(ME, 10, { expiresAt: '2026-11-30T09:59:00Z' }, NOW)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
     });
   });
 
@@ -268,6 +278,25 @@ describe('ShareLinkService', () => {
       const withArchived = [tree[0], node(12, 11), node(11, 10, { isArchived: true }), node(13, 10)];
       const view = (await build({ subtree: [11, 12, 13], nodes: withArchived }).svc.view(TOKEN, NOW)) as SharedView;
       expect(view.nodes.map((n) => n.id).sort()).toEqual([10, 13]);
+    });
+
+    it('documents are shown only by a link that includes them, and only those of what it shows', async () => {
+      const documents = [
+        { id: 1, nodeId: 11, title: 'Plan', content: 'Secret plan' },
+        { id: 2, nodeId: 13, title: 'Archived', content: 'x' },
+        { id: 3, nodeId: 99, title: 'Elsewhere', content: 'x' },
+      ];
+      const nodes = [...tree, node(13, 10, { isArchived: true })];
+      const link = { id: 7, nodeId: 10, createdBy: ME, expiresAt: null, lastUsedAt: null, tokenPrefix: 'nos_bbbb' };
+      const without = build({ link: { ...link, includesDocuments: 0 }, subtree: [11, 12, 13], nodes, documents }).svc;
+      expect((await without.view(TOKEN, NOW))?.documents).toEqual([]);
+      expect(await without.viewDocument(TOKEN, 1, NOW)).toBeNull();
+
+      const open = build({ link: { ...link, includesDocuments: 1 }, subtree: [11, 12, 13], nodes, documents }).svc;
+      const view = await open.view(TOKEN, NOW);
+      expect(view?.documents).toEqual([{ id: 1, nodeId: 11, title: 'Plan' }]);
+      expect(await open.viewDocument(TOKEN, 1, NOW)).toEqual({ id: 1, title: 'Plan', content: 'Secret plan' });
+      for (const other of [2, 3, 4]) expect(await open.viewDocument(TOKEN, other, NOW)).toBeNull();
     });
 
     it('a malformed token is not even looked up', async () => {

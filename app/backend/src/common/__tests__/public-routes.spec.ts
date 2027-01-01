@@ -31,6 +31,7 @@ describe('public routes (everything else needs a session or API token)', () => {
       'POST /auth/password/token',
       'POST /auth/refresh',
       'POST /shared',
+      'POST /shared/document',
       'POST /users',
     ]);
   });

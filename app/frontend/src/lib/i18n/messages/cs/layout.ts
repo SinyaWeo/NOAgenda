@@ -69,11 +69,14 @@ export const messages: Record<keyof typeof en, Message> = {
 	'layout.nav.expand': 'Rozbalit postranní panel',
 	'layout.nav.collapse': 'Sbalit postranní panel',
 
-	'layout.search.placeholder': 'Hledat úkoly a projekty…',
-	'layout.search.label': 'Hledat úkoly a projekty',
+	'layout.search.placeholder': 'Hledat…',
+	'layout.search.label': 'Hledat úkoly, projekty a dokumenty',
 	'layout.search.results': 'Výsledky hledání',
 	'layout.search.tasks': 'Úkoly',
 	'layout.search.projects': 'Projekty',
+	'layout.search.documents': 'Dokumenty',
+	'layout.search.firstDocuments': 'Dokumenty (nejlepší shody: {count})',
+	'layout.search.inItem': 'patří k: {title}',
 
 	'layout.quickAdd.title': 'Vytvořit…',
 	'layout.quickAdd.label': 'Vytvořit nový úkol nebo projekt',

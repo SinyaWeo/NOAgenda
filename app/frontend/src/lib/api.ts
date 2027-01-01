@@ -42,16 +42,19 @@ function extractApiErrorMessage(rawText: string, fallback = 'Request failed'): s
 interface ErrorDetails {
 	code?: string;
 	current?: string;
+	/** `TEXT_CHANGED` of a document: the version `current` is. */
+	version?: number;
 	/** `STEP_UP_PROOF`: what the server wants instead. */
 	proof?: string;
 }
 
 function errorDetails(rawText: string): ErrorDetails {
 	try {
-		const { code, current, proof } = JSON.parse(rawText) as Record<string, unknown>;
+		const { code, current, version, proof } = JSON.parse(rawText) as Record<string, unknown>;
 		return {
 			code: typeof code === 'string' ? code : undefined,
 			current: typeof current === 'string' ? current : undefined,
+			version: typeof version === 'number' ? version : undefined,
 			proof: typeof proof === 'string' ? proof : undefined
 		};
 	} catch {
@@ -64,6 +67,7 @@ export class ApiError extends Error {
 	status: number;
 	code?: string;
 	current?: string;
+	version?: number;
 	proof?: string;
 	constructor(message: string, status: number, details: ErrorDetails = {}) {
 		super(message);
@@ -71,6 +75,7 @@ export class ApiError extends Error {
 		this.status = status;
 		this.code = details.code;
 		this.current = details.current;
+		this.version = details.version;
 		this.proof = details.proof;
 	}
 }
@@ -514,7 +519,11 @@ export async function downloadAuthFile(path: string, filename: string): Promise<
 	const res = await apiFetchAuth(path);
 	if (res.status === 401) throw sessionExpired();
 	if (!res.ok) throw await apiError(res);
-	const blob = await res.blob();
+	saveFile(await res.blob(), filename);
+}
+
+/** Let the browser save a file made here. */
+export function saveFile(blob: Blob, filename: string): void {
 	const url = URL.createObjectURL(blob);
 	const a = document.createElement('a');
 	a.href = url;

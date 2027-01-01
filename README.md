@@ -14,7 +14,9 @@ A self-hosted task and project management app: projects, tasks, kanban boards, t
 - **Optional time of day** on start and due dates; a task without one is due any time that day
 - **Import** from Trello (board JSON), Todoist (project CSV), Vikunja (`data.json`) or any spreadsheet saved as CSV or tab-separated text
 - **Calendar subscriptions**: a secret iCalendar URL per user or project for Google Calendar, Outlook or Apple Calendar
-- **Trash and version history**: deleted projects, tasks and ideas stay in the trash for 30 days
+- **Documents**: Markdown texts in any task, project or idea, with a preview, version history, search, and import and
+  download of `.md` files
+- **Trash and version history**: deleted projects, tasks, ideas and documents stay in the trash for 30 days
   (`TRASH_RETENTION_DAYS`) and are restored together with everything below them; earlier titles and descriptions can be
   viewed and restored
 - **Collaboration**: teams with managers and members, project sharing with permissions, comments, reactions, assignees, notifications
@@ -24,7 +26,7 @@ A self-hosted task and project management app: projects, tasks, kanban boards, t
 - **Admin tools**: user management, team managers, the full audit trail, and handing a project to another user (or
   taking it over) with a logged reason, also when deleting an account so shared projects are not lost
 - **Activity log**: an audit trail of changes to tasks and projects
-- **Organization**: labels, saved filters, search across tasks and projects
+- **Organization**: labels, saved filters, search across tasks, projects and documents
 - **Reminders** and notifications in the app, by Telegram, Slack, Discord, Microsoft Teams or Mattermost
 - **Webhooks** for integrations, plus **API tokens** (read, add, read & write, archive, or delete;
   for everything or only for chosen projects)

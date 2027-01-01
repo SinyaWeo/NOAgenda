@@ -42,6 +42,8 @@ Ports used on the host: 8443, 8088 (Caddy), 8126 (mail sink UI/API) and 9443 (mo
 - `pages.mjs`, the other everyday pages: an idea being typed is not lost, converting says where the result is, what cannot
   be brought back is asked about first and by name, a drop on the mind map asks when others gain or lose the item and has
   Undo, the archive and trash offer only what works, finding people, role changes and saving the admin settings
+- `documents.mjs`, Markdown documents of tasks, projects and ideas: writing and preview, order by mouse and keyboard, a text two
+  people change, unsaved text, import and download, versions, the trash, search, public links, hostile texts, offline
 - `dialogs.mjs`, the less-used dialogs: recovery codes, new tokens, calendar and public links are not lost by a stray key or
   click nor made twice, moving two-factor sign-in to a new phone, wrong expiry dates, changing and pausing webhooks, a
   repeat rule with something missing, what an import leaves out, a public link while the server does not answer.
@@ -53,7 +55,7 @@ Ports used on the host: 8443, 8088 (Caddy), 8126 (mail sink UI/API) and 9443 (mo
   words; errors stay until closed; one click on the theme button is enough
 - No Content-Security-Policy violations or uncaught script errors on any page
 
-`state.mjs`, `views.mjs`, `collab.mjs`, `pages.mjs`, `dialogs.mjs`, `first-hour.mjs` and `a11y.mjs` take test names (`node a11y.mjs byHand`) and share `common.mjs`, which also says how to run them
+`state.mjs`, `views.mjs`, `collab.mjs`, `pages.mjs`, `dialogs.mjs`, `documents.mjs`, `first-hour.mjs` and `a11y.mjs` take test names (`node a11y.mjs byHand`) and share `common.mjs`, which also says how to run them
 against a local dev server.
 
 On failure, screenshots and `stack.log` are written to `e2e/artifacts/` (CI uploads them).

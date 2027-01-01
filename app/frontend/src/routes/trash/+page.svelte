@@ -9,13 +9,14 @@
 	import { t, fmt } from '#lib/i18n/index.js';
 	import type { MessageKey } from '#lib/i18n/messages/index.js';
 	import type { TrashEntry } from '#lib/types.js';
-	import type { IdeaTrashEntry } from '#lib/types-misc.js';
+	import { documentsPath } from '#lib/documents.js';
+	import type { DocumentTrashEntry, IdeaTrashEntry } from '#lib/types-misc.js';
 	import { Alert, Button, Card } from 'flowbite-svelte';
 
 	let items = $state<TrashEntry[]>([]);
 	let loaded = $state(false);
 	let error = $state('');
-	let busy = $state<number | null>(null);
+	let busy = $state<string | null>(null);
 	/** There are older entries than those shown. */
 	let more = $state(false);
 	let loadingMore = $state(false);
@@ -31,18 +32,44 @@
 		canPurge: true
 	});
 
+	const documentEntry = (d: DocumentTrashEntry): TrashEntry => ({
+		id: d.id,
+		type: 'document',
+		title: d.title,
+		of: d.node,
+		parentId: null,
+		deletedAt: d.deletedAt,
+		deletedBy: d.deletedBy,
+		purgeAt: d.purgeAt,
+		canPurge: d.canPurge
+	});
+	/** Documents have numbers of their own. */
+	const keyOf = (e: TrashEntry) => `${e.type}-${e.id}`;
+	/** Where the API takes an entry back, and deletes it for good. */
+	const routes = (e: TrashEntry) => {
+		if (e.of) {
+			const path = `${documentsPath(e.of.type, e.of.id)}/${e.id}`;
+			return { restore: `${path}/restore`, purge: `${path}/trash` };
+		}
+		return e.type === 'idea'
+			? { restore: `/ideas/${e.id}/restore`, purge: `/ideas/${e.id}/trash` }
+			: { restore: `/trash/${e.id}/restore`, purge: `/trash/${e.id}` };
+	};
+
 	/** How many pages are shown; a reload after a change keeps them. */
 	let pages = 1;
 
 	async function load(count = pages) {
 		try {
-			const [nodes, ideas] = await Promise.all([
+			const [nodes, ideas, documents] = await Promise.all([
 				readTrash<TrashEntry>('/trash', count),
-				readTrash<IdeaTrashEntry>('/ideas/trash', count)
+				readTrash<IdeaTrashEntry>('/ideas/trash', count),
+				readTrash<DocumentTrashEntry>('/documents/trash', count)
 			]);
 			const found = mergeTrash(
 				{ items: nodes.items, more: nodes.more },
-				{ items: ideas.items.map(ideaEntry), more: ideas.more }
+				{ items: ideas.items.map(ideaEntry), more: ideas.more },
+				{ items: documents.items.map(documentEntry), more: documents.more }
 			);
 			items = found.items;
 			more = found.more;
@@ -63,7 +90,7 @@
 	}
 
 	async function act(entry: TrashEntry, run: () => Promise<unknown>, ok: MessageKey, failed: MessageKey) {
-		busy = entry.id;
+		busy = keyOf(entry);
 		try {
 			await run();
 			showToast(t(ok), 'success');
@@ -76,21 +103,11 @@
 	}
 
 	const restore = (e: TrashEntry) =>
-		act(
-			e,
-			() => apiPostAuth(e.type === 'idea' ? `/ideas/${e.id}/restore` : `/trash/${e.id}/restore`, {}),
-			'trash.restored',
-			'trash.restoreFailed'
-		);
+		act(e, () => apiPostAuth(routes(e).restore, {}), 'trash.restored', 'trash.restoreFailed');
 
 	async function purge(e: TrashEntry) {
 		if (!(await confirmDialog(t('trash.confirmPurge', { title: e.title ?? t('trash.untitled') })))) return;
-		return act(
-			e,
-			() => apiDeleteAuth(e.type === 'idea' ? `/ideas/${e.id}/trash` : `/trash/${e.id}`),
-			'trash.purged',
-			'trash.purgeFailed'
-		);
+		return act(e, () => apiDeleteAuth(routes(e).purge), 'trash.purged', 'trash.purgeFailed');
 	}
 </script>
 
@@ -102,7 +119,7 @@
 			<p class="text-sm text-gray-500 dark:text-gray-400 m-0">{t('trash.empty')}</p>
 		{:else}
 			<ul class="list-none p-0 m-0">
-				{#each items as e, i (e.id)}
+				{#each items as e, i (keyOf(e))}
 					<li
 						class="py-3 flex items-start justify-between gap-3 {i < items.length - 1
 							? 'border-b border-gray-100 dark:border-gray-700'
@@ -129,6 +146,11 @@
 							<p class="text-xs text-gray-500 dark:text-gray-400 m-0">
 								{t('trash.purgeAt', { when: fmt.dateTime(e.purgeAt) })}
 							</p>
+							{#if e.of}
+								<p class="text-xs text-gray-500 dark:text-gray-400 m-0 break-words">
+									{t('trash.documentOf', { title: e.of.title || t('trash.untitled') })}
+								</p>
+							{/if}
 							{#if e.trashedParent}
 								<p class="text-xs text-gray-700 dark:text-gray-300 m-0 break-words">
 									{e.trashedParent.title

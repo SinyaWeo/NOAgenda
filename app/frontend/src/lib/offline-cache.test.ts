@@ -50,6 +50,8 @@ describe('isCacheablePath', () => {
 		expect(isCacheablePath('/projects/12/buckets')).toBe(true);
 		expect(isCacheablePath('/tasks/3/checklist')).toBe(true);
 		expect(isCacheablePath('/nodes/12/tree')).toBe(true);
+		expect(isCacheablePath('/nodes/12/documents')).toBe(true);
+		expect(isCacheablePath('/ideas/12/documents/3')).toBe(true);
 	});
 
 	it('never keeps who has access, or a sub-route that is not listed', () => {
@@ -65,6 +67,9 @@ describe('isCacheablePath', () => {
 			'/share-links/node/12',
 			'/attachments/5/download',
 			'/ideas/trash',
+			'/documents/trash',
+			'/nodes/12/documents/trash',
+			'/nodes/12/documents/3/history',
 			'/tasks/3/'
 		])
 			expect(isCacheablePath(p), p).toBe(false);

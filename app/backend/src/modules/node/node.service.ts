@@ -4,6 +4,7 @@ import { EntityManager, In, Repository, SelectQueryBuilder } from 'typeorm';
 import { diffFields, fullOldTexts, type FieldChanges } from '../../common/diff-fields';
 import { omit } from '../../common/omit';
 import { tokenLimitOf } from '../../common/request-context';
+import { likeText, searchWords } from '../../common/search-text';
 import { chunks, marks, sqlRunner, type SqlRunner } from '../../common/sql';
 import { inTransaction } from '../../common/transaction';
 import { existsSync, unlink } from 'fs';
@@ -138,15 +139,6 @@ const MAX_LIST = 1000;
 const MAX_PROJECTS = 10_000;
 /** Longest description in a list: a thousand full ones would take tens of megabytes. One item comes with all of it. */
 export const LIST_DESCRIPTION = 500;
-
-/** Most words of a search that count; each one is looked for in every candidate. */
-const MAX_SEARCH_WORDS = 10;
-/** The words of a search, each once. */
-function searchWords(text = ''): string[] {
-  return [...new Set(text.split(/\s+/).filter(Boolean))].slice(0, MAX_SEARCH_WORDS);
-}
-/** Text to look for with LIKE, taken literally. */
-const likeText = (text: string) => text.replace(/[\\%_]/g, (c) => '\\' + c);
 
 /** The date fields of a change, as far as it has them. */
 function pickDates(data: Partial<Node>): Partial<Node> {

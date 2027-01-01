@@ -233,8 +233,10 @@ export interface ActivityEntry {
 /** A deleted task or project that can still be restored (the top of what was deleted together). */
 export interface TrashEntry {
 	id: number;
-	type: 'task' | 'project' | 'idea';
+	type: 'task' | 'project' | 'idea' | 'document';
 	title: string | null;
+	/** What a document belongs to. */
+	of?: { id: number; type: 'task' | 'project' | 'idea'; title: string };
 	parentId: number | null;
 	deletedAt: string;
 	deletedBy: { id: number | null; username: string | null };
@@ -258,7 +260,9 @@ export interface NodeRevision {
 	createdAt: string;
 	nodeId: number;
 	title: string | null;
-	description: string | null;
+	description?: string | null;
+	/** The text of a document, which has no description. */
+	content?: string;
 	actor: { id: number | null; username: string | null };
 }
 
@@ -371,6 +375,16 @@ export interface SearchResults {
 	/** There are more than those given. */
 	moreTasks: boolean;
 	moreProjects: boolean;
+	documents: FoundDocument[];
+	moreDocuments: boolean;
+}
+
+/** A document that a search found, with what it belongs to. */
+export interface FoundDocument {
+	id: number;
+	title: string;
+	excerpt: string;
+	node: { id: number; type: 'task' | 'project' | 'idea'; title: string };
 }
 
 export interface SessionInfo {

@@ -148,6 +148,11 @@ export class SingleUserService {
       // 3) Content written by others stays, under the sole user's name.
       await q('UPDATE comments SET authorId = ? WHERE authorId <> ?', [A, A]);
       await q('UPDATE attachments SET uploaderId = ? WHERE uploaderId <> ?', [A, A]);
+      await q('UPDATE documents SET createdBy = ?, updatedAt = updatedAt WHERE createdBy IS NULL OR createdBy <> ?', [
+        A,
+        A,
+      ]);
+      await q('UPDATE documents SET updatedBy = ?, updatedAt = updatedAt WHERE updatedBy <> ?', [A, A]);
       // The history of deleted projects shows up in the sole user's own feed.
       await q('UPDATE activities SET ownerId = ? WHERE ownerId IS NOT NULL AND ownerId <> ?', [A, A]);
       // 4) Labels: taken over, or merged into a same-named one (the title is unique per user).
@@ -236,6 +241,7 @@ export class SingleUserService {
       [sole.id],
     );
     await q('UPDATE node_revisions SET actorName = NULL WHERE actorId <> ?', [sole.id]);
+    await q('UPDATE document_revisions SET actorName = NULL WHERE actorId <> ?', [sole.id]);
     await q(
       `UPDATE activities SET changes = JSON_SET(changes, '$.target.name', NULL)
         WHERE action = 'project.share_changed' AND JSON_VALUE(changes, '$.target.type') = 'user'

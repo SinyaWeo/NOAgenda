@@ -159,6 +159,9 @@ export class DataExportService {
     yield ['assignedTasks', this.assigned(q, userId, readable)];
     yield ['textHistory', this.history(pages, readable)];
 
+    yield ['documents', this.documents(q, userId, own, readable)];
+    yield ['documentHistory', this.documentHistory(q, userId, readable)];
+
     yield ['comments', pages('SELECT id, content, nodeId, createdAt, editedAt FROM comments WHERE authorId = ?', LONG)];
     yield [
       'attachments',
@@ -286,6 +289,62 @@ export class DataExportService {
     for (const part of parts(rows, SHORT)) {
       const ids = await readable(part.map((r) => Number(r.nodeId)));
       if (ids.length) yield (await nodeTitles(q, ids)) as unknown as Row[];
+    }
+  }
+
+  /**
+   * Every document of the user's own items (also deleted ones), and those they wrote or changed elsewhere, as long as
+   * they can open the item.
+   */
+  private async *documents(
+    q: SqlRunner,
+    userId: number,
+    own: Set<number>,
+    readable: (ids: number[]) => Promise<number[]>,
+  ): AsyncGenerator<Row[]> {
+    const fields = 'id, nodeId, title, content, `order`, version, deletedAt, createdAt, updatedAt';
+    for (const part of parts([...own], SHORT)) {
+      const ids = await q<{ id: number }>(
+        `SELECT id FROM documents WHERE nodeId IN (${marks(part.length)}) ORDER BY id`,
+        part,
+      );
+      for (const { id } of ids) yield await q(`SELECT ${fields} FROM documents WHERE id = ?`, [id]);
+    }
+    const written = await q<{ id: number; nodeId: number }>(
+      `SELECT id, nodeId FROM documents WHERE createdBy = ? AND deletedAt IS NULL
+       UNION SELECT id, nodeId FROM documents WHERE updatedBy = ? AND deletedAt IS NULL ORDER BY id`,
+      [userId, userId],
+    );
+    for (const part of parts(
+      written.filter((d) => !own.has(Number(d.nodeId))),
+      SHORT,
+    )) {
+      const open = new Set(await readable(part.map((d) => Number(d.nodeId))));
+      for (const d of part.filter((d) => open.has(Number(d.nodeId)))) {
+        yield await q(`SELECT ${fields} FROM documents WHERE id = ?`, [d.id]);
+      }
+    }
+  }
+
+  /** The versions of documents the user wrote. */
+  private async *documentHistory(
+    q: SqlRunner,
+    userId: number,
+    readable: (ids: number[]) => Promise<number[]>,
+  ): AsyncGenerator<Row[]> {
+    const rows = await q<{ id: number; nodeId: number }>(
+      `SELECT r.id, d.nodeId FROM document_revisions r JOIN documents d ON d.id = r.documentId
+        WHERE r.actorId = ? ORDER BY r.id`,
+      [userId],
+    );
+    for (const part of parts(rows, SHORT)) {
+      const open = new Set(await readable(part.map((r) => Number(r.nodeId))));
+      for (const r of part.filter((r) => open.has(Number(r.nodeId)))) {
+        yield await q(
+          'SELECT id, documentId, version, title, content, createdAt FROM document_revisions WHERE id = ?',
+          [r.id],
+        );
+      }
     }
   }
 

@@ -135,6 +135,13 @@ export function describeActivity(e: ActivityEntry, t: Translate): string {
 				? say('attachment.added', { file: text(c.to) })
 				: say('attachment.removed', { file: text(c?.from) });
 		}
+		case `${type}.document_changed`: {
+			const c = change(e, 'document');
+			const op = text(e.changes?.op);
+			const from = text(c?.from);
+			const renamed = op === 'edited' && from !== text(c?.to);
+			return say(`document.${renamed ? 'renamed' : op}`, { from, document: text(c?.to) || from });
+		}
 		default:
 			return say('unknown');
 	}
@@ -196,10 +203,12 @@ export function changeLines(e: ActivityEntry, t: Translate, dateText: (v: string
 		return e.changes?.outsideTeam ? [t('activity.share.outsideTeam')] : [];
 	}
 	if (e.action.endsWith('.share_link_created') || e.action.endsWith('.share_link_revoked')) {
-		const link = e.changes?.link as { prefix?: unknown; expiresAt?: unknown } | undefined;
+		const link = e.changes?.link as
+			{ prefix?: unknown; expiresAt?: unknown; documents?: unknown } | undefined;
 		const lines = link?.prefix ? [t('activity.shareLink.prefix', { prefix: text(link.prefix) })] : [];
 		if (link?.expiresAt)
 			lines.push(t('activity.shareLink.expires', { date: dateText(text(link.expiresAt)) }));
+		if (link?.documents) lines.push(t('activity.shareLink.documents'));
 		return lines;
 	}
 	if (!e.action.endsWith('.updated') || !e.changes) return [];

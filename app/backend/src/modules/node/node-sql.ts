@@ -619,6 +619,43 @@ export async function trashRoots(
   );
 }
 
+export interface TrashedDocumentRow {
+  id: number;
+  title: string;
+  deletedAt: Date;
+  deletedBy: number | null;
+  deletedByName: string | null;
+  nodeId: number;
+  nodeType: 'task' | 'project' | 'idea';
+  /** For an idea the start of its text. */
+  nodeTitle: string | null;
+}
+
+/**
+ * Deleted documents the user deleted or created, of live items only (those of a trashed item come back with it). Ideas:
+ * only the user's own. The caller still checks access to tasks and projects.
+ */
+export function trashedDocuments(
+  q: SqlRunner,
+  userId: number,
+  limit: number,
+  after?: TrashCursor,
+): Promise<TrashedDocumentRow[]> {
+  return q<TrashedDocumentRow>(
+    `SELECT d.id, d.title, d.deletedAt, d.deletedBy, u.username AS deletedByName, d.nodeId, n.type AS nodeType,
+            COALESCE(n.name, n.title, LEFT(n.description, 100)) AS nodeTitle
+       FROM documents d
+       JOIN nodes n ON n.id = d.nodeId AND n.deletedAt IS NULL
+       LEFT JOIN users u ON u.id = d.deletedBy
+      WHERE d.deletedAt IS NOT NULL AND (d.deletedBy = ? OR d.createdBy = ?)
+        AND (n.type <> 'idea' OR n.createdBy = ?)
+        ${after ? 'AND (d.deletedAt < ? OR (d.deletedAt = ? AND d.id < ?))' : ''}
+      ORDER BY d.deletedAt DESC, d.id DESC
+      LIMIT ?`,
+    [userId, userId, userId, ...(after ? [after.deletedAt, after.deletedAt, after.id] : []), limit],
+  );
+}
+
 // ---- account export and deletion: these see trashed rows on purpose (it is all the user's data)
 
 /** Projects the user owns and their personal (top-level) tasks, trashed ones included. */

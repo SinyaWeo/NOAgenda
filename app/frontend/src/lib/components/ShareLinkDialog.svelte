@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Alert, Button, Input, Label } from 'flowbite-svelte';
+	import { Alert, Button, Checkbox, Helper, Input, Label } from 'flowbite-svelte';
 	import Modal from '#lib/components/Modal.svelte';
 	import { apiDeleteAuth, apiGetAuth, apiPostAuth } from '#lib/api.js';
 	import { demoMode, singleUserMode } from '#lib/appConfig.svelte.js';
@@ -27,6 +27,7 @@
 	let loading = $state(true);
 	let error = $state('');
 	let expiryDay = $state('');
+	let includesDocuments = $state(false);
 	/** New links, shown once. */
 	const created = onceShown();
 	let busy = $state(false);
@@ -65,8 +66,11 @@
 			showToast(errMessage(e), 'error');
 			return;
 		}
+		const warning = t(singleUserMode.current ? 'share.confirm.singleUser' : 'share.confirm.multiUser', {
+			item
+		});
 		const ok = await confirmDialog(
-			t(singleUserMode.current ? 'share.confirm.singleUser' : 'share.confirm.multiUser', { item }),
+			includesDocuments ? `${warning}\n\n${t('share.confirm.documents')}` : warning,
 			{ confirmLabel: t('share.confirm.accept') }
 		);
 		if (!ok) return;
@@ -76,6 +80,7 @@
 				apiPostAuth<ShareLinkInfo & { rawToken: string }>('/share-links', {
 					nodeId: source.id,
 					acknowledged: true,
+					...(includesDocuments ? { includesDocuments } : {}),
 					...(expiresAt ? { expiresAt } : {})
 				})
 			);
@@ -85,6 +90,7 @@
 				value: shareUrl(res.rawToken, window.location.origin)
 			});
 			expiryDay = '';
+			includesDocuments = false;
 			await load();
 		} catch (e: unknown) {
 			showToast(errMessage(e), 'error');
@@ -149,6 +155,18 @@
 				<Alert color="yellow">{t('share.demo')}</Alert>
 			{:else if canCreate}
 				<form onsubmit={create} class="flex flex-wrap gap-3 items-end">
+					<div class="basis-full">
+						<Checkbox
+							bind:checked={includesDocuments}
+							aria-describedby="share-documents-hint"
+							data-testid="share-documents"
+						>
+							{t('share.includeDocuments')}
+						</Checkbox>
+						<Helper id="share-documents-hint" class="text-xs m-0 mt-1">
+							{t('share.includeDocumentsHint', { item })}
+						</Helper>
+					</div>
 					<div class="flex-1 min-w-40">
 						<Label for="share-expiry" class="mb-1">{t('share.expiry')}</Label>
 						<Input id="share-expiry" type="date" min={expiry.min} max={expiry.max} bind:value={expiryDay} />
@@ -188,6 +206,9 @@
 									? t('share.used', { date: fmt.dateTime(link.lastUsedAt) })
 									: t('share.neverUsed')}
 							</p>
+							{#if link.includesDocuments}
+								<p class="m-0" data-testid="share-shows-documents">{t('share.showsDocuments')}</p>
+							{/if}
 							{#if !link.active}
 								<p class="m-0 tone-red">{t('share.inactive')}</p>
 							{/if}

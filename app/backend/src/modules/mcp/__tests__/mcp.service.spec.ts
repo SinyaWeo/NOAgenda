@@ -135,6 +135,8 @@ describe.each<[string, VersionNegotiationMode]>([
     const deleting = [
       'delete_task',
       'delete_bucket',
+      'delete_document',
+      'restore_document',
       'delete_project',
       'restore_from_trash',
       'delete_idea',
@@ -150,6 +152,7 @@ describe.each<[string, VersionNegotiationMode]>([
       'add_checklist_items',
       'create_project',
       'duplicate_project',
+      'create_document',
       'create_label',
       'create_idea',
     ];
@@ -160,7 +163,7 @@ describe.each<[string, VersionNegotiationMode]>([
     expect(names).toContain('list_tasks');
     expect(
       names.filter((n) =>
-        /^(create|update|delete|add|assign|change|convert|duplicate|archive|unarchive|restore|remove)_/.test(n),
+        /^(create|update|delete|add|assign|change|convert|duplicate|archive|unarchive|restore|remove|move)_/.test(n),
       ),
     ).toEqual([]);
   });

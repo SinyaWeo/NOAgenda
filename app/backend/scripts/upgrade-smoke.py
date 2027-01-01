@@ -71,6 +71,10 @@ sql(f"""INSERT INTO user_plugin_settings (userId, pluginKey, types) VALUES
   (1, 'telegram', '{FIRST}'), (2, 'telegram', 'task_assigned,project_added,project_transferred_away'),
   (3, 'telegram', '{FIRST},token_paused'), (4, 'telegram', '{FIRST},token_paused,approval_requested'), (4, 'webhook', '');""")
 
+# ------------------------------------------------------------------ a public link from before there were documents
+migrate(1800400000000)
+sql("INSERT INTO share_links (nodeId, createdBy, tokenHash, tokenPrefix) VALUES (10, 1, REPEAT('a', 64), 'nos_aaaa')")
+
 r = subprocess.run(['npx', 'typeorm', 'migration:run', '-d', 'dist/data-source.js'], cwd=APP, text=True, capture_output=True)
 check('all the others run on that data', r.returncode, 0)
 if r.returncode: sys.exit(r.stdout[-3000:] + r.stderr[-3000:])
@@ -86,6 +90,8 @@ check('tasks nobody can see get a name in the language of their owner, in the tr
 check('... projects as well', sql('SELECT name FROM nodes WHERE id = 37'), 'Bez názvu')
 check('... every other name stays', rows('SELECT id, title FROM nodes WHERE id BETWEEN 33 AND 36 ORDER BY id'), [('33', ' . '), ('34', '🙂'), ('35', 'ž'), ('36', 's p d')])
 check('... and nothing looks changed today', sql("SELECT COUNT(*) FROM nodes WHERE id BETWEEN 30 AND 37 AND updatedAt = '2026-11-20 08:00:00'"), '8')
+
+check('an older public link does not show documents', sql('SELECT includesDocuments FROM share_links'), '0')
 
 def kinds(user, plugin='telegram'): return sorted(filter(None, sql(f"SELECT types FROM user_plugin_settings WHERE userId = {user} AND pluginKey = '{plugin}'").split(',')))
 check('a channel with all the kinds of its time takes the newer ones', kinds(1), sorted(f'{FIRST},{LATER}'.split(',')))

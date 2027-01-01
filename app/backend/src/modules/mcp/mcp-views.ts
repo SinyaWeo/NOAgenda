@@ -1,6 +1,7 @@
 import type { Attachment } from '../attachment/attachment.entity';
 import type { ChecklistItem } from '../checklist-item/checklist-item.entity';
 import type { Comment } from '../comment/comment.entity';
+import type { DocumentInfo, DocumentTrashEntry } from '../document/document.service';
 import type { IdeaTrashEntry, IdeaView } from '../idea/idea.service';
 import type { KanbanBucket } from '../kanban-bucket/kanban-bucket.entity';
 import type { Label } from '../label/label.entity';
@@ -139,6 +140,25 @@ export function ideaView(idea: Json<IdeaView>, timeZone: string, max = Infinity)
     ...(idea.isMine ? {} : { writtenBy: idea.owner?.username ?? null, notByUser: true }),
   };
 }
+
+/** Who saved it last; someone whose account is gone is not the user either. */
+export function documentView(doc: Json<DocumentInfo>, timeZone: string, userId: number) {
+  return {
+    id: doc.id,
+    title: doc.title,
+    version: doc.version,
+    updatedAt: formatLocalDate(doc.updatedAt, true, timeZone),
+    ...(doc.updatedBy ? authorView(doc.updatedBy, userId) : { writtenBy: null, notByUser: true }),
+  };
+}
+
+export const documentTrashView = (entry: Json<DocumentTrashEntry>, timeZone: string) => ({
+  id: entry.id,
+  title: entry.title,
+  deletedAt: formatLocalDate(entry.deletedAt, true, timeZone),
+  deletedBy: entry.deletedBy.username,
+  goneForGoodAt: formatLocalDate(entry.purgeAt, true, timeZone),
+});
 
 export const bucketView = (bucket: KanbanBucket) => ({
   id: bucket.id,

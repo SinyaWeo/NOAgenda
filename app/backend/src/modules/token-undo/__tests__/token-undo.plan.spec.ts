@@ -411,4 +411,41 @@ describe('planUndo', () => {
       expect(plan.at(-1)).toMatchObject({ status: 'undo', ops: [{ method: 'DELETE', path: '/nodes/10' }] });
     });
   });
+
+  it('changes of documents: text through the version before, place, trash and back, on the routes of their item', () => {
+    const change = (op: string, more: object = {}, over: Partial<Activity> = {}) =>
+      row({ action: 'task.document_changed', undoData: { op, documentId: 5, ...more }, ...over });
+    const idea = { nodeId: 30, nodeType: 'idea', action: 'idea.document_changed' };
+    const entries = newestFirst([
+      change('created'),
+      change('edited', { revisionId: 8 }),
+      change('moved', { afterId: null }),
+      change('deleted', {}, idea),
+      change('purged'),
+    ]);
+    const now = new Map([
+      [10, live()],
+      [30, live()],
+    ]);
+    expect(planUndo(entries, [], now, new Map()).map((p) => p.ops)).toEqual([
+      [],
+      [{ method: 'POST', path: '/ideas/30/documents/5/restore', body: {} }],
+      [{ method: 'PATCH', path: '/nodes/10/documents/5/order', body: { afterId: null } }],
+      [{ method: 'POST', path: '/nodes/10/documents/5/history/8/restore', body: {} }],
+      [{ method: 'DELETE', path: '/nodes/10/documents/5' }],
+    ]);
+  });
+
+  it('a document is left alone when somebody changed one of that item since, unless it was surely another one', () => {
+    const edit = row({
+      action: 'task.document_changed',
+      undoData: { op: 'edited', documentId: 5, revisionId: 8 },
+    });
+    const now = new Map([[10, live()]]);
+    // Changed in the app: the entry does not say which one.
+    const inApp = row({ action: 'task.document_changed' });
+    expect(planUndo([edit], [inApp], now, new Map())[0]).toMatchObject({ status: 'skip', reason: 'changed_since' });
+    const other = row({ action: 'task.document_changed', undoData: { op: 'edited', documentId: 6 } });
+    expect(planUndo([edit], [other], now, new Map())[0].status).toBe('undo');
+  });
 });

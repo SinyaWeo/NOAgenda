@@ -2,13 +2,15 @@
 export const messages = {
 	'trash.title': 'Trash',
 	'trash.hint':
-		'Deleted tasks, projects and ideas stay here until they are removed automatically. Restoring brings back everything that was deleted with them.',
+		'Deleted tasks, projects, ideas and documents stay here until they are removed automatically. Restoring brings back everything that was deleted with them.',
 	'trash.empty': 'The trash is empty.',
 	'trash.loadMore': 'Show older',
 	'trash.loadFailed': 'Could not load the trash.',
 	'trash.type.task': 'Task',
 	'trash.type.project': 'Project',
 	'trash.type.idea': 'Idea',
+	'trash.type.document': 'Document',
+	'trash.documentOf': 'Belongs to “{title}”',
 	'trash.deletedAt': 'Deleted {when}',
 	'trash.untitled': 'untitled',
 	'trash.deleted': 'Deleted {when} by {who}',

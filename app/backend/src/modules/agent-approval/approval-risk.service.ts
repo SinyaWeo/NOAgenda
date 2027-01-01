@@ -8,6 +8,7 @@ import { sqlRunner } from '../../common/sql';
 import { sha256 } from '../../common/tokens';
 import { dateText, parseDate, toWholeDay } from '../../common/whole-day';
 import { safeTimeZone } from '../../common/zoned-time';
+import { Document } from '../document/document.entity';
 import { Access, NodeAccessService } from '../node/node-access.service';
 import { Node, NodeType } from '../node/node.entity';
 import { normalizeParentRefs } from '../node/node-payload';
@@ -47,6 +48,8 @@ export const APPROVAL_ROUTES = [
   'DELETE /tasks/:id',
   'DELETE /projects/:id',
   'DELETE /ideas/:id',
+  'DELETE /nodes/:nodeId/documents/:id',
+  'DELETE /ideas/:ideaId/documents/:id',
   'PATCH /nodes/:id/move',
   'PUT /nodes/:id',
   'PUT /tasks/:id',
@@ -111,6 +114,10 @@ export class ApprovalRiskService {
     const found = ids.length ? await this.nodes.find({ where: { id: In(ids) }, withDeleted: true }) : [];
     const now = new Map(found.map((n) => [n.id, nodeVersion(n)]));
     if (Object.entries(basis.nodes).some(([id, version]) => now.get(Number(id)) !== version)) return false;
+    const documents = Object.entries(basis.documents ?? {});
+    for (const [id, version] of documents) {
+      if (!(await this.nodes.manager.getRepository(Document).existsBy({ id: Number(id), version }))) return false;
+    }
     if (basis.tree !== undefined && (await this.tree(ids)).version !== basis.tree) return false;
     if (!basis.readers) return true;
     const known = new Set(basis.readers.ids);
@@ -139,6 +146,16 @@ export class ApprovalRiskService {
         return on('delete') && id ? this.deleteNode(userId, id) : null;
       case 'DELETE /ideas/:id':
         return on('delete') && id ? this.deleteIdea(userId, id) : null;
+      case 'DELETE /nodes/:nodeId/documents/:id': {
+        const nodeId = idOf((req.params as Record<string, string>).nodeId);
+        if (!on('delete') || !id || !nodeId) return null;
+        await this.access.assertWrite(userId, nodeId);
+        return this.deleteDocument(await this.node(nodeId), id);
+      }
+      case 'DELETE /ideas/:ideaId/documents/:id': {
+        const ideaId = idOf((req.params as Record<string, string>).ideaId);
+        return on('delete') && id && ideaId ? this.deleteDocument(await this.ownIdea(userId, ideaId), id) : null;
+      }
       case 'PATCH /nodes/:id/move':
         return on('move') && id ? this.moveNode(userId, id, body.parentId ?? null) : null;
       case 'PUT /nodes/:id':
@@ -188,6 +205,20 @@ export class ApprovalRiskService {
   private async deleteIdea(userId: number, id: number): Promise<Risk | null> {
     const idea = await this.ownIdea(userId, id);
     return { kind: 'delete', summary: { item: this.item(idea) }, versions: { nodes: this.versions([idea]) } };
+  }
+
+  /** The caller has checked the right to change `node`, which the document must belong to. */
+  private async deleteDocument(node: Node, id: number): Promise<Risk> {
+    const doc = await this.nodes.manager
+      .getRepository(Document)
+      .findOne({ where: { id, nodeId: node.id }, select: { id: true, title: true, version: true } });
+    if (!doc) throw new NotFoundException();
+    return {
+      kind: 'delete',
+      summary: { item: this.item(node), document: doc.title },
+      // What the item itself says does not matter.
+      versions: { nodes: {}, documents: { [doc.id]: doc.version } },
+    };
   }
 
   private async moveNode(userId: number, id: number, parent: unknown, body: Body = {}): Promise<Risk | null> {

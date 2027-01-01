@@ -22,6 +22,21 @@ const entry = (over: Partial<ActivityEntry>): ActivityEntry => ({
 });
 
 describe('describeActivity', () => {
+	it('says what was done to which document', () => {
+		const said = (op: string, from: string | null, to: string | null) =>
+			describeActivity(
+				entry({ action: 'task.document_changed', changes: { document: { from, to }, op } }),
+				en
+			);
+		expect(said('created', null, 'Plan')).toBe('alice added document “Plan” to “Write docs”');
+		expect(said('edited', 'Plan', 'Plan')).toBe('alice edited document “Plan” of “Write docs”');
+		expect(said('edited', 'Plan', 'Map')).toBe('alice renamed document “Plan” of “Write docs” to “Map”');
+		expect(said('moved', 'Plan', 'Plan')).toContain('changed the place of document “Plan”');
+		expect(said('deleted', 'Plan', null)).toBe('alice deleted document “Plan” of “Write docs”');
+		expect(said('restored', null, 'Plan')).toContain('restored document “Plan”');
+		expect(said('purged', 'Plan', null)).toContain('“Plan” of “Write docs” permanently');
+	});
+
 	it('describes checklist changes: added, renamed, removed, ticked and unticked', () => {
 		const ck = (changes: Record<string, unknown>) =>
 			describeActivity(entry({ action: 'task.checklist_changed', changes }), en);

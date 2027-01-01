@@ -399,6 +399,7 @@ export class AccountService implements OnModuleInit, OnModuleDestroy {
     );
     await q('UPDATE activities SET ownerId = NULL WHERE ownerId = ?', [userId]);
     await q('UPDATE node_revisions SET actorName = NULL WHERE actorId = ?', [userId]);
+    await q('UPDATE document_revisions SET actorName = NULL WHERE actorId = ?', [userId]);
     // Entries by others that name the user: sharing with them, assigning them, handing them a project.
     await q(
       `UPDATE activities SET changes = JSON_SET(changes, '$.target.name', NULL)

@@ -164,9 +164,11 @@ def work():
       INSERT INTO nodes (type, title, status, parentId, createdBy) SELECT 'task', 'subsub', 'open', id, {u} FROM nodes WHERE title = 'sub' AND createdBy = {u};
       INSERT INTO activities (nodeId, projectId, actorId, ownerId, nodeType, action) SELECT id, parentId, {o}, {o}, 'task', 'task.created' FROM nodes WHERE title = 'crowd' AND createdBy = {o};
       INSERT INTO node_revisions (nodeId, actorId, title) SELECT id, {o}, title FROM nodes WHERE title = 'crowd' AND createdBy = {o};
-      ANALYZE TABLE nodes, activities, node_revisions""")
+      INSERT INTO documents (nodeId, title, content, `order`, createdBy, updatedBy) SELECT id, 'crowd mine', 'mine', 1, {o}, {o} FROM nodes WHERE title = 'crowd' AND createdBy = {o};
+      INSERT INTO documents (nodeId, title, content, `order`, createdBy, updatedBy) SELECT {p}, 'mine', 'mine', seq, {u}, {u} FROM seq_1_to_50;
+      ANALYZE TABLE documents, nodes, activities, node_revisions""")
     get = lambda path: (lambda: ok('GET', path, None, T))
-    for path in ('/projects', '/projects/stats', '/tasks?limit=50', '/tasks?search=mine&limit=50', '/search?q=mine', '/tasks/count', f'/tasks?projectId={p}', f'/tasks?projectId={p}&includeSubtasks=true&limit=50', '/tokens/projects', '/nodes?type=project', '/ideas'):
+    for path in ('/projects', '/projects/stats', '/tasks?limit=50', '/tasks?search=mine&limit=50', '/search?q=mine', f'/nodes/{p}/documents', '/documents/trash', '/tasks/count', f'/tasks?projectId={p}', f'/tasks?projectId={p}&includeSubtasks=true&limit=50', '/tokens/projects', '/nodes?type=project', '/ideas'):
         least(f'rows read for {path}', cost(get(path))[1], 15_000)
     feed = ok('POST', '/calendar-feeds', {'name': 'f'}, T)
     least('rows read for a calendar feed', cost(lambda: http('GET', f"/calendar/{feed['rawToken']}.ics"))[1], 15_000)

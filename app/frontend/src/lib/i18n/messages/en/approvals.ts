@@ -14,6 +14,8 @@ export const messages = {
 	'approvals.type.task': 'task',
 	'approvals.type.project': 'project',
 	'approvals.type.idea': 'idea',
+	'approvals.type.document': 'document',
+	'approvals.documentOf': 'It belongs to: {title}',
 	'approvals.below': {
 		one: 'Together with {count} task or subproject below it',
 		other: 'Together with {count} tasks and subprojects below it'

@@ -22,14 +22,15 @@
 			readable form), optional display name and avatar, and your preferences (theme, timezone, language).
 		</li>
 		<li>
-			<strong>Your content:</strong> projects, tasks, ideas, comments, labels, teams, saved filters, templates,
-			attachments you upload, notifications and similar items you create in the app. From a photo you upload as
-			your avatar we remove what the camera wrote into it, such as the place it was taken (animated GIFs are kept
-			as they are); attachments are stored exactly as you upload them.
+			<strong>Your content:</strong> projects, tasks, ideas and the documents in them, comments, labels, teams,
+			saved filters, templates, attachments you upload, notifications and similar items you create in the app. From
+			a photo you upload as your avatar we remove what the camera wrote into it, such as the place it was taken
+			(animated GIFs are kept as they are); attachments are stored exactly as you upload them.
 		</li>
 		<li>
 			<strong>Activity log and text history:</strong> who created, changed, moved, shared or deleted a project or
-			task and when, and earlier versions of titles and descriptions. The people who can open the item can see them.
+			task and when, and earlier versions of titles, descriptions and documents. The people who can open the item
+			can see them.
 		</li>
 		<li>
 			<strong>Security and technical data:</strong> for each signed-in device the browser/app name and IP address,
@@ -129,8 +130,9 @@
 		<li>
 			<strong>Anyone with a public link:</strong> if you share a project or task by a public link, anyone who has
 			the link can read that item and everything in it (titles, descriptions, status, priority, dates and progress)
-			without an account. It does not show people, comments, attachments or labels. The link stops working when
-			it expires, when you revoke it or when the administrator turns public links off.
+			without an account. If you tick "Include documents" when you make the link, they can read the documents of
+			everything in it too, also those added later. It does not show people, comments, attachments or labels. The
+			link stops working when it expires, when you revoke it or when the administrator turns public links off.
 		</li>
 		<li>
 			<strong>Service providers (processors):</strong> hosting [hosting provider, location] and email delivery [email
@@ -177,21 +179,24 @@
 			When you ask to delete your account it is scheduled for deletion after a <strong>
 				7-day grace period
 			</strong> (you can cancel during that time). After that your account and the projects you own are permanently
-			removed, together with their tasks, comments, attachments and history, and so are your ideas and your comments
-			and files in other people's projects.
+			removed, together with their tasks, documents, comments, attachments and history, and so are your ideas and
+			your comments and files in other people's projects.
 		</li>
 		<li>
-			What stays after that: tasks you created in other people's projects and what the activity log and text
-			history there say about them, with "Deleted user" instead of your name. Notifications other people
-			already received and texts in which they mentioned you can still contain your username. If an
-			administrator deletes your account and hands your projects to someone else, your files in them go to the
-			new owner and your comments stay without your name.
+			What stays after that: tasks you created and documents you wrote in other people's projects, and what
+			the activity log and text history there say about them, with "Deleted user" instead of your name.
+			Notifications other people already received and texts in which they mentioned you can still contain your
+			username. If an administrator deletes your account and hands your projects to someone else, your files
+			in them go to the new owner and your comments stay without your name.
 		</li>
 		<li>
-			Deleted projects, tasks and ideas: in the trash for [30] days, then removed for good. You can empty your
-			trash earlier.
+			Deleted projects, tasks, ideas and documents: in the trash for [30] days, then removed for good. You can
+			empty your trash earlier; a document is removed earlier only by the owner of the item it belongs to.
 		</li>
-		<li>Activity log: [365] days. Text history: as long as the item exists. Read notifications: 90 days.</li>
+		<li>
+			Activity log: [365] days. Text history: as long as the item exists (of a document its last 50 versions
+			at most, fewer when they are long). Read notifications: 90 days.
+		</li>
 		<li>
 			Public links: until you revoke them or the item or your account is deleted (an expired link stops
 			working but stays listed under Settings → Public links until you remove it).

@@ -873,7 +873,7 @@ await page.waitForSelector('nav[aria-label="Main"]');
 await page.keyboard.press('Tab');
 const first = await page.evaluate(() => document.activeElement?.textContent?.trim());
 ok('first Tab stop is the "Skip to content" link', first === 'Skip to content', first);
-ok('icon buttons have accessible names', (await page.locator('button[aria-label^="Account menu"]').count()) === 1 && (await page.locator('button[aria-label="Toggle light/dark theme"]').count()) === 1 && (await page.locator('input[aria-label="Search tasks and projects"]').count()) === 1);
+ok('icon buttons have accessible names', (await page.locator('button[aria-label^="Account menu"]').count()) === 1 && (await page.locator('button[aria-label="Toggle light/dark theme"]').count()) === 1 && (await page.locator('input[aria-label="Search tasks, projects and documents"]').count()) === 1);
 ok('browser tab title is page-specific', (await page.title()) === 'Dashboard · NOAgenda', await page.title());
 
 // ---------- 404 for a signed-in user

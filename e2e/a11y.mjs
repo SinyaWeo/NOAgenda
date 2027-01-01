@@ -32,7 +32,10 @@ const data = (name) => (made[name] ??= (async () => {
   await post('/projects', { name: `Beds ${TAG}`, parentId: project });
   await post('/ideas', { text: `Try tomatoes ${TAG}`, projectId: project });
   await post('/labels', { title: `Outside ${TAG}`, color: '#22c55e' });
-  return { project, late, next };
+  const content = '# Soil\n\nDig *deep*, see [the guide](https://example.com/guide) and `compost`.\n\n- [x] spade\n- [ ] gloves\n\n1. one\n2. two\n\n> quoted\n\n```\ncode\n```\n\n| Bed | Seeds |\n|:-|-:|\n| A | 12 |\n\n#### Small\n\n<b>html</b>';
+  const doc = (await post(`/nodes/${late}/documents`, { title: `Manual ${TAG}`, content })).id;
+  await post(`/nodes/${project}/documents`, { title: `Notes ${TAG}`, content: 'x' });
+  return { project, late, next, doc };
 })());
 
 const settle = async (page) => { await page.waitForLoadState('networkidle').catch(() => {}); await sleep(250); };
@@ -45,9 +48,10 @@ const focused = (page) => page.evaluate(() => {
 const focusedIs = (page, test) => until(() => focused(page), test, 4000);
 const widerThanScreen = (page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
-const PAGES = ({ project, late }) => [
+const PAGES = ({ project, late, doc }) => [
   '/dashboard', '/inbox', '/projects', '/projects/new', '/tasks', '/tasks/create', `/tasks/${late}`, `/tasks/${late}?tab=activity`,
-  ...['list', 'table', 'kanban', 'gantt', 'calendar', 'mindmap'].map((v) => `/projects/${project}?view=${v}`),
+  `/tasks/${late}?tab=documents`, `/tasks/${late}/documents/${doc}`, `/tasks/${late}/documents/${doc}?edit=1`,
+  ...['list', 'table', 'kanban', 'gantt', 'calendar', 'mindmap', 'documents'].map((v) => `/projects/${project}?view=${v}`),
   `/projects/${project}/edit`, ...['share', 'webhooks', 'activity'].map((s) => `/projects/${project}/settings/${s}`),
   '/ideas', '/upcoming', '/mindmap', '/teams', '/teams/new', '/labels', '/filters', '/activity', '/templates', '/archive', '/trash', '/about', '/user/settings',
   ...['profile', 'security', 'sessions', 'api-tokens', 'calendar', 'channels', 'webhooks', 'share-links', 'import', 'data-export', 'deletion'].map((s) => `/user/settings/${s}`),
@@ -143,7 +147,7 @@ const tests = {
     ok('Escape closes it and gives the focus back to its button', (await until(() => page.evaluate(() => document.activeElement?.id), (id) => id === 'quick-add-btn', 3000)) === 'quick-add-btn' && (await page.getAttribute('#quick-add-btn', 'aria-expanded')) === 'false');
 
     // Search
-    await page.getByRole('combobox', { name: 'Search tasks and projects' }).fill('zzqqxx nothing');
+    await page.getByRole('combobox', { name: 'Search tasks, projects and documents' }).fill('zzqqxx nothing');
     ok('a search without a match says so', await page.locator('[role=status]').getByText('Nothing found').waitFor({ timeout: 5000 }).then(() => true, () => false));
 
     // Titles
@@ -162,7 +166,8 @@ const tests = {
     await page.keyboard.press('Escape'); await sleep(300);
     ok('...and gives it back to the pencil', await page.evaluate(() => document.activeElement?.tagName === 'BUTTON' && document.activeElement.getAttribute('aria-label') === 'Edit title'), await focused(page));
     await page.getByRole('tab', { name: 'Details' }).focus(); await page.keyboard.press('ArrowRight');
-    ok('the arrow keys switch the tabs', (await focusedIs(page, (f) => f === 'Activity')) === 'Activity' && (await page.getByRole('tabpanel', { name: 'Activity' }).count()) === 1);
+    const next = await focusedIs(page, (f) => f.startsWith('Documents')); await page.keyboard.press('ArrowRight');
+    ok('the arrow keys switch the tabs', next.startsWith('Documents') && (await focusedIs(page, (f) => f === 'Activity')) === 'Activity' && (await page.getByRole('tabpanel', { name: 'Activity' }).count()) === 1, next);
 
     // Dialogs
     const doomed = (await api('POST', '/tasks', { title: `Doomed ${TAG}` }, token)).body.id;

@@ -150,6 +150,16 @@ MAILPIT_URL="http://127.0.0.1:8126" \
 ARTIFACTS_DIR="$HERE/artifacts" \
   node dialogs.mjs
 
+echo "== running the documents test"
+NODE_TLS_REJECT_UNAUTHORIZED=0 \
+BASE_URL="https://localhost:${HTTPS_PORT}" \
+MAILPIT_URL="http://127.0.0.1:8126" \
+ARTIFACTS_DIR="$HERE/artifacts" \
+  node documents.mjs
+
+# The API answers 300 requests a minute per route and address, and all these scripts share one address.
+sleep 60
+
 echo "== running the first hour test"
 NODE_TLS_REJECT_UNAUTHORIZED=0 \
 BASE_URL="https://localhost:${HTTPS_PORT}" \

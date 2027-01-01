@@ -69,7 +69,7 @@ export const messages = {
 	'projects.duplicate.intro': 'Create a new project from this one without affecting the original.',
 	'projects.duplicate.source': 'Source project:',
 	'projects.duplicate.note':
-		'The duplicate will use the same name with a "(copy)" suffix. Tasks are not duplicated.',
+		'The duplicate will use the same name with a "(copy)" suffix. Tasks and documents are not duplicated.',
 	'projects.duplicate.submit': 'Duplicate Project',
 	'projects.duplicate.submitting': 'Duplicating…',
 

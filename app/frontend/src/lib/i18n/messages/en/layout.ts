@@ -65,11 +65,14 @@ export const messages = {
 	'layout.nav.collapse': 'Collapse sidebar',
 
 	// Search
-	'layout.search.placeholder': 'Search tasks & projects…',
-	'layout.search.label': 'Search tasks and projects',
+	'layout.search.placeholder': 'Search…',
+	'layout.search.label': 'Search tasks, projects and documents',
 	'layout.search.results': 'Search results',
 	'layout.search.tasks': 'Tasks',
 	'layout.search.projects': 'Projects',
+	'layout.search.documents': 'Documents',
+	'layout.search.firstDocuments': 'Documents (the best {count})',
+	'layout.search.inItem': 'in “{title}”',
 
 	// Quick add
 	'layout.quickAdd.title': 'Create new…',

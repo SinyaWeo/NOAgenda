@@ -110,6 +110,7 @@ export const messages: Record<keyof typeof en, Message> = {
 	'errors.server.tokenNoAdmin': 'Správcovské akce vyžadují běžné přihlášení, ne API token',
 	'errors.server.tokenName': 'Název tokenu obsahuje nepovolené znaky',
 	'errors.server.tokenNoInteractive': 'Tato akce vyžaduje běžné přihlášení, ne API token',
+	'errors.server.tooManyDocuments': 'Tato položka už má 100 dokumentů, víc jich mít nemůže',
 	'errors.server.quotaFull': 'Vaše úložiště je plné: nejprve smažte některé přílohy',
 	'errors.server.fileTooLarge': 'Soubor je příliš velký: nejvýše {n} MB.',
 	'errors.server.fileType': 'Soubory typu „{type}“ nelze nahrát.',
