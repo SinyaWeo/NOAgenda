@@ -169,7 +169,8 @@ def work():
       ANALYZE TABLE documents, nodes, activities, node_revisions""")
     get = lambda path: (lambda: ok('GET', path, None, T))
     for path in ('/projects', '/projects/stats', '/tasks?limit=50', '/tasks?search=mine&limit=50', '/search?q=mine', f'/nodes/{p}/documents', '/documents/trash', '/tasks/count', f'/tasks?projectId={p}', f'/tasks?projectId={p}&includeSubtasks=true&limit=50', '/tokens/projects', '/nodes?type=project', '/ideas'):
-        least(f'rows read for {path}', cost(get(path))[1], 15_000)
+        # A search is three lists (tasks, projects, documents), each walking over what the user can see.
+        least(f'rows read for {path}', cost(get(path))[1], 25_000 if path.startswith('/search') else 15_000)
     feed = ok('POST', '/calendar-feeds', {'name': 'f'}, T)
     least('rows read for a calendar feed', cost(lambda: http('GET', f"/calendar/{feed['rawToken']}.ics"))[1], 15_000)
     least('queries for a tree of 300', cost(get(f'/nodes/{p}/tree'))[0], 25)
