@@ -90,6 +90,8 @@ export async function refreshCurrentUser(): Promise<User | null> {
 	if (!getToken()) {
 		const refreshed = await refreshAccessToken();
 		if (refreshed === 'rejected') {
+			// The page on which the session ended may have been left before its copies were deleted (`sessionExpired`).
+			if (!getToken()) await clearOfflineData({ keepQueue: true });
 			setSession('unauthenticated', null);
 			return null;
 		}

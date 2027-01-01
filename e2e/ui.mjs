@@ -637,7 +637,9 @@ ok('...and the chosen one is explained', (await page.getByTestId('token-scope-hi
 await page.getByRole('button', { name: 'Create', exact: true }).click();
 await page.waitForFunction((old) => { const c = document.querySelector('code.token-value'); return c && c.textContent !== old; }, agentToken);
 const writeToken = await page.locator('code.token-value').first().innerText();
-ok('the list shows the permission of each token', (await page.getByTestId('token-scope').allInnerTexts()).map((x) => x.trim()).sort().join() === 'Add,Read');
+const scopes = page.getByTestId('token-scope');
+await scopes.nth(1).waitFor(); // the list is loaded again only after the new token is shown
+ok('the list shows the permission of each token', (await scopes.allInnerTexts()).map((x) => x.trim()).sort().join() === 'Add,Read');
 await fetch(mcpUrl, {
   method: 'POST',
   headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${writeToken}` },

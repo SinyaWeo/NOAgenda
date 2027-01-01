@@ -11,6 +11,8 @@ const task = async (token, title, more = {}) => (await api('POST', '/tasks', { t
 const tasks = async (token) => (await api('GET', '/tasks', undefined, token)).body;
 const titles = async (token) => (await tasks(token)).map((t) => t.title);
 const queued = (page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('noa.outbox.')).flatMap((k) => JSON.parse(localStorage.getItem(k))).length);
+/** The same and those that were being sent when their page went away. */
+const kept = async (page) => (await queued(page)) + (await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('noa.outboxSending.')).length));
 const box = (page) => page.locator('textarea[aria-label^="Tasks, ideas, notes"]');
 async function capture(page, text) {
   await box(page).fill(text);
@@ -19,6 +21,8 @@ async function capture(page, text) {
 }
 const ideas = async (token) => (await api('GET', '/ideas', undefined, token)).body.map((i) => i.text);
 const signOut = async (page) => { await page.locator('#user-menu-btn').click(); await page.getByRole('menuitem', { name: /log ?out|sign out/i }).click(); };
+/** Whether it is shown, now or soon: a page is drawn a moment after its address has changed. */
+const appears = (locator) => locator.waitFor({ timeout: 8000 }).then(() => true, () => false);
 const toast = async (page) => (await page.locator('.toast-stack').innerText()).replace(/\s+/g, ' ');
 
 /** The app under another address, where the service worker can change (`release`) or nothing is answered any more (`silent`). */
@@ -118,9 +122,9 @@ const tests = {
     for (const s of (await api('GET', '/user/sessions', undefined, token)).body) if (!s.current) await api('DELETE', `/user/sessions/${s.id}`, undefined, token);
     await page.evaluate(() => localStorage.setItem('access_token', 'expired'));
     await ctx.setOffline(false);
-    await page.waitForURL(/user\/login/);
-    ok('a session that ended keeps the waiting change and says so', await page.getByTestId('waiting-changes').isVisible() && (await queued(page)) === 1);
-    ok('...but none of the saved data', await page.evaluate(async () => (await caches.keys()).every((k) => !k.startsWith('noa-data-'))));
+    await page.locator('#login-username').waitFor(); // several requests may lead there, so not by the address
+    ok('a session that ended keeps the waiting change and says so', await appears(page.getByTestId('waiting-changes')) && (await queued(page)) === 1);
+    ok('...but none of the saved data', (await until(() => page.evaluate(async () => (await caches.keys()).filter((k) => k.startsWith('noa-data-')).length), (n) => n === 0)) === 0);
     await signIn(page, username);
     const now = await until(() => titles(token), (t) => t.includes('Written on the plane'));
     ok('...and it is sent after signing in again', now.includes('Written on the plane'), now.join());
@@ -164,6 +168,7 @@ const tests = {
     await api('POST', '/labels', { title: 'garden', color: '#00aa00' }, token);
     await page.reload(); await box(page).waitFor(); await page.waitForLoadState('networkidle');
     await capture(page, 'Water plants #garden');
+    await page.locator('.toast-stack').getByText('Inbox').first().waitFor(); // until the page has its answer, a second Enter sends nothing
     await until(() => titles(token), (t) => t.includes('Water plants'));
     await ctx.setOffline(true); await capture(page, 'Mow #garden'); await until(() => queued(page), (n) => n === 1);
     await ctx.setOffline(false);
@@ -371,10 +376,10 @@ const tests = {
     const text = `Typed after the end ${Date.now()}`;
     await box(page).fill(text); await page.getByRole('button', { name: 'Add as Idea', exact: true }).click();
     await page.locator('#login-username').waitFor(); await sleep(1000); // several requests may lead there
-    ok('what was typed after the session had ended waits on the device', await page.getByTestId('waiting-changes').isVisible() && (await queued(page)) === 1);
+    ok('what was typed after the session had ended waits on the device', await appears(page.getByTestId('waiting-changes')) && (await kept(page)) === 1);
     await signIn(page, username);
     const saved = await until(() => ideas(token), (l) => l.includes(text)); await sleep(500);
-    ok('...and is saved once after signing in again', saved.filter((t) => t === text).length === 1 && (await queued(page)) === 0);
+    ok('...and is saved once after signing in again', saved.filter((t) => t === text).length === 1 && (await kept(page)) === 0);
   },
 
   async firstVisit() {

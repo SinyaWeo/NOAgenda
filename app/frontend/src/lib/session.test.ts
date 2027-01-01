@@ -48,6 +48,34 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
+describe('a session that ended', () => {
+	it('leaves no saved copies, also when the page was left before they were deleted', async () => {
+		const names = new Set(['noa-data-1']);
+		vi.stubGlobal('caches', {
+			keys: async () => [...names],
+			delete: async (name: string) => names.delete(name)
+		});
+		storage.set(QUEUE, '[]');
+		answer = () => json(401, {});
+		const { refreshCurrentUser } = await import('./auth.svelte');
+		expect(await refreshCurrentUser()).toBeNull();
+		expect([...names]).toEqual([]);
+		expect(storage.has(QUEUE)).toBe(true);
+	});
+
+	it('...but they stay while the server cannot say so', async () => {
+		const names = new Set(['noa-data-1']);
+		vi.stubGlobal('caches', {
+			keys: async () => [...names],
+			delete: async (name: string) => names.delete(name)
+		});
+		answer = () => json(503, {});
+		const { refreshCurrentUser } = await import('./auth.svelte');
+		await refreshCurrentUser();
+		expect([...names]).toEqual(['noa-data-1']);
+	});
+});
+
 describe('signing out', () => {
 	it('is finished at once with a connection', async () => {
 		answer = () => new Response(null, { status: 204 });
